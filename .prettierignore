@@ -4,3 +4,4 @@ coverage
 .idea
 docs/api/*.json
 plugins/*/drizzle
+packages/create-plugin/.out

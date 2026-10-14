@@ -35,6 +35,7 @@ export function petalbot({ tsconfigRootDir }) {
         '**/coverage/**',
         '.idea/**',
         'packages/tooling/test/fixtures/**',
+        'packages/create-plugin/.out/**',
       ],
     },
     js.configs.recommended,
