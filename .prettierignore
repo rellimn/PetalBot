@@ -1,7 +1,8 @@
 pnpm-lock.yaml
 dist
 coverage
-.idea
+/.*/
+!/.github/
 plugins/*/drizzle
 packages/create-plugin/.out
 docs
