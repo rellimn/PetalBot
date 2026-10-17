@@ -63,8 +63,8 @@ describe('toInboundMessage', () => {
     });
   });
 
-  it('keeps the reply and strips the leading mention', () => {
-    const reply = { id: 'p', login: 'robin', displayName: 'Robin', text: 'yo' };
+  it('nests the replied-to author and strips the leading mention', () => {
+    const reply = { id: 'p', text: 'yo', user: { id: '9', login: 'robin', displayName: 'Robin' } };
     const inbound = toInboundMessage(message({ text: '@Robin hi', reply }), '2', 0);
     expect(inbound.text).toBe('hi');
     expect(inbound.replyTo).toEqual(reply);
@@ -72,7 +72,7 @@ describe('toInboundMessage', () => {
   });
 
   it('keeps text that does not start with the mention', () => {
-    const reply = { id: 'p', login: 'robin', displayName: 'Robin', text: 'yo' };
+    const reply = { id: 'p', text: 'yo', user: { id: '9', login: 'robin', displayName: 'Robin' } };
     expect(toInboundMessage(message({ text: 'hi @robin', reply }), '2', 0).text).toBe('hi @robin');
   });
 });

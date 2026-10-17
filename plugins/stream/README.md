@@ -24,10 +24,11 @@ Every event carries `source: { platform, connection }`. Users are
 | `stream.support`            | `user?` (missing: anonymous), `amount`, `currency` (`EUR`, `bits`, ...), `message?` |
 | `stream.connectionsChanged` | none: a connection came, changed or went                                            |
 
-| RPC               | What it returns                                                                    |
-| ----------------- | ---------------------------------------------------------------------------------- |
-| `stream.recent()` | The last 30 events since stream started, newest first: `{ id, timestamp, event }`. |
-| `stream.status()` | `{ [connection]: { live, since? } }` for every connection.                         |
+| RPC                             | What it returns                                                                    |
+| ------------------------------- | ---------------------------------------------------------------------------------- |
+| `stream.recent()`               | The last 30 events since stream started, newest first: `{ id, timestamp, event }`. |
+| `stream.status()`               | `{ [connection]: { live, since? } }` for every connection.                         |
+| `stream.isLive({ connection })` | Whether that connection is live; `false` for an unknown one.                       |
 
 Both are queries exposed to the panel (`mod`).
 

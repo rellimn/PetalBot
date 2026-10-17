@@ -5,7 +5,7 @@
  * Guide: docs/plugin-guide.md#8-testing.
  */
 import { describe, expect, it } from 'vitest';
-import { choiceOf } from '@petalbot/sdk';
+import { checkContract, choiceOf } from '@petalbot/sdk';
 import { counterContract } from '../src/contract.ts';
 
 describe('counter contract', () => {
@@ -20,6 +20,15 @@ describe('counter contract', () => {
   it('lets the widget and the overlay pick a counter from counter.options', () => {
     expect(choiceOf(counterContract.widgets.value.config.shape.counter)).toBe('counter.options');
     expect(choiceOf(counterContract.overlays.display.config.shape.counter)).toBe('counter.options');
+  });
+
+  it('offers counters as a choice in flows', () => {
+    expect(() => {
+      checkContract(counterContract);
+    }).not.toThrow();
+    expect(choiceOf(counterContract.events.changed.schema.shape.counter)).toBe('counter.options');
+    expect(choiceOf(counterContract.rpc.increment.input.shape.counter)).toBe('counter.options');
+    expect(counterContract.events.changed.flow.filter).toEqual(['counter']);
   });
 
   it('declares what the display overlay may use', () => {

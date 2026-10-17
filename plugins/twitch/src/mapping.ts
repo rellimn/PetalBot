@@ -26,7 +26,7 @@ export function toInboundMessage(
   now: number,
 ): InboundMessage {
   const badges = new Set(event.badges);
-  const mention = event.reply ? `@${event.reply.login} ` : undefined;
+  const mention = event.reply ? `@${event.reply.user.login} ` : undefined;
   const text =
     mention !== undefined && event.text.toLowerCase().startsWith(mention.toLowerCase())
       ? event.text.slice(mention.length)
@@ -43,7 +43,7 @@ export function toInboundMessage(
       },
     },
     text,
-    ...(event.reply ? { replyTo: { ...event.reply } } : {}),
+    ...(event.reply ? { replyTo: { ...event.reply, user: { ...event.reply.user } } } : {}),
     timestamp: now,
     fromBot: event.user.id === botId,
   };

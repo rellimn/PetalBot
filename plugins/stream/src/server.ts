@@ -71,6 +71,8 @@ export default definePlugin(streamContract, {
         recent: () => recent,
         status: () =>
           Object.fromEntries(providers.list().map(({ key, info }) => [key, fromInfo(info)])),
+        isLive: ({ connection }) =>
+          providers.list().some(({ key, info }) => key === connection && fromInfo(info).live),
       },
     };
   },

@@ -11,6 +11,7 @@
 import type { z } from 'zod';
 import {
   UnsupportedCapabilityError,
+  ValidationError,
   definePlugin,
   fail,
   sourceOf,
@@ -233,14 +234,23 @@ export default definePlugin(chatContract, {
           );
         },
 
-        timeout: async ({ target, userId, seconds, reason }) => {
-          const connection = resolve(target);
+        timeout: async ({ viewer, seconds, reason }) => {
+          if (sourceOf(viewer.connection).platform !== viewer.platform) {
+            throw new ValidationError('input of "chat.timeout"', [
+              {
+                code: 'custom',
+                path: ['viewer', 'platform'],
+                message: `The viewer's platform "${viewer.platform}" is not the platform of ${viewer.connection}`,
+              },
+            ]);
+          }
+          const connection = resolveConnection(viewer.connection);
           if (!('provider' in connection)) return connection;
           if (!connection.provider.has('timeout'))
             return unsupported(connection, 'timeout', 'time out users');
           return attempt(connection, 'timeout', () =>
             connection.provider.call('timeout', {
-              userId,
+              userId: viewer.id,
               seconds,
               ...(reason === undefined ? {} : { reason }),
             }),

@@ -12,7 +12,7 @@ Depend on it with `"chat": "^2.0.0"` in `petalbot.dependencies` and
 
 | Member                                               | What it does                                                                                                                                                |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| event `chat.message`                                 | A `ChatMessage`: `id`, `source`, `user` (with `badges`), `text`, `replyTo?`, `timestamp`, `fromBot`.                                                        |
+| event `chat.message`                                 | A `ChatMessage`: `id`, `source`, `user` (with `badges`), `text`, `replyTo?` (`{ id, text, user }`), `timestamp`, `fromBot`.                                 |
 | event `chat.messageDeleted`                          | `{ source, messageId }`: a moderator or the platform removed a message.                                                                                     |
 | event `chat.connectionsChanged`                      | A connection came, changed or went.                                                                                                                         |
 | hook `chat.beforeSend`                               | `{ connection, text, replyTo?, actor }` before every send and reply; rewrite `text` or veto (`forbidden`).                                                  |
@@ -20,7 +20,7 @@ Depend on it with `"chat": "^2.0.0"` in `petalbot.dependencies` and
 | `chat.reply({ to, text })`                           | `ReplyResult` (success includes `messageId` and `delivery: 'native' \| 'mention'`); `to` is the message (a whole `ChatMessage` fits).                       |
 | `chat.broadcast({ text, platforms?, connections? })` | One `BroadcastItemResult` per connection, sent in parallel. Without filters: every connection; a requested connection that isn't there answers `not-found`. |
 | `chat.delete({ target, messageId })`                 | `Result`. Skips the hook.                                                                                                                                   |
-| `chat.timeout({ target, userId, seconds, reason? })` | `Result`. Skips the hook.                                                                                                                                   |
+| `chat.timeout({ viewer, seconds, reason? })`         | `Result`, on `viewer.connection`. Skips the hook.                                                                                                           |
 | `chat.connections()`                                 | `ConnectionInfo[]`: `id`, `platform`, `channel`, `displayName`, `isDefault`, `capabilities`. Query, `mod`.                                                  |
 | `chat.recent()`                                      | The last 50 messages since chat started, oldest first, `deleted` marked. Query, `mod`.                                                                      |
 

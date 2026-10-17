@@ -18,6 +18,7 @@ import {
   Result,
   Source,
   Target,
+  Viewer,
   defineContract,
   defineFailure,
   rateLimitedFailure,
@@ -40,9 +41,7 @@ export const ChatMessage = z.object({
   user: ChatUser,
   text: z.string(),
   /** Set when the message replies to another one (platforms with native replies only). */
-  replyTo: z
-    .object({ id: z.string(), login: z.string(), displayName: z.string(), text: z.string() })
-    .optional(),
+  replyTo: z.object({ id: z.string(), text: z.string(), user: PlatformUser }).optional(),
   /** Milliseconds since the epoch, as the platform reported it. */
   timestamp: z.number().int(),
   /**
@@ -191,10 +190,10 @@ const ReplyTarget = z.object({ id: z.string().min(1), source: Source, user: Chat
 
 export const chatContract = defineContract({
   id: 'chat',
-  version: '3.1.0',
+  version: '4.0.0',
 
   events: {
-    message: { schema: ChatMessage, expose: ['panel'] },
+    message: { schema: ChatMessage, expose: ['panel'], flow: { label: 'Chat message' } },
     messageDeleted: {
       schema: z.object({ source: Source, messageId: z.string() }),
       expose: ['panel'],
@@ -224,6 +223,7 @@ export const chatContract = defineContract({
       input: z.object({ target: Target, text: Text }),
       output: SendResult,
       expose: { panel: 'mod' },
+      flow: { label: 'Send chat message' },
       // A send may wait up to 10 s in the platform's rate limiter.
       timeoutMs: 15_000,
     },
@@ -233,6 +233,7 @@ export const chatContract = defineContract({
       output: ReplyResult,
       timeoutMs: 15_000,
       expose: { panel: 'mod' },
+      flow: { label: 'Reply in chat' },
     },
     /** One result per connection; no filter means every connection. */
     broadcast: {
@@ -248,15 +249,17 @@ export const chatContract = defineContract({
       input: z.object({ target: Target, messageId: z.string().min(1) }),
       output: DeleteResult,
       expose: { panel: 'mod' },
+      flow: { label: 'Delete chat message' },
     },
     timeout: {
+      /** On the viewer's own connection. */
       input: z.object({
-        target: Target,
-        userId: z.string().min(1),
+        viewer: Viewer,
         seconds: z.number().int().min(1),
         reason: z.string().max(500).optional(),
       }),
       output: TimeoutResult,
+      flow: { label: 'Time out viewer' },
     },
     connections: { kind: 'query', output: z.array(ConnectionInfo), expose: { panel: 'mod' } },
     /** The last 50 messages since chat started, oldest first. */

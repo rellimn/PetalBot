@@ -111,16 +111,20 @@ const expose = ['panel'] as const;
 
 export const streamContract = defineContract({
   id: 'stream',
-  version: '2.0.0',
+  version: '2.1.0',
 
   events: {
-    online: { schema: Online, expose },
-    offline: { schema: Offline, expose },
-    follow: { schema: Follow, expose },
-    subscription: { schema: Subscription, expose },
-    giftSubscription: { schema: GiftSubscription, expose },
-    raid: { schema: Raid, expose },
-    support: { schema: Support, expose },
+    online: { schema: Online, expose, flow: { label: 'Stream started' } },
+    offline: { schema: Offline, expose, flow: { label: 'Stream ended' } },
+    follow: { schema: Follow, expose, flow: { label: 'New follower' } },
+    subscription: { schema: Subscription, expose, flow: { label: 'New subscription' } },
+    giftSubscription: {
+      schema: GiftSubscription,
+      expose,
+      flow: { label: 'Gifted subscriptions' },
+    },
+    raid: { schema: Raid, expose, flow: { label: 'Raid' } },
+    support: { schema: Support, expose, flow: { label: 'Support (bits, donations)' } },
     /** A connection was registered, replaced or went away. */
     connectionsChanged: { schema: z.object({}), expose },
   },
@@ -133,6 +137,14 @@ export const streamContract = defineContract({
       kind: 'query',
       output: z.record(ConnectionId, ConnectionStatus),
       expose: { panel: 'mod' },
+    },
+    /** Whether one connection is live right now; false for an unknown connection. */
+    isLive: {
+      kind: 'query',
+      input: z.object({ connection: ConnectionId }),
+      output: z.boolean(),
+      expose: { panel: 'mod' },
+      flow: { label: 'Stream is live' },
     },
   },
 

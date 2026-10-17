@@ -29,7 +29,8 @@ export const Counter = z.object({
 export type Counter = z.output<typeof Counter>;
 
 /** The input of every RPC that acts on one counter. */
-const CounterRef = z.object({ counter: z.string().min(1).max(64) });
+// choice() gives flows (and forms) a dropdown of the counters.
+const CounterRef = z.object({ counter: choice('counter.options').min(1).max(64) });
 
 export const counterNotFound = defineFailure({
   code: 'counter-not-found',
@@ -40,7 +41,7 @@ export const counterNotFound = defineFailure({
 export const counterContract = defineContract({
   id: 'counter',
   // Must equal the package.json version. A breaking change to this contract is a major bump.
-  version: '4.1.0',
+  version: '4.2.0',
 
   // Settings live in the contract, so the panel and the tests see their type. Give every field
   // a default: a fresh install starts without any stored settings.
@@ -51,8 +52,14 @@ export const counterContract = defineContract({
   events: {
     // A counter's value changed. Exposed to overlays too, so the OBS display updates live.
     changed: {
-      schema: z.object({ counter: z.string(), value: z.number().int(), by: z.string() }),
+      schema: z.object({
+        counter: choice('counter.options'),
+        value: z.number().int(),
+        by: z.string(),
+      }),
       expose: ['panel', 'overlay'],
+      // `flow` makes the event a flow trigger; `filter` lets a flow pick one counter.
+      flow: { label: 'Counter changed', filter: ['counter'] },
     },
     // Counters were created or removed, or the step changed. Lists refresh when this arrives,
     // and the overlay notices its counter is gone.
@@ -74,17 +81,20 @@ export const counterContract = defineContract({
       input: CounterRef,
       output: Counter.nullable(),
       expose: { panel: 'mod', overlay: true },
+      flow: { label: 'Counter' },
     },
     // Result: "not found" is an expected outcome the caller handles, not a crash.
     increment: {
       input: CounterRef,
       output: Result(z.object({ counter: Counter }), [counterNotFound]),
       expose: { panel: 'mod' },
+      flow: { label: 'Increment counter' },
     },
     reset: {
       input: CounterRef,
       output: Result(z.object({ counter: Counter }), [counterNotFound]),
       expose: { panel: 'mod' },
+      flow: { label: 'Reset counter' },
     },
     create: {
       input: z.object({ name: z.string().trim().min(1).max(40) }),

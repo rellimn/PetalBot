@@ -64,12 +64,8 @@ export interface TwitchChatMessage {
   readonly text: string;
   /** EventSub badge set ids, e.g. 'broadcaster', 'moderator', 'vip', 'subscriber', 'founder'. */
   readonly badges: readonly string[];
-  readonly reply?: {
-    readonly id: string;
-    readonly login: string;
-    readonly displayName: string;
-    readonly text: string;
-  };
+  /** The message this one replies to, with its author. */
+  readonly reply?: { readonly id: string; readonly text: string; readonly user: TwitchAccount };
 }
 
 export interface TwitchEventHandlers {
@@ -394,13 +390,17 @@ export const createTwurpleClient: TwitchClientFactory = (options) => {
           // Shared chat: messages from the other channels of the session are not this chat's.
           if (e.sourceBroadcasterId !== null && e.sourceBroadcasterId !== b) return;
           const reply =
-            e.parentMessageId === null
+            // Without the parent's author there is no user to name: no reply then.
+            e.parentMessageId === null || e.parentMessageUserId === null
               ? undefined
               : {
                   id: e.parentMessageId,
-                  login: e.parentMessageUserName ?? '',
-                  displayName: e.parentMessageUserDisplayName ?? '',
                   text: e.parentMessageText ?? '',
+                  user: account(
+                    e.parentMessageUserId,
+                    e.parentMessageUserName ?? '',
+                    e.parentMessageUserDisplayName ?? '',
+                  ),
                 };
           handlers.chatMessage({
             messageId: e.messageId,

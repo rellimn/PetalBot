@@ -426,21 +426,46 @@ describe('chat outbound', () => {
       ok: true,
     });
     await expect(
-      harness.call('chat.timeout', { target, userId: 'u1', seconds: 600, reason: 'spam' }),
+      harness.call('chat.timeout', { viewer: spammer, seconds: 600, reason: 'spam' }),
     ).resolves.toEqual({ ok: true });
     expect(remove).toHaveBeenCalledWith({ messageId: 'm1' });
     expect(timeout).toHaveBeenCalledWith({ userId: 'u1', seconds: 600, reason: 'spam' });
     expect(tap).not.toHaveBeenCalled();
     await expect(
       harness.call('chat.timeout', {
-        target: { connection: 'twitch:nope' },
-        userId: 'u1',
+        viewer: { ...spammer, connection: 'twitch:nope' },
         seconds: 1,
       }),
     ).resolves.toMatchObject({ ok: false, reason: 'not-found' });
     await harness.stop();
   });
+
+  it("times out the viewer's connection", async () => {
+    const timeout = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const harness = await connected({ timeout });
+    await expect(harness.call('chat.timeout', { viewer: spammer, seconds: 60 })).resolves.toEqual({
+      ok: true,
+    });
+    expect(timeout).toHaveBeenCalledWith({ userId: 'u1', seconds: 60 });
+    await harness.stop();
+  });
+
+  it('rejects a viewer whose platform differs from its connection', async () => {
+    const harness = await connected({ timeout: () => Promise.resolve({ ok: true as const }) });
+    await expect(
+      harness.call('chat.timeout', { viewer: { ...spammer, platform: 'youtube' }, seconds: 60 }),
+    ).rejects.toThrow(/platform/);
+    await harness.stop();
+  });
 });
+
+const spammer = {
+  id: 'u1',
+  login: 'mia',
+  displayName: 'Mia',
+  platform: 'twitch',
+  connection: 'twitch:robin',
+};
 
 describe('chat inbound', () => {
   it('emits pushed messages with the source taken from the provider key', async () => {

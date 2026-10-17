@@ -118,6 +118,19 @@ describe('stream', () => {
     await harness.stop();
   });
 
+  it('isLive answers per connection', async () => {
+    const harness = await connected({ live: true, since: 5 });
+    await expect(harness.call('stream.isLive', { connection: 'twitch:robin' })).resolves.toBe(true);
+    await expect(harness.call('stream.isLive', { connection: 'twitch:other' })).resolves.toBe(
+      false,
+    );
+    harness.provided.update({ ...twitch, live: false });
+    await expect(harness.call('stream.isLive', { connection: 'twitch:robin' })).resolves.toBe(
+      false,
+    );
+    await harness.stop();
+  });
+
   it('takes live status from update', async () => {
     const harness = await connected();
     harness.provided.update({ ...twitch, live: true, since: 7 });
