@@ -105,8 +105,9 @@ reload starts with fresh stores.
 
 | Component           | Props (besides the usual HTML ones)                                                                 |
 | ------------------- | --------------------------------------------------------------------------------------------------- |
-| `Button`            | `variant: 'primary' \| 'secondary' \| 'ghost' \| 'danger'`, `size: 'md' \| 'sm'`, `icon`, `loading` |
-| `IconButton`        | `label` (required, accessible name), `icon`, `variant`, `size`                                      |
+| `Button`            | `variant: 'primary' \| 'secondary' \| 'ghost' \| 'danger'`, `size: 'md' \| 'sm'`, `icon`, `loading`, `loadingDelay` (ms before the spinner shows; disabled at once), `feedback: 'subtle' \| 'bounce'` (bounce for repeated, additive quick actions whose result shows a moment later) |
+| `IconButton`        | `label` (required, accessible name), `icon`, `variant`, `size`, `feedback`                                      |
+| `ConfirmButton`     | `Button` props plus `confirmLabel`, `onConfirm`, `armedMs` (default 3000): a second click confirms; for quick, recoverable actions. Use `ConfirmDialog` for permanent ones |
 | `Card`              | `title`, `actions`, `children`: the panel's 8 px surface for widgets and sections                   |
 | `Badge`             | `tone: 'neutral' \| 'accent' \| 'success' \| 'warning' \| 'danger'`                                 |
 | `StatusDot`         | `tone: 'ok' \| 'idle' \| 'warning' \| 'danger'`, `label`, `pulse`                                   |
@@ -123,6 +124,8 @@ reload starts with fresh stores.
 | `Spinner`           | `size`, `label` (`null` hides it from screen readers)                                               |
 | `EmptyState`        | `title`, `action`                                                                                   |
 | `Numeric`           | tabular figures for numbers and timers                                                              |
+
+Every button dips slightly while pressed. Use `feedback="bounce"` only where a click's result isn't visible at once (it plays in full on every click); a spinner (`loading`, with `loadingDelay` for usually-fast actions) shows progress. No motion under reduced-motion settings.
 
 ## Tokens
 

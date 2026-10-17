@@ -1,12 +1,13 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { Star } from 'lucide-react';
 import { StrictMode, useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   Banner,
   Button,
   Checkbox,
+  ConfirmButton,
   ConfirmDialog,
   Field,
   IconButton,
@@ -45,6 +46,145 @@ describe('Button and IconButton', () => {
   it('names icon buttons by their label', () => {
     render(<IconButton label="Reload" icon={Star} />);
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+  });
+});
+
+describe('Button feedback', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  const spyAnimate = () =>
+    vi
+      .spyOn(HTMLElement.prototype, 'animate')
+      .mockImplementation(() => ({ cancel: vi.fn() }) as unknown as Animation);
+
+  it('bounces on every click when asked to', async () => {
+    const animate = spyAnimate();
+    render(<Button feedback="bounce">+1</Button>);
+    await userEvent.click(screen.getByRole('button', { name: '+1' }));
+    await userEvent.click(screen.getByRole('button', { name: '+1' }));
+    expect(animate).toHaveBeenCalledTimes(2);
+  });
+
+  it('bounces icon buttons too', async () => {
+    const animate = spyAnimate();
+    render(<IconButton label="Add" icon={Star} feedback="bounce" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(animate).toHaveBeenCalledOnce();
+  });
+
+  it('does not bounce by default or under reduced motion', async () => {
+    const animate = spyAnimate();
+    const { rerender } = render(<Button>Save</Button>);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(animate).not.toHaveBeenCalled();
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === '(prefers-reduced-motion: reduce)',
+          media: query,
+        }) as MediaQueryList,
+    );
+    rerender(<Button feedback="bounce">Save</Button>);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('still runs the caller onClick with feedback', async () => {
+    spyAnimate();
+    const onClick = vi.fn();
+    render(
+      <Button feedback="bounce" onClick={onClick}>
+        +1
+      </Button>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: '+1' }));
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('delays the spinner but disables at once', () => {
+    vi.useFakeTimers();
+    render(
+      <Button loading loadingDelay={300}>
+        Reset
+      </Button>,
+    );
+    const button = screen.getByRole('button', { name: 'Reset' });
+    expect(button).toHaveProperty('disabled', true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.querySelector('[class*="spinner"]')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(299);
+    });
+    expect(button.querySelector('[class*="spinner"]')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(button.querySelector('[class*="spinner"]')).not.toBeNull();
+  });
+});
+
+describe('ConfirmButton', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const renderReset = () => {
+    const onConfirm = vi.fn();
+    render(
+      <ConfirmButton confirmLabel="Confirm reset" onConfirm={onConfirm}>
+        Reset
+      </ConfirmButton>,
+    );
+    return onConfirm;
+  };
+
+  it('asks for a second click before confirming', () => {
+    vi.useFakeTimers();
+    const onConfirm = renderReset();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    const armed = screen.getByRole('button', { name: 'Confirm reset' });
+    expect(armed.dataset.variant).toBe('danger');
+    expect(onConfirm).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    fireEvent.click(armed);
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeTruthy();
+  });
+
+  it('ignores a second click right after arming', () => {
+    vi.useFakeTimers();
+    const onConfirm = renderReset();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Confirm reset' })).toBeTruthy();
+  });
+
+  it('disarms after the timeout, on blur and on Escape', () => {
+    vi.useFakeTimers();
+    const onConfirm = renderReset();
+    const button = screen.getByRole('button');
+    fireEvent.click(button);
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(button.textContent).toBe('Reset');
+    fireEvent.click(button);
+    expect(button.textContent).toBe('Confirm reset');
+    fireEvent.blur(button);
+    expect(button.textContent).toBe('Reset');
+    fireEvent.click(button);
+    fireEvent.keyDown(button, { key: 'Escape' });
+    expect(button.textContent).toBe('Reset');
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });
 

@@ -27,6 +27,8 @@ export { Badge, type Tone } from './components/Badge.tsx';
 export { Banner, type BannerProps } from './components/Banner.tsx';
 export { Button, type ButtonProps, type ButtonVariant } from './components/Button.tsx';
 export { Card, type CardProps } from './components/Card.tsx';
+export { ConfirmButton, type ConfirmButtonProps } from './components/ConfirmButton.tsx';
+export type { ButtonFeedback } from './components/feedback.ts';
 export {
   ConfirmDialog,
   Dialog,
