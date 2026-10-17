@@ -1,0 +1,36 @@
+import type { Sqlite } from '../storage/database.ts';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS petalbot_core_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+`;
+
+const MODS_MAY_EDIT = 'flows.modsMayEdit';
+
+/** Instance settings of the core itself (not of a plugin). */
+export class CoreSettings {
+  readonly #read;
+  readonly #write;
+
+  constructor(sqlite: Sqlite) {
+    sqlite.exec(SCHEMA);
+    this.#read = sqlite.prepare<[string], { value: string }>(
+      'SELECT value FROM petalbot_core_settings WHERE key = ?',
+    );
+    this.#write = sqlite.prepare<[string, string]>(
+      'INSERT INTO petalbot_core_settings (key, value) VALUES (?, ?) ' +
+        'ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+    );
+  }
+
+  /** Whether mods may edit flows and variables, or only view them (default). */
+  flowsModsMayEdit(): boolean {
+    return this.#read.get(MODS_MAY_EDIT)?.value === 'true';
+  }
+
+  setFlowsModsMayEdit(value: boolean): void {
+    this.#write.run(MODS_MAY_EDIT, String(value));
+  }
+}

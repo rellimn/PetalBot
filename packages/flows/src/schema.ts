@@ -383,3 +383,6 @@ function conditionSettings(condition: Condition, path: string): [string, Setting
     ];
   });
 }
+
+/** How a finished run went; `running` while it is in memory. */
+export type RunStatus = 'done' | 'outcome' | 'error' | 'unfinished';
