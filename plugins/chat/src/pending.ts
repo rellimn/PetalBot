@@ -8,6 +8,7 @@
 import type { z } from 'zod';
 import type { PendingCall } from '@petalbot/ui-sdk';
 import type { RecentMessage, SendResult, chatContract } from './contract.ts';
+import { RECENT_LIMIT } from './limits.ts';
 
 export type SendInput = z.input<typeof chatContract.rpc.send.input>;
 
@@ -38,7 +39,8 @@ function isEcho(
   if (call.output?.ok === true) return message.id === call.output.messageId;
   return (
     message.fromBot &&
-    message.text === call.input.text &&
+    // The server trims the text before sending, so the echo carries the trimmed one.
+    message.text === call.input.text.trim() &&
     message.timestamp >= call.startedAt - CLOCK_SKEW_MS
   );
 }
@@ -57,13 +59,24 @@ export function localMessages(
     if (call.status !== 'failed' && recent.some((message) => isEcho(message, call, connection))) {
       continue;
     }
+    // A full list may have pushed the echo out already (a busy chat): once everything it holds
+    // is newer than the send, a confirmed send would only come back at the old end.
+    const oldest = recent[0];
+    if (
+      call.status === 'done' &&
+      recent.length >= RECENT_LIMIT &&
+      oldest !== undefined &&
+      oldest.timestamp > call.startedAt
+    ) {
+      continue;
+    }
     const bot = recent.findLast(
       (message) => message.fromBot && message.source.connection === connection,
     );
     shown.push({
       key: call.id,
       connection,
-      text: call.input.text,
+      text: call.input.text.trim(),
       timestamp: call.startedAt,
       state: call.status === 'failed' ? 'failed' : call.slow ? 'slow' : 'sending',
       author: bot?.user.displayName,

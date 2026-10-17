@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { PendingCall } from '@petalbot/ui-sdk';
 import { localMessages, type SendInput } from '../src/pending.ts';
 import type { RecentMessage, SendResult } from '../src/contract.ts';
+import { RECENT_LIMIT } from '../src/limits.ts';
 import { message } from './fixtures.ts';
 
 const recent = (id: string, overrides: Partial<RecentMessage> = {}): RecentMessage => ({
@@ -86,5 +87,22 @@ describe('localMessages', () => {
     expect(
       localMessages([], [call({ input: { target: { platform: 'twitch' }, text: 'hello' } })]),
     ).toEqual([]);
+  });
+
+  it('matches the echo of a text the server trimmed', () => {
+    const echo = recent('m9', { text: 'hello', fromBot: true, timestamp: 10_050 });
+    const padded = call({ input: { target: { connection: 'twitch:robin' }, text: ' hello ' } });
+    expect(localMessages([echo], [padded])).toEqual([]);
+    expect(localMessages([], [padded]).map((local) => local.text)).toEqual(['hello']);
+  });
+
+  it('hides a done send once its echo has scrolled out of a full list', () => {
+    const full = Array.from({ length: RECENT_LIMIT }, (_, n) =>
+      recent(`m${String(n)}`, { timestamp: 20_000 + n }),
+    );
+    const done = call({ status: 'done', output: { ok: true, messageId: 'gone' } });
+    expect(localMessages(full, [done])).toEqual([]);
+    // A list that isn't full still holds everything since the send: the echo is just late.
+    expect(localMessages(full.slice(1), [done])).toHaveLength(1);
   });
 });
