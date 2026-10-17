@@ -55,6 +55,8 @@ export function ConfirmButton({
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') setArmedAt(null);
+        // A held key repeats the activation, which would arm and confirm in one press.
+        if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
         onKeyDown?.(event);
       }}
     >

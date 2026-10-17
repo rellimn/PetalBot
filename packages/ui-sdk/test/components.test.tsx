@@ -168,6 +168,15 @@ describe('ConfirmButton', () => {
     expect(screen.getByRole('button', { name: 'Confirm reset' })).toBeTruthy();
   });
 
+  it('ignores a held Enter key', () => {
+    renderReset();
+    const button = screen.getByRole('button');
+    // fireEvent returns false when the default action (the button's activation) was prevented.
+    expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(button, { key: ' ', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+  });
+
   it('disarms after the timeout, on blur and on Escape', () => {
     vi.useFakeTimers();
     const onConfirm = renderReset();

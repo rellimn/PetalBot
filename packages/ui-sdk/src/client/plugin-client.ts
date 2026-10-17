@@ -415,6 +415,9 @@ function mutationHandle<Input, Output>(
     const connection = useConnection();
     const queryClient = useQueryClient();
     return useTanstackMutation<Output, ClientError, Input, Context>({
+      // The connection queues calls while it is offline and sends them once it is back;
+      // TanStack's own pause (navigator.onLine) would hide the call from usePending meanwhile.
+      networkMode: 'always',
       mutationFn: async (input) => {
         const tracked = trackCall(queryClient, name, input);
         try {

@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -70,6 +71,7 @@ const lastBuy = (socket: FakeSocket) =>
 
 afterEach(() => {
   vi.useRealTimers();
+  onlineManager.setOnline(true);
 });
 
 describe('usePending', () => {
@@ -228,5 +230,21 @@ describe('usePending', () => {
     });
     await answer;
     expect(lines()).toEqual([]);
+  });
+
+  it('lists and sends a call while the browser reports offline', async () => {
+    // The connection queues calls itself; TanStack must not hold them back unseen.
+    const { socket } = renderWithPetal(
+      <>
+        <BuyButton />
+        <Calls label="calls" />
+      </>,
+    );
+    onlineManager.setOnline(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Buy a' }));
+    await waitFor(() => {
+      expect(lines()).toEqual(['a pending quick - -']);
+    });
+    expect(lastBuy(socket)).toHaveLength(1);
   });
 });
