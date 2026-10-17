@@ -1,5 +1,5 @@
 import { unwatchFile, watchFile, type Stats } from 'node:fs';
-import { access, readdir } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Logger } from '@petalbot/sdk';
 import { BUILD_MARKER } from './loader/build-info.ts';
@@ -11,6 +11,8 @@ export { BUILD_MARKER } from './loader/build-info.ts';
 export interface ReloadablePlugin {
   readonly id: string;
   readonly dir: string;
+  /** The package version the manager knows (from the last scan). */
+  readonly version: string;
   readonly state: PluginState;
   readonly enabled: boolean;
 }
@@ -58,6 +60,8 @@ export interface DevReloaderOptions {
   readonly exists?: (file: string) => Promise<boolean>;
   /** How often the roots are listed. Default 1000 ms. */
   readonly scanIntervalMs?: number;
+  /** The version in a plugin folder's package.json, if readable. Default: reads it. */
+  readonly readVersion?: (dir: string) => Promise<string | undefined>;
 }
 
 const listFoldersOf = async (root: string): Promise<readonly string[]> => {
@@ -68,6 +72,16 @@ const listFoldersOf = async (root: string): Promise<readonly string[]> => {
       .map((entry) => entry.name);
   } catch {
     return [];
+  }
+};
+
+const packageVersion = async (dir: string): Promise<string | undefined> => {
+  try {
+    const json = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as unknown;
+    const version = (json as { version?: unknown } | null)?.version;
+    return typeof version === 'string' ? version : undefined;
+  } catch {
+    return undefined;
   }
 };
 
@@ -86,6 +100,7 @@ export class DevReloader {
   readonly #manager: ReloadTarget;
   readonly #logger: Logger;
   readonly #watch: FileWatch;
+  readonly #readVersion: (dir: string) => Promise<string | undefined>;
   readonly #debounceMs: number;
   readonly #watched = new Map<string, { readonly dir: string; readonly stop: () => void }>();
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -106,6 +121,7 @@ export class DevReloader {
     this.#manager = options.manager;
     this.#logger = options.logger;
     this.#watch = options.watch ?? watchByPolling;
+    this.#readVersion = options.readVersion ?? packageVersion;
     this.#debounceMs = options.debounceMs ?? 200;
     this.#roots = options.roots ?? [];
     this.#listFolders = options.listFolders ?? listFoldersOf;
@@ -219,7 +235,7 @@ export class DevReloader {
       this.#pending.add(pluginId);
       return;
     }
-    const info = this.#manager.list().find((plugin) => plugin.id === pluginId);
+    let info = this.#manager.list().find((plugin) => plugin.id === pluginId);
     if (!info || !this.#watched.has(pluginId)) return;
     // Mid-transition (starting, stopping, or stopped for a dependency's restart while enabled):
     // try again once it settled instead of dropping the new build.
@@ -233,6 +249,13 @@ export class DevReloader {
     }
     this.#inFlight.add(pluginId);
     try {
+      // A bumped package version is only read by a scan, and the new contract must match it.
+      const version = await this.#readVersion(info.dir);
+      if (version !== undefined && version !== info.version) {
+        await this.#manager.rescan();
+        info = this.#manager.list().find((plugin) => plugin.id === pluginId);
+        if (!info) return;
+      }
       if (info.state === 'running') {
         await this.#manager.reload(pluginId);
         this.#logger.info('Reloaded a rebuilt plugin', { plugin: pluginId });

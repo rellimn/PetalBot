@@ -5,12 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BUILD_MARKER,
   DevReloader,
+  type DevReloaderOptions,
   watchByPolling,
   type FileWatch,
   type ReloadablePlugin,
   type ReloadTarget,
 } from '../src/dev-reloader.ts';
 import { createMemoryLogger, type LogEntry } from './helpers.ts';
+
+/** No package.json to read unless a test hands one in (real file reads outrun fake timers). */
+const reloaderOf = (options: DevReloaderOptions): DevReloader =>
+  new DevReloader({ readVersion: () => Promise.resolve(undefined), ...options });
 
 function fakeWatch() {
   const watched = new Map<string, () => void>();
@@ -91,7 +96,7 @@ const plugin = (
   id: string,
   state: ReloadablePlugin['state'] = 'running',
   enabled = true,
-): ReloadablePlugin => ({ id, dir: `/srv/plugins/${id}`, state, enabled });
+): ReloadablePlugin => ({ id, dir: `/srv/plugins/${id}`, version: '1.0.0', state, enabled });
 
 describe('DevReloader', () => {
   beforeEach(() => {
@@ -104,7 +109,7 @@ describe('DevReloader', () => {
   it('reloads a running plugin once after its build marker changes', async () => {
     const files = fakeWatch();
     const manager = fakeManager([plugin('counter')]);
-    const reloader = new DevReloader({
+    const reloader = reloaderOf({
       manager: manager.target,
       logger: createMemoryLogger(),
       watch: files.watch,
@@ -120,10 +125,43 @@ describe('DevReloader', () => {
     reloader.stop();
   });
 
+  it('rescans before reloading a plugin whose package version changed', async () => {
+    const files = fakeWatch();
+    const plugins = [plugin('counter')];
+    const manager = fakeManager(plugins);
+    const order: string[] = [];
+    const reloader = reloaderOf({
+      manager: {
+        ...manager.target,
+        rescan: () => {
+          order.push('rescan');
+          plugins[0] = { ...plugin('counter'), version: '1.1.0' };
+          return Promise.resolve();
+        },
+        reload: (id) => {
+          order.push(`reload ${id}@${String(plugins[0]?.version)}`);
+          return Promise.resolve();
+        },
+      },
+      logger: createMemoryLogger(),
+      watch: files.watch,
+      readVersion: (dir) => Promise.resolve(dir === '/srv/plugins/counter' ? '1.1.0' : undefined),
+    });
+    reloader.start();
+    files.touch('/srv/plugins/counter');
+    await vi.advanceTimersByTimeAsync(250);
+    expect(order).toEqual(['rescan', 'reload counter@1.1.0']);
+    // The same version again: no rescan.
+    files.touch('/srv/plugins/counter');
+    await vi.advanceTimersByTimeAsync(250);
+    expect(order).toEqual(['rescan', 'reload counter@1.1.0', 'reload counter@1.1.0']);
+    reloader.stop();
+  });
+
   it('restarts enabled plugins that failed and leaves disabled ones alone', async () => {
     const files = fakeWatch();
     const manager = fakeManager([plugin('broken', 'failed'), plugin('off', 'disabled', false)]);
-    const reloader = new DevReloader({
+    const reloader = reloaderOf({
       manager: manager.target,
       logger: createMemoryLogger(),
       watch: files.watch,
@@ -140,7 +178,7 @@ describe('DevReloader', () => {
   it('follows rescans and stops watching on stop', async () => {
     const files = fakeWatch();
     const manager = fakeManager([plugin('counter')]);
-    const reloader = new DevReloader({
+    const reloader = reloaderOf({
       manager: manager.target,
       logger: createMemoryLogger(),
       watch: files.watch,
@@ -162,7 +200,7 @@ describe('DevReloader', () => {
     const manager = fakeManager([plugin('counter')]);
     manager.failReloads();
     const entries: LogEntry[] = [];
-    const reloader = new DevReloader({
+    const reloader = reloaderOf({
       manager: manager.target,
       logger: createMemoryLogger(entries),
       watch: files.watch,
@@ -201,6 +239,31 @@ describe('watchByPolling', () => {
   });
 });
 
+describe('DevReloader with real files', () => {
+  it("reads the version from the plugin's package.json", async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'petalbot-version-'));
+    await writeFile(join(dir, 'package.json'), '{"name":"counter","version":"1.1.0"}');
+    const files = fakeWatch();
+    const manager = fakeManager([{ ...plugin('counter'), dir }]);
+    const reloader = new DevReloader({
+      manager: manager.target,
+      logger: createMemoryLogger(),
+      watch: files.watch,
+      debounceMs: 0,
+    });
+    reloader.start();
+    files.touch(dir);
+    await vi.waitFor(
+      () => {
+        expect(manager.reloaded).toEqual(['counter']);
+      },
+      { timeout: 3000, interval: 20 },
+    );
+    expect(manager.rescans).toBe(1);
+    reloader.stop();
+  });
+});
+
 describe('DevReloader during transitions', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -213,7 +276,7 @@ describe('DevReloader during transitions', () => {
     const plugins = [plugin('counter', 'starting'), plugin('fan', 'disabled', true)];
     const manager = fakeManager(plugins);
     const files = fakeWatch();
-    const reloader = new DevReloader({
+    const reloader = reloaderOf({
       manager: manager.target,
       logger: createMemoryLogger(),
       watch: files.watch,
@@ -240,7 +303,7 @@ describe('DevReloader during transitions', () => {
       });
     };
     const files = fakeWatch();
-    const reloader = new DevReloader({
+    const reloader = reloaderOf({
       manager: manager.target,
       logger: createMemoryLogger(),
       watch: files.watch,
@@ -277,7 +340,7 @@ describe('DevReloader during transitions', () => {
     const files = fakeWatch();
     const manager = fakeManager([plugin('counter')]);
     const roots = folders(['counter']);
-    const reloader = new DevReloader({
+    const reloader = reloaderOf({
       manager: manager.target,
       logger: createMemoryLogger(),
       watch: files.watch,
@@ -303,7 +366,7 @@ describe('DevReloader during transitions', () => {
     const files = fakeWatch();
     const manager = fakeManager([]);
     const roots = folders([]);
-    const reloader = new DevReloader({
+    const reloader = reloaderOf({
       manager: manager.target,
       logger: createMemoryLogger(),
       watch: files.watch,
@@ -323,7 +386,7 @@ describe('DevReloader during transitions', () => {
     const files = fakeWatch();
     const manager = fakeManager([]);
     const roots = folders(['quotes']);
-    const reloader = new DevReloader({
+    const reloader = reloaderOf({
       manager: manager.target,
       logger: createMemoryLogger(),
       watch: files.watch,
@@ -348,7 +411,7 @@ describe('DevReloader during transitions', () => {
     const roots = folders(['quotes']);
     roots.build('/srv/plugins/quotes');
     const entries: LogEntry[] = [];
-    const reloader = new DevReloader({
+    const reloader = reloaderOf({
       manager: manager.target,
       logger: createMemoryLogger(entries),
       watch: files.watch,
