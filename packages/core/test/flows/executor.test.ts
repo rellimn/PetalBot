@@ -601,6 +601,24 @@ describe('executeFlow', () => {
     expect(variables.read(hugs.id, mia)).toBe(0);
   });
 
+  it('never writes the global value of a per-viewer variable', async () => {
+    const { run, variables } = setup();
+    const result = await run(
+      flow([
+        {
+          id: 'sv01',
+          name: 'Set',
+          type: 'setVariable',
+          variable: hugs.id,
+          viewer: { kind: 'value', expr: 'message.replyTo.user', ifMissing: 'empty' },
+          value: fixed(3),
+        },
+      ]),
+    );
+    expect(result.status).toBe('unfinished');
+    expect(variables.read(hugs.id)).toBe(0);
+  });
+
   it('records resolved inputs and outputs in the trace', async () => {
     const { run } = setup(sent);
     const result = await run(flow([send('hi {user.displayName}')]));

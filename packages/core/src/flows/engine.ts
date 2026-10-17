@@ -92,6 +92,15 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+function isFromBot(payload: unknown): boolean {
+  return (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'fromBot' in payload &&
+    payload.fromBot === true
+  );
+}
+
 export class FlowEngine {
   readonly #kernel: Kernel;
   readonly #manager: PluginManager;
@@ -110,7 +119,10 @@ export class FlowEngine {
   readonly #queues = new Map<string, Queued[]>();
   readonly #running = new Set<Promise<void>>();
   readonly #controllers = new Set<AbortController>();
-  readonly #schedules = new Map<string, ReturnType<typeof setInterval>>();
+  readonly #schedules = new Map<
+    string,
+    { timer: ReturnType<typeof setInterval>; minutes: number }
+  >();
   readonly #runListeners = new Set<(run: RunSummary) => void>();
   readonly #changeListeners = new Set<() => void>();
   readonly #disposers: (() => void)[] = [];
@@ -171,8 +183,10 @@ export class FlowEngine {
     this.#stopped = true;
     for (const dispose of this.#disposers.splice(0)) dispose();
     if (this.#refreshTimer !== undefined) clearTimeout(this.#refreshTimer);
-    for (const timer of this.#schedules.values()) clearInterval(timer);
+    for (const armed of this.#schedules.values()) clearInterval(armed.timer);
     this.#schedules.clear();
+    const dropped = [...this.#queues.values()].reduce((sum, queue) => sum + queue.length, 0);
+    if (dropped > 0) this.#logger.warn('Dropped queued flow runs on shutdown', { runs: dropped });
     this.#queues.clear();
     for (const controller of this.#controllers) controller.abort();
     this.#runs.interruptRunning();
@@ -299,6 +313,9 @@ export class FlowEngine {
 
   #onEvent(envelope: EventEnvelope): void {
     if (envelope.name === STREAM_ONLINE) this.#resetOnLive();
+    // The bot's own messages come back from the platform as new events: never react to them,
+    // or a flow that replies would answer itself forever.
+    if (isFromBot(envelope.payload)) return;
     for (const stored of this.#enabled) {
       const trigger = stored.flow.trigger;
       if (trigger?.type !== 'event' || trigger.event !== envelope.name) continue;
@@ -350,19 +367,27 @@ export class FlowEngine {
     }
   }
 
+  /** Keeps the timers of unchanged schedules, so saving one flow doesn't restart the others. */
   #armSchedules(): void {
-    for (const timer of this.#schedules.values()) clearInterval(timer);
-    this.#schedules.clear();
-    if (this.#stopped) return;
-    for (const stored of this.#enabled) {
-      const trigger = stored.flow.trigger;
-      if (trigger?.type !== 'schedule') continue;
-      const flowId = stored.flow.id;
+    const wanted = new Map<string, number>();
+    if (!this.#stopped) {
+      for (const stored of this.#enabled) {
+        const trigger = stored.flow.trigger;
+        if (trigger?.type === 'schedule') wanted.set(stored.flow.id, trigger.everyMinutes);
+      }
+    }
+    for (const [flowId, armed] of this.#schedules) {
+      if (wanted.get(flowId) === armed.minutes) continue;
+      clearInterval(armed.timer);
+      this.#schedules.delete(flowId);
+    }
+    for (const [flowId, minutes] of wanted) {
+      if (this.#schedules.has(flowId)) continue;
       const timer = setInterval(() => {
         void this.#tick(flowId);
-      }, trigger.everyMinutes * 60_000);
+      }, minutes * 60_000);
       timer.unref();
-      this.#schedules.set(flowId, timer);
+      this.#schedules.set(flowId, { timer, minutes });
     }
   }
 
@@ -514,6 +539,27 @@ export class FlowEngine {
       });
       this.#prune();
       this.#announce(runId);
+    } catch (error) {
+      // Never leave the row "running": end it as an error, as far as the store lets us.
+      if (this.#stopped) throw error;
+      this.#logger.error('Flow run failed in the engine', {
+        flow: flow.id,
+        run: runId,
+        error: errorMessage(error),
+      });
+      try {
+        this.#runs.finish(runId, {
+          status: 'error',
+          summary: `Error: ${errorMessage(error)}`,
+          record: { flow, actor },
+        });
+        this.#announce(runId);
+      } catch (inner) {
+        this.#logger.error('Recording a failed flow run failed', {
+          run: runId,
+          error: errorMessage(inner),
+        });
+      }
     } finally {
       clearTimeout(deadline);
       this.#controllers.delete(controller);

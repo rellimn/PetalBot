@@ -641,6 +641,10 @@ class Checker {
       rightType === undefined ? undefined : field(loosen(rightType), 'Value'),
       env,
     );
+    if (check.op === 'matches' && check.right.kind !== 'fixed') {
+      // A pattern from a value could come from a viewer, and some patterns take forever.
+      report('Type the pattern in; it can not come from a value', `${path}.right`);
+    }
     if (
       check.op === 'matches' &&
       check.right.kind === 'fixed' &&

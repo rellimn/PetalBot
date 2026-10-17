@@ -15,6 +15,9 @@ export function sameValue(left: unknown, right: unknown): boolean {
   return left === right;
 }
 
+/** Characters of a text a `matches` check looks at. */
+export const MAX_MATCH_TEXT = 1000;
+
 export function isSet(value: unknown): boolean {
   return value !== undefined && value !== null && value !== '';
 }
@@ -42,7 +45,8 @@ export function evaluateCheck(op: Operator, left: unknown, right: unknown): bool
     case 'startsWith':
       return text(left).startsWith(text(right));
     case 'matches':
-      return new RegExp(String(right), 'i').test(String(left));
+      // Long texts make slow patterns slower: only the first 1000 characters are matched.
+      return new RegExp(String(right), 'i').test(String(left).slice(0, MAX_MATCH_TEXT));
     case 'multipleOf': {
       const divisor = Number(right);
       return divisor !== 0 && Number(left) % divisor === 0;

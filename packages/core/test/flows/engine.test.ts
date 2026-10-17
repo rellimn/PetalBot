@@ -552,6 +552,61 @@ describe('FlowEngine', () => {
     expect(prune).toHaveBeenCalledWith({ perFlow: 200, maxAgeMs: 30 * 24 * 60 * 60 * 1000 });
   });
 
+  it("never starts runs for the bot's own chat messages", async () => {
+    const t = await setup();
+    await t.engine.start();
+    const stored = t.add(onChat([send('echo')]));
+    t.chatMessage('hello', { fromBot: true });
+    await t.settle();
+    expect(t.runs.list(stored.id, { limit: 5 })).toEqual([]);
+  });
+
+  it('keeps other schedules running when a flow is saved', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const t = await setup();
+    await t.engine.start();
+    t.add(flow({ type: 'schedule', everyMinutes: 5, onlyWhileLive: false }, [send('tick')]));
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    t.add(onChat([send('other')]));
+    await vi.advanceTimersByTimeAsync(60_000);
+    await t.settle();
+    expect(t.sent.map((s) => s.text)).toEqual(['tick']);
+  });
+
+  it('ends a run as an error when finishing it throws', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const stored = t.add(onChat([send('x')]));
+    vi.spyOn(t.runs, 'finish').mockImplementationOnce(() => {
+      throw new Error('disk full');
+    });
+    t.chatMessage('hi');
+    await t.settle();
+    expect(t.runs.list(stored.id, { limit: 1 })).toMatchObject([
+      { status: 'error', summary: 'Error: disk full' },
+    ]);
+  });
+
+  it('logs dropped queued triggers on shutdown; the waiting run is interrupted at the next start', async () => {
+    const t = await setup({ manualSleep: true });
+    await t.engine.start();
+    const stored = t.add(onChat([wait(1)], { oneAtATime: true }));
+    for (let n = 0; n < 3; n += 1) t.chatMessage(String(n));
+    await t.kernel.idle();
+    await vi.waitFor(() => {
+      expect(t.gate.sleeps).toHaveLength(1);
+    });
+    await t.engine.stop();
+    expect(
+      t.entries.some(
+        (e) => e.message === 'Dropped queued flow runs on shutdown' && e.data.runs === 2,
+      ),
+    ).toBe(true);
+    expect(t.runs.list(stored.id, { limit: 5 })).toMatchObject([
+      { status: 'unfinished', summary: 'Interrupted by restart' },
+    ]);
+  });
+
   it('tells run listeners about start and finish', async () => {
     const t = await setup();
     await t.engine.start();

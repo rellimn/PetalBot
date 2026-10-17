@@ -367,7 +367,8 @@ export function expressionsOf(template: Template): Expr[] {
   return found;
 }
 
-function callValue(expr: CallExpr): unknown {
+/** The value of a built-in function: a number for `random`, text otherwise. */
+export function callValue(expr: CallExpr): unknown {
   switch (expr.fn) {
     case 'random': {
       const [low, high] = expr.args.map((arg) => Number(arg.value)) as [number, number];

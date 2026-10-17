@@ -500,6 +500,15 @@ class Run {
       }
       const resolved = await this.#resolve(block.viewer, undefined, frame, cache, entry);
       if (!resolved.ok) return this.#fail(block, settingFailure(resolved), frame, entry);
+      // Never fall back to the global value of a per-viewer variable.
+      if (resolved.value === undefined || resolved.value === null) {
+        return this.#fail(
+          block,
+          { reason: 'not-found', code: 'missing-value', message: 'The viewer is missing' },
+          frame,
+          entry,
+        );
+      }
       viewer = resolved.value as ViewerKey;
     }
     try {

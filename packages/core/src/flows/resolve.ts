@@ -3,6 +3,7 @@
  * read when the step that mentions it runs, once per step (the cache), never re-parsed.
  */
 import {
+  callValue,
   defaultExpr,
   formatValue,
   parseExpr,
@@ -134,8 +135,10 @@ export async function resolveSetting(
       if (!parsed.ok) return { ok: false, error: parsed.errors.map((e) => e.message).join('; ') };
       const expr = parsed.expr;
       if (expr.kind === 'call') {
-        const rendered = renderTemplate({ parts: [expr] }, () => MISSING);
-        return { ok: true, value: coerce(rendered.text, field?.type), warnings: [] };
+        // Typed like the checker types it: random is a number unless formatted.
+        const raw =
+          expr.formats.length > 0 ? formatValue(callValue(expr), expr.formats) : callValue(expr);
+        return { ok: true, value: coerce(raw, field?.type), warnings: [] };
       }
       const resolved = await resolvePath(expr, scope, cache);
       const formatted = (value: unknown) =>

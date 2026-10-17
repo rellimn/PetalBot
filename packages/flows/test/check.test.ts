@@ -232,6 +232,36 @@ describe('normalizeFlow', () => {
     expect(errors(stored)[0]?.message).toMatch(/^Invalid pattern/);
   });
 
+  it('only takes typed-in patterns', () => {
+    const stored = flow({
+      blocks: [
+        {
+          id: 'if01',
+          name: 'If',
+          type: 'if',
+          condition: {
+            match: 'all',
+            not: false,
+            items: [
+              {
+                left: value('message.text'),
+                op: 'matches',
+                right: value('message.text'),
+                not: false,
+              },
+            ],
+          },
+          then: [],
+          else: [],
+          onFailure: { mode: 'stop' },
+        },
+      ],
+    });
+    expect(errors(stored)).toMatchObject([
+      { message: 'Type the pattern in; it can not come from a value' },
+    ]);
+  });
+
   it('reports operators that do not fit the type', () => {
     const stored = flow({
       blocks: [

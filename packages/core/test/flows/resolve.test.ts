@@ -205,6 +205,17 @@ describe('resolveSetting', () => {
     });
   });
 
+  it('passes random numbers as numbers', async () => {
+    const { scope: s } = scope();
+    const field = {
+      type: { kind: 'number', integer: true },
+      optional: false,
+      label: 'Amount',
+    } as const;
+    const result = await resolveSetting(value('random 1 100'), field, s, fresh());
+    expect(result.ok && typeof result.value).toBe('number');
+  });
+
   it('turns numbers into text where text is expected', async () => {
     const { scope: s } = scope();
     const field = { type: { kind: 'text' }, optional: false, label: 'Text' } as const;
