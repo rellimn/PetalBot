@@ -99,3 +99,15 @@ that same `providerError` at the bridge. Rate limiting and reply fallback remain
 The panel explicitly presents vetoes and stale connections with contextual copy and retains the
 draft on failure; other variants use category fallbacks. Diagnostics are never automatic UI copy.
 Chat is contract/package `3.0.0`, targeting `petalbot.apiVersion: 3`.
+
+## Flow blocks
+
+| Block                               | Kind    | Notes                                                                                                                          |
+| ----------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Chat message (`chat.message`)       | trigger | `user` (a Viewer), `connection`, `message.*`. Skip `message.fromBot` messages in an If when the bot shouldn't react to itself. |
+| Send chat message (`chat.send`)     | step    | `target` defaults to the trigger's connection.                                                                                 |
+| Reply in chat (`chat.reply`)        | step    | `to` defaults to the trigger's message.                                                                                        |
+| Delete chat message (`chat.delete`) | step    | Bind `messageId` to `message.id`.                                                                                              |
+| Time out viewer (`chat.timeout`)    | step    | `viewer` defaults to the trigger's `user`.                                                                                     |
+
+`broadcast`, `connections` and `recent` are not flow blocks (their outputs don't fit flows).

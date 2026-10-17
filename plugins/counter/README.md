@@ -77,3 +77,9 @@ Contract/package `4.0.0` targets API 2. `increment`, `reset` and `remove` select
 `counterNotFound` definition: `{ ok: false, reason: 'not-found', error: { code:
 'counter-not-found', counterId }, message? }`. Diagnostics are optional. The shared client
 presenter says `This counter no longer exists.`; it never exposes diagnostic prose.
+
+## Flow blocks
+
+Trigger Counter changed (`counter.changed`, filter: which counter), steps Increment counter and
+Reset counter, value Counter (`counter.get`, missing for a deleted counter). The `counter` fields
+use `choice('counter.options')`, so the editor offers a dropdown and import re-binds counters.

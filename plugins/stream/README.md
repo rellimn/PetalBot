@@ -50,3 +50,12 @@ A connection exists as long as its provider does, and survives a restart of `str
 
 The **Activity** widget (`mod`) shows whether each connection is live and the latest events,
 live.
+
+## Flow blocks
+
+Triggers: Stream started (`stream.online`), Stream ended (`offline`), New follower (`follow`), New
+subscription (`subscription`), Gifted subscriptions (`giftSubscription`), Raid (`raid`) and Support
+(`support`). Each gives `connection` and its payload under its own name (`raid.from` is a Viewer).
+Value: Stream is live (`stream.isLive`), whose `connection` defaults to the trigger's. The core
+resets variables marked "reset when the stream goes live" on `stream.online`, and "On a schedule,
+only while live" asks `stream.status`.

@@ -725,7 +725,55 @@ before running hooks for an operation the provider can't do.
   or mid-test `const conn = harness.addProvider(slot, key, { info, methods })`, which returns the
   handle to `push`, `update` and `dispose` with (see `plugins/chat/test`).
 
-## 13. Glossary
+## 13. Flow blocks
+
+Flows (built in the panel, run by the core) use what plugins mark in their contract. There is no
+new primitive: a step is an RPC you already wrote and tested.
+
+```ts
+events: {
+  // A trigger. `filter` names top-level payload fields a flow can pin ("only this counter").
+  changed: { schema: Changed, flow: { label: 'Counter changed', filter: ['counter'] } },
+},
+rpc: {
+  // A mutation is a step; its success fields are what later steps can use.
+  increment: { input: CounterRef, output: Result(...), flow: { label: 'Increment counter' } },
+  // A query is a value, used inline in templates, checks and settings.
+  get: { kind: 'query', input: CounterRef, output: Counter.nullable(), flow: { label: 'Counter' } },
+},
+```
+
+- **Mark only what a flow should do.** Plumbing (`chat.ingest`) and dangerous admin actions
+  (disconnecting an account, deleting data) get no `flow`. `flow` is the grant: the engine calls
+  a marked RPC regardless of `expose`, which is for browsers.
+- **Labels.** `flow.label` names the block. Field labels come from `.describe()` on the schema,
+  else from the key (`newBalance` -> "New balance").
+- **People are Viewers.** An input that acts on a person takes the SDK's `Viewer` (a platform user
+  plus `platform` and `connection`); flows bind it to the trigger's `user` by default
+  (`chat.timeout({ viewer, seconds })`). In an event payload with a `source`, every user-shaped
+  field (`id`, `login`, `displayName`) becomes a Viewer for flows, so `raid.from` works too.
+  Users are recognized by shape, so don't give other objects that shape.
+- **Channels.** `ConnectionId` and `Target` inputs default to the trigger's connection.
+- **Pickers.** A `choice('<own rpc>')` field in an event payload or an RPC input gets a dropdown in
+  the editor and is listed (and re-bound) on import, like in settings.
+- **Atomic steps.** "Deduct 100 if they have it" is one step that succeeds or fails. Flows never
+  check-then-act on your data; that races.
+- **`retryable: true`** promises that a `rate-limited` failure of the whole RPC changed nothing.
+  Only then do flows offer "Retry up to N times". Steps that must not double-apply should be
+  idempotent: a timed-out step may still complete.
+- **Failures.** Return `Result` failures with honest reasons: `not-found`, `forbidden`,
+  `unsupported` and `custom` read as expected outcomes, `platform-error` and `rate-limited` (and
+  anything thrown) as errors in the run log.
+- **Versions.** Flows remember each block's contract major. A major bump or removing a mark
+  switches the flows that use it off ("Needs attention"); a stopped plugin doesn't.
+- **Who called.** Flow calls arrive with `caller: 'core'`, the viewer (or the flow) as `actor` and
+  `via: { kind: 'flow', flowId, name, runId }`.
+
+Which blocks the domains offer: [chat](../plugins/chat/README.md#flow-blocks),
+[stream](../plugins/stream/README.md#flow-blocks), [counter](../plugins/counter/README.md#flow-blocks).
+Templates and the type language: [packages/flows](../packages/flows/README.md).
+
+## 14. Glossary
 
 - **Actor:** who caused a call or an event: a panel user, an overlay, a plugin, a chat viewer or a
   flow. RPC implementations get it as `actor` (`who` is its display label); it travels along

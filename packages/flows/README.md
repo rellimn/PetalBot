@@ -1,0 +1,33 @@
+# @petalbot/flows
+
+What the core's flow engine and the panel's flow editor share. Isomorphic: zod and `@petalbot/sdk` only.
+Plugins never import it; they mark contract members instead ([guide](../../docs/plugin-guide.md#13-flow-blocks)).
+
+| File                        | What                                                                                                                                                                  |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `types.ts`                  | The flow type language (`text`, `number`, `yesno`, `viewer`, `connection`, `target`, `list`, `object`, `unsupported`) derived from zod schemas, labels, `assignable`. |
+| `catalog.ts`                | `buildCatalog(contracts)`: the triggers, steps and values plugins offer. Served as JSON by `GET /api/flows/catalog`.                                                  |
+| `template.ts`, `formats.ts` | The template parser, printer and renderer.                                                                                                                            |
+| `schema.ts`                 | Stored flows (schema version 1), variables and the export file.                                                                                                       |
+| `check.ts`                  | `normalizeFlow`: problems, default bindings, step and variable names -> ids.                                                                                          |
+| `references.ts`             | What a flow refers to outside itself, for import and re-binding.                                                                                                      |
+
+## Templates
+
+Templates only produce text; inserted values are never parsed again.
+
+| Write                                             | Means                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------ |
+| `{user.displayName}`                              | a trigger value, or a field of one                                 |
+| `{counter.get.value counter='main'}`              | an inline plugin value (a query) with an argument                  |
+| `{stream.isLive connection=raid.from.connection}` | the same, rebound to another value                                 |
+| `{steps.Charge redeemer.newBalance}`              | a step output; typed by name, stored as `steps.#<id>.newBalance`   |
+| `{vars.hugs}`                                     | a variable (per viewer: of `user` unless `viewer=` says otherwise) |
+| `{reward.input ?? 'nothing'}`                     | a fallback when missing or failing                                 |
+| `{t \| duration}`                                 | formats: `duration` (seconds), `number`, `upper`, `lower`          |
+| `{hugs \| plural 'hug' 'hugs'}`                   | pluralization                                                      |
+| `{random 1 100}`, `{pick 'a' 'b'}`, `{now}`       | built-in functions                                                 |
+| `{{` and `}}`                                     | literal braces                                                     |
+
+A missing value renders its fallback or empty text with a warning; a failing plugin value without
+`??` fails the step that uses it.
