@@ -1,0 +1,66 @@
+/** How values become text, and the template formats (`| duration`, `| plural 'a' 'b'`). */
+import type { Format } from './template.ts';
+
+export type FormatName = 'duration' | 'number' | 'upper' | 'lower' | 'plural';
+
+/** How many literal arguments each format takes. */
+export const FORMAT_ARITY: Readonly<Record<FormatName, number>> = {
+  duration: 0,
+  number: 0,
+  upper: 0,
+  lower: 0,
+  plural: 2,
+};
+
+export function isFormatName(name: string): name is FormatName {
+  return Object.hasOwn(FORMAT_ARITY, name);
+}
+
+const numbers = new Intl.NumberFormat('en');
+
+/** Seconds as `1h 2m`, `2m 5s` or `45s`. */
+function duration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${String(h)}h ${String(m)}m`;
+  if (m > 0) return `${String(m)}m ${String(s)}s`;
+  return `${String(s)}s`;
+}
+
+/** A value as text: yes/no for booleans, a viewer's display name, lists joined with commas. */
+export function toText(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'bigint') return String(value);
+  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  if (Array.isArray(value)) return value.map(toText).join(', ');
+  if (
+    typeof value === 'object' &&
+    'displayName' in value &&
+    typeof value.displayName === 'string'
+  ) {
+    return value.displayName;
+  }
+  return JSON.stringify(value);
+}
+
+function apply(format: Format, value: unknown): unknown {
+  switch (format.name) {
+    case 'duration':
+      return typeof value === 'number' ? duration(value) : value;
+    case 'number':
+      return typeof value === 'number' ? numbers.format(value) : value;
+    case 'upper':
+      return toText(value).toUpperCase();
+    case 'lower':
+      return toText(value).toLowerCase();
+    case 'plural':
+      return value === 1 ? format.args[0]?.value : format.args[1]?.value;
+  }
+}
+
+export function formatValue(value: unknown, formats: readonly Format[]): string {
+  return toText(formats.reduce<unknown>((current, format) => apply(format, current), value));
+}

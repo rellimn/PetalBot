@@ -1,0 +1,193 @@
+/**
+ * The blocks plugins offer to flows: flow-marked events (triggers), mutations (steps) and queries
+ * (values), with their types. Built on the server from the contracts and served as JSON.
+ */
+import type { z } from 'zod';
+import { failuresIn, type ContractShape, type FailureReason, type RpcDef } from '@petalbot/sdk';
+import { fieldsOf, typeOf, unwrap, type FlowField, type FlowType } from './types.ts';
+
+export interface CatalogTrigger {
+  /** Qualified event name, e.g. `stream.raid`. */
+  readonly id: string;
+  readonly plugin: string;
+  readonly member: string;
+  /** The contract's major version. */
+  readonly major: number;
+  readonly label: string;
+  readonly description?: string;
+  /** The name its values live under in expressions, e.g. `raid`. */
+  readonly root: string;
+  readonly payload: FlowType;
+  /** The payload has a `user`: flows get it as the root `user`. */
+  readonly hasUser: boolean;
+  /** The payload has a `source`: flows get its connection as the root `connection`. */
+  readonly hasConnection: boolean;
+  readonly filter: Readonly<Record<string, FlowField>>;
+}
+
+export interface CatalogStep {
+  readonly id: string;
+  readonly plugin: string;
+  readonly member: string;
+  readonly major: number;
+  readonly label: string;
+  readonly description?: string;
+  readonly inputs: Readonly<Record<string, FlowField>>;
+  readonly outputs: Readonly<Record<string, FlowField>>;
+  readonly failures: readonly { readonly code: string; readonly reason: FailureReason }[];
+  readonly retryable: boolean;
+  readonly timeoutMs?: number;
+}
+
+export interface CatalogValue {
+  readonly id: string;
+  readonly plugin: string;
+  readonly member: string;
+  readonly major: number;
+  readonly label: string;
+  readonly description?: string;
+  readonly inputs: Readonly<Record<string, FlowField>>;
+  readonly output: FlowType;
+  readonly mayBeMissing: boolean;
+}
+
+export interface Catalog {
+  readonly triggers: readonly CatalogTrigger[];
+  readonly steps: readonly CatalogStep[];
+  readonly values: readonly CatalogValue[];
+  readonly plugins: readonly {
+    readonly id: string;
+    readonly version: string;
+    readonly running: boolean;
+  }[];
+  /** Flow-marked members flows can't use, and why. */
+  readonly skipped: readonly { readonly id: string; readonly why: string }[];
+}
+
+export interface CatalogSource {
+  readonly contract: ContractShape;
+  readonly running: boolean;
+}
+
+export function majorOf(version: string): number {
+  return Number.parseInt(version, 10);
+}
+
+/** The success schema of a `Result(...)` output, or undefined for a plain output. */
+function successOf(output: z.core.$ZodType): z.core.$ZodType | undefined {
+  const def = output._zod.def as unknown as { type: string; options?: readonly z.core.$ZodType[] };
+  const candidates = def.type === 'union' ? (def.options ?? []) : [output];
+  return candidates.find((option) => {
+    const shape = (option._zod.def as unknown as { shape?: Record<string, z.core.$ZodType> }).shape;
+    const ok = shape?.ok?._zod.def as unknown as
+      { type: string; values?: readonly unknown[] } | undefined;
+    return ok?.type === 'literal' && ok.values?.[0] === true;
+  });
+}
+
+function withoutOk(fields: Record<string, FlowField>): Record<string, FlowField> {
+  return Object.fromEntries(Object.entries(fields).filter(([key]) => key !== 'ok'));
+}
+
+/** The first required input flows can't fill, if any. */
+function unusableInput(inputs: Readonly<Record<string, FlowField>>): string | undefined {
+  return Object.entries(inputs).find(
+    ([, field]) => !field.optional && field.type.kind === 'unsupported',
+  )?.[0];
+}
+
+const described = (description: string | undefined) =>
+  description === undefined ? {} : { description };
+
+export function buildCatalog(sources: readonly CatalogSource[]): Catalog {
+  const triggers: CatalogTrigger[] = [];
+  const steps: CatalogStep[] = [];
+  const values: CatalogValue[] = [];
+  const skipped: { id: string; why: string }[] = [];
+  for (const { contract } of sources) {
+    const major = majorOf(contract.version);
+    const base = (member: string) => ({
+      id: `${contract.id}.${member}`,
+      plugin: contract.id,
+      member,
+      major,
+    });
+    for (const [member, def] of Object.entries(contract.events ?? {})) {
+      if (def.flow === undefined) continue;
+      const shape =
+        (
+          unwrap(def.schema).schema._zod.def as unknown as {
+            shape?: Record<string, z.core.$ZodType>;
+          }
+        ).shape ?? {};
+      const hasConnection = shape.source !== undefined;
+      const payload = typeOf(def.schema, { userAsViewer: hasConnection });
+      const payloadFields = payload.kind === 'object' ? payload.fields : {};
+      triggers.push({
+        ...base(member),
+        label: def.flow.label,
+        ...described(def.flow.description),
+        root: member,
+        payload,
+        hasUser: payloadFields.user?.type.kind === 'viewer',
+        hasConnection,
+        filter: Object.fromEntries(
+          (def.flow.filter ?? []).flatMap((field) => {
+            const found = payloadFields[field];
+            return found === undefined ? [] : [[field, found]];
+          }),
+        ),
+      });
+    }
+    for (const [member, def] of Object.entries<RpcDef>(contract.rpc ?? {})) {
+      if (def.flow === undefined) continue;
+      const id = `${contract.id}.${member}`;
+      const inputs = def.input === undefined ? {} : fieldsOf(def.input);
+      const unusable = unusableInput(inputs);
+      if (unusable !== undefined) {
+        skipped.push({ id, why: `input "${unusable}" has a type flows can't fill` });
+        continue;
+      }
+      const success = successOf(def.output);
+      if (def.kind === 'query') {
+        const { nullable, optional } = unwrap(def.output);
+        values.push({
+          ...base(member),
+          label: def.flow.label,
+          ...described(def.flow.description),
+          inputs,
+          output: typeOf(success ?? def.output),
+          mayBeMissing: nullable || optional,
+        });
+        continue;
+      }
+      const outputType = typeOf(success ?? def.output);
+      steps.push({
+        ...base(member),
+        label: def.flow.label,
+        ...described(def.flow.description),
+        inputs,
+        outputs:
+          success !== undefined
+            ? withoutOk(fieldsOf(success))
+            : outputType.kind === 'object'
+              ? outputType.fields
+              : { result: { type: outputType, optional: false, label: 'Result' } },
+        failures: [...failuresIn(def.output)].map(({ code, reason }) => ({ code, reason })),
+        retryable: def.flow.retryable === true,
+        ...(def.timeoutMs === undefined ? {} : { timeoutMs: def.timeoutMs }),
+      });
+    }
+  }
+  return {
+    triggers,
+    steps,
+    values,
+    plugins: sources.map(({ contract, running }) => ({
+      id: contract.id,
+      version: contract.version,
+      running,
+    })),
+    skipped,
+  };
+}

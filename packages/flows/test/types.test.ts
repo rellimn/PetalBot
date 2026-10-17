@@ -1,0 +1,104 @@
+import { z } from 'zod';
+import { describe, expect, it } from 'vitest';
+import { ConnectionId, Target, Viewer, choice, codecs } from '@petalbot/sdk';
+import { ChatMessage, chatContract } from '@petalbot-plugin/chat/contract';
+import { assignable, fieldsOf, humanize, typeOf, type FlowType } from '../src/types.ts';
+
+const objectFields = (type: FlowType) => {
+  if (type.kind !== 'object') throw new Error(`expected an object, got ${type.kind}`);
+  return type.fields;
+};
+
+describe('typeOf', () => {
+  it('reads users in a payload with a source as viewers', () => {
+    const fields = objectFields(typeOf(ChatMessage, { userAsViewer: true }));
+    expect(fields.user?.type.kind).toBe('viewer');
+    const replyTo = fields.replyTo;
+    expect(replyTo?.optional).toBe(true);
+    expect(replyTo && objectFields(replyTo.type).user?.type.kind).toBe('viewer');
+  });
+
+  it('leaves user-shaped objects without a connection as objects elsewhere', () => {
+    expect(objectFields(typeOf(ChatMessage)).user?.type.kind).toBe('object');
+  });
+
+  it('recognizes the SDK types', () => {
+    expect(typeOf(Viewer).kind).toBe('viewer');
+    expect(typeOf(ConnectionId).kind).toBe('connection');
+    expect(typeOf(Target).kind).toBe('target');
+  });
+
+  it('reads numbers, enums and choices', () => {
+    expect(typeOf(z.number().int().min(1))).toEqual({ kind: 'number', integer: true, min: 1 });
+    expect(typeOf(z.number().max(5))).toEqual({ kind: 'number', integer: false, max: 5 });
+    expect(typeOf(z.enum(['a', 'b']))).toEqual({ kind: 'text', values: ['a', 'b'] });
+    expect(typeOf(choice('counter.options'))).toEqual({ kind: 'text', choice: 'counter.options' });
+    expect(typeOf(z.boolean())).toEqual({ kind: 'yesno' });
+    expect(typeOf(z.array(z.string()))).toEqual({ kind: 'list', of: { kind: 'text' } });
+  });
+
+  it('marks what flows cannot use as unsupported', () => {
+    expect(typeOf(z.record(z.string(), z.string())).kind).toBe('unsupported');
+    expect(typeOf(codecs.isoDate()).kind).toBe('unsupported');
+    expect(typeOf(z.union([z.string(), z.number()])).kind).toBe('unsupported');
+  });
+
+  it('labels fields by description, else by the humanized key', () => {
+    const fields = fieldsOf(
+      z.object({ newBalance: z.number(), step: z.number().describe('How much one click adds') }),
+    );
+    expect(fields.newBalance?.label).toBe('New balance');
+    expect(fields.step?.label).toBe('How much one click adds');
+  });
+
+  it('marks optional, defaulted and nullable fields optional', () => {
+    const fields = fieldsOf(
+      z.object({ a: z.string().optional(), b: z.number().default(1), c: z.string().nullable() }),
+    );
+    expect([fields.a?.optional, fields.b?.optional, fields.c?.optional]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+});
+
+describe('humanize', () => {
+  it('splits camel case and capitalizes', () => {
+    expect(humanize('newBalance')).toBe('New balance');
+    expect(humanize('id')).toBe('Id');
+    expect(humanize('giftSubscription')).toBe('Gift subscription');
+  });
+});
+
+describe('assignable', () => {
+  const text: FlowType = { kind: 'text' };
+  const number: FlowType = { kind: 'number', integer: false };
+  it('allows numbers into text but not text into numbers', () => {
+    expect(assignable(number, text)).toBe(true);
+    expect(assignable(text, number)).toBe(false);
+  });
+
+  it('allows a connection where a target is expected', () => {
+    expect(assignable({ kind: 'connection' }, { kind: 'target' })).toBe(true);
+    expect(assignable({ kind: 'target' }, { kind: 'connection' })).toBe(false);
+  });
+
+  it('allows a viewer into an object of some of its fields', () => {
+    const target = typeOf(z.object({ id: z.string(), displayName: z.string() }));
+    expect(assignable({ kind: 'viewer' }, target)).toBe(true);
+    expect(assignable({ kind: 'viewer' }, typeOf(z.object({ tier: z.number() })))).toBe(false);
+  });
+
+  it('allows a chat message where a reply target is expected', () => {
+    const to = objectFields(typeOf(chatContract.rpc.reply.input, { userAsViewer: true })).to;
+    expect(to).toBeDefined();
+    if (to === undefined) return;
+    expect(assignable(typeOf(ChatMessage, { userAsViewer: true }), to.type)).toBe(true);
+  });
+
+  it('checks list elements', () => {
+    expect(assignable({ kind: 'list', of: number }, { kind: 'list', of: text })).toBe(true);
+    expect(assignable({ kind: 'list', of: text }, { kind: 'list', of: number })).toBe(false);
+  });
+});

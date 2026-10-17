@@ -193,6 +193,9 @@ importers:
       '@hono/zod-openapi':
         specifier: ^1.6.3
         version: 1.6.3(hono@4.13.13)(zod@4.6.5)
+      '@petalbot/flows':
+        specifier: workspace:*
+        version: link:../flows
       '@petalbot/sdk':
         specifier: workspace:*
         version: link:../sdk
@@ -291,6 +294,28 @@ importers:
       zod:
         specifier: ^4.6.5
         version: 4.6.5
+
+  packages/flows:
+    dependencies:
+      '@petalbot/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      zod:
+        specifier: ^4.6.5
+        version: 4.6.5
+    devDependencies:
+      '@petalbot-plugin/chat':
+        specifier: workspace:*
+        version: link:../../plugins/chat
+      '@petalbot-plugin/counter':
+        specifier: workspace:*
+        version: link:../../plugins/counter
+      '@petalbot-plugin/stream':
+        specifier: workspace:*
+        version: link:../../plugins/stream
+      '@petalbot/tooling':
+        specifier: workspace:*
+        version: link:../tooling
 
   packages/overlay-host:
     dependencies:

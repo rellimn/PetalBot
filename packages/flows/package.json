@@ -1,0 +1,22 @@
+{
+  "name": "@petalbot/flows",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@petalbot/sdk": "workspace:*",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@petalbot-plugin/chat": "workspace:*",
+    "@petalbot-plugin/counter": "workspace:*",
+    "@petalbot-plugin/stream": "workspace:*",
+    "@petalbot/tooling": "workspace:*"
+  }
+}
