@@ -108,7 +108,7 @@ reload starts with fresh stores.
 | ------------------- | --------------------------------------------------------------------------------------------------- |
 | `Button`            | `variant: 'primary' \| 'secondary' \| 'ghost' \| 'danger'`, `size: 'md' \| 'sm'`, `icon`, `loading`, `loadingDelay` (ms before the spinner shows; disabled at once), `feedback: 'subtle' \| 'bounce'` (bounce for repeated, additive quick actions whose result shows a moment later) |
 | `IconButton`        | `label` (required, accessible name), `icon`, `variant`, `size`, `feedback`                                      |
-| `ConfirmButton`     | `Button` props plus `confirmLabel`, `onConfirm`, `armedMs` (default 3000): a second click confirms; for quick, recoverable actions. Use `ConfirmDialog` for permanent ones |
+| `ConfirmButton`     | `Button` props plus `confirmLabel`, `onConfirm`, `armedMs` (default 3000): a second click confirms; arming is announced to screen readers and `confirmLabel` replaces an `aria-label` while armed; for quick, recoverable actions. Use `ConfirmDialog` for permanent ones |
 | `Card`              | `title`, `actions`, `children`: the panel's 8 px surface for widgets and sections                   |
 | `Badge`             | `tone: 'neutral' \| 'accent' \| 'success' \| 'warning' \| 'danger'`                                 |
 | `StatusDot`         | `tone: 'ok' \| 'idle' \| 'warning' \| 'danger'`, `label`, `pulse`                                   |
