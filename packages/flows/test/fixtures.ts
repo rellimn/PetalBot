@@ -1,6 +1,6 @@
-import { chatContract } from '@petalbot-plugin/chat/contract';
-import { counterContract } from '@petalbot-plugin/counter/contract';
-import { streamContract } from '@petalbot-plugin/stream/contract';
+import { chatContract } from '../../../plugins/chat/src/contract.ts';
+import { counterContract } from '../../../plugins/counter/src/contract.ts';
+import { streamContract } from '../../../plugins/stream/src/contract.ts';
 import { buildCatalog } from '../src/catalog.ts';
 import type { Block, Flow, Setting, Variable } from '../src/schema.ts';
 

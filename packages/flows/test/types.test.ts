@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import { ConnectionId, Target, Viewer, choice, codecs } from '@petalbot/sdk';
-import { ChatMessage, chatContract } from '@petalbot-plugin/chat/contract';
+import { ChatMessage, chatContract } from '../../../plugins/chat/src/contract.ts';
 import { assignable, fieldsOf, humanize, typeOf, type FlowType } from '../src/types.ts';
 
 const objectFields = (type: FlowType) => {

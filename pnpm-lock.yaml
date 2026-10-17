@@ -304,15 +304,6 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
-      '@petalbot-plugin/chat':
-        specifier: workspace:*
-        version: link:../../plugins/chat
-      '@petalbot-plugin/counter':
-        specifier: workspace:*
-        version: link:../../plugins/counter
-      '@petalbot-plugin/stream':
-        specifier: workspace:*
-        version: link:../../plugins/stream
       '@petalbot/tooling':
         specifier: workspace:*
         version: link:../tooling
