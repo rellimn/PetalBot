@@ -134,6 +134,47 @@ describe('Chat widget', () => {
     });
   });
 
+  it('lists a send as the newest message even when the platform clock runs ahead', async () => {
+    await show(
+      [{ ...message('m1', { text: 'earlier', timestamp: Date.now() + 60_000 }), deleted: false }],
+      [connection()],
+    );
+    await screen.findByText('earlier');
+    await userEvent.type(await screen.findByLabelText('Message'), 'hello');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('hello');
+    // Newest first.
+    expect(texts()).toEqual(['bot hello', 'Viewer: earlier']);
+  });
+
+  it('shows two sends of the same text until each has its echo', async () => {
+    const server = await show([], [connection()]);
+    const box = await screen.findByLabelText('Message');
+    for (let n = 0; n < 2; n += 1) {
+      await userEvent.type(box, 'gg');
+      await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    }
+    await waitFor(() => {
+      expect(screen.getAllByText('gg')).toHaveLength(2);
+    });
+    act(() => {
+      server.emit(
+        'chat.message',
+        message('m9', { text: 'gg', fromBot: true, timestamp: Date.now() }),
+      );
+    });
+    // The second send stays, newest; the echo stands for the first.
+    await waitFor(() => {
+      const items = within(screen.getByRole('list', { name: 'Chat messages' })).getAllByRole(
+        'listitem',
+      );
+      expect(items.map((item) => item.dataset.state ?? 'echo')).toEqual([
+        expect.stringMatching(/^(sending|slow)$/) as string,
+        'echo',
+      ]);
+    });
+  });
+
   it('shows the pending message in every chat widget', async () => {
     const { server } = renderPluginUi(
       <>

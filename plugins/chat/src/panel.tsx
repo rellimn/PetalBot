@@ -20,7 +20,7 @@ import {
 } from '@petalbot/ui-sdk';
 import { api } from './client.ts';
 import { chatContract, type ConnectionInfo, type RecentMessage } from './contract.ts';
-import { localMessages, type LocalMessage } from './pending.ts';
+import { inOrder, localMessages, messageKey, noteSent, type LocalMessage } from './pending.ts';
 import styles from './panel.module.css';
 
 /** Where the send box sends; kept across navigation, reset by a reload. */
@@ -108,18 +108,6 @@ function LocalMessageItem({
   );
 }
 
-type Shown =
-  | { readonly kind: 'recent'; readonly message: RecentMessage }
-  | { readonly kind: 'local'; readonly message: LocalMessage };
-
-/** Recent messages and this tab's unechoed sends, oldest first (a stable sort by time). */
-function merge(recent: readonly RecentMessage[], local: readonly LocalMessage[]): Shown[] {
-  return [
-    ...recent.map((message): Shown => ({ kind: 'recent', message })),
-    ...local.map((message): Shown => ({ kind: 'local', message })),
-  ].toSorted((a, b) => a.message.timestamp - b.message.timestamp);
-}
-
 /** The connection to send to: the picked one while it exists, else the default, else the first. */
 function chosen(
   connections: readonly ConnectionInfo[],
@@ -132,7 +120,14 @@ function chosen(
   );
 }
 
-function SendBox({ connections }: { readonly connections: readonly ConnectionInfo[] }) {
+function SendBox({
+  connections,
+  recent,
+}: {
+  readonly connections: readonly ConnectionInfo[];
+  /** What the chat shows: a send is placed after it. */
+  readonly recent: readonly RecentMessage[];
+}) {
   const picked = useStore(target, (state) => state.connection);
   const [text, setText] = useState('');
   const send = api.chat.send.useMutation({ error: 'Could not send the message' });
@@ -147,7 +142,9 @@ function SendBox({ connections }: { readonly connections: readonly ConnectionInf
       onSubmit={(event) => {
         event.preventDefault();
         // The message shows in the list at once (usePending in ChatWidget), so the box clears.
-        send.mutate({ target: { connection: connection.id }, text });
+        const input = { target: { connection: connection.id }, text };
+        noteSent(input, recent);
+        send.mutate(input);
         setText('');
       }}
     >
@@ -183,7 +180,7 @@ function ChatWidget() {
   if (recent.isPending || connections.isPending) return <Spinner label="Loading the chat" />;
   const list = connections.data ?? [];
   const messages = recent.data ?? [];
-  const shown = merge(messages, localMessages(messages, sends));
+  const shown = inOrder(messages, localMessages(messages, sends));
   return (
     <div className={styles.widget}>
       {shown.length === 0 ? (
@@ -196,7 +193,7 @@ function ChatWidget() {
             .map((item) =>
               item.kind === 'recent' ? (
                 <Message
-                  key={JSON.stringify([item.message.source.connection, item.message.id])}
+                  key={messageKey(item.message)}
                   message={item.message}
                   showSource={list.length > 1}
                 />
@@ -210,7 +207,7 @@ function ChatWidget() {
             )}
         </ol>
       )}
-      <SendBox connections={list} />
+      <SendBox connections={list} recent={messages} />
     </div>
   );
 }
