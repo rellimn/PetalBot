@@ -10,7 +10,7 @@ const DESCRIPTIONS = {
   401: 'Not logged in',
   403: 'Insufficient role or failed Origin check',
   404: 'Not found',
-  409: 'Conflicts with the current state (conflict, unavailable or confirmation_required)',
+  409: 'Conflicts with the current state (conflict, unavailable, confirmation_required, invalid_flow or in_use)',
   413: 'Request body larger than 1 MiB',
   503: 'A required service is unavailable',
 } as const;

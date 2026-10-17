@@ -1,0 +1,447 @@
+import { describe, expect, it } from 'vitest';
+import { definePlugin } from '@petalbot/sdk';
+import { chatContract, counterContract } from '../flows/contracts.ts';
+import { modUser } from './fixtures.ts';
+import { createTestServer, type TestServer } from './helpers.ts';
+
+const sent: string[] = [];
+
+const chat = definePlugin(chatContract, {
+  setup: () => ({
+    rpc: {
+      send: ({ text }) => {
+        sent.push(text);
+        return { ok: true as const, messageId: `m${String(sent.length)}` };
+      },
+      timeout: () => ({ ok: true as const }),
+    },
+  }),
+});
+const counter = definePlugin(counterContract, {
+  setup: () => ({
+    rpc: {
+      get: ({ counter: id }) => (id === 'main' ? { id, name: 'Main', value: 7, step: 1 } : null),
+      increment: ({ counter: id }) => ({
+        ok: true as const,
+        counter: { id, name: 'Main', value: 8, step: 1 },
+      }),
+    },
+  }),
+});
+
+async function setup(): Promise<TestServer> {
+  sent.length = 0;
+  const server = await createTestServer({ definitions: { chat, counter }, startNewPlugins: true });
+  await server.services.flows.engine.refresh();
+  return server;
+}
+
+const json = async (response: Response): Promise<Record<string, unknown>> =>
+  (await response.json()) as Record<string, unknown>;
+
+const sendBlock = (text: string, name = 'Send chat message') => ({
+  id: 'snd1',
+  name,
+  type: 'step',
+  call: { plugin: 'chat', member: 'send', major: 4 },
+  settings: {
+    target: { kind: 'fixed', value: { connection: 'twitch:robin' } },
+    text: { kind: 'text', template: text },
+  },
+  onFailure: { mode: 'stop' },
+});
+const manualFlow = (blocks: unknown[] = [sendBlock('hi')], name = 'Greet') => ({
+  kind: 'flow',
+  name,
+  trigger: { type: 'manual' },
+  blocks,
+});
+
+async function create(server: TestServer, body: unknown = manualFlow()) {
+  const response = await server.request('/api/flows', { method: 'POST', body });
+  expect(response.status).toBe(201);
+  return (await json(response)) as { flow: { id: string }; problems: unknown[] };
+}
+
+describe('flows API', () => {
+  it('creates, reads, updates and deletes flows', async () => {
+    const server = await setup();
+    const { flow } = await create(server);
+    const read = await json(await server.request(`/api/flows/${flow.id}`));
+    expect(read).toMatchObject({
+      flow: { name: 'Greet', schemaVersion: 1 },
+      enabled: false,
+      attention: null,
+      problems: [],
+    });
+    const update = await server.request(`/api/flows/${flow.id}`, {
+      method: 'PUT',
+      body: { ...(read.flow as object), name: 'Hello' },
+    });
+    expect(update.status).toBe(200);
+    const list = await json(await server.request('/api/flows'));
+    expect(list).toMatchObject({
+      flows: [{ id: flow.id, name: 'Hello', enabled: false, runsToday: 0 }],
+      variables: [],
+    });
+    expect((await server.request(`/api/flows/${flow.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await server.request(`/api/flows/${flow.id}`)).status).toBe(404);
+    await server.close();
+  });
+
+  it('saving resolves names and returns problems', async () => {
+    const server = await setup();
+    const blocks = [
+      { ...sendBlock('one'), id: 'snd1', name: 'First' },
+      { ...sendBlock('{steps.First.messageId} {steps.Nope.x}'), id: 'snd2', name: 'Second' },
+    ];
+    const { flow, problems } = await create(server, manualFlow(blocks));
+    expect(problems).toMatchObject([
+      { blockId: 'snd2', message: 'Unknown step "Nope"', severity: 'error' },
+    ]);
+    const stored = await json(await server.request(`/api/flows/${flow.id}`));
+    expect(JSON.stringify(stored.flow)).toContain('{steps.#snd1.messageId}');
+    await server.close();
+  });
+
+  it('enables only flows without errors', async () => {
+    const server = await setup();
+    const { flow: bad } = await create(server, manualFlow([sendBlock('{nope}')]));
+    const refused = await server.request(`/api/flows/${bad.id}/enabled`, {
+      method: 'PUT',
+      body: { enabled: true },
+    });
+    expect(refused.status).toBe(409);
+    expect(await json(refused)).toMatchObject({ error: { code: 'invalid_flow' } });
+    const { flow: good } = await create(server);
+    const enabled = await server.request(`/api/flows/${good.id}/enabled`, {
+      method: 'PUT',
+      body: { enabled: true },
+    });
+    expect(enabled.status).toBe(200);
+    expect(await json(enabled)).toMatchObject({ enabled: true, attention: null });
+    await server.close();
+  });
+
+  it('refuses edits to view-only mods', async () => {
+    const server = await setup();
+    const { flow } = await create(server);
+    const variable = await json(
+      await server.request('/api/flows/variables', {
+        method: 'POST',
+        body: { name: 'hugs', scope: 'global', type: 'number', default: 0 },
+      }),
+    );
+    const variableId = (variable.variable as { id: string }).id;
+    const edits: [string, string, unknown][] = [
+      ['POST', '/api/flows', manualFlow()],
+      ['PUT', `/api/flows/${flow.id}`, { ...manualFlow(), id: flow.id, schemaVersion: 1 }],
+      ['DELETE', `/api/flows/${flow.id}`, undefined],
+      ['PUT', `/api/flows/${flow.id}/enabled`, { enabled: true }],
+      ['POST', `/api/flows/${flow.id}/run`, undefined],
+      ['POST', `/api/flows/${flow.id}/test`, { values: {} }],
+      ['POST', '/api/flows/variables', { name: 'x', scope: 'global', type: 'number', default: 0 }],
+      ['PUT', `/api/flows/variables/${variableId}/value`, { value: 3 }],
+      [
+        'POST',
+        '/api/flows/import',
+        { file: { format: 'petalbot-flows', version: 1, flows: [], variables: [] } },
+      ],
+      ['PUT', '/api/flows/settings', { modsMayEdit: true }],
+    ];
+    for (const [method, path, body] of edits) {
+      const response = await server.request(path, {
+        method,
+        as: modUser,
+        ...(body === undefined ? {} : { body }),
+      });
+      expect([path, response.status]).toEqual([path, 403]);
+    }
+    expect(
+      (await server.request('/api/flows/settings', { method: 'PUT', body: { modsMayEdit: true } }))
+        .status,
+    ).toBe(200);
+    const asMod = await server.request(`/api/flows/variables/${variableId}/value`, {
+      method: 'PUT',
+      as: modUser,
+      body: { value: 3 },
+    });
+    expect(asMod.status).toBe(200);
+    const settings = await server.request('/api/flows/settings', {
+      method: 'PUT',
+      as: modUser,
+      body: { modsMayEdit: false },
+    });
+    expect(settings.status).toBe(403);
+    await server.close();
+  });
+
+  it('lets mods view', async () => {
+    const server = await setup();
+    await create(server);
+    for (const path of [
+      '/api/flows',
+      '/api/flows/catalog',
+      '/api/flows/variables',
+      '/api/flows/settings',
+    ]) {
+      expect([path, (await server.request(path, { as: modUser })).status]).toEqual([path, 200]);
+    }
+    expect((await server.request('/api/flows', { as: 'anonymous' })).status).toBe(401);
+    await server.close();
+  });
+
+  it('runs a manual flow and shows its runs', async () => {
+    const server = await setup();
+    const { flow } = await create(server);
+    const started = await server.request(`/api/flows/${flow.id}/run`, { method: 'POST' });
+    expect(started.status).toBe(200);
+    const { runId } = (await json(started)) as { runId: string };
+    await server.services.flows.engine.idle();
+    expect(sent).toEqual(['hi']);
+    const runs = await json(await server.request(`/api/flows/${flow.id}/runs`));
+    expect(runs).toMatchObject({ runs: [{ id: runId, status: 'done', actor: 'robin' }] });
+    const run = await json(await server.request(`/api/flows/runs/${runId}`));
+    expect(run).toMatchObject({
+      id: runId,
+      record: { trace: [{ blockId: 'snd1', status: 'ok' }] },
+    });
+    await server.close();
+  });
+
+  it('test runs an event flow with the given values', async () => {
+    const server = await setup();
+    const { flow } = await create(server, {
+      kind: 'flow',
+      name: 'On change',
+      trigger: { type: 'event', event: 'counter.changed', major: 4, filter: {} },
+      blocks: [sendBlock('{changed.counter} is {changed.value}')],
+    });
+    const invalid = await server.request(`/api/flows/${flow.id}/test`, {
+      method: 'POST',
+      body: { values: { value: 'x' } },
+    });
+    expect(invalid.status).toBe(400);
+    const ok = await server.request(`/api/flows/${flow.id}/test`, {
+      method: 'POST',
+      body: { values: { counter: 'main', value: 3, by: 'me' } },
+    });
+    expect(ok.status).toBe(200);
+    await server.services.flows.engine.idle();
+    expect(sent).toEqual(['main is 3']);
+    await server.close();
+  });
+
+  it('answers in_use when deleting a used subflow or variable', async () => {
+    const server = await setup();
+    const sub = await create(server, {
+      kind: 'subflow',
+      name: 'Thank',
+      inputs: [],
+      outputs: [],
+      blocks: [],
+    });
+    await create(
+      server,
+      manualFlow([
+        {
+          id: 'rs01',
+          name: 'Thank',
+          type: 'runSubflow',
+          subflow: sub.flow.id,
+          inputs: {},
+          onFailure: { mode: 'stop' },
+        },
+      ]),
+    );
+    const response = await server.request(`/api/flows/${sub.flow.id}`, { method: 'DELETE' });
+    expect(response.status).toBe(409);
+    expect(await json(response)).toMatchObject({ error: { code: 'in_use' } });
+    await server.close();
+  });
+
+  it('keeps variable values per viewer and searches them', async () => {
+    const server = await setup();
+    const created = await json(
+      await server.request('/api/flows/variables', {
+        method: 'POST',
+        body: { name: 'hugs', scope: 'viewer', type: 'number', default: 0 },
+      }),
+    );
+    const id = (created.variable as { id: string }).id;
+    const write = await server.request(`/api/flows/variables/${id}/value`, {
+      method: 'PUT',
+      body: { value: 4, viewer: { platform: 'twitch', userId: 'u1', displayName: 'Mia' } },
+    });
+    expect(write.status).toBe(200);
+    expect(await json(await server.request(`/api/flows/variables/${id}/values?search=mi`))).toEqual(
+      {
+        scope: 'viewer',
+        values: [{ platform: 'twitch', userId: 'u1', displayName: 'Mia', value: 4 }],
+      },
+    );
+    const wrongType = await server.request(`/api/flows/variables/${id}/value`, {
+      method: 'PUT',
+      body: { value: 'x', viewer: { platform: 'twitch', userId: 'u1' } },
+    });
+    expect(wrongType.status).toBe(400);
+    await server.close();
+  });
+
+  it('exports flows with the subflows and variables they use', async () => {
+    const server = await setup();
+    const variable = await json(
+      await server.request('/api/flows/variables', {
+        method: 'POST',
+        body: { name: 'raids', scope: 'global', type: 'number', default: 0 },
+      }),
+    );
+    const variableId = (variable.variable as { id: string }).id;
+    const sub = await create(server, {
+      kind: 'subflow',
+      name: 'Thank',
+      inputs: [],
+      outputs: [],
+      blocks: [
+        {
+          id: 'av01',
+          name: 'Add',
+          type: 'addVariable',
+          variable: variableId,
+          amount: { kind: 'fixed', value: 1 },
+        },
+      ],
+    });
+    const { flow } = await create(
+      server,
+      manualFlow([
+        {
+          id: 'rs01',
+          name: 'Thank',
+          type: 'runSubflow',
+          subflow: sub.flow.id,
+          inputs: {},
+          onFailure: { mode: 'stop' },
+        },
+      ]),
+    );
+    const file = await json(
+      await server.request('/api/flows/export', {
+        method: 'POST',
+        body: { flows: [flow.id], variables: [] },
+      }),
+    );
+    expect(file).toMatchObject({ format: 'petalbot-flows', version: 1 });
+    expect((file.flows as { id: string }[]).map((f) => f.id).sort()).toEqual(
+      [flow.id, sub.flow.id].sort(),
+    );
+    expect((file.variables as { id: string }[]).map((v) => v.id)).toEqual([variableId]);
+    await server.close();
+  });
+
+  it('import lists missing references, then creates the flows switched off', async () => {
+    const server = await setup();
+    const imported = {
+      schemaVersion: 1,
+      id: '01JEEEEEEEEEEEEEEEEEEEEEEE',
+      kind: 'flow',
+      name: 'Imported',
+      trigger: { type: 'manual' },
+      inputs: [],
+      outputs: [],
+      oneAtATime: false,
+      blocks: [
+        {
+          id: 'inc1',
+          name: 'Increment counter',
+          type: 'step',
+          call: { plugin: 'counter', member: 'increment', major: 4 },
+          settings: { counter: { kind: 'fixed', value: 'theirs' } },
+          onFailure: { mode: 'stop' },
+        },
+        { ...sendBlock('x'), id: 'tw01', call: { plugin: 'twitch', member: 'shoutout', major: 1 } },
+      ],
+    };
+    const file = { format: 'petalbot-flows', version: 1, flows: [imported], variables: [] };
+    const first = await json(
+      await server.request('/api/flows/import', { method: 'POST', body: { file } }),
+    );
+    expect((first.missing as { key: string }[]).map((m) => m.key)).toEqual([
+      'block:twitch.shoutout',
+    ]);
+    const second = await json(
+      await server.request('/api/flows/import', {
+        method: 'POST',
+        body: {
+          file,
+          bindings: {
+            'block:twitch.shoutout': 'chat.send',
+            'choice:counter.options:theirs': 'main',
+          },
+        },
+      }),
+    );
+    expect(second).toEqual({ created: { flows: ['01JEEEEEEEEEEEEEEEEEEEEEEE'], variables: [] } });
+    const stored = await json(await server.request('/api/flows/01JEEEEEEEEEEEEEEEEEEEEEEE'));
+    expect(stored).toMatchObject({ enabled: false });
+    expect(JSON.stringify(stored.flow)).toContain('"value":"main"');
+    await server.close();
+  });
+
+  it('import keeps ids unless taken', async () => {
+    const server = await setup();
+    const { flow } = await create(server);
+    const existing = await json(await server.request(`/api/flows/${flow.id}`));
+    const file = { format: 'petalbot-flows', version: 1, flows: [existing.flow], variables: [] };
+    const result = await json(
+      await server.request('/api/flows/import', { method: 'POST', body: { file } }),
+    );
+    const created = (result.created as { flows: string[] }).flows;
+    expect(created).toHaveLength(1);
+    expect(created[0]).not.toBe(flow.id);
+    await server.close();
+  });
+
+  it('previews templates with samples and warnings', async () => {
+    const server = await setup();
+    const response = await server.request('/api/flows/preview', {
+      method: 'POST',
+      body: {
+        template: "Hi {user.displayName}, {counter.get.value counter='main'} {missing.thing}",
+        samples: {
+          user: {
+            id: 'u1',
+            login: 'mia',
+            displayName: 'Mia',
+            platform: 'twitch',
+            connection: 'twitch:robin',
+          },
+        },
+      },
+    });
+    expect(await json(response)).toEqual({
+      text: 'Hi Mia, 7 ',
+      warnings: ['missing.thing is missing'],
+      errors: [],
+    });
+    const broken = await json(
+      await server.request('/api/flows/preview', {
+        method: 'POST',
+        body: { template: 'Hi {user', samples: {} },
+      }),
+    );
+    expect(broken).toMatchObject({ text: '', errors: [{ message: 'Unclosed {' }] });
+    await server.close();
+  });
+
+  it('applies the origin check', async () => {
+    const server = await setup();
+    const response = await server.request('/api/flows', {
+      method: 'POST',
+      body: manualFlow(),
+      origin: null,
+    });
+    expect(response.status).toBe(403);
+    await server.close();
+  });
+});

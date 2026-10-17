@@ -133,6 +133,7 @@ export async function createTestServer(options: TestServerOptions = {}): Promise
     ...(options.now ? { now: options.now } : {}),
   });
   await services.manager.start();
+  await services.flows.engine.start();
   const cookieFor = (user: PanelUser) =>
     `${SESSION_COOKIE}=${services.sessions.create(user).token}`;
   return {

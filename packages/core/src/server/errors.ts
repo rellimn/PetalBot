@@ -11,6 +11,8 @@ export type WireErrorCode =
   | 'busy'
   | 'conflict'
   | 'confirmation_required'
+  | 'invalid_flow'
+  | 'in_use'
   | 'auth_failed'
   | 'too_large'
   | 'internal';
@@ -63,6 +65,8 @@ const STATUS: Readonly<Record<WireErrorCode, ApiStatus>> = {
   not_found: 404,
   conflict: 409,
   confirmation_required: 409,
+  invalid_flow: 409,
+  in_use: 409,
   unavailable: 409,
   too_large: 413,
   internal: 500,

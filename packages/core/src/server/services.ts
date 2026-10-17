@@ -146,6 +146,7 @@ export function createServices(options: ServicesOptions): Services {
     users,
     eventLog,
     logs,
+    flows,
     pendingLogins: new PendingLogins(clock),
     oidc,
   });

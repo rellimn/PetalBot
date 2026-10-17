@@ -9,6 +9,7 @@ import type { ResolvedConfig } from './config.ts';
 import type { EventLog } from './event-log.ts';
 import type { OverlayInstanceStore } from './overlays/instance-store.ts';
 import type { UserStore } from './users/user-store.ts';
+import type { FlowServices } from './services.ts';
 
 /** Everything the HTTP routes use. */
 export interface AppDeps {
@@ -21,6 +22,7 @@ export interface AppDeps {
   readonly eventLog: EventLog;
   readonly users: UserStore;
   readonly logs: LogRing;
+  readonly flows: FlowServices;
   readonly pendingLogins: PendingLogins;
   /** Undefined under dev auth. */
   readonly oidc: OidcClient | undefined;

@@ -11,6 +11,7 @@ import { SESSION_COOKIE, SESSION_SECURITY } from './http/cookies.ts';
 import { originCheck, sessionMiddleware, type AppEnv } from './http/middleware.ts';
 import { registerAdminRoutes } from './http/admin-routes.ts';
 import { registerBundleRoutes } from './http/bundle-routes.ts';
+import { registerFlowRoutes } from './http/flow-routes.ts';
 import { registerMeRoutes } from './http/me-routes.ts';
 import { registerPluginRoutes } from './http/plugin-routes.ts';
 import { registerOverlayHostRoutes } from './http/overlay-host-routes.ts';
@@ -56,6 +57,7 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
   registerAuthRoutes(app, deps);
   registerMeRoutes(app, deps);
   registerAdminRoutes(app, deps);
+  registerFlowRoutes(app, deps);
   registerPluginRoutes(app, deps);
   registerBundleRoutes(app, deps);
   registerOverlayHostRoutes(app, deps);
