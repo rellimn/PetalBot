@@ -1,11 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ApiError,
   ConfirmDialog,
+  createStore,
   useApi,
   useConnection,
+  useStore,
   useToast,
+  type PetalConnection,
   type PluginInfo,
+  type Store,
 } from '@petalbot/ui-sdk';
 import { disablePlugin, enablePlugin, reloadPlugin } from '../app/endpoints.ts';
 
@@ -26,21 +30,74 @@ const DONE: Readonly<Record<PluginAction, string>> = {
 export const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** An enable/disable the user asked for: `on`, while the server still says `from`. */
+/**
+ * The enable/disable the user asked for last: `on`, with `inFlight` requests still unanswered.
+ * `seen`: the server's state has since changed to `on`.
+ */
 interface Requested {
   readonly on: boolean;
-  readonly from: boolean;
+  readonly inFlight: number;
+  readonly seen: boolean;
+}
+
+interface Requests {
+  readonly byId: ReadonlyMap<string, Requested>;
+  readonly confirmation: Confirmation | null;
+}
+
+/**
+ * Per connection, so a request outlives the page that made it (leaving and reopening Plugins).
+ * Watches the server's plugin states for as long as the connection lives.
+ */
+const requestStores = new WeakMap<PetalConnection, Store<Requests>>();
+
+function requestsOf(connection: PetalConnection): Store<Requests> {
+  const existing = requestStores.get(connection);
+  if (existing) return existing;
+  const created = createStore<Requests>({ byId: new Map(), confirmation: null });
+  connection.state.subscribe((state, previous) => {
+    const changed = [...created.get().byId].filter(([id, request]) => {
+      const enabled = state.plugins.get(id)?.enabled;
+      return enabled === request.on && enabled !== previous.plugins.get(id)?.enabled;
+    });
+    for (const [id] of changed) {
+      update(created, connection, id, (request) => request && { ...request, seen: true });
+    }
+  });
+  requestStores.set(connection, created);
+  return created;
+}
+
+/**
+ * Changes one request (`undefined` drops it), then drops it once it is settled: every request
+ * answered and the server at `on` (seen changing, or already there at the last answer).
+ */
+function update(
+  store: Store<Requests>,
+  connection: PetalConnection,
+  id: string,
+  change: (request: Requested | undefined) => Requested | undefined,
+): void {
+  const byId = new Map(store.get().byId);
+  const next = change(byId.get(id));
+  const settled =
+    next?.inFlight === 0 &&
+    (next.seen || connection.state.get().plugins.get(id)?.enabled === next.on);
+  if (next === undefined || settled) byId.delete(id);
+  else byId.set(id, next);
+  store.set({ byId });
 }
 
 /**
  * Enable/disable/reload with toasts, asking first when other plugins are affected.
  *
- * `shownEnabled` flips at once: it shows the requested state until the server's state moves
- * away from the one at the click (the HTTP answer may arrive before the socket's plugin.state),
- * and the server's again when the request fails or the confirmation is cancelled.
+ * `shownEnabled` flips at once: it shows the last requested state until every request for the
+ * plugin is answered and the server's state has reached it (the HTTP answer may arrive before
+ * the socket's plugin.state, and two fast toggles make the server start and then stop), and the
+ * server's again when a request fails or the confirmation is cancelled.
  */
 export function usePluginActions(): {
-  run: (action: PluginAction, id: string, from?: boolean) => Promise<void>;
+  run: (action: PluginAction, id: string) => Promise<void>;
   busy: string | null;
   shownEnabled: (info: PluginInfo) => boolean;
   dialog: ReactNode;
@@ -48,51 +105,34 @@ export function usePluginActions(): {
   const api = useApi();
   const toast = useToast();
   const connection = useConnection();
+  const store = requestsOf(connection);
+  const requested = useStore(store, (state) => state.byId);
+  const confirmation = useStore(store, (state) => state.confirmation);
   const [busy, setBusy] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const [requested, setRequested] = useState<ReadonlyMap<string, Requested>>(new Map());
 
-  const forget = (id: string): void => {
-    setRequested((current) => {
-      if (!current.has(id)) return current;
-      const next = new Map(current);
-      next.delete(id);
-      return next;
-    });
+  const change = (id: string, edit: (request: Requested | undefined) => Requested | undefined) => {
+    update(store, connection, id, edit);
+  };
+  const setConfirmation = (next: Confirmation | null): void => {
+    store.set({ confirmation: next });
   };
 
-  // Once the server's state has moved away from the one at the click, it is the truth again,
-  // also when someone changes it back later.
-  useEffect(
-    () =>
-      connection.state.subscribe((state) => {
-        setRequested((current) => {
-          const moved = [...current].filter(
-            ([id, request]) => state.plugins.get(id)?.enabled !== request.from,
-          );
-          if (moved.length === 0) return current;
-          const next = new Map(current);
-          for (const [id] of moved) next.delete(id);
-          return next;
-        });
-      }),
-    [connection],
-  );
-
-  const perform = async (
-    action: PluginAction,
-    id: string,
-    confirmed: boolean,
-    from: boolean | undefined,
-  ): Promise<void> => {
-    if (action !== 'reload' && from !== undefined) {
-      setRequested((current) => new Map(current).set(id, { on: action === 'enable', from }));
+  const perform = async (action: PluginAction, id: string, confirmed: boolean): Promise<void> => {
+    const toggle = action !== 'reload';
+    if (toggle) {
+      change(id, (request) => ({
+        on: action === 'enable',
+        inFlight: (request?.inFlight ?? 0) + 1,
+        seen: false,
+      }));
     }
     setBusy(id);
     try {
       if (action === 'enable') await enablePlugin(api, id, confirmed);
       else if (action === 'disable') await disablePlugin(api, id, confirmed);
       else await reloadPlugin(api, id);
+      if (toggle)
+        change(id, (request) => request && { ...request, inFlight: request.inFlight - 1 });
       toast({ title: `${DONE[action]} ${id}`, tone: 'success' });
     } catch (error) {
       if (
@@ -100,9 +140,11 @@ export function usePluginActions(): {
         error instanceof ApiError &&
         error.code === 'confirmation_required'
       ) {
+        // Kept while the dialog asks; Cancel drops it, confirming sends the request again.
+        change(id, (request) => request && { ...request, inFlight: request.inFlight - 1 });
         setConfirmation({ action, id, plugins: error.plugins });
       } else {
-        forget(id);
+        change(id, () => undefined);
         toast({
           title: `Could not ${action} ${id}`,
           description: errorText(error),
@@ -130,22 +172,19 @@ export function usePluginActions(): {
         tone={confirmation.action === 'disable' ? 'danger' : 'primary'}
         onConfirm={() => {
           setConfirmation(null);
-          void perform(confirmation.action, confirmation.id, true, undefined);
+          void perform(confirmation.action, confirmation.id, true);
         }}
         onCancel={() => {
           setConfirmation(null);
-          forget(confirmation.id);
+          change(confirmation.id, () => undefined);
         }}
       />
     );
 
   return {
-    run: (action, id, from) => perform(action, id, false, from),
+    run: (action, id) => perform(action, id, false),
     busy,
-    shownEnabled: (info) => {
-      const request = requested.get(info.id);
-      return request?.from === info.enabled ? request.on : info.enabled;
-    },
+    shownEnabled: (info) => requested.get(info.id)?.on ?? info.enabled,
     dialog,
   };
 }

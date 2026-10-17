@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { apiError, modUser, pluginInfo, renderApp } from './harness.tsx';
@@ -87,8 +87,72 @@ describe('Admin > Plugins', () => {
     expect(await screen.findByText('Enabled timers')).toBeTruthy();
     // The HTTP answer is in, the socket hasn't said anything yet.
     expect(toggle.getAttribute('aria-checked')).toBe('true');
+    // Another plugin's news doesn't count as timers catching up.
+    harness.setPlugin(pluginInfo('chat', { degraded: true }));
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
     harness.setPlugin(pluginInfo('timers', { state: 'starting' }));
     expect(toggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('shows the last request when toggled twice before the server moves', async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    const later = () =>
+      new Promise((resolve) => {
+        answers.push(resolve);
+      });
+    const harness = await renderApp({
+      path: '/admin/plugins',
+      plugins,
+      routes: {
+        'POST /api/plugins/timers/enable': later,
+        'POST /api/plugins/timers/disable': later,
+      },
+    });
+    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    await userEvent.click(toggle);
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    // The server works through both: starts, then stops.
+    harness.setPlugin(pluginInfo('timers', { state: 'starting' }));
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    harness.setPlugin(pluginInfo('timers'));
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    answers[0]?.(pluginInfo('timers'));
+    await screen.findByText('Enabled timers');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    harness.setPlugin(pluginInfo('timers', { state: 'disabled', enabled: false }));
+    answers[1]?.(pluginInfo('timers', { state: 'disabled', enabled: false }));
+    await screen.findByText('Disabled timers');
+    // The server's state counts again.
+    harness.setPlugin(pluginInfo('timers', { state: 'starting' }));
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('keeps the requested state when the page is left and opened again', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const harness = await renderApp({
+      path: '/admin/plugins',
+      plugins,
+      routes: {
+        'POST /api/plugins/timers/enable': () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      },
+    });
+    await userEvent.click(await screen.findByRole('switch', { name: 'timers enabled' }));
+    act(() => {
+      harness.history.push('/');
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Plugins' })).toBeNull();
+    });
+    act(() => {
+      harness.history.push('/admin/plugins');
+    });
+    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    answer(pluginInfo('timers'));
   });
 
   it('follows a later change from elsewhere', async () => {

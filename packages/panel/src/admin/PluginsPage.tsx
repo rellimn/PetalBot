@@ -164,7 +164,7 @@ function PluginsContent() {
                         checked={actions.shownEnabled(info)}
                         disabled={moving}
                         onCheckedChange={(on) => {
-                          void actions.run(on ? 'enable' : 'disable', info.id, info.enabled);
+                          void actions.run(on ? 'enable' : 'disable', info.id);
                         }}
                       />
                     </td>
