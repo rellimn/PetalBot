@@ -88,6 +88,13 @@ function LocalMessageItem({
 }) {
   return (
     <li className={styles.message} data-from-bot data-state={message.state}>
+      <IconButton
+        className={styles.deleteMessage}
+        label="Delete Message"
+        icon={Trash}
+        size="md"
+        disabled
+      />
       <div className={styles.messageContent}>
         {showSource ? (
           <>
