@@ -101,6 +101,7 @@ export {
   type EventPayload,
   type MutationDefinitions,
   type MutationHandle,
+  type OverlayMutationHandle,
   type MutationOptions,
   type MutationRpcName,
   type PanelEventName,
@@ -113,6 +114,7 @@ export {
   type RpcInput,
   type RpcOutput,
 } from './client/plugin-client.ts';
+export type { PendingCall, PendingStatus } from './client/pending.ts';
 export {
   checkPanelDefinition,
   definePanel,

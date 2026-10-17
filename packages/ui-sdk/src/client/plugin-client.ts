@@ -21,6 +21,7 @@ import type { OverlayEventName, OverlayName, OverlayRpcName, OverlayScope } from
 import type { PetalConnection } from './connection.ts';
 import { currentConnection, useConnection } from './context.tsx';
 import type { ClientError } from './errors.ts';
+import { trackCall, usePendingCalls, type PendingCall } from './pending.ts';
 import { bindLiveQuery, liveSignature, type LiveBinding, type LiveUpdate } from './live.ts';
 import { decodeWire, wireSchemas, type WireSchemas } from './wire.ts';
 
@@ -170,11 +171,20 @@ export type MutationOptions<Input, Output, Context = unknown> = FailurePresentat
 // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- see above
 type MutationInput<In> = [In] extends [undefined] ? void : In;
 
+/** A mutation of an overlay client: like `MutationHandle`, without `usePending`. */
+export type OverlayMutationHandle<In, Out> = Omit<MutationHandle<In, Out>, 'usePending'>;
+
 export interface MutationHandle<In, Out> {
   /** The RPC as a TanStack mutation: `mutate(input)`, or `mutate()` for RPCs without input. */
   useMutation<Context = unknown>(
     options?: MutationOptions<MutationInput<In>, Out, Context>,
   ): UseMutationResult<Out, ClientError, MutationInput<In>, Context>;
+  /**
+   * This tab's calls of the RPC made through `useMutation`, oldest first: pending, failed and
+   * recently done (60 s). Failed ones stay until reload (at most 50). `call()` is not tracked.
+   * Cached queries are never changed, so the component decides what to show.
+   */
+  usePending(): readonly PendingCall<In, Out>[];
   call(...args: CallArgs<In>): Promise<Out>;
 }
 
@@ -192,10 +202,13 @@ type Namespace<
   C extends ContractShape,
   Rpc extends string,
   Ev extends string,
+  Panel extends boolean,
 > = {
   readonly [K in ScopedKeys<C, RpcsOf<C>, Rpc>]: RpcsOf<C>[K] extends { kind: 'query' }
     ? QueryHandle<RpcInput<All, `${C['id']}.${K}`>, RpcOutput<All, `${C['id']}.${K}`>>
-    : MutationHandle<RpcInput<All, `${C['id']}.${K}`>, RpcOutput<All, `${C['id']}.${K}`>>;
+    : Panel extends true
+      ? MutationHandle<RpcInput<All, `${C['id']}.${K}`>, RpcOutput<All, `${C['id']}.${K}`>>
+      : OverlayMutationHandle<RpcInput<All, `${C['id']}.${K}`>, RpcOutput<All, `${C['id']}.${K}`>>;
 } & {
   readonly [K in ScopedKeys<C, EventsOf<C>, Ev>]: EventHandle<
     `${C['id']}.${K}`,
@@ -203,9 +216,17 @@ type Namespace<
   >;
 };
 
-/** `api.<contractId>.<member>`: one namespace per contract the client may use. */
-export type ClientApi<All extends ContractShape, Rpc extends string, Ev extends string> = {
-  readonly [Id in All['id']]: Namespace<All, Extract<All, { id: Id }>, Rpc, Ev>;
+/**
+ * `api.<contractId>.<member>`: one namespace per contract the client may use. `Panel` is false
+ * for overlay clients, whose mutations have no `usePending`.
+ */
+export type ClientApi<
+  All extends ContractShape,
+  Rpc extends string,
+  Ev extends string,
+  Panel extends boolean = true,
+> = {
+  readonly [Id in All['id']]: Namespace<All, Extract<All, { id: Id }>, Rpc, Ev, Panel>;
 };
 
 /** The TanStack query key of an RPC query (for invalidation). */
@@ -386,6 +407,7 @@ function mutationHandle<Input, Output>(
   name: string,
   invalidates: readonly string[],
   failures: NonNullable<RuntimeDefinition['failures']>,
+  panel: boolean,
 ) {
   function useMutation<Context>(
     options: MutationOptions<Input, Output, Context> = {},
@@ -393,7 +415,17 @@ function mutationHandle<Input, Output>(
     const connection = useConnection();
     const queryClient = useQueryClient();
     return useTanstackMutation<Output, ClientError, Input, Context>({
-      mutationFn: (input) => request(schemas, connection, name, input) as Promise<Output>,
+      mutationFn: async (input) => {
+        const tracked = trackCall(queryClient, name, input);
+        try {
+          const output = await request(schemas, connection, name, input);
+          tracked.answered(output);
+          return output as Output;
+        } catch (error) {
+          tracked.rejected(error as ClientError);
+          throw error;
+        }
+      },
       onSuccess: async (data, ...args) => {
         // Every input of each query: rpcQueryKey's prefix without the input.
         for (const query of invalidates) {
@@ -433,10 +465,10 @@ function mutationHandle<Input, Output>(
       }),
     });
   }
-  return {
-    useMutation,
-    call: (input?: unknown) => request(schemas, currentConnection(), name, input),
-  };
+  const call = (input?: unknown) => request(schemas, currentConnection(), name, input);
+  return panel
+    ? { useMutation, usePending: () => usePendingCalls(name), call }
+    : { useMutation, call };
 }
 
 function eventHandle(schemas: WireSchemas, name: string) {
@@ -460,6 +492,7 @@ function buildClient(
   dependencies: readonly ContractShape[],
   allowed: Allowed,
   definition: RuntimeDefinition,
+  panel: boolean,
 ): Record<string, Record<string, object>> {
   const contracts = [own, ...dependencies];
   const schemas = wireSchemas(contracts);
@@ -491,6 +524,7 @@ function buildClient(
               (Object.hasOwn(mutations, name) ? mutations[name]?.invalidates : undefined) ??
                 ownQueries,
               failures,
+              panel,
             );
     }
     for (const [member, def] of Object.entries(contract.events ?? {})) {
@@ -546,6 +580,7 @@ export function createPluginClient<
     definition.dependencies ?? [],
     allowed,
     definition as RuntimeDefinition,
+    true,
   ) as never;
 }
 
@@ -570,7 +605,7 @@ export function createOverlayClient<const C extends ContractShape, const N exten
       MutationFailure<OverlayScope<C, N>, MutationRpcName<OverlayScope<C, N>, OverlayRpcName<C, N>>>
     >;
   } = {},
-): ClientApi<OverlayScope<C, N>, OverlayRpcName<C, N>, OverlayEventName<C, N>> {
+): ClientApi<OverlayScope<C, N>, OverlayRpcName<C, N>, OverlayEventName<C, N>, false> {
   const declared = contract.overlays ?? {};
   const overlay = Object.hasOwn(declared, name) ? declared[name] : undefined;
   const rpc = new Set(overlay?.rpc ?? []);
@@ -584,5 +619,6 @@ export function createOverlayClient<const C extends ContractShape, const N exten
     overlay?.dependencies ?? [],
     allowed,
     definition as RuntimeDefinition,
+    false,
   ) as never;
 }

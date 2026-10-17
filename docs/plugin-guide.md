@@ -323,6 +323,20 @@ export const api = createPluginClient(counterContract, {
   `useMutation`; it is typed from the RPC as well, and returning `undefined` falls back to the
   client's presenter.
 
+- **Pending calls.** To show what a click did before the server confirms it, read the
+  mutation's `usePending()` instead of changing cached data. It lists this tab's calls with
+  their `status` (`pending`, `done`, `failed`), `slow` (no answer after 1 s) and `output`:
+
+  ```tsx
+  const calls = api.chat.send.usePending();
+  const unconfirmed = calls.filter(
+    (call) => call.status === 'failed' || !recent.some((message) => sentBy(call, message)),
+  );
+  ```
+
+  Keep showing an entry until the query's own data contains it, so nothing shows twice. Failed
+  calls stay (with the usual toast); done ones disappear after 60 s.
+
 ## 6. The panel
 
 `src/panel.tsx` default-exports `definePanel(contract, { pages, widgets, settings? })`:

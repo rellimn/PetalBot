@@ -62,6 +62,7 @@ describe('createOverlayClient', () => {
 
     const ticker = createOverlayClient(alerts, 'ticker');
     expectTypeOf(ticker.alerts.ack).toHaveProperty('useMutation');
+    expectTypeOf(ticker.alerts.ack).not.toHaveProperty('usePending');
     expectTypeOf(ticker.alerts.ack.call({ id: 'x' })).resolves.toEqualTypeOf<
       z.output<typeof alerts.rpc.ack.output>
     >();

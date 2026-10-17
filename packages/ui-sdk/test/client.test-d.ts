@@ -2,7 +2,7 @@ import type { UseMutationResult } from '@tanstack/react-query';
 import { describe, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
 import { Choices, Result, defineContract, defineFailure } from '@petalbot/sdk';
-import type { ClientError } from '../src';
+import type { ClientError, PendingCall } from '../src';
 import { createPluginClient } from '../src';
 
 const counterNotFound = defineFailure({
@@ -114,6 +114,14 @@ export function Uses() {
     UseMutationResult<CounterRow, ClientError, { name: string }>
   >();
   api.chat.send.useMutation().mutate({ text: 'hi' });
+  expectTypeOf(api.chat.send.usePending()).toEqualTypeOf<
+    readonly PendingCall<{ text: string }, { id: string }>[]
+  >();
+  expectTypeOf(api.counter.clear.usePending()).toEqualTypeOf<
+    readonly PendingCall<undefined, number>[]
+  >();
+  // @ts-expect-error -- queries have no pending calls
+  api.counter.list.usePending(); // eslint-disable-line @typescript-eslint/no-unsafe-call -- the intended error
   api.counter.changed.useEvent((event) => {
     expectTypeOf(event.payload.by).toEqualTypeOf<string>();
     expectTypeOf(event.name).toEqualTypeOf<'counter.changed'>();

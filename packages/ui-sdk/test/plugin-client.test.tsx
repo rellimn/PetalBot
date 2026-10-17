@@ -72,7 +72,7 @@ describe('createPluginClient', () => {
     expect(Object.keys(api)).toEqual(['quotes']);
     expect(Object.keys(api.quotes).toSorted()).toEqual(['add', 'added', 'find', 'list']);
     expect(Object.keys(api.quotes.list).toSorted()).toEqual(['call', 'useQuery']);
-    expect(Object.keys(api.quotes.add).toSorted()).toEqual(['call', 'useMutation']);
+    expect(Object.keys(api.quotes.add).toSorted()).toEqual(['call', 'useMutation', 'usePending']);
     expect(Object.keys(api.quotes.added)).toEqual(['useEvent']);
   });
 
