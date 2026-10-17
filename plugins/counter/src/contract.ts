@@ -23,6 +23,8 @@ export const Counter = z.object({
   id: z.string(),
   name: z.string(),
   value: z.number().int(),
+  /** How much one click adds: the `step` setting, the same for every counter. */
+  step: z.number().int().min(1),
 });
 export type Counter = z.output<typeof Counter>;
 
@@ -38,7 +40,7 @@ export const counterNotFound = defineFailure({
 export const counterContract = defineContract({
   id: 'counter',
   // Must equal the package.json version. A breaking change to this contract is a major bump.
-  version: '4.0.0',
+  version: '4.1.0',
 
   // Settings live in the contract, so the panel and the tests see their type. Give every field
   // a default: a fresh install starts without any stored settings.
@@ -52,8 +54,8 @@ export const counterContract = defineContract({
       schema: z.object({ counter: z.string(), value: z.number().int(), by: z.string() }),
       expose: ['panel', 'overlay'],
     },
-    // Counters were created or removed. Lists refresh when this arrives, and the overlay
-    // notices its counter is gone.
+    // Counters were created or removed, or the step changed. Lists refresh when this arrives,
+    // and the overlay notices its counter is gone.
     listChanged: { schema: z.object({}), expose: ['panel', 'overlay'] },
   },
 

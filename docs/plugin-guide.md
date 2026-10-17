@@ -362,7 +362,7 @@ export default definePanel(counterContract, {
   widgets: {
     value: {
       title: 'Counter',
-      description: 'One counter with a +1 button',
+      description: 'One counter with a button that counts',
       minRole: 'mod',
       component: CounterWidget,
     },

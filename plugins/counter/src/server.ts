@@ -16,7 +16,12 @@ import { counters } from './db/schema.ts';
 type Row = typeof counters.$inferSelect;
 
 /** Maps a table row to the contract's shape (see `Counter` in contract.ts for why they differ). */
-const toCounter = (row: Row): Counter => ({ id: row.id, name: row.name, value: row.value });
+const toCounter = (row: Row, step: number): Counter => ({
+  id: row.id,
+  name: row.name,
+  value: row.value,
+  step,
+});
 
 export default definePlugin(counterContract, {
   // Migrations are read from ./drizzle (the default), relative to the plugin folder.
@@ -27,6 +32,13 @@ export default definePlugin(counterContract, {
   setup(ctx) {
     ctx.log.info('Counter ready', { step: ctx.settings.get().step });
 
+    // Every counter carries the step, so the panel's buttons can show it ("+5"). The lists
+    // refetch on listChanged.
+    ctx.settings.onChange((next, previous) => {
+      if (next.step !== previous.step) ctx.emit('counter.listChanged', {});
+    });
+    const present = (row: Row): Counter => toCounter(row, ctx.settings.get().step);
+
     const notFound = (id: string) =>
       fail(counterNotFound, { counterId: id }, `There is no counter "${id}"`);
 
@@ -35,20 +47,20 @@ export default definePlugin(counterContract, {
       // Emit after the write: anyone reacting to the event must already see the new value
       // (see docs/plugin-guide.md#10-watch-out-for).
       ctx.emit('counter.changed', { counter: row.id, value: row.value, by });
-      return ok({ counter: toCounter(row) });
+      return ok({ counter: present(row) });
     };
 
     const all = () => ctx.db.select().from(counters).orderBy(asc(counters.name)).all();
 
     return {
       rpc: {
-        list: () => all().map(toCounter),
+        list: () => all().map(present),
 
         options: () => all().map((row) => ({ value: row.id, label: row.name })),
 
         get: ({ counter }) => {
           const row = ctx.db.select().from(counters).where(eq(counters.id, counter)).get();
-          return row ? toCounter(row) : null;
+          return row ? present(row) : null;
         },
 
         // `who` is a label for the caller: the panel user's name, 'overlay', or a plugin id.
@@ -103,7 +115,7 @@ export default definePlugin(counterContract, {
               .get();
           });
           ctx.emit('counter.listChanged', {});
-          return toCounter(row);
+          return present(row);
         },
 
         remove: ({ counter }) => {

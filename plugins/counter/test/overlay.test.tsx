@@ -18,7 +18,7 @@ describe('display overlay', () => {
       expect(server.calls('counter.get')).toHaveLength(1);
     });
     act(() => {
-      server.answer('counter.get', { id: 'a', name: 'Deaths', value: 3 });
+      server.answer('counter.get', { id: 'a', name: 'Deaths', value: 3, step: 1 });
     });
     expect(await screen.findByText('Deaths')).toBeTruthy();
     act(() => {
@@ -33,7 +33,7 @@ describe('display overlay', () => {
       expect(server.calls('counter.get')).toHaveLength(1);
     });
     act(() => {
-      server.answer('counter.get', { id: 'a', name: 'Deaths', value: 3 });
+      server.answer('counter.get', { id: 'a', name: 'Deaths', value: 3, step: 1 });
     });
     await screen.findByText('Deaths');
     act(() => {

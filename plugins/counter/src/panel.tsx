@@ -13,6 +13,8 @@ import { Hash } from 'lucide-react';
 import {
   Button,
   Card,
+  ConfirmButton,
+  ConfirmDialog,
   EmptyState,
   Field,
   Input,
@@ -28,6 +30,10 @@ import styles from './panel.module.css';
 /**
  * One counter with its actions. Mutations raise their own toasts on failure, worded by the
  * client's `failures`. `presentFailure` overrides that here, because the row knows the name.
+ *
+ * The buttons answer at once, each in its own way: +step bounces (the value follows a moment
+ * later through counter.changed), Reset asks for a second click and spins only when slow, and
+ * Remove asks in a dialog because it can't be undone.
  */
 function CounterRow({ counter }: { readonly counter: Counter }) {
   const presentFailure = () => `${counter.name} no longer exists. `;
@@ -38,6 +44,8 @@ function CounterRow({ counter }: { readonly counter: Counter }) {
     success: `Removed ${counter.name}`,
     error: 'Could not remove',
   });
+  const [removing, setRemoving] = useState(false);
+  const step = `+${String(counter.step)}`;
   return (
     <div className={styles.row}>
       <span className={styles.name}>{counter.name}</span>
@@ -48,34 +56,58 @@ function CounterRow({ counter }: { readonly counter: Counter }) {
         <Button
           variant="primary"
           size="sm"
-          aria-label={`+1 ${counter.name}`}
-          loading={increment.isPending}
+          feedback="bounce"
+          aria-label={`${step} ${counter.name}`}
           onClick={() => {
             increment.mutate({ counter: counter.id });
           }}
         >
-          +1
+          {step}
         </Button>
-        <Button
+        <ConfirmButton
           size="sm"
+          confirmLabel="Confirm reset"
           loading={reset.isPending}
-          onClick={() => {
+          loadingDelay={300}
+          onConfirm={() => {
             reset.mutate({ counter: counter.id });
           }}
         >
           Reset
-        </Button>
+        </ConfirmButton>
         <Button
           size="sm"
           variant="danger"
-          loading={remove.isPending}
           onClick={() => {
-            remove.mutate({ counter: counter.id });
+            setRemoving(true);
           }}
         >
           Remove
         </Button>
       </div>
+      {removing ? (
+        <ConfirmDialog
+          open
+          title={`Remove ${counter.name}?`}
+          message="Its value is deleted. Widgets and overlays that show it go empty."
+          confirmLabel="Remove"
+          tone="danger"
+          busy={remove.isPending}
+          onConfirm={() => {
+            remove.mutate(
+              { counter: counter.id },
+              {
+                onSettled: () => {
+                  setRemoving(false);
+                },
+              },
+            );
+          }}
+          onCancel={() => {
+            setRemoving(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -154,11 +186,12 @@ function CounterWidget({ config }: WidgetProps<typeof counterContract, 'value'>)
       </span>
       <Button
         size="sm"
+        feedback="bounce"
         onClick={() => {
           increment.mutate({ counter: config.counter });
         }}
       >
-        +1
+        {`+${String(counter.data.step)}`}
       </Button>
     </div>
   );
@@ -172,7 +205,7 @@ export default definePanel(counterContract, {
   widgets: {
     value: {
       title: 'Counter',
-      description: 'One counter with a +1 button',
+      description: 'One counter with a button that counts',
       minRole: 'mod',
       component: CounterWidget,
     },

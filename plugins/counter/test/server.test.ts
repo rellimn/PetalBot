@@ -23,7 +23,12 @@ describe('counter plugin', () => {
     const harness = await start();
     const wins = await harness.call('counter.create', { name: 'Wins' });
     const deaths = await harness.call('counter.create', { name: 'Deaths' });
-    expect(deaths).toEqual({ id: expect.any(String) as string, name: 'Deaths', value: 0 });
+    expect(deaths).toEqual({
+      id: expect.any(String) as string,
+      name: 'Deaths',
+      value: 0,
+      step: 1,
+    });
     await expect(harness.call('counter.list')).resolves.toEqual([deaths, wins]);
     await expect(harness.call('counter.options')).resolves.toEqual([
       { value: deaths.id, label: 'Deaths' },
@@ -43,7 +48,7 @@ describe('counter plugin', () => {
     await harness.call('counter.increment', { counter: id });
     await expect(harness.call('counter.increment', { counter: id })).resolves.toEqual({
       ok: true,
-      counter: { id, name: 'Deaths', value: 10 },
+      counter: { id, name: 'Deaths', value: 10, step: 5 },
     });
     await harness.idle();
     const changes = harness.events.filter((event) => event.name === 'counter.changed');
@@ -101,7 +106,7 @@ describe('counter plugin', () => {
     await harness.call('counter.increment', { counter: id });
     await expect(harness.call('counter.reset', { counter: id })).resolves.toEqual({
       ok: true,
-      counter: { id, name: 'Deaths', value: 0 },
+      counter: { id, name: 'Deaths', value: 0, step: 1 },
     });
     await expect(harness.call('counter.remove', { counter: id })).resolves.toEqual({ ok: true });
     await expect(harness.call('counter.get', { counter: id })).resolves.toBeNull();
@@ -115,6 +120,33 @@ describe('counter plugin', () => {
     await harness.updateSettings({ step: 3 });
     await expect(harness.call('counter.increment', { counter: id })).resolves.toMatchObject({
       counter: { value: 3 },
+    });
+    await harness.stop();
+  });
+
+  it('returns the step with every counter', async () => {
+    const harness = await start(5);
+    const { id } = await harness.call('counter.create', { name: 'Deaths' });
+    await expect(harness.call('counter.list')).resolves.toMatchObject([{ step: 5 }]);
+    await expect(harness.call('counter.get', { counter: id })).resolves.toMatchObject({ step: 5 });
+    await expect(harness.call('counter.increment', { counter: id })).resolves.toMatchObject({
+      counter: { step: 5 },
+    });
+    await harness.stop();
+  });
+
+  it('announces a step change so lists refetch', async () => {
+    const harness = await start(1);
+    const listChanges = () =>
+      harness.events.filter((event) => event.name === 'counter.listChanged').length;
+    await harness.updateSettings({ step: 3 });
+    await harness.idle();
+    expect(listChanges()).toBe(1);
+    await harness.updateSettings({ step: 3 });
+    await harness.idle();
+    expect(listChanges()).toBe(1);
+    await expect(harness.call('counter.create', { name: 'Wins' })).resolves.toMatchObject({
+      step: 3,
     });
     await harness.stop();
   });

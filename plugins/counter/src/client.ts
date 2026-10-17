@@ -43,6 +43,11 @@ export const api = createPluginClient(counterContract, {
   mutations: {
     // Events already keep every view live (in every tab), so a click needs no extra refetch.
     // Without `invalidates`, a mutation refetches all of the counter's queries in this tab.
+    //
+    // The value is deliberately not optimistic: the server emits counter.changed before it
+    // answers, so a click shown at once would be counted twice until the answer arrived. The
+    // +step button bounces instead (src/panel.tsx), and the value follows within milliseconds.
+    // For what usePending() is good for, see the chat widget.
     'counter.increment': { invalidates: [] },
     'counter.reset': { invalidates: [] },
   },
