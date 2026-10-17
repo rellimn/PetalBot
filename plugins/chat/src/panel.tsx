@@ -20,6 +20,7 @@ import {
 } from '@petalbot/ui-sdk';
 import { api } from './client.ts';
 import { chatContract, type ConnectionInfo, type RecentMessage } from './contract.ts';
+import { localMessages, type LocalMessage } from './pending.ts';
 import styles from './panel.module.css';
 
 /** Where the send box sends; kept across navigation, reset by a reload. */
@@ -73,6 +74,52 @@ function Message({
   );
 }
 
+/**
+ * A message this tab sent that the platform hasn't echoed yet: normal at first, dimmed with
+ * "sending..." after a second, marked "not sent" when it failed (the toast says why). The
+ * bot's name is only known from its earlier messages, so it may be missing.
+ */
+function LocalMessageItem({
+  message,
+  showSource,
+}: {
+  readonly message: LocalMessage;
+  readonly showSource: boolean;
+}) {
+  return (
+    <li className={styles.message} data-from-bot data-state={message.state}>
+      <div className={styles.messageContent}>
+        {showSource ? (
+          <>
+            <Badge>{message.connection}</Badge>{' '}
+          </>
+        ) : null}
+        <Badge tone="accent">bot</Badge>{' '}
+        {message.author === undefined ? null : (
+          <>
+            <span className={styles.author}>{message.author}:</span>{' '}
+          </>
+        )}
+        <span className={styles.text}>{message.text}</span>
+        {message.state === 'slow' ? <span className={styles.note}> (sending...)</span> : null}
+        {message.state === 'failed' ? <span className={styles.failed}> (not sent)</span> : null}
+      </div>
+    </li>
+  );
+}
+
+type Shown =
+  | { readonly kind: 'recent'; readonly message: RecentMessage }
+  | { readonly kind: 'local'; readonly message: LocalMessage };
+
+/** Recent messages and this tab's unechoed sends, oldest first (a stable sort by time). */
+function merge(recent: readonly RecentMessage[], local: readonly LocalMessage[]): Shown[] {
+  return [
+    ...recent.map((message): Shown => ({ kind: 'recent', message })),
+    ...local.map((message): Shown => ({ kind: 'local', message })),
+  ].toSorted((a, b) => a.message.timestamp - b.message.timestamp);
+}
+
 /** The connection to send to: the picked one while it exists, else the default, else the first. */
 function chosen(
   connections: readonly ConnectionInfo[],
@@ -99,14 +146,9 @@ function SendBox({ connections }: { readonly connections: readonly ConnectionInf
       className={styles.send}
       onSubmit={(event) => {
         event.preventDefault();
-        send.mutate(
-          { target: { connection: connection.id }, text },
-          {
-            onSuccess: (result) => {
-              if (result.ok) setText('');
-            },
-          },
-        );
+        // The message shows in the list at once (usePending in ChatWidget), so the box clears.
+        send.mutate({ target: { connection: connection.id }, text });
+        setText('');
       }}
     >
       {sendable.length > 1 ? (
@@ -127,12 +169,7 @@ function SendBox({ connections }: { readonly connections: readonly ConnectionInf
           setText(event.target.value);
         }}
       />
-      <Button
-        type="submit"
-        variant="primary"
-        loading={send.isPending}
-        disabled={text.trim() === ''}
-      >
+      <Button type="submit" variant="primary" disabled={text.trim() === ''}>
         Send
       </Button>
     </form>
@@ -142,23 +179,35 @@ function SendBox({ connections }: { readonly connections: readonly ConnectionInf
 function ChatWidget() {
   const recent = api.chat.recent.useQuery();
   const connections = api.chat.connections.useQuery();
+  const sends = api.chat.send.usePending();
   if (recent.isPending || connections.isPending) return <Spinner label="Loading the chat" />;
   const list = connections.data ?? [];
   const messages = recent.data ?? [];
+  const shown = merge(messages, localMessages(messages, sends));
   return (
     <div className={styles.widget}>
-      {messages.length === 0 ? (
+      {shown.length === 0 ? (
         <EmptyState title={list.length === 0 ? 'No chat connected' : 'No messages yet'} />
       ) : (
         // Newest first in a column-reverse list: the view stays at the newest message.
         <ol className={styles.messages} aria-label="Chat messages">
-          {messages.toReversed().map((message) => (
-            <Message
-              key={JSON.stringify([message.source.connection, message.id])}
-              message={message}
-              showSource={list.length > 1}
-            />
-          ))}
+          {shown
+            .toReversed()
+            .map((item) =>
+              item.kind === 'recent' ? (
+                <Message
+                  key={JSON.stringify([item.message.source.connection, item.message.id])}
+                  message={item.message}
+                  showSource={list.length > 1}
+                />
+              ) : (
+                <LocalMessageItem
+                  key={`local:${item.message.key}`}
+                  message={item.message}
+                  showSource={list.length > 1}
+                />
+              ),
+            )}
         </ol>
       )}
       <SendBox connections={list} />

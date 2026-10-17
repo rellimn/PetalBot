@@ -63,3 +63,13 @@
   flex: 1 1 10rem;
   min-width: 0;
 }
+
+/* A send without an answer after a second: dimmed until the platform's echo replaces it. */
+.message[data-state='slow'] {
+  opacity: 0.6;
+}
+
+.message[data-state='failed'] .failed {
+  color: var(--pb-danger);
+  font-size: var(--pb-font-size-sm);
+}

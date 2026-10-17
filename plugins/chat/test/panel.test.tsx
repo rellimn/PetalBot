@@ -84,7 +84,7 @@ describe('Chat widget', () => {
     expect(within(item as HTMLElement).getByText('bot')).toBeTruthy();
   });
 
-  it('sends to the only connection and clears the box', async () => {
+  it('sends to the only connection, shows the message at once and clears the box', async () => {
     const server = await show([], [connection()]);
     expect(await screen.findByText('No messages yet')).toBeTruthy();
     const box = screen.getByLabelText<HTMLInputElement>('Message');
@@ -95,15 +95,71 @@ describe('Chat widget', () => {
     expect(server.calls('chat.send').at(-1)).toMatchObject({
       input: { target: { connection: 'twitch:robin' }, text: 'hello' },
     });
+    // Before any answer: the box is empty, the message is listed with the bot badge.
+    expect(box.value).toBe('');
+    const item = (await screen.findByText('hello')).closest('li');
+    expect(within(item as HTMLElement).getByText('bot')).toBeTruthy();
+    expect(item?.dataset.state).toBe('sending');
+    expect(screen.getByRole('button', { name: 'Send' }).getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('dims a slow send', async () => {
+    await show([], [connection()]);
+    await userEvent.type(await screen.findByLabelText('Message'), 'hello');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(screen.queryByText(/sending/)).toBeNull();
+    const item = (await screen.findByText('(sending...)', {}, { timeout: 2000 })).closest('li');
+    expect(item?.dataset.state).toBe('slow');
+  });
+
+  it('replaces the pending message with the echo, never twice', async () => {
+    const server = await show([], [connection()]);
+    await userEvent.type(await screen.findByLabelText('Message'), 'hello');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('hello');
     act(() => {
-      server.answer('chat.send', { ok: true, messageId: 'x' });
+      server.emit(
+        'chat.message',
+        message('m9', { text: 'hello', fromBot: true, timestamp: Date.now() }),
+      );
     });
     await waitFor(() => {
-      expect(box.value).toBe('');
+      expect(texts()).toEqual(['bot Viewer: hello']);
+    });
+    act(() => {
+      server.answer('chat.send', { ok: true, messageId: 'm9' });
+    });
+    await waitFor(() => {
+      expect(screen.getAllByText('hello')).toHaveLength(1);
     });
   });
 
-  it('keeps the text and tells why when sending failed', async () => {
+  it('shows the pending message in every chat widget', async () => {
+    const { server } = renderPluginUi(
+      <>
+        <ChatWidget config={{}} instanceId="w1" />
+        <ChatWidget config={{}} instanceId="w2" />
+      </>,
+    );
+    await waitFor(() => {
+      expect(server.calls('chat.recent').length).toBeGreaterThan(0);
+      expect(server.calls('chat.connections').length).toBeGreaterThan(0);
+    });
+    act(() => {
+      server.answer('chat.recent', []);
+      server.answer('chat.connections', [connection()]);
+    });
+    const [box] = await screen.findAllByLabelText('Message');
+    const [send] = screen.getAllByRole('button', { name: 'Send' });
+    if (!box || !send) throw new Error('no send box');
+    await userEvent.type(box, 'hello');
+    await userEvent.click(send);
+    await waitFor(() => {
+      expect(screen.getAllByText('hello')).toHaveLength(2);
+    });
+  });
+
+  it('clears the box at once and keeps a blocked message, marked, with the reason', async () => {
     const server = await show([], [connection()]);
     const box = await screen.findByLabelText<HTMLInputElement>('Message');
     await userEvent.type(box, 'hello');
@@ -118,7 +174,10 @@ describe('Chat widget', () => {
     });
     expect(await screen.findByText('Message blocked by a chat rule.')).toBeTruthy();
     expect(screen.queryByText('Vetoed by filter: no links')).toBeNull();
-    expect(box.value).toBe('hello');
+    expect(box.value).toBe('');
+    const item = (await screen.findByText('(not sent)')).closest('li');
+    expect(item?.dataset.state).toBe('failed');
+    expect(within(item as HTMLElement).getByText('hello')).toBeTruthy();
   });
 
   it.each([
@@ -140,7 +199,7 @@ describe('Chat widget', () => {
     expect(await screen.findByText(text)).toBeTruthy();
   });
 
-  it('explains a connection disappearing while retaining the draft', async () => {
+  it('explains a connection disappearing while keeping the failed message', async () => {
     const server = await show([], [connection()]);
     const box = await screen.findByLabelText<HTMLInputElement>('Message');
     await userEvent.type(box, 'hello');
@@ -159,7 +218,9 @@ describe('Chat widget', () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByText('DIAGNOSTIC_ONLY')).toBeNull();
-    expect(box.value).toBe('hello');
+    // The draft lives on as the failed message.
+    expect(box.value).toBe('');
+    expect(screen.getByText('hello')).toBeTruthy();
   });
 
   it('offers a picker with several connections, starting at the default', async () => {
