@@ -161,10 +161,10 @@ function PluginsContent() {
                     <td>
                       <Switch
                         label={`${info.id} enabled`}
-                        checked={info.enabled}
-                        disabled={moving || actions.busy === info.id}
+                        checked={actions.shownEnabled(info)}
+                        disabled={moving}
                         onCheckedChange={(on) => {
-                          void actions.run(on ? 'enable' : 'disable', info.id);
+                          void actions.run(on ? 'enable' : 'disable', info.id, info.enabled);
                         }}
                       />
                     </td>

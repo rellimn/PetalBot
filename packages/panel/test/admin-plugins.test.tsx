@@ -57,6 +57,98 @@ describe('Admin > Plugins', () => {
     });
   });
 
+  it('flips the switch at once and keeps it while the request runs', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    await renderApp({
+      path: '/admin/plugins',
+      plugins,
+      routes: {
+        'POST /api/plugins/timers/enable': () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      },
+    });
+    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(toggle).toHaveProperty('disabled', false);
+    answer(pluginInfo('timers'));
+  });
+
+  it("keeps the requested state until the server's state catches up", async () => {
+    const harness = await renderApp({
+      path: '/admin/plugins',
+      plugins,
+      routes: { 'POST /api/plugins/timers/enable': () => pluginInfo('timers') },
+    });
+    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    await userEvent.click(toggle);
+    expect(await screen.findByText('Enabled timers')).toBeTruthy();
+    // The HTTP answer is in, the socket hasn't said anything yet.
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    harness.setPlugin(pluginInfo('timers', { state: 'starting' }));
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('follows a later change from elsewhere', async () => {
+    const harness = await renderApp({
+      path: '/admin/plugins',
+      plugins,
+      routes: { 'POST /api/plugins/timers/enable': () => pluginInfo('timers') },
+    });
+    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    await userEvent.click(toggle);
+    await screen.findByText('Enabled timers');
+    harness.setPlugin(pluginInfo('timers'));
+    harness.setPlugin(pluginInfo('timers', { state: 'disabled', enabled: false }));
+    await waitFor(() => {
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
+    });
+  });
+
+  it('snaps back with a toast when enabling fails', async () => {
+    await renderApp({
+      path: '/admin/plugins',
+      plugins,
+      routes: { 'POST /api/plugins/timers/enable': () => apiError(500, 'internal', 'boom') },
+    });
+    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    await userEvent.click(toggle);
+    expect(await screen.findByText('Could not enable timers')).toBeTruthy();
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('shows the requested state during the confirmation and snaps back on Cancel', async () => {
+    await renderApp({
+      path: '/admin/plugins',
+      plugins,
+      routes: {
+        'POST /api/plugins/timers/enable': () =>
+          apiError(409, 'confirmation_required', 'needs chat', { plugins: ['chat'] }),
+      },
+    });
+    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    await userEvent.click(toggle);
+    await screen.findByRole('button', { name: 'Enable all 2' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
+    });
+  });
+
+  it('stays disabled while starting or stopping', async () => {
+    await renderApp({
+      path: '/admin/plugins',
+      plugins: [pluginInfo('timers', { state: 'starting' })],
+    });
+    expect(await screen.findByRole('switch', { name: 'timers enabled' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+  });
+
   it('reloads and opens settings from the row menu', async () => {
     const harness = await renderApp({
       path: '/admin/plugins',
