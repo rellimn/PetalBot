@@ -1,11 +1,15 @@
 import { z } from 'zod';
+import { FLOW_TYPE_META_KEY } from './flow-meta.ts';
 
 /** `twitch`, `youtube`, ...: open, so a new platform changes no union. */
 export const PlatformId = z.string().regex(/^[a-z][a-z0-9-]*$/);
 export type PlatformId = z.output<typeof PlatformId>;
 
 /** `<platform>:<channel>`, e.g. `twitch:robin`. */
-export const ConnectionId = z.string().regex(/^[a-z][a-z0-9-]*:.+$/);
+export const ConnectionId = z
+  .string()
+  .regex(/^[a-z][a-z0-9-]*:.+$/)
+  .meta({ [FLOW_TYPE_META_KEY]: 'connection' });
 export type ConnectionId = z.output<typeof ConnectionId>;
 
 /** Where something came from. */
@@ -13,10 +17,9 @@ export const Source = z.object({ platform: PlatformId, connection: ConnectionId 
 export type Source = z.output<typeof Source>;
 
 /** Who to act on: a connection, or a platform's default connection. */
-export const Target = z.union([
-  z.object({ connection: ConnectionId }),
-  z.object({ platform: PlatformId }),
-]);
+export const Target = z
+  .union([z.object({ connection: ConnectionId }), z.object({ platform: PlatformId })])
+  .meta({ [FLOW_TYPE_META_KEY]: 'target' });
 export type Target = z.output<typeof Target>;
 
 /** A person on a platform. */

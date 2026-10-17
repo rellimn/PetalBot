@@ -173,3 +173,94 @@ describe('the actor', () => {
     ]);
   });
 });
+
+describe('flow hooks', () => {
+  const calleeContract = defineContract({
+    id: 'callee',
+    version: '1.0.0',
+    events: { said: { schema: z.object({}) } },
+    rpc: { who: { output: z.object({}) } },
+  });
+  const flowActor = { kind: 'flow', flowId: 'f1', name: 'Greet' } as const;
+  const via = { kind: 'flow', flowId: 'f1', name: 'Greet', runId: 'r1' } as const;
+
+  async function startCallee(kernel: Kernel, seen: Pick<RpcMeta, 'caller' | 'actor' | 'via'>[]) {
+    await kernel.start(
+      definePlugin(calleeContract, {
+        setup: (ctx) => ({
+          rpc: {
+            who: (_input, { caller, actor, via: by }) => {
+              seen.push({ caller, actor, ...(by ? { via: by } : {}) });
+              ctx.emit('callee.said', {});
+              return {};
+            },
+          },
+        }),
+      }),
+    );
+  }
+
+  it('ignores actor and via passed to ctx.call', async () => {
+    const kernel = new Kernel({ logger: createMemoryLogger() });
+    const seen: Pick<RpcMeta, 'caller' | 'actor' | 'via'>[] = [];
+    await startCallee(kernel, seen);
+    const callerContract = defineContract({
+      id: 'caller',
+      version: '1.0.0',
+      rpc: { go: { output: z.object({}) } },
+    });
+    await kernel.start(
+      definePlugin(callerContract, {
+        dependencies: [calleeContract],
+        setup: (ctx) => ({
+          rpc: {
+            go: async () => {
+              await ctx.call('callee.who', undefined, { actor: flowActor, via } as never);
+              return {};
+            },
+          },
+        }),
+      }),
+    );
+    await kernel.callAsCore('caller.go', undefined, {
+      actor: { kind: 'plugin', pluginId: 'outside' },
+      via,
+    });
+    // ctx.call keeps the running actor and via, never the passed ones.
+    expect(seen).toEqual([
+      { caller: 'caller', actor: { kind: 'plugin', pluginId: 'outside' }, via },
+    ]);
+  });
+
+  it('callAsCore passes actor and via to the call and its events', async () => {
+    const kernel = new Kernel({ logger: createMemoryLogger() });
+    const envelopes: EventEnvelope[] = [];
+    kernel.tap((envelope) => envelopes.push(envelope));
+    const seen: Pick<RpcMeta, 'caller' | 'actor' | 'via'>[] = [];
+    await startCallee(kernel, seen);
+    await kernel.callAsCore('callee.who', undefined, { actor: flowActor, via });
+    expect(seen).toEqual([{ caller: 'core', actor: flowActor, via }]);
+    expect(envelopes[0]).toMatchObject({ actor: flowActor, via });
+  });
+
+  it('emits inside withCause with depth + 1', async () => {
+    const kernel = new Kernel({ logger: createMemoryLogger() });
+    const envelopes: EventEnvelope[] = [];
+    kernel.tap((envelope) => envelopes.push(envelope));
+    await startCallee(kernel, []);
+    const cause: EventEnvelope = {
+      id: 'cause-id',
+      name: 'flows.variableChanged',
+      payload: {},
+      source: 'core',
+      timestamp: 1,
+      depth: 3,
+    };
+    expect(kernel.causationDepth()).toBe(-1);
+    await kernel.withCause(cause, async () => {
+      expect(kernel.causationDepth()).toBe(3);
+      await kernel.callAsCore('callee.who', undefined, { actor: flowActor, via });
+    });
+    expect(envelopes[0]).toMatchObject({ depth: 4, causedBy: 'cause-id' });
+  });
+});

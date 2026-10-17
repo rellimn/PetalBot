@@ -10,6 +10,7 @@ import {
   type Logger,
   type MaybePromise,
   type Actor,
+  type Via,
   type RpcClient,
   type RpcDef,
 } from '@petalbot/sdk';
@@ -358,6 +359,30 @@ export class Kernel {
 
   rpcDef(name: string): Owned<RpcDef> | undefined {
     return this.#contracts.rpc(name);
+  }
+
+  /** Runs `fn` inside the causation of `envelope` (flow runs). */
+  withCause<T>(envelope: EventEnvelope, fn: () => T): T {
+    return this.#bus.withCause(envelope, fn);
+  }
+
+  /** Causation depth of the running code; -1 outside any event. */
+  causationDepth(): number {
+    return this.#bus.depthOf();
+  }
+
+  /** Calls an RPC as the core on behalf of `actor` (flow steps and values). */
+  callAsCore(
+    name: string,
+    input: unknown,
+    options: { readonly actor: Actor; readonly via: Via; readonly timeoutMs?: number },
+  ): Promise<unknown> {
+    return this.#rpc.call('core', name, input, options);
+  }
+
+  /** Contracts of the running plugins. */
+  contracts(): ContractShape[] {
+    return [...this.#running.values()].map((plugin) => plugin.definition.contract);
   }
 
   /** Calls an RPC for a browser client. Exposure checks are the gateway's job. */

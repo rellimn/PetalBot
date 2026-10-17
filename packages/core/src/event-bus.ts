@@ -206,6 +206,16 @@ export class EventBus {
     return cause ? this.#causation.run(cause, fn) : this.#causation.exit(fn);
   }
 
+  /** Core-internal: runs `fn` as if handling `envelope`, so its emits are caused by it. */
+  withCause<T>(envelope: EventEnvelope, fn: () => T): T {
+    return this.#causation.run(envelope, fn);
+  }
+
+  /** Causation depth of the running code; -1 outside any event. */
+  depthOf(): number {
+    return this.#causation.getStore()?.depth ?? -1;
+  }
+
   /** Core-internal: observe every event (event log, inspector). */
   tap(fn: EventTap): () => void {
     this.#taps.add(fn);

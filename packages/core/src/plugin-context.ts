@@ -304,7 +304,10 @@ export function createPluginContext(options: CreateContextOptions): RuntimeConte
     async call(name, input, callOptions) {
       assertLive();
       assertOwner(name, false, true, 'call');
-      return await services.rpc.call(pluginId, name, input, callOptions);
+      // Only the timeout: actor and via come from the running code, never from the plugin.
+      const options =
+        callOptions?.timeoutMs === undefined ? {} : { timeoutMs: callOptions.timeoutMs };
+      return await services.rpc.call(pluginId, name, input, options);
     },
     provide(slot, key, provideOptions = {}) {
       assertLive();
