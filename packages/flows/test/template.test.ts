@@ -75,6 +75,12 @@ describe('parseTemplate', () => {
     });
   });
 
+  it('reads variable ids (ULIDs)', () => {
+    expect(parsed('{vars.#01JCCCCCCCCCCCCCCCCCCCCCCC}').parts[0]).toMatchObject({
+      path: ['vars', '#01JCCCCCCCCCCCCCCCCCCCCCCC'],
+    });
+  });
+
   it('reads functions', () => {
     expect(parsed('{random 1 100}').parts[0]).toEqual({
       kind: 'call',

@@ -52,7 +52,7 @@ export type ExprResult =
 
 const FUNCTIONS: ReadonlySet<string> = new Set<FunctionName>(['random', 'pick', 'now']);
 const IDENT = /[A-Za-z_][A-Za-z0-9_]*/y;
-const ID = /#[a-z0-9]+/y;
+const ID = /#[A-Za-z0-9]+/y;
 const NUMBER = /-?\d+(?:\.\d+)?/y;
 
 class ParseError extends Error {
