@@ -183,6 +183,42 @@ describe('usePending', () => {
     expect(lines('first')).toEqual(['a pending quick - -']);
   });
 
+  it('keeps tracking a call after the component that made it unmounts', async () => {
+    function Gone() {
+      const [shown, setShown] = useState(true);
+      return shown ? (
+        <>
+          <BuyButton />
+          <button
+            type="button"
+            onClick={() => {
+              setShown(false);
+            }}
+          >
+            Close
+          </button>
+        </>
+      ) : null;
+    }
+    const { socket } = renderWithPetal(
+      <>
+        <Gone />
+        <Calls label="calls" />
+      </>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Buy a' }));
+    await waitFor(() => {
+      expect(lastBuy(socket)).toHaveLength(1);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    act(() => {
+      socket.answer('rpc', { ok: true, left: 0 }, (message) => message.name === 'shop.buy');
+    });
+    await waitFor(() => {
+      expect(lines()).toEqual(['a done quick {"left":0,"ok":true} -']);
+    });
+  });
+
   it('drops done calls after 60 s and keeps at most 50 failed', async () => {
     vi.useFakeTimers();
     const { socket } = renderWithPetal(

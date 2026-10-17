@@ -26,10 +26,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .button,
+  .button {
+    transition:
+      background var(--pb-transition),
+      border-color var(--pb-transition),
+      color var(--pb-transition);
+  }
+
   .button:active:not(:disabled) {
     transform: none;
-    transition: none;
   }
 }
 

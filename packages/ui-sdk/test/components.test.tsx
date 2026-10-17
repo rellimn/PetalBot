@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { Star } from 'lucide-react';
@@ -195,6 +197,24 @@ describe('ConfirmButton', () => {
     expect(button.textContent).toBe('Reset');
     expect(onConfirm).not.toHaveBeenCalled();
   });
+
+  it('tells screen readers that it is armed, also over an aria-label', () => {
+    vi.useFakeTimers();
+    render(
+      <ConfirmButton aria-label="Reset Deaths" confirmLabel="Confirm reset" onConfirm={vi.fn()}>
+        Reset
+      </ConfirmButton>,
+    );
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Deaths' }));
+    expect(screen.getByRole('button', { name: 'Confirm reset' })).toBeTruthy();
+    expect(status.textContent).toBe('Confirm reset: press again');
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(status.textContent).toBe('');
+  });
 });
 
 describe('form controls', () => {
@@ -379,5 +399,19 @@ describe('feedback', () => {
     );
     expect(screen.getByRole('img', { name: '1 plugin failed' })).toBeTruthy();
     expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
+  });
+});
+
+describe('Button.module.css', () => {
+  it('drops only the movement under reduced motion, not the color transitions', () => {
+    const css = readFileSync(
+      join(import.meta.dirname, '../src/components/Button.module.css'),
+      'utf8',
+    );
+    const start = css.indexOf('@media (prefers-reduced-motion: reduce)');
+    const block = css.slice(start, css.indexOf('\n}', start));
+    expect(block).toContain('transform: none');
+    expect(block).not.toContain('transition: none');
+    expect(block).toContain('background var(--pb-transition)');
   });
 });
