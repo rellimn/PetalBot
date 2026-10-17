@@ -142,7 +142,8 @@ export function buildCatalog(sources: readonly CatalogSource[]): Catalog {
     for (const [member, def] of Object.entries<RpcDef>(contract.rpc ?? {})) {
       if (def.flow === undefined) continue;
       const id = `${contract.id}.${member}`;
-      const inputs = def.input === undefined ? {} : fieldsOf(def.input);
+      // Users in inputs are viewers too: flows pass a viewer, the RPC drops the extra fields.
+      const inputs = def.input === undefined ? {} : fieldsOf(def.input, { userAsViewer: true });
       const unusable = unusableInput(inputs);
       if (unusable !== undefined) {
         skipped.push({ id, why: `input "${unusable}" has a type flows can't fill` });
