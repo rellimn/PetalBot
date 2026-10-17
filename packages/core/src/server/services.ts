@@ -111,7 +111,14 @@ export function createServices(options: ServicesOptions): Services {
     runs,
     settings: new CoreSettings(sqlite),
   };
-  const gateway = new ClientGateway({ kernel, plugins: manager, overlays, logger, logs });
+  const gateway = new ClientGateway({
+    kernel,
+    plugins: manager,
+    overlays,
+    logger,
+    logs,
+    flows: flows.engine,
+  });
   const oidc = createOidc(config, options.allowInsecureOidc === true);
   const disposers = [
     kernel.tap((event) => {

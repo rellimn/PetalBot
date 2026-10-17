@@ -2,7 +2,7 @@
   "asyncapi": "3.0.0",
   "info": {
     "title": "PetalBot WebSocket API",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "The WebSocket API of one PetalBot instance at `/ws`\n\n- Upgrade: `Origin` must equal the public URL. The panel authenticates with the\n  `petalbot_session` cookie, an overlay with `?t=<token>`, and the panel's live preview with\n  `?preview=<instanceId>` plus an owner session. Refusals are plain HTTP 401/403/404.\n- Every client message has an `id`; the server answers each with one `reply` carrying either\n  `result` or `error: { code, message }`.\n- Error codes: invalid_message, forbidden, not_found, validation, unavailable, timeout, busy, internal.\n- Limits: frames <= 65536 bytes, <= 32 concurrent RPCs per socket, ping every 30 s.\n- Close codes: 1001 shutdown, 1007 malformed data, 1011 send failure, 1013 too slow, 4001 session ended, 4003 overlay token revoked or rotated.\n- Clients reconnect with exponential backoff (capped at 10 s) and subscribe again.\n  Subscribing to an event of a stopped plugin answers `unavailable`; subscribe again\n  when `plugin.state` reports it running."
   },
   "defaultContentType": "application/json",
@@ -32,6 +32,15 @@
         },
         "logs": {
           "$ref": "#/components/messages/logs"
+        },
+        "flows": {
+          "$ref": "#/components/messages/flows"
+        },
+        "flowsRun": {
+          "$ref": "#/components/messages/flowsRun"
+        },
+        "flowsChanged": {
+          "$ref": "#/components/messages/flowsChanged"
         },
         "logEntry": {
           "$ref": "#/components/messages/logEntry"
@@ -113,6 +122,39 @@
       "messages": [
         {
           "$ref": "#/channels/ws/messages/logs"
+        }
+      ]
+    },
+    "receiveFlows": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/ws"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ws/messages/flows"
+        }
+      ]
+    },
+    "sendFlowsRun": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/ws"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ws/messages/flowsRun"
+        }
+      ]
+    },
+    "sendFlowsChanged": {
+      "action": "send",
+      "channel": {
+        "$ref": "#/channels/ws"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/ws/messages/flowsChanged"
         }
       ]
     },
@@ -350,6 +392,112 @@
           "required": [
             "type",
             "id"
+          ]
+        }
+      },
+      "flows": {
+        "name": "flows",
+        "summary": "Panel only: receive flows.run for every run start and finish, and flows.changed when flows, variables or the blocks change (enabled: false stops).",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "flows"
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Chosen by the client; echoed in the reply"
+            },
+            "enabled": {
+              "description": "false stops the stream; default true",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        }
+      },
+      "flowsRun": {
+        "name": "flowsRun",
+        "summary": "A run started or finished, for panel clients that sent flows.",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "flows.run"
+            },
+            "run": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "flowId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "running",
+                    "done",
+                    "outcome",
+                    "error",
+                    "unfinished"
+                  ]
+                },
+                "test": {
+                  "type": "boolean"
+                },
+                "startedAt": {
+                  "type": "number"
+                },
+                "finishedAt": {
+                  "type": "number"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "actor": {
+                  "type": "string",
+                  "description": "Who set the run off, as shown"
+                }
+              },
+              "required": [
+                "id",
+                "flowId",
+                "status",
+                "test",
+                "startedAt",
+                "summary",
+                "actor"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "run"
+          ]
+        }
+      },
+      "flowsChanged": {
+        "name": "flowsChanged",
+        "summary": "Flows, variables or the catalog changed: refetch GET /api/flows.",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "flows.changed"
+            }
+          },
+          "required": [
+            "type"
           ]
         }
       },

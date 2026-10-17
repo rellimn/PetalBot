@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { EventEnvelope, Logger, RpcClient } from '@petalbot/sdk';
 import type { LogEntry } from '../../log-ring.ts';
+import type { RunSummary } from '../../flows/run-store.ts';
 import { errorMessage } from '../../names.ts';
 import type { OverlayBundleInfo, PluginInfo } from '../../plugin-manager.ts';
 import { outsidePlugin } from '../../plugin-scope.ts';
@@ -40,6 +41,12 @@ export interface GatewayOverlays {
   ): () => void;
 }
 
+/** Where flow run updates come from (the flow engine). */
+export interface GatewayFlows {
+  onRun(listener: (run: RunSummary) => void): () => void;
+  onChange(listener: () => void): () => void;
+}
+
 /** Where log entries come from (the LogRing). */
 export interface GatewayLogs {
   onEntry(listener: (entry: LogEntry) => void): () => void;
@@ -50,6 +57,7 @@ export interface ClientGatewayOptions {
   readonly plugins: GatewayPlugins;
   readonly logger: Logger;
   readonly logs?: GatewayLogs;
+  readonly flows?: GatewayFlows;
   readonly overlays?: GatewayOverlays;
   readonly maxConcurrentRpcs?: number;
   readonly maxBufferedBytes?: number;
@@ -69,6 +77,8 @@ interface Connection {
   readonly events: Set<string>;
   inspecting: boolean;
   logging: boolean;
+  /** Asked for flows.run and flows.changed. */
+  followingFlows: boolean;
   pendingRpcs: number;
   open: boolean;
 }
@@ -114,6 +124,16 @@ export class ClientGateway {
       options.plugins.onRemoved((pluginId) => {
         this.#pluginRemoved(pluginId);
       }),
+      ...(options.flows
+        ? [
+            options.flows.onRun((run) => {
+              this.#deliverFlows({ type: 'flows.run', run });
+            }),
+            options.flows.onChange(() => {
+              this.#deliverFlows({ type: 'flows.changed' });
+            }),
+          ]
+        : []),
       ...(options.logs
         ? [
             options.logs.onEntry((entry) => {
@@ -136,6 +156,7 @@ export class ClientGateway {
       events: new Set(),
       inspecting: false,
       logging: false,
+      followingFlows: false,
       pendingRpcs: 0,
       open: true,
     };
@@ -204,6 +225,17 @@ export class ClientGateway {
       case 'logs':
         this.#ownerStream(connection, message.id, 'logs', message.enabled ?? true);
         break;
+      case 'flows':
+        if (connection.identity.kind !== 'panel') {
+          this.#replyError(connection, message.id, {
+            code: 'forbidden',
+            message: 'Flows are for the panel only',
+          });
+          break;
+        }
+        connection.followingFlows = message.enabled ?? true;
+        this.#reply(connection, message.id, null);
+        break;
     }
   }
 
@@ -237,6 +269,15 @@ export class ClientGateway {
     if (stream === 'inspect') connection.inspecting = enabled;
     else connection.logging = enabled;
     this.#reply(connection, id, null);
+  }
+
+  #deliverFlows(message: ServerMessage): void {
+    let text: string | undefined;
+    for (const connection of [...this.#connections]) {
+      if (!connection.followingFlows) continue;
+      text ??= this.#serialize(message);
+      if (text !== undefined) this.#sendText(connection, text);
+    }
   }
 
   #deliverLog(entry: LogEntry): void {

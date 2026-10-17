@@ -40,6 +40,12 @@ describe('API documents', () => {
         '/api/me/preferences',
         '/api/me/presets',
         '/api/me/presets/{id}',
+        '/api/flows',
+        '/api/flows/{id}',
+        '/api/flows/{id}/test',
+        '/api/flows/runs/{runId}',
+        '/api/flows/variables/{id}/values',
+        '/api/flows/import',
       ]),
     );
     const asyncapi = JSON.parse(documents['asyncapi.json']) as {
@@ -50,6 +56,9 @@ describe('API documents', () => {
     expect(Object.keys(asyncapi.components.messages).sort()).toEqual(
       [
         'event',
+        'flows',
+        'flowsChanged',
+        'flowsRun',
         'hello',
         'inspect',
         'inspectEvent',

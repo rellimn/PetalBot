@@ -14,6 +14,9 @@ import {
   inspectMessage,
   logEntryMessage,
   logsMessage,
+  flowsMessage,
+  flowsRunMessage,
+  flowsChangedMessage,
   pluginRemovedMessage,
   pluginStateMessage,
   replyMessage,
@@ -24,7 +27,7 @@ import {
 import { createServices } from './services.ts';
 
 /** Version of the documented HTTP and WebSocket APIs (plugin apiVersion 1). */
-export const API_VERSION = '1.0.0';
+export const API_VERSION = '1.1.0';
 
 const OPENAPI_DESCRIPTION = [
   'The HTTP API of one PetalBot instance.',
@@ -93,6 +96,22 @@ const MESSAGES: Readonly<Record<string, MessageDoc>> = {
     schema: logsMessage,
     action: 'receive',
     summary: 'Owners only: receive every new log entry as log.entry (enabled: false stops).',
+  },
+  flows: {
+    schema: flowsMessage,
+    action: 'receive',
+    summary:
+      'Panel only: receive flows.run for every run start and finish, and flows.changed when flows, variables or the blocks change (enabled: false stops).',
+  },
+  flowsRun: {
+    schema: flowsRunMessage,
+    action: 'send',
+    summary: 'A run started or finished, for panel clients that sent flows.',
+  },
+  flowsChanged: {
+    schema: flowsChangedMessage,
+    action: 'send',
+    summary: 'Flows, variables or the catalog changed: refetch GET /api/flows.',
   },
   logEntry: {
     schema: logEntryMessage,

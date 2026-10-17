@@ -58,12 +58,19 @@ export const logsMessage = z.object({
   enabled: streamToggle,
 });
 
+export const flowsMessage = z.object({
+  type: z.literal('flows'),
+  id: requestId,
+  enabled: streamToggle,
+});
+
 export const clientMessageSchema = z.discriminatedUnion('type', [
   subscribeMessage,
   unsubscribeMessage,
   rpcMessage,
   inspectMessage,
   logsMessage,
+  flowsMessage,
 ]);
 export type ClientMessage = z.output<typeof clientMessageSchema>;
 
@@ -121,6 +128,20 @@ export const overlayConfigMessage = z.object({
 });
 export const logEntryMessage = z.object({ type: z.literal('log.entry'), entry: logEntrySchema });
 export const pluginRemovedMessage = z.object({ type: z.literal('plugin.removed'), id: z.string() });
+export const flowsRunMessage = z.object({
+  type: z.literal('flows.run'),
+  run: z.object({
+    id: z.string(),
+    flowId: z.string(),
+    status: z.enum(['running', 'done', 'outcome', 'error', 'unfinished']),
+    test: z.boolean(),
+    startedAt: z.number(),
+    finishedAt: z.number().optional(),
+    summary: z.string(),
+    actor: z.string().describe('Who set the run off, as shown'),
+  }),
+});
+export const flowsChangedMessage = z.object({ type: z.literal('flows.changed') });
 
 export type ServerMessage =
   | z.input<typeof helloMessage>
@@ -130,4 +151,6 @@ export type ServerMessage =
   | z.input<typeof logEntryMessage>
   | z.input<typeof pluginStateMessage>
   | z.input<typeof pluginRemovedMessage>
-  | z.input<typeof overlayConfigMessage>;
+  | z.input<typeof overlayConfigMessage>
+  | z.input<typeof flowsRunMessage>
+  | z.input<typeof flowsChangedMessage>;
