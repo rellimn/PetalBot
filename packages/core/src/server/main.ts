@@ -47,6 +47,7 @@ export async function startPetalBot(options: StartOptions): Promise<PetalBot> {
   try {
     services.sessions.purgeExpired();
     await services.manager.start();
+    await services.flows.engine.start();
     services.devReloader?.start();
     server = await startHttpServer({
       services,

@@ -45,7 +45,12 @@ export {
   type PetalBotConfig,
   type ResolvedConfig,
 } from './server/config.ts';
-export { createServices, type Services, type ServicesOptions } from './server/services.ts';
+export {
+  createServices,
+  type FlowServices,
+  type Services,
+  type ServicesOptions,
+} from './server/services.ts';
 export { startHttpServer, type RunningServer } from './server/server.ts';
 export { startPetalBot, type PetalBot, type StartOptions } from './server/main.ts';
 export {
@@ -56,3 +61,9 @@ export {
   type ReloadTarget,
 } from './dev-reloader.ts';
 export { RESERVED_IDS } from './loader/manifest.ts';
+export {
+  FlowEngine,
+  FlowRunError,
+  type FlowEngineOptions,
+  type RunSummary,
+} from './flows/engine.ts';

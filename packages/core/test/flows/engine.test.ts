@@ -1,0 +1,565 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Block, Flow, Setting, Variable } from '@petalbot/flows';
+import {
+  ValidationError,
+  defineContract,
+  definePlugin,
+  type AnyPluginDefinition,
+  type RpcMeta,
+} from '@petalbot/sdk';
+import { FlowEngine, FlowRunError } from '../../src/flows/engine.ts';
+import { FlowStore } from '../../src/flows/flow-store.ts';
+import { RunStore } from '../../src/flows/run-store.ts';
+import { VariableStore } from '../../src/flows/variable-store.ts';
+import { Kernel } from '../../src/kernel.ts';
+import { PluginManager } from '../../src/plugin-manager.ts';
+import { openDatabase } from '../../src/storage/database.ts';
+import { createStorage } from '../../src/storage/storage.ts';
+import { createMemoryLogger, writeBuild, type LogEntry } from '../helpers.ts';
+import { chatContract, counterContract, streamContract } from './contracts.ts';
+
+const source = { platform: 'twitch', connection: 'twitch:robin' };
+const mia = { id: 'u1', login: 'mia', displayName: 'Mia' };
+const fixed = (value: unknown): Setting => ({ kind: 'fixed', value });
+const text = (template: string): Setting => ({ kind: 'text', template });
+
+let ids = 0;
+const id = () => `01J${String((ids += 1)).padStart(23, '0')}`;
+const block = () => `b${String((ids += 1)).padStart(4, '0')}`;
+
+const send = (t: string): Block => ({
+  id: block(),
+  name: 'Send chat message',
+  type: 'step',
+  call: { plugin: 'chat', member: 'send', major: 4 },
+  settings: { target: fixed({ connection: 'twitch:robin' }), text: text(t) },
+  onFailure: { mode: 'stop' },
+});
+const increment = (counter = 'main'): Block => ({
+  id: block(),
+  name: 'Increment counter',
+  type: 'step',
+  call: { plugin: 'counter', member: 'increment', major: 4 },
+  settings: { counter: fixed(counter) },
+  onFailure: { mode: 'stop' },
+});
+const wait = (seconds: number): Block => ({
+  id: block(),
+  name: 'Wait',
+  type: 'wait',
+  seconds: fixed(seconds),
+});
+
+function flow(trigger: Flow['trigger'], blocks: Block[], extra: Partial<Flow> = {}): Flow {
+  return {
+    schemaVersion: 1,
+    id: id(),
+    kind: 'flow',
+    name: 'Test flow',
+    trigger,
+    inputs: [],
+    outputs: [],
+    oneAtATime: false,
+    blocks,
+    ...extra,
+  };
+}
+const onChat = (blocks: Block[], extra: Partial<Flow> = {}) =>
+  flow({ type: 'event', event: 'chat.message', major: 4, filter: {} }, blocks, extra);
+
+async function writeManifest(
+  root: string,
+  pluginId: string,
+  version: string,
+  dependencies: Record<string, string> = {},
+) {
+  const dir = join(root, pluginId);
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      name: pluginId,
+      version,
+      petalbot: { id: pluginId, apiVersion: 3, dependencies },
+    }),
+  );
+  await writeBuild(dir);
+}
+
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) await cleanup();
+  vi.useRealTimers();
+});
+
+interface Gate {
+  readonly sleeps: number[];
+  release(): void;
+}
+
+async function setup(options: { manualSleep?: boolean } = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'petalbot-flows-'));
+  await writeManifest(root, 'chat', '4.0.0');
+  await writeManifest(root, 'stream', '2.1.0');
+  await writeManifest(root, 'counter', '4.2.0');
+  const sent: { text: string; meta: Pick<RpcMeta, 'caller' | 'actor' | 'via'> }[] = [];
+  const counters = new Map<string, number>([['main', 0]]);
+  let live = false;
+  interface Emitter {
+    emit(name: string, payload: unknown): void;
+  }
+  const ctxs: { chat?: Emitter; stream?: Emitter; counter?: Emitter } = {};
+  const definitions: Record<string, AnyPluginDefinition> = {
+    chat: definePlugin(chatContract, {
+      setup: (ctx) => {
+        ctxs.chat = ctx;
+        return {
+          rpc: {
+            send: ({ text: t }, { caller, actor, via }) => {
+              sent.push({ text: t, meta: { caller, actor, ...(via ? { via } : {}) } });
+              return { ok: true as const, messageId: `m${String(sent.length)}` };
+            },
+            timeout: () => ({ ok: true as const }),
+          },
+        };
+      },
+    }),
+    stream: definePlugin(streamContract, {
+      setup: (ctx) => {
+        ctxs.stream = ctx;
+        return {
+          rpc: {
+            status: () => ({ 'twitch:robin': { live } }),
+            isLive: () => live,
+          },
+        };
+      },
+    }),
+    counter: definePlugin(counterContract, {
+      setup: (ctx) => {
+        ctxs.counter = ctx;
+        const counter = (name: string) => ({
+          id: name,
+          name,
+          value: counters.get(name) ?? 0,
+          step: 1,
+        });
+        return {
+          rpc: {
+            get: ({ counter: name }) => (counters.has(name) ? counter(name) : null),
+            increment: ({ counter: name }, { actor }) => {
+              if (!counters.has(name)) {
+                return {
+                  ok: false as const,
+                  reason: 'not-found' as const,
+                  error: { code: 'counter-not-found' as const, counterId: name },
+                };
+              }
+              counters.set(name, (counters.get(name) ?? 0) + 1);
+              ctx.emit('counter.changed', {
+                counter: name,
+                value: counters.get(name) ?? 0,
+                by: actor.kind,
+              });
+              return { ok: true as const, counter: counter(name) };
+            },
+          },
+        };
+      },
+    }),
+  };
+  const sqlite = openDatabase(':memory:');
+  const entries: LogEntry[] = [];
+  const logger = createMemoryLogger(entries);
+  const kernel = new Kernel({ logger, storage: createStorage(sqlite, randomBytes(32)) });
+  const manager = new PluginManager({
+    kernel,
+    sqlite,
+    roots: [root],
+    logger,
+    startNewPlugins: true,
+    load: (plugin) => {
+      const definition = definitions[plugin.id];
+      return definition
+        ? Promise.resolve(definition)
+        : Promise.reject(new Error(`no ${plugin.id}`));
+    },
+  });
+  await manager.start();
+  const flows = new FlowStore(sqlite);
+  const variables = new VariableStore(sqlite);
+  const runs = new RunStore(sqlite);
+  const gate: Gate & { waiting: (() => void)[] } = {
+    sleeps: [],
+    waiting: [],
+    release() {
+      for (const resolve of this.waiting.splice(0)) resolve();
+    },
+  };
+  const engine = new FlowEngine({
+    kernel,
+    manager,
+    flows,
+    variables,
+    runs,
+    logger,
+    ...(options.manualSleep === true
+      ? {
+          sleep: (ms: number) => {
+            gate.sleeps.push(ms);
+            return new Promise<void>((resolve) => gate.waiting.push(resolve));
+          },
+        }
+      : {}),
+  });
+  cleanups.push(async () => {
+    gate.release();
+    await engine.stop();
+    await manager.stopAll();
+    await rm(root, { recursive: true, force: true });
+  });
+  const add = (stored: Flow, enabled = true) => {
+    flows.save(stored);
+    if (enabled) flows.setEnabled(stored.id, true, null);
+    return stored;
+  };
+  const chatMessage = (t: string, extra: object = {}) => {
+    ctxs.chat?.emit('chat.message', {
+      id: `c${t}`,
+      source,
+      user: mia,
+      text: t,
+      timestamp: 1,
+      fromBot: false,
+      ...extra,
+    });
+  };
+  const settle = async () => {
+    for (let i = 0; i < 5; i += 1) {
+      await kernel.idle();
+      await engine.idle();
+    }
+  };
+  return {
+    engine,
+    kernel,
+    manager,
+    flows,
+    variables,
+    runs,
+    definitions,
+    root,
+    sent,
+    counters,
+    ctxs,
+    entries,
+    gate,
+    add,
+    chatMessage,
+    settle,
+    setLive: (next: boolean) => {
+      live = next;
+    },
+  };
+}
+
+describe('FlowEngine', () => {
+  it('starts a run for a matching event and not for other filter values', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const stored = t.add(
+      flow({ type: 'event', event: 'counter.changed', major: 4, filter: { counter: 'main' } }, [
+        send('changed {changed.value}'),
+      ]),
+    );
+    t.counters.set('other', 0);
+    await t.kernel.callAsCore(
+      'counter.increment',
+      { counter: 'other' },
+      {
+        actor: { kind: 'plugin', pluginId: 'x' },
+        via: { kind: 'flow', flowId: 'x', name: 'x', runId: 'x' },
+      },
+    );
+    await t.kernel.callAsCore(
+      'counter.increment',
+      { counter: 'main' },
+      {
+        actor: { kind: 'plugin', pluginId: 'x' },
+        via: { kind: 'flow', flowId: 'x', name: 'x', runId: 'x' },
+      },
+    );
+    await t.settle();
+    expect(t.sent.map((s) => s.text)).toEqual(['changed 1']);
+    expect(t.runs.list(stored.id, { limit: 5 })).toMatchObject([{ status: 'done' }]);
+  });
+
+  it('runs every flow on one trigger', async () => {
+    const t = await setup();
+    await t.engine.start();
+    t.add(onChat([send('one')]));
+    t.add(onChat([send('two')]));
+    t.chatMessage('hi');
+    await t.settle();
+    expect(t.sent.map((s) => s.text).sort()).toEqual(['one', 'two']);
+  });
+
+  it('calls as the core with the viewer as actor and the flow as via', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const stored = t.add(onChat([send('hi {user.displayName}')]));
+    t.chatMessage('hello');
+    await t.settle();
+    const [run] = t.runs.list(stored.id, { limit: 1 });
+    expect(t.sent[0]).toEqual({
+      text: 'hi Mia',
+      meta: {
+        caller: 'core',
+        actor: {
+          kind: 'viewer',
+          viewer: { ...mia, platform: 'twitch', connection: 'twitch:robin' },
+        },
+        via: { kind: 'flow', flowId: stored.id, name: 'Test flow', runId: run?.id },
+      },
+    });
+    expect(run).toMatchObject({ actor: 'Mia', status: 'done' });
+  });
+
+  it('stops a self-triggering flow at the depth limit', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const stored = t.add(
+      flow({ type: 'event', event: 'counter.changed', major: 4, filter: {} }, [increment()]),
+    );
+    t.ctxs.counter?.emit('counter.changed', { counter: 'main', value: 0, by: 'test' });
+    await t.settle();
+    expect(t.runs.list(stored.id, { limit: 100 })).toHaveLength(16);
+    expect(
+      t.entries.some((e) =>
+        e.message.startsWith('Flow run not started: the trigger is at the causation depth limit'),
+      ),
+    ).toBe(true);
+  });
+
+  it('drops the 11th concurrent run', async () => {
+    const t = await setup({ manualSleep: true });
+    await t.engine.start();
+    const stored = t.add(onChat([wait(1)]));
+    for (let n = 0; n < 11; n += 1) t.chatMessage(String(n));
+    await t.kernel.idle();
+    await vi.waitFor(() => {
+      expect(t.gate.sleeps).toHaveLength(10);
+    });
+    expect(
+      t.entries.filter((e) => e.message === 'Dropped flow run: too many at once'),
+    ).toHaveLength(1);
+    t.gate.release();
+    await t.settle();
+    expect(t.runs.list(stored.id, { limit: 50 })).toHaveLength(10);
+  });
+
+  it('runs one at a time and drops beyond a queue of 50', async () => {
+    const t = await setup({ manualSleep: true });
+    await t.engine.start();
+    const stored = t.add(onChat([wait(1)], { oneAtATime: true }));
+    for (let n = 0; n < 52; n += 1) t.chatMessage(String(n));
+    await t.kernel.idle();
+    await vi.waitFor(() => {
+      expect(t.gate.sleeps).toHaveLength(1);
+    });
+    expect(
+      t.entries.filter((e) => e.message === 'Dropped flow run: the queue is full'),
+    ).toHaveLength(1);
+    for (let n = 0; n < 51; n += 1) {
+      await vi.waitFor(() => {
+        expect(t.gate.sleeps).toHaveLength(n + 1);
+      });
+      t.gate.release();
+    }
+    await t.settle();
+    expect(t.runs.list(stored.id, { limit: 100 })).toHaveLength(51);
+  });
+
+  it('runs a schedule every N minutes', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const t = await setup();
+    await t.engine.start();
+    t.add(flow({ type: 'schedule', everyMinutes: 5, onlyWhileLive: false }, [send('tick')]));
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await t.settle();
+    expect(t.sent.map((s) => s.text)).toEqual(['tick', 'tick']);
+  });
+
+  it('skips a live-only schedule while offline', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const t = await setup();
+    await t.engine.start();
+    t.add(flow({ type: 'schedule', everyMinutes: 5, onlyWhileLive: true }, [send('tick')]));
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await t.settle();
+    expect(t.sent).toEqual([]);
+    t.setLive(true);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await t.settle();
+    expect(t.sent.map((s) => s.text)).toEqual(['tick']);
+  });
+
+  const raids: Variable = {
+    id: '01JDDDDDDDDDDDDDDDDDDDDDDD',
+    name: 'raids',
+    scope: 'global',
+    type: 'number',
+    default: 0,
+    resetOnLive: true,
+  };
+
+  it('starts runs when a variable changes', async () => {
+    const t = await setup();
+    await t.engine.start();
+    t.variables.save(raids);
+    t.add(
+      flow({ type: 'variable', variable: raids.id }, [
+        send('now {change.value}, was {change.previous}'),
+      ]),
+    );
+    t.variables.add(raids.id, 2);
+    await t.settle();
+    expect(t.sent.map((s) => s.text)).toEqual(['now 2, was 0']);
+  });
+
+  it('resets variables when the stream goes live', async () => {
+    const t = await setup();
+    await t.engine.start();
+    t.variables.save(raids);
+    t.variables.write(raids.id, 7);
+    t.ctxs.stream?.emit('stream.online', { source });
+    await t.settle();
+    expect(t.variables.read(raids.id)).toBe(0);
+  });
+
+  it('marks running runs interrupted on start', async () => {
+    const t = await setup();
+    t.runs.start({
+      id: '01JZZZZZZZZZZZZZZZZZZZZZZZ',
+      flowId: 'f',
+      startedAt: 1,
+      test: false,
+      actor: 'x',
+    });
+    await t.engine.start();
+    expect(t.runs.get('01JZZZZZZZZZZZZZZZZZZZZZZZ')).toMatchObject({
+      status: 'unfinished',
+      summary: 'Interrupted by restart',
+    });
+  });
+
+  it('switches off flows whose blocks no longer fit', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const stored = t.add(onChat([increment()]));
+    await writeManifest(t.root, 'counter', '5.0.0');
+    t.definitions.counter = definePlugin(defineContract({ ...counterContract, version: '5.0.0' }), {
+      setup: () => ({
+        rpc: {
+          get: () => null,
+          increment: () => ({
+            ok: true as const,
+            counter: { id: 'main', name: 'main', value: 0, step: 1 },
+          }),
+        },
+      }),
+    });
+    await t.manager.rescan();
+    await t.manager.reload('counter');
+    await vi.waitFor(() => {
+      expect(t.flows.get(stored.id)).toMatchObject({
+        enabled: false,
+        attention: 'Increment counter: plugin counter changed its major version (4 -> 5)',
+      });
+    });
+  });
+
+  it('switches off flows whose plugin is gone', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const stored = t.add(onChat([increment()]));
+    await t.manager.disable('counter');
+    await rm(join(t.root, 'counter'), { recursive: true });
+    await t.manager.rescan();
+    await vi.waitFor(() => {
+      expect(t.flows.get(stored.id)).toMatchObject({
+        enabled: false,
+        attention: 'Increment counter: plugin counter is gone',
+      });
+    });
+  });
+
+  it('keeps flows of a stopped plugin on; their step errors', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const stored = t.add(onChat([increment()]));
+    await t.manager.disable('counter');
+    await t.engine.refresh();
+    expect(t.flows.get(stored.id)?.enabled).toBe(true);
+    t.chatMessage('hi');
+    await t.settle();
+    expect(t.runs.list(stored.id, { limit: 1 })).toMatchObject([
+      { status: 'error', summary: 'Error at Increment counter: Plugin counter is not running' },
+    ]);
+  });
+
+  it('test runs validate values, apply the filter and are marked test', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const stored = t.add(
+      flow({ type: 'event', event: 'counter.changed', major: 4, filter: { counter: 'main' } }, [
+        send('{changed.counter} {changed.value}'),
+      ]),
+      false,
+    );
+    const panelUser = { kind: 'user', user: { id: 'o', name: 'Owner', role: 'owner' } } as const;
+    expect(() => t.engine.testRun(stored.id, { value: 'x' }, panelUser)).toThrow(ValidationError);
+    t.engine.testRun(stored.id, { counter: 'other', value: 3, by: 'me' }, panelUser);
+    await t.settle();
+    expect(t.sent.map((s) => s.text)).toEqual(['main 3']);
+    expect(t.runs.list(stored.id, { limit: 1 })).toMatchObject([{ test: true, actor: 'Owner' }]);
+  });
+
+  it('runs by hand only flows started manually', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const panelUser = { kind: 'user', user: { id: 'o', name: 'Owner', role: 'owner' } } as const;
+    const chat = t.add(onChat([send('x')]));
+    expect(() => t.engine.runManually(chat.id, panelUser)).toThrow(FlowRunError);
+    const manual = t.add(flow({ type: 'manual' }, [send('by hand')]));
+    const { runId } = t.engine.runManually(manual.id, panelUser);
+    await t.settle();
+    expect(t.runs.get(runId)).toMatchObject({ status: 'done', actor: 'Owner' });
+    expect(t.sent.map((s) => s.text)).toEqual(['by hand']);
+  });
+
+  it('prunes after each run', async () => {
+    const t = await setup();
+    const prune = vi.spyOn(t.runs, 'prune');
+    await t.engine.start();
+    t.add(onChat([send('x')]));
+    t.chatMessage('hi');
+    await t.settle();
+    expect(prune).toHaveBeenCalledWith({ perFlow: 200, maxAgeMs: 30 * 24 * 60 * 60 * 1000 });
+  });
+
+  it('tells run listeners about start and finish', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const seen: string[] = [];
+    t.engine.onRun((run) => seen.push(run.status));
+    t.add(onChat([send('x')]));
+    t.chatMessage('hi');
+    await t.settle();
+    expect(seen).toEqual(['running', 'done']);
+  });
+});

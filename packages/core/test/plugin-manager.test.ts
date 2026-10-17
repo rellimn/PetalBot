@@ -302,6 +302,23 @@ describe('PluginManager', () => {
     await expect(manager.settings('counter')).resolves.toMatchObject({ values: { step: 3 } });
   });
 });
+describe('PluginManager contracts', () => {
+  it('includes disabled plugins and names the ones that fail to load', async () => {
+    const { manager, definitions } = await setup();
+    await manager.start();
+    delete definitions.broken;
+    const { sources, unloadable } = await manager.contracts();
+    expect(sources.map((source) => [source.contract.id, source.running])).toEqual([
+      ['counter', false],
+      ['listener', false],
+    ]);
+    expect(unloadable).toEqual(['broken']);
+    await manager.enable('counter');
+    const after = await manager.contracts();
+    expect(after.sources.find((source) => source.contract.id === 'counter')?.running).toBe(true);
+  });
+});
+
 describe('PluginManager UI facts', () => {
   it("loads a stopped plugin's definition once and then reports hasSettings", async () => {
     const { manager, loadScopes } = await setup();

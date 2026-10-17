@@ -1,6 +1,11 @@
 import { DevReloader } from '../dev-reloader.ts';
 import type { OpenAPIHono } from '@hono/zod-openapi';
 import type { AnyPluginDefinition, Logger } from '@petalbot/sdk';
+import { CoreSettings } from '../flows/core-settings.ts';
+import { FlowEngine } from '../flows/engine.ts';
+import { FlowStore } from '../flows/flow-store.ts';
+import { RunStore } from '../flows/run-store.ts';
+import { VariableStore } from '../flows/variable-store.ts';
 import { Kernel } from '../kernel.ts';
 import { LogRing } from '../log-ring.ts';
 import type { DiscoveredPlugin } from '../loader/discovery.ts';
@@ -32,6 +37,15 @@ export interface ServicesOptions {
   readonly startNewPlugins?: boolean;
 }
 
+/** The flow engine and its stores. */
+export interface FlowServices {
+  readonly engine: FlowEngine;
+  readonly flows: FlowStore;
+  readonly variables: VariableStore;
+  readonly runs: RunStore;
+  readonly settings: CoreSettings;
+}
+
 export interface Services {
   readonly config: ResolvedConfig;
   readonly logger: Logger;
@@ -44,6 +58,7 @@ export interface Services {
   readonly eventLog: EventLog;
   readonly logs: LogRing;
   readonly gateway: ClientGateway;
+  readonly flows: FlowServices;
   readonly oidc: OidcClient | undefined;
   readonly app: OpenAPIHono<AppEnv>;
   /** Set with `dev: true`; startPetalBot starts it. */
@@ -78,6 +93,24 @@ export function createServices(options: ServicesOptions): Services {
   const users = new UserStore(sqlite, clock);
   const eventLog = new EventLog(sqlite, { capacity: config.eventLog.capacity });
   const logs = options.logs ?? new LogRing();
+  const flowStore = new FlowStore(sqlite, clock);
+  const variables = new VariableStore(sqlite);
+  const runs = new RunStore(sqlite, clock);
+  const flows: FlowServices = {
+    engine: new FlowEngine({
+      kernel,
+      manager,
+      flows: flowStore,
+      variables,
+      runs,
+      logger,
+      ...clock,
+    }),
+    flows: flowStore,
+    variables,
+    runs,
+    settings: new CoreSettings(sqlite),
+  };
   const gateway = new ClientGateway({ kernel, plugins: manager, overlays, logger, logs });
   const oidc = createOidc(config, options.allowInsecureOidc === true);
   const disposers = [
@@ -120,6 +153,7 @@ export function createServices(options: ServicesOptions): Services {
   let closing: Promise<void> | undefined;
   const close = async (): Promise<void> => {
     devReloader?.stop();
+    await flows.engine.stop();
     await manager.stopAll();
     manager.dispose();
     gateway.dispose();
@@ -138,6 +172,7 @@ export function createServices(options: ServicesOptions): Services {
     eventLog,
     logs,
     gateway,
+    flows,
     oidc,
     app,
     devReloader,

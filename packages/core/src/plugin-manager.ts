@@ -214,6 +214,32 @@ export class PluginManager {
     return this.#definitions.get(pluginId)?.contract;
   }
 
+  /**
+   * The contracts of every discovered plugin, running or not (flows know a stopped plugin's
+   * blocks); loads definitions as `settings` does. Plugins whose code fails to load are named.
+   */
+  contracts(): Promise<{
+    readonly sources: { readonly contract: ContractShape; readonly running: boolean }[];
+    readonly unloadable: string[];
+  }> {
+    return this.#serialize(async () => {
+      const sources: { contract: ContractShape; running: boolean }[] = [];
+      const unloadable: string[] = [];
+      for (const [pluginId, plugin] of [...this.#plugins].sort(([a], [b]) => a.localeCompare(b))) {
+        try {
+          const definition = await this.#definition(pluginId, plugin);
+          sources.push({
+            contract: definition.contract,
+            running: this.#kernel.isRunning(pluginId),
+          });
+        } catch {
+          unloadable.push(pluginId);
+        }
+      }
+      return { sources, unloadable };
+    });
+  }
+
   /** Stored settings (parsed) and the settings schema; loads the definition if not running. */
   settings(
     pluginId: string,
