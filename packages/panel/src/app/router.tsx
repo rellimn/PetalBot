@@ -15,6 +15,7 @@ import { OverlaysPage } from '../overlays/OverlaysPage.tsx';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
 import { PluginPage } from '../plugins/PluginPage.tsx';
 import { SettingsPage } from '../settings/SettingsPage.tsx';
+import { VariablesPage } from '../variables/VariablesPage.tsx';
 import { Shell } from '../shell/Shell.tsx';
 
 export const rootRoute = createRootRoute({ component: Shell, notFoundComponent: NotFoundPage });
@@ -85,6 +86,12 @@ const runRoute = createRoute({
   component: RunsPage,
 });
 
+const variablesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/variables',
+  component: VariablesPage,
+});
+
 const dashboardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
@@ -97,6 +104,7 @@ export const routeTree = rootRoute.addChildren([
   flowRoute,
   runsRoute,
   runRoute,
+  variablesRoute,
   pluginPageRoute,
   settingsRoute,
   adminPluginsRoute,

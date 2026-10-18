@@ -1,5 +1,13 @@
 import { Link } from '@tanstack/react-router';
-import { LayoutDashboard, ScrollText, Activity, Layers, Puzzle, Workflow } from 'lucide-react';
+import {
+  Activity,
+  Layers,
+  LayoutDashboard,
+  Puzzle,
+  ScrollText,
+  Variable,
+  Workflow,
+} from 'lucide-react';
 import { usePlugins, useUser } from '@petalbot/ui-sdk';
 import { useKnownPanels } from '../plugins/registry.ts';
 import { buildPluginNav, type NavLink } from './navigation.ts';
@@ -43,6 +51,10 @@ export function Sidebar({ open }: { readonly open: boolean }) {
       <Link to="/flows" className={styles.link}>
         <Workflow size={16} aria-hidden />
         Flows
+      </Link>
+      <Link to="/variables" className={styles.link}>
+        <Variable size={16} aria-hidden />
+        Variables
       </Link>
       {entries.length > 0 ? <p className={styles.section}>Plugins</p> : null}
       {entries.map((entry) =>

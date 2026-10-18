@@ -1,0 +1,502 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { variableType, type Variable } from '@petalbot/flows';
+import {
+  ApiError,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  IconButton,
+  Input,
+  Select,
+  Spinner,
+  useApi,
+  useToast,
+} from '@petalbot/ui-sdk';
+import { errorText } from '../plugins/actions.tsx';
+import {
+  deleteVariable,
+  flowsKeys,
+  loadVariableValues,
+  writeVariableValue,
+  type FlowList,
+  type VariableRow,
+  type ViewerValue,
+} from '../flows/api.ts';
+import { useFlowsData } from '../flows/FlowsPage.tsx';
+import { useFlowsLive } from '../flows/live.ts';
+import { useCanEditFlows } from '../flows/rights.ts';
+import { typeLabel } from '../flows/values.ts';
+import flowStyles from '../flows/flows.module.css';
+import { VariableDialog } from './VariableDialog.tsx';
+import styles from './variables.module.css';
+
+const PAGE = 50;
+
+const shownValue = (value: unknown): string =>
+  typeof value === 'boolean'
+    ? value
+      ? 'yes'
+      : 'no'
+    : typeof value === 'number' || typeof value === 'string'
+      ? String(value)
+      : '';
+
+export function VariablesPage() {
+  useFlowsLive();
+  const canEdit = useCanEditFlows();
+  const { list } = useFlowsData();
+  const [tab, setTab] = useState<'global' | 'viewer'>('global');
+  const [editing, setEditing] = useState<Variable | 'new' | null>(null);
+
+  let content: ReactNode;
+  if (list.isPending) content = <Spinner label="Loading variables" />;
+  else if (list.isError) {
+    content = (
+      <EmptyState title="Variables could not be loaded">{errorText(list.error)}</EmptyState>
+    );
+  } else {
+    const variables = list.data.variables.filter((v) => v.scope === tab);
+    content =
+      tab === 'global' ? (
+        <GlobalTable variables={variables} list={list.data} canEdit={canEdit} onEdit={setEditing} />
+      ) : (
+        <ViewerValues
+          variables={variables}
+          list={list.data}
+          canEdit={canEdit}
+          onEdit={setEditing}
+        />
+      );
+  }
+
+  return (
+    <div className={flowStyles.page}>
+      <header className={flowStyles.header}>
+        <h1>Variables</h1>
+        {canEdit ? (
+          <Button
+            variant="primary"
+            icon={Plus}
+            onClick={() => {
+              setEditing('new');
+            }}
+          >
+            New variable
+          </Button>
+        ) : null}
+      </header>
+      <div role="tablist" aria-label="Scope" className={styles.tabs}>
+        {(['global', 'viewer'] as const).map((scope) => (
+          <button
+            key={scope}
+            type="button"
+            role="tab"
+            aria-selected={tab === scope}
+            className={styles.tab}
+            onClick={() => {
+              setTab(scope);
+            }}
+          >
+            {scope === 'global' ? 'Global' : 'Per viewer'}
+          </button>
+        ))}
+      </div>
+      {content}
+      {editing === null ? null : (
+        <VariableDialog
+          {...(editing === 'new' ? {} : { variable: editing })}
+          onClose={() => {
+            setEditing(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function UsedBy({ ids, list }: { readonly ids: readonly string[]; readonly list: FlowList }) {
+  if (ids.length === 0) return <span className={flowStyles.muted}>No flow</span>;
+  return (
+    <span className={flowStyles.inline}>
+      {ids.map((id) => (
+        <Link key={id} to="/flows/$flowId" params={{ flowId: id }}>
+          {list.flows.find((row) => row.id === id)?.name ?? id}
+        </Link>
+      ))}
+    </span>
+  );
+}
+
+function GlobalTable({
+  variables,
+  list,
+  canEdit,
+  onEdit,
+}: {
+  readonly variables: readonly VariableRow[];
+  readonly list: FlowList;
+  readonly canEdit: boolean;
+  readonly onEdit: (variable: Variable) => void;
+}) {
+  if (variables.length === 0) {
+    return (
+      <EmptyState title="No global variables">
+        A variable keeps a value between runs, like a raid counter.
+      </EmptyState>
+    );
+  }
+  return (
+    <table className={flowStyles.table}>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>Value</th>
+          <th>Default</th>
+          <th>Reset when live</th>
+          <th>Used by</th>
+          <th>
+            <span className={flowStyles.hidden}>Actions</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {variables.map((variable) => (
+          <tr key={variable.id}>
+            <td>
+              <span className={flowStyles.token}>vars.{variable.name}</span>
+            </td>
+            <td className={flowStyles.muted}>{typeLabel(variableType(variable.type))}</td>
+            <td>
+              <GlobalValue variable={variable} canEdit={canEdit} />
+            </td>
+            <td>{shownValue(variable.default)}</td>
+            <td>{variable.resetOnLive ? 'yes' : 'no'}</td>
+            <td>
+              <UsedBy ids={variable.usedBy} list={list} />
+            </td>
+            <td className={flowStyles.actions}>
+              {canEdit ? <RowActions variable={variable} list={list} onEdit={onEdit} /> : null}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function RowActions({
+  variable,
+  list,
+  onEdit,
+}: {
+  readonly variable: VariableRow;
+  readonly list: FlowList;
+  readonly onEdit: (variable: Variable) => void;
+}) {
+  const api = useApi();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await deleteVariable(api, variable.id);
+      setConfirm(false);
+      void queryClient.invalidateQueries({ queryKey: flowsKeys.all });
+    } catch (error) {
+      setConfirm(false);
+      const users = variable.usedBy.map(
+        (id) => list.flows.find((row) => row.id === id)?.name ?? id,
+      );
+      toast({
+        title: `${variable.name} can't be deleted`,
+        description:
+          error instanceof ApiError && error.code === 'in_use' && users.length > 0
+            ? `Used by: ${users.join(', ')}`
+            : errorText(error),
+        tone: 'danger',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className={flowStyles.inline}>
+      <IconButton
+        size="sm"
+        variant="ghost"
+        icon={Pencil}
+        label={`Change ${variable.name}`}
+        onClick={() => {
+          onEdit(variable);
+        }}
+      />
+      <IconButton
+        size="sm"
+        variant="ghost"
+        icon={Trash2}
+        label={`Delete ${variable.name}`}
+        onClick={() => {
+          setConfirm(true);
+        }}
+      />
+      <ConfirmDialog
+        open={confirm}
+        title={`Delete ${variable.name}?`}
+        message="The variable and all its values are deleted."
+        confirmLabel="Delete"
+        tone="danger"
+        busy={busy}
+        onConfirm={() => {
+          void remove();
+        }}
+        onCancel={() => {
+          setConfirm(false);
+        }}
+      />
+    </span>
+  );
+}
+
+function GlobalValue({
+  variable,
+  canEdit,
+}: {
+  readonly variable: Variable;
+  readonly canEdit: boolean;
+}) {
+  const api = useApi();
+  const values = useQuery({
+    queryKey: flowsKeys.values(variable.id, ''),
+    queryFn: () => loadVariableValues(api, variable.id),
+  });
+  const value = values.data?.scope === 'global' ? values.data.value : undefined;
+  if (values.isPending) return <span className={flowStyles.muted}>...</span>;
+  return canEdit ? (
+    <ValueEditor
+      variable={variable}
+      value={value}
+      label={`${variable.name} value`}
+      onSaved={() => {
+        void values.refetch();
+      }}
+    />
+  ) : (
+    <span>{shownValue(value)}</span>
+  );
+}
+
+/** Edits a value in place; saved on Enter or when leaving the field. */
+function ValueEditor({
+  variable,
+  value,
+  label,
+  viewer,
+  onSaved,
+}: {
+  readonly variable: Variable;
+  readonly value: unknown;
+  readonly label: string;
+  readonly viewer?: ViewerValue;
+  readonly onSaved: () => void;
+}) {
+  const api = useApi();
+  const toast = useToast();
+  const [draft, setDraft] = useState<string | null>(null);
+  const write = async (next: number | string | boolean) => {
+    try {
+      await writeVariableValue(
+        api,
+        variable.id,
+        next,
+        viewer && {
+          platform: viewer.platform,
+          userId: viewer.userId,
+          displayName: viewer.displayName,
+        },
+      );
+      onSaved();
+    } catch (error) {
+      toast({ title: 'Saving the value failed', description: errorText(error), tone: 'danger' });
+    }
+  };
+  if (variable.type === 'yesno') {
+    return (
+      <Select
+        aria-label={label}
+        options={[
+          { value: 'yes', label: 'yes' },
+          { value: 'no', label: 'no' },
+        ]}
+        value={value === true ? 'yes' : 'no'}
+        onChange={(event) => {
+          void write(event.target.value === 'yes');
+        }}
+      />
+    );
+  }
+  const commit = () => {
+    if (draft === null) return;
+    const next = variable.type === 'number' ? Number(draft) : draft;
+    setDraft(null);
+    if (next !== value && !(typeof next === 'number' && Number.isNaN(next))) void write(next);
+  };
+  return (
+    <Input
+      aria-label={label}
+      className={styles.valueInput}
+      type={variable.type === 'number' ? 'number' : 'text'}
+      value={draft ?? shownValue(value)}
+      onFocus={() => {
+        setDraft(shownValue(value));
+      }}
+      onChange={(event) => {
+        setDraft(event.target.value);
+      }}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') commit();
+        if (event.key === 'Escape') setDraft(null);
+      }}
+    />
+  );
+}
+
+function ViewerValues({
+  variables,
+  list,
+  canEdit,
+  onEdit,
+}: {
+  readonly variables: readonly VariableRow[];
+  readonly list: FlowList;
+  readonly canEdit: boolean;
+  readonly onEdit: (variable: Variable) => void;
+}) {
+  const api = useApi();
+  const [chosen, setChosen] = useState<string | undefined>(undefined);
+  const [search, setSearch] = useState('');
+  const [debounced, setDebounced] = useState('');
+  const [more, setMore] = useState<readonly ViewerValue[]>([]);
+  const variable = variables.find((v) => v.id === chosen) ?? variables[0];
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebounced(search.trim());
+      setMore([]);
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [search]);
+  const values = useQuery({
+    queryKey: flowsKeys.values(variable?.id ?? '', debounced),
+    queryFn: () =>
+      loadVariableValues(api, variable?.id ?? '', debounced === '' ? {} : { search: debounced }),
+    enabled: variable !== undefined,
+  });
+  if (variable === undefined) {
+    return (
+      <EmptyState title="No per-viewer variables">
+        A per-viewer variable keeps one value for each viewer, like hugs given.
+      </EmptyState>
+    );
+  }
+  const first = values.data?.scope === 'viewer' ? values.data.values : [];
+  const rows = [...first, ...more];
+  const loadMore = async () => {
+    const page = await loadVariableValues(api, variable.id, {
+      ...(debounced === '' ? {} : { search: debounced }),
+      offset: rows.length,
+    });
+    if (page.scope === 'viewer') setMore([...more, ...page.values]);
+  };
+  return (
+    <>
+      <div className={styles.toolbar}>
+        <Select
+          aria-label="Variable"
+          options={variables.map((v) => ({ value: v.id, label: `vars.${v.name}` }))}
+          value={variable.id}
+          onChange={(event) => {
+            setChosen(event.target.value);
+            setMore([]);
+          }}
+        />
+        <Input
+          type="search"
+          aria-label="Search viewers"
+          placeholder="Search viewers"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+          }}
+        />
+        <span className={flowStyles.muted}>
+          {typeLabel(variableType(variable.type))}, default {shownValue(variable.default)}
+        </span>
+        <span className={flowStyles.muted}>Used by</span>
+        <UsedBy ids={variable.usedBy} list={list} />
+        {canEdit ? <RowActions variable={variable} list={list} onEdit={onEdit} /> : null}
+      </div>
+      {values.isPending ? <Spinner label="Loading values" /> : null}
+      {!values.isPending && rows.length === 0 ? (
+        <EmptyState title="No values yet">
+          Values appear when flows set them for viewers.
+        </EmptyState>
+      ) : null}
+      {rows.length > 0 ? (
+        <table className={flowStyles.table}>
+          <thead>
+            <tr>
+              <th>Viewer</th>
+              <th>Platform</th>
+              <th>User id</th>
+              <th>Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={`${row.platform}:${row.userId}`}>
+                <td>{row.displayName}</td>
+                <td>{row.platform}</td>
+                <td className={flowStyles.muted}>{row.userId}</td>
+                <td>
+                  {canEdit ? (
+                    <ValueEditor
+                      variable={variable}
+                      value={row.value}
+                      viewer={row}
+                      label={`${row.displayName} value`}
+                      onSaved={() => {
+                        setMore([]);
+                        void values.refetch();
+                      }}
+                    />
+                  ) : (
+                    shownValue(row.value)
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {rows.length >= PAGE && rows.length % PAGE === 0 ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            void loadMore();
+          }}
+        >
+          Load more
+        </Button>
+      ) : null}
+    </>
+  );
+}
