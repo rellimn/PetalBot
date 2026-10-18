@@ -1,12 +1,17 @@
 import {
   childLanes,
+  defaultExpr,
   mapBlocks,
+  paramType,
   type Block,
   type CatalogStep,
   type FlowContext,
+  type FlowType,
   type OnFailure,
+  type Roots,
   type Setting,
   type StepBlock,
+  type SubflowParam,
 } from '@petalbot/flows';
 
 /** Where a block sits: the flow's own lane, or a lane of the block `parentId`. */
@@ -227,11 +232,35 @@ export const CONTROL_LABELS: Readonly<Record<ControlType, string>> = {
   resetVariable: 'Reset variable',
 };
 
+/**
+ * The first value of a field of `type`: a number, yes/no or choice to change, an empty text, or
+ * the default binding (viewers, connections) when the flow has one.
+ */
+export function initialSetting(type: FlowType, roots: Roots): Setting {
+  switch (type.kind) {
+    case 'number':
+      return { kind: 'fixed', value: type.min ?? 0 };
+    case 'yesno':
+      return { kind: 'fixed', value: false };
+    case 'text':
+      return type.values?.[0] === undefined
+        ? { kind: 'text', template: '' }
+        : { kind: 'fixed', value: type.values[0] };
+    default: {
+      const bound = defaultExpr(type, roots);
+      return bound === undefined
+        ? { kind: 'text', template: '' }
+        : { kind: 'value', expr: bound, ifMissing: 'stop' };
+    }
+  }
+}
+
 /** A new control block with settings that pass the checker where it can. */
 export function newControl(
   type: ControlType,
   context: FlowContext,
-  outputs: readonly string[] = [],
+  outputs: readonly SubflowParam[] = [],
+  roots: Roots = { types: new Map(), optional: new Set() },
 ): Block {
   const base = { id: newBlockId(), name: CONTROL_LABELS[type] };
   const variable = context.variables[0];
@@ -267,8 +296,17 @@ export function newControl(
         onFailure: stop,
       };
     }
-    case 'setOutput':
-      return { ...base, type, output: outputs[0] ?? '', value: { kind: 'text', template: '' } };
+    case 'setOutput': {
+      const output = outputs[0];
+      return {
+        ...base,
+        type,
+        output: output?.name ?? '',
+        value: output
+          ? initialSetting(paramType(output.type), roots)
+          : { kind: 'text', template: '' },
+      };
+    }
     case 'setVariable':
       return {
         ...base,

@@ -41,6 +41,16 @@ const openMore = async (side: HTMLElement) => {
 const timeout = step('tmo1', 'chat.timeout', { seconds: fixed(60) });
 
 describe('Flow value fields', () => {
+  it('opens the picker for Use a value when nothing is bound', async () => {
+    const { side } = await editBlock(
+      flow({ blocks: [step('snd1', 'chat.send', { text: text('hi') })] }),
+      'Send chat message',
+    );
+    const field = within(side).getByRole('group', { name: 'text' });
+    await userEvent.click(within(field).getByRole('button', { name: 'Use a value' }));
+    expect(await screen.findByRole('dialog', { name: 'Values' })).toBeTruthy();
+  });
+
   it('picks a value from the tree', async () => {
     const { harness, side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
     await openMore(side);

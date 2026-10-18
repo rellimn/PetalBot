@@ -135,6 +135,43 @@ describe('Adding and editing blocks', () => {
     expect([...operators.options].map((o) => o.textContent)).toContain('is at least');
   });
 
+  it("labels an If's failure handling", async () => {
+    await edit(flow({ blocks: [ifBlock] }));
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^If/ }));
+    expect(within(side()).getByLabelText("If a check can't be read")).toBeTruthy();
+    expect(
+      within(side()).getByText(
+        "A plugin value can't be read (its plugin is stopped or fails). A false check, or a missing value, goes to Else.",
+      ),
+    ).toBeTruthy();
+    expect(within(side()).queryByLabelText('If this fails')).toBeNull();
+  });
+
+  it("Set output starts with its output's type", async () => {
+    await edit(
+      subflow({
+        outputs: [
+          { name: 'count', type: 'number' },
+          { name: 'label', type: 'text' },
+        ],
+      }),
+    );
+    await addFrom('the flow', 'Set output');
+    expect(draftBlocks(SUBFLOW_ID)[0]).toMatchObject({
+      type: 'setOutput',
+      output: 'count',
+      value: { kind: 'fixed', value: 0 },
+    });
+    await userEvent.selectOptions(
+      within(side()).getByRole('combobox', { name: 'Output' }),
+      'label',
+    );
+    expect(draftBlocks(SUBFLOW_ID)[0]).toMatchObject({
+      output: 'label',
+      value: { kind: 'text', template: '' },
+    });
+  });
+
   it('sets failure handling and retry', async () => {
     await edit(flow({ blocks: [step('snd1', 'chat.send', { text: text('hi') })] }));
     await userEvent.click(within(canvas()).getByRole('button', { name: /^Send chat message/ }));

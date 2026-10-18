@@ -16,7 +16,7 @@ import {
 import { useChoices } from '@petalbot/ui-sdk/host';
 import type { TraceEntry } from './api.ts';
 import type { LaneRef } from './blocks.ts';
-import { displayExpr, isFolded, templateParts, triggerLabel, triggersLabel } from './values.ts';
+import { displayExpr, foldsAway, templateParts, triggerLabel, triggersLabel } from './values.ts';
 import styles from './flows.module.css';
 
 export const OPERATOR_LABELS: Readonly<Record<Operator, string>> = {
@@ -236,10 +236,13 @@ const SHAPES: Readonly<Record<Block['type'], string>> = {
 function failureTag(block: Block): string | undefined {
   const tags: string[] = [];
   if ('onFailure' in block) {
-    if (block.onFailure.mode === 'continue') tags.push('continue on fail');
+    // An If fails only when a check can't be read; a false check goes to Else.
+    const prefix = block.type === 'if' ? 'if unreadable' : 'on fail';
+    if (block.onFailure.mode === 'continue')
+      tags.push(block.type === 'if' ? `${prefix}: continue` : 'continue on fail');
     if (block.onFailure.mode === 'handle') {
       const count = block.onFailure.blocks.length;
-      tags.push(`on fail: ${String(count)} ${count === 1 ? 'step' : 'steps'}`);
+      tags.push(`${prefix}: ${String(count)} ${count === 1 ? 'step' : 'steps'}`);
     }
   }
   if (block.type === 'step' && block.retry !== undefined) {
@@ -389,7 +392,7 @@ function BlockLines({
 }) {
   const show = (key: string, setting: Setting | undefined, field?: FlowField) =>
     setting === undefined ||
-    (field !== undefined && isFolded(field, setting, flow, context)) ? null : (
+    (field !== undefined && foldsAway(block, field, setting, flow, context)) ? null : (
       <Line key={key} name={key}>
         <SettingValue setting={setting} type={field?.type} flow={flow} context={context} />
       </Line>
@@ -446,15 +449,7 @@ function BlockLines({
         <Line key="variable" name="variable">
           <span className={styles.token}>vars.{variable?.name ?? 'unknown'}</span>
         </Line>,
-        block.viewer !== undefined &&
-        !isFolded(
-          { type: { kind: 'viewer' }, optional: false, label: 'Viewer' },
-          block.viewer,
-          flow,
-          context,
-        )
-          ? show('viewer', block.viewer)
-          : null,
+        block.viewer === undefined ? null : show('viewer', block.viewer),
         block.type === 'setVariable' ? show('value', block.value) : null,
         block.type === 'addVariable' ? show('amount', block.amount) : null,
       ];

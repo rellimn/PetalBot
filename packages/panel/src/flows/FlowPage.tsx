@@ -35,7 +35,7 @@ import { useFlowsData } from './FlowsPage.tsx';
 import { Inspector } from './Inspector.tsx';
 import { useFlowsLive } from './live.ts';
 import { useCanEditFlows } from './rights.ts';
-import { refusal, TestRunDialog, TestWarning } from './TestRunDialog.tsx';
+import { refusal, RunWarning, TestRunDialog } from './TestRunDialog.tsx';
 import { contextOf } from './values.ts';
 import styles from './flows.module.css';
 
@@ -269,6 +269,7 @@ function FlowView({
         detail.flow.triggers.some((t) => t.type === 'manual') ? (
           <Button
             icon={Play}
+            title="Start the flow now, as if it was triggered"
             disabled={storedErrors}
             onClick={() => {
               setRunning(true);
@@ -281,6 +282,7 @@ function FlowView({
           <Button
             variant={editing ? 'secondary' : 'primary'}
             icon={FlaskConical}
+            title="Start it with values you choose; marked Test"
             disabled={editing ? errorsOf(problems).length > 0 : storedErrors}
             onClick={() => {
               setTesting(true);
@@ -395,7 +397,7 @@ function FlowView({
       <ConfirmDialog
         open={running}
         title="Run the flow?"
-        message={<TestWarning />}
+        message={<RunWarning />}
         confirmLabel="Run for real"
         onConfirm={() => {
           void runNow();

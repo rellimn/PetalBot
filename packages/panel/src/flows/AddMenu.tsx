@@ -56,10 +56,11 @@ export function AddMenu({
     ...(flow.kind === 'subflow' ? (['setOutput'] as const) : []),
   ];
   const variables: ControlType[] = ['setVariable', 'addVariable', 'resetVariable'];
-  const outputs = flow.outputs.map((output) => output.name);
+  const outputs = flow.outputs;
+  const roots = rootsOf(flow, context);
   const entryOf = (type: ControlType): Entry => ({
     label: CONTROL_LABELS[type],
-    make: () => newControl(type, { ...context, flows: subflows }, outputs),
+    make: () => newControl(type, { ...context, flows: subflows }, outputs, roots),
     // Without variables, a variable step starts with creating one.
     ...(variables.includes(type) && context.variables.length === 0 ? { creates: type } : {}),
   });
@@ -152,9 +153,9 @@ export function AddMenu({
       </Popover>
       {creating === null ? null : (
         <VariableDialog
-          defaultScope={rootsOf(flow, context).types.has('user') ? 'viewer' : 'global'}
+          defaultScope={roots.types.has('user') ? 'viewer' : 'global'}
           onCreated={(variable) => {
-            onAdd(newControl(creating, { ...context, variables: [variable] }, outputs));
+            onAdd(newControl(creating, { ...context, variables: [variable] }, outputs, roots));
           }}
           onClose={() => {
             setCreating(null);

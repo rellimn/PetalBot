@@ -268,13 +268,26 @@ describe('Test runs', () => {
     });
   });
 
+  it('confirms Run with its own wording and explains both buttons', async () => {
+    await openTest(flow({ triggers: [{ type: 'manual' }] }));
+    expect(screen.getByRole('button', { name: 'Run' }).title).toBe(
+      'Start the flow now, as if it was triggered',
+    );
+    expect(screen.getByRole('button', { name: 'Test run' }).title).toBe(
+      'Start it with values you choose; marked Test',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Run the flow?' });
+    expect(within(dialog).getByText('This runs the flow for real.')).toBeTruthy();
+    expect(within(dialog).queryByText(/This test does everything for real/)).toBeNull();
+  });
+
   it('runs a manual flow', async () => {
     const harness = await openTest(flow({ triggers: [{ type: 'manual' }] }), {
       [`POST /api/flows/${FLOW_ID}/run`]: () => ({ runId: RUN_ID }),
     });
     await userEvent.click(screen.getByRole('button', { name: 'Run' }));
     const dialog = await screen.findByRole('dialog', { name: 'Run the flow?' });
-    expect(within(dialog).getByText(/This test does everything for real./)).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
     await waitFor(() => {
       expect(harness.history.location.pathname).toBe(`/flows/${FLOW_ID}/runs/${RUN_ID}`);

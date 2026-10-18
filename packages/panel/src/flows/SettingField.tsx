@@ -101,7 +101,7 @@ export function SettingField(props: SettingFieldProps) {
         {toggle}
       </div>
       {asValue ? (
-        <ValueEditor {...props} />
+        <ValueEditor {...props} autoOpen={picking && setting === undefined} />
       ) : editor === 'template' ? (
         <TemplateEditor {...props} />
       ) : (
@@ -121,7 +121,8 @@ function ValueEditor({
   blockId,
   fits,
   tree,
-}: SettingFieldProps) {
+  autoOpen = false,
+}: SettingFieldProps & { readonly autoOpen?: boolean }) {
   const display = (expr: string) => displayExpr(expr, flow, context);
   const groups = tree ?? valueTree(flow, context, blockId);
   const current = setting?.kind === 'value' ? setting : undefined;
@@ -129,6 +130,7 @@ function ValueEditor({
     <div className={styles.valueEditor}>
       <ValuePicker
         groups={groups}
+        defaultOpen={autoOpen}
         type={fits ?? field.type}
         display={display}
         onPick={(expr) => {

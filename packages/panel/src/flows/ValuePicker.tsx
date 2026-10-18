@@ -19,11 +19,20 @@ export interface ValuePickerProps {
   readonly trigger: ReactElement;
   /** How an expression reads (step and variable names instead of ids). */
   readonly display: (expr: string) => string;
+  /** Opens right away (after "Use a value" with nothing to bind). */
+  readonly defaultOpen?: boolean;
 }
 
 /** A searchable, typed tree of the values a field can use. */
-export function ValuePicker({ groups, type, onPick, trigger, display }: ValuePickerProps) {
-  const [open, setOpen] = useState(false);
+export function ValuePicker({
+  groups,
+  type,
+  onPick,
+  trigger,
+  display,
+  defaultOpen = false,
+}: ValuePickerProps) {
+  const [open, setOpen] = useState(defaultOpen);
   const [search, setSearch] = useState('');
   const fitting = filterTree(groups, type);
   const pick = (expr: string) => {

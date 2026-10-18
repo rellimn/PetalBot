@@ -33,6 +33,8 @@ export function Popover({
           className={styles.content}
           align={align}
           sideOffset={6}
+          // Flips and shifts at the window edge; the content scrolls when taller than the room.
+          collisionPadding={8}
           {...(label === undefined ? {} : { 'aria-label': label })}
         >
           {children}

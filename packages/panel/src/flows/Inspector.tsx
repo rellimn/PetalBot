@@ -26,13 +26,13 @@ import {
   Select,
 } from '@petalbot/ui-sdk';
 import { useChoices } from '@petalbot/ui-sdk/host';
-import { findBlock, moveBlock, removeBlock, updateBlock } from './blocks.ts';
+import { findBlock, initialSetting, moveBlock, removeBlock, updateBlock } from './blocks.ts';
 import { CheckLine, ConditionLines, FixedValue, Problems, SettingValue } from './Canvas.tsx';
 import { ConditionEditor } from './ConditionEditor.tsx';
 import { triggerChoice, triggerOf, triggerOptions } from './NewFlowDialog.tsx';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
 import { SettingField } from './SettingField.tsx';
-import { isFolded, triggerLabel, triggerValueTree, typeLabel } from './values.ts';
+import { foldsAway, triggerLabel, triggerValueTree, typeLabel } from './values.ts';
 import styles from './flows.module.css';
 
 export interface InspectorProps {
@@ -45,6 +45,12 @@ export interface InspectorProps {
   /** Selects another block (after a remove: the trigger). */
   readonly onSelect?: (id: string) => void;
 }
+
+/** An If fails only when a check can't be read; steps fail when they do. */
+const failureLabel = (block: Block): string =>
+  block.type === 'if' ? "If a check can't be read" : 'If this fails';
+const IF_FAILURE_HELP =
+  "A plugin value can't be read (its plugin is stopped or fails). A false check, or a missing value, goes to Else.";
 
 const FAILURE_TEXT = {
   stop: 'Stop the flow',
@@ -234,8 +240,8 @@ export function Inspector({
         )
       : undefined;
   const fields = fieldsOf(block, context, flow);
-  const shown = fields.filter((f) => !isFolded(f.field, f.setting, flow, context));
-  const folded = fields.filter((f) => isFolded(f.field, f.setting, flow, context));
+  const shown = fields.filter((f) => !foldsAway(block, f.field, f.setting, flow, context));
+  const folded = fields.filter((f) => foldsAway(block, f.field, f.setting, flow, context));
   const outputs = outputsOf(block, context);
   const own = problems.filter((p) => p.blockId === block.id);
   const edit =
@@ -320,7 +326,10 @@ export function Inspector({
         </details>
       ) : null}
       {'onFailure' in block && edit ? (
-        <Field label="If this fails">
+        <Field
+          label={failureLabel(block)}
+          {...(block.type === 'if' ? { help: IF_FAILURE_HELP } : {})}
+        >
           <Select
             options={(['stop', 'continue', 'handle'] as const).map((mode) => ({
               value: mode,
@@ -340,8 +349,9 @@ export function Inspector({
         </Field>
       ) : null}
       {'onFailure' in block && !edit ? (
-        <Section title="If this fails">
+        <Section title={failureLabel(block)}>
           <p>{FAILURE_TEXT[block.onFailure.mode]}</p>
+          {block.type === 'if' ? <p className={styles.muted}>{IF_FAILURE_HELP}</p> : null}
           {block.type === 'step' && block.retry !== undefined ? (
             <p className={styles.muted}>Retry up to {block.retry.times} times</p>
           ) : null}
@@ -902,7 +912,14 @@ function BlockControls({
             )}
             value={block.output}
             onChange={(event) => {
-              edit({ ...block, output: event.target.value });
+              const output = flow.outputs.find((param) => param.name === event.target.value);
+              edit({
+                ...block,
+                output: event.target.value,
+                ...(output
+                  ? { value: initialSetting(paramType(output.type), rootsOf(flow, context)) }
+                  : {}),
+              });
             }}
           />
         </Field>

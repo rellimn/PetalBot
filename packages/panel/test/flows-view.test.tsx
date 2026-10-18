@@ -115,6 +115,60 @@ describe('Flow page, read-only', () => {
     expect(screen.getByText('The flow stops here')).toBeTruthy();
   });
 
+  it('tags an If by unreadable checks', async () => {
+    const continuing: Block = {
+      id: 'if01',
+      name: 'If',
+      type: 'if' as const,
+      condition: { match: 'all' as const, not: false, items: [] },
+      then: [],
+      else: [],
+      onFailure: { mode: 'continue' as const },
+    };
+    const handled: Block = {
+      ...continuing,
+      id: 'if02',
+      name: 'Check two',
+      onFailure: {
+        mode: 'handle',
+        blocks: [
+          step('snd3', 'chat.send', { text: text('c') }, { name: 'One' }),
+          step('snd4', 'chat.send', { text: text('d') }, { name: 'Two' }),
+        ],
+      },
+    };
+    await renderFlow(flow({ blocks: [continuing, handled] }));
+    expect(within(row('If')).getByText('if unreadable: continue')).toBeTruthy();
+    expect(within(row('Check two')).getByText('if unreadable: 2 steps')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /^If/ }));
+    const side = screen.getByRole('complementary', { name: 'Selected step' });
+    expect(within(side).getByRole('region', { name: "If a check can't be read" })).toBeTruthy();
+  });
+
+  it('never folds Run subflow inputs', async () => {
+    const thank = subflow({ inputs: [{ name: 'who', type: 'viewer' }] });
+    const caller = flow({
+      blocks: [
+        {
+          id: 'rs01',
+          name: 'Thank',
+          type: 'runSubflow',
+          subflow: SUBFLOW_ID,
+          inputs: { who: { kind: 'value', expr: 'user', ifMissing: 'stop' } },
+          onFailure: { mode: 'stop' },
+        },
+      ],
+    });
+    await renderFlow(caller, { state: { flows: [caller, thank] } });
+    expect(row('Thank').textContent).toContain('who:');
+    await userEvent.click(screen.getByRole('button', { name: /^Thank/ }));
+    const side = screen.getByRole('complementary', { name: 'Selected step' });
+    expect(within(side).queryByText('More options')).toBeNull();
+    expect(
+      within(within(side).getByRole('region', { name: 'Settings' })).getByText('who'),
+    ).toBeTruthy();
+  });
+
   it('shows counter names instead of ids', async () => {
     const { harness } = await renderFlow(
       flow({ blocks: [step('inc1', 'counter.increment', { counter: fixed('c1') })] }),

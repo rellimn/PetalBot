@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Block, Flow, FlowContext, FlowField } from '@petalbot/flows';
+import { rootsOf, type Block, type Flow, type FlowContext, type FlowField } from '@petalbot/flows';
 import {
   displayExpr,
   editableTemplate,
@@ -14,6 +14,7 @@ import {
   type ValueGroup,
   type ValueNode,
 } from '../src/flows/values.ts';
+import { initialSetting } from '../src/flows/blocks.ts';
 import { catalog, fixed, flow, hugs, raids, step, subflow, text, value } from './flows-fixtures.ts';
 
 const context: FlowContext = { catalog, flows: [], variables: [hugs, raids] };
@@ -218,5 +219,23 @@ describe('several triggers', () => {
     expect(find(groups, 'raid')?.optional).toBe(false);
     expect(find(groups, `vars.#${hugs.id}`)).toBeUndefined();
     expect(find(groups, `vars.#${raids.id}`)).toBeTruthy();
+  });
+});
+
+describe('initialSetting', () => {
+  const roots = rootsOf(flow(), context);
+  it('starts with a value of the type', () => {
+    expect(initialSetting({ kind: 'number', integer: false }, roots)).toEqual(fixed(0));
+    expect(initialSetting({ kind: 'number', integer: true, min: 1 }, roots)).toEqual(fixed(1));
+    expect(initialSetting({ kind: 'yesno' }, roots)).toEqual(fixed(false));
+    expect(initialSetting({ kind: 'text' }, roots)).toEqual(text(''));
+    expect(initialSetting({ kind: 'text', values: ['a', 'b'] }, roots)).toEqual(fixed('a'));
+    expect(initialSetting({ kind: 'viewer' }, roots)).toEqual(value('user'));
+    expect(
+      initialSetting(
+        { kind: 'viewer' },
+        rootsOf(flow({ triggers: [{ type: 'manual' }] }), context),
+      ),
+    ).toEqual(text(''));
   });
 });

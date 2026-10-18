@@ -49,6 +49,15 @@ export function TestWarning() {
   );
 }
 
+/** The warning before "Run": a run by hand is not marked Test. */
+export function RunWarning() {
+  return (
+    <Banner tone="warning">
+      <strong>This runs the flow for real.</strong> Messages are sent and currency changes.
+    </Banner>
+  );
+}
+
 /** The API's message, with its issues ("text: Required"). */
 export function refusal(error: unknown): string {
   if (error instanceof ApiError && error.issues.length > 0) {

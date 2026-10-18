@@ -535,6 +535,18 @@ export function isFolded(
   return bound !== undefined && setting.expr === bound;
 }
 
+/** Folding (pages design 7.3) is for plugin step inputs only: who and what a subflow or a
+ * variable step acts on is always shown. */
+export function foldsAway(
+  block: Block,
+  field: FlowField,
+  setting: Setting | undefined,
+  flow: Flow,
+  context: FlowContext,
+): boolean {
+  return block.type === 'step' && isFolded(field, setting, flow, context);
+}
+
 /** The test viewer placeholders and previews use. */
 export const TEST_VIEWER = { id: 'test-viewer', login: 'testviewer', displayName: 'TestViewer' };
 
