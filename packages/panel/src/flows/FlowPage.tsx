@@ -1,11 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from '@tanstack/react-router';
-import { Pencil } from 'lucide-react';
+import { Link, useBlocker, useParams } from '@tanstack/react-router';
+import { Pencil, Save } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { normalizeFlow, type Catalog, type Problem } from '@petalbot/flows';
-import { Banner, Button, EmptyState, Spinner, Switch, useApi, useToast } from '@petalbot/ui-sdk';
+import { normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
+import {
+  Badge,
+  Banner,
+  Button,
+  ConfirmButton,
+  ConfirmDialog,
+  EmptyState,
+  Input,
+  Spinner,
+  Switch,
+  useApi,
+  useToast,
+} from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
-import { flowsKeys, loadFlow, setFlowEnabled, type FlowDetail, type FlowList } from './api.ts';
+import {
+  flowsKeys,
+  loadFlow,
+  saveFlow,
+  setFlowEnabled,
+  type FlowDetail,
+  type FlowList,
+} from './api.ts';
+import { useDraft } from './draft.ts';
 import { Canvas } from './Canvas.tsx';
 import { useFlowsData } from './FlowsPage.tsx';
 import { Inspector } from './Inspector.tsx';
@@ -47,16 +67,105 @@ function FlowView({
   readonly catalog: Catalog;
   readonly list: FlowList;
 }) {
+  const api = useApi();
+  const toast = useToast();
+  const queryClient = useQueryClient();
   const canEdit = useCanEditFlows();
   const [selected, setSelected] = useState('trigger');
+  const [mode, setMode] = useState<'view' | 'edit'>('view');
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [saving, setSaving] = useState(false);
   const context = contextOf(catalog, list);
+  const drafts = useDraft(detail.flow.id, detail, context);
+  const draft = drafts.draft;
+  const editing = mode === 'edit' && draft !== undefined && canEdit;
   // The checker runs here too, so problems and default bindings follow the catalog.
-  const { flow, problems } = normalizeFlow(detail.flow, context);
+  const { flow, problems } = normalizeFlow(editing ? draft.flow : detail.flow, context);
+  const unsaved = editing && drafts.dirty;
   const names = new Map(list.flows.map((row) => [row.id, row.name]));
   const usedBy = list.flows.find((row) => row.id === flow.id)?.usedBy ?? [];
 
+  const blocker = useBlocker({
+    shouldBlockFn: () => unsaved,
+    enableBeforeUnload: () => unsaved,
+    withResolver: true,
+  });
+
+  const save = async (accepted: Accepted): Promise<void> => {
+    if (draft === undefined) return;
+    setSaving(true);
+    try {
+      const latest = await loadFlow(api, flow.id);
+      if (!accepted.conflict && latest.updatedAt !== draft.base) {
+        setConfirm({ kind: 'conflict', accepted });
+        return;
+      }
+      if (!accepted.errors && latest.enabled && errorsOf(problems).length > 0) {
+        setConfirm({ kind: 'errors', accepted });
+        return;
+      }
+      const saved = await saveFlow(api, draft.flow);
+      queryClient.setQueryData<FlowDetail>(flowsKeys.flow(flow.id), {
+        ...latest,
+        flow: saved.flow,
+        problems: saved.problems,
+        updatedAt: saved.updatedAt,
+        enabled: latest.enabled && errorsOf(saved.problems).length === 0,
+      });
+      void queryClient.invalidateQueries({ queryKey: flowsKeys.list });
+      drafts.discard();
+      setMode('view');
+    } catch (error) {
+      toast({ title: 'Saving the flow failed', description: errorText(error), tone: 'danger' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const change = (next: Flow) => {
+    drafts.change(next);
+  };
+
   let actions: ReactNode;
-  if (flow.kind === 'subflow') {
+  if (editing) {
+    actions = (
+      <>
+        {unsaved ? <Badge tone="warning">Not saved</Badge> : null}
+        {unsaved ? (
+          <ConfirmButton
+            variant="ghost"
+            confirmLabel="Discard changes"
+            onConfirm={() => {
+              drafts.discard();
+              setMode('view');
+            }}
+          >
+            Discard
+          </ConfirmButton>
+        ) : (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              drafts.discard();
+              setMode('view');
+            }}
+          >
+            Discard
+          </Button>
+        )}
+        <Button
+          variant="primary"
+          icon={Save}
+          loading={saving}
+          onClick={() => {
+            void save({});
+          }}
+        >
+          Save
+        </Button>
+      </>
+    );
+  } else if (flow.kind === 'subflow') {
     actions = (
       <span className={styles.usedBy}>
         <span className={styles.muted}>Used by</span>
@@ -85,10 +194,28 @@ function FlowView({
         <Link to="/flows" className={styles.back}>
           Flows &gt;
         </Link>
-        <h1>{flow.name}</h1>
+        {editing ? (
+          <Input
+            aria-label="Flow name"
+            className={styles.nameInput}
+            value={flow.name}
+            maxLength={80}
+            onChange={(event) => {
+              change({ ...flow, name: event.target.value });
+            }}
+          />
+        ) : (
+          <h1>{flow.name}</h1>
+        )}
         {actions}
-        {canEdit ? (
-          <Button icon={Pencil} disabled>
+        {canEdit && !editing ? (
+          <Button
+            icon={Pencil}
+            onClick={() => {
+              if (draft === undefined) drafts.start();
+              setMode('edit');
+            }}
+          >
             Edit
           </Button>
         ) : null}
@@ -96,6 +223,33 @@ function FlowView({
       {detail.attention === null ? null : (
         <Banner tone="warning">Needs attention: {detail.attention}</Banner>
       )}
+      {!editing && canEdit && draft !== undefined ? (
+        <Banner
+          action={
+            <span className={styles.inline}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setMode('edit');
+                }}
+              >
+                Continue editing
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  drafts.discard();
+                }}
+              >
+                Discard draft
+              </Button>
+            </span>
+          }
+        >
+          You have a draft of this flow.
+        </Banner>
+      ) : null}
       <div className={styles.editor}>
         <Canvas
           flow={flow}
@@ -105,11 +259,68 @@ function FlowView({
           onSelect={setSelected}
         />
         <aside className={styles.side} aria-label="Selected step">
-          <Inspector flow={flow} context={context} problems={problems} selected={selected} />
+          <Inspector
+            flow={flow}
+            context={context}
+            problems={problems}
+            selected={selected}
+            {...(editing ? { onChange: change } : {})}
+          />
         </aside>
       </div>
+      <ConfirmDialog
+        open={confirm?.kind === 'conflict'}
+        title="Overwrite the newer version?"
+        message="Someone saved this flow after you started editing. Saving replaces their version with yours."
+        confirmLabel="Overwrite"
+        tone="danger"
+        onConfirm={() => {
+          const accepted = confirm?.accepted ?? {};
+          setConfirm(null);
+          void save({ ...accepted, conflict: true });
+        }}
+        onCancel={() => {
+          setConfirm(null);
+        }}
+      />
+      <ConfirmDialog
+        open={confirm?.kind === 'errors'}
+        title="Save with problems?"
+        message="Saving switches the flow off until its problems are fixed."
+        confirmLabel="Save anyway"
+        onConfirm={() => {
+          const accepted = confirm?.accepted ?? {};
+          setConfirm(null);
+          void save({ ...accepted, errors: true });
+        }}
+        onCancel={() => {
+          setConfirm(null);
+        }}
+      />
+      <ConfirmDialog
+        open={blocker.status === 'blocked'}
+        title="Leave without saving?"
+        message="Your draft stays and can be continued."
+        confirmLabel="Leave"
+        onConfirm={() => {
+          blocker.proceed?.();
+        }}
+        onCancel={() => {
+          blocker.reset?.();
+        }}
+      />
     </div>
   );
+}
+
+interface Accepted {
+  readonly conflict?: boolean;
+  readonly errors?: boolean;
+}
+
+interface Confirm {
+  readonly kind: 'conflict' | 'errors';
+  readonly accepted: Accepted;
 }
 
 function EnabledSwitch({ detail }: { readonly detail: FlowDetail }) {

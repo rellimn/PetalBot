@@ -513,3 +513,10 @@
   list-style: none;
   font-size: var(--pb-font-size-sm);
 }
+
+.nameInput {
+  flex: 1;
+  min-width: 12rem;
+  font-size: var(--pb-font-size-lg);
+  font-weight: var(--pb-font-weight-bold);
+}

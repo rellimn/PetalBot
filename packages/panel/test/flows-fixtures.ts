@@ -142,6 +142,12 @@ export function flowRoutes(state: FlowsServer): Record<string, Handler> {
     },
   };
   for (const stored of state.flows) {
+    routes[`PUT /api/flows/${stored.id}`] = ({ body }) => {
+      const saved = body as Flow;
+      state.flows = state.flows.map((f) => (f.id === saved.id ? saved : f));
+      state.updatedAt[saved.id] = (state.updatedAt[saved.id] ?? 1000) + 1;
+      return { flow: saved, problems: [], updatedAt: state.updatedAt[saved.id] };
+    };
     routes[`GET /api/flows/${stored.id}`] = () => {
       const current = state.flows.find((f) => f.id === stored.id) ?? stored;
       return detailOf(current, {

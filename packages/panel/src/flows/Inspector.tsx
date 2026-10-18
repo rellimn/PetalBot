@@ -9,7 +9,8 @@ import {
   type Problem,
   type Setting,
 } from '@petalbot/flows';
-import { findBlock } from './blocks.ts';
+import { Field, Input, Select } from '@petalbot/ui-sdk';
+import { findBlock, updateBlock } from './blocks.ts';
 import { CheckLine, FixedValue, Problems, SettingValue } from './Canvas.tsx';
 import { isFolded, triggerLabel, typeLabel } from './values.ts';
 import styles from './flows.module.css';
@@ -19,6 +20,8 @@ export interface InspectorProps {
   readonly context: FlowContext;
   readonly problems: readonly Problem[];
   readonly selected: string;
+  /** Edit mode: the changed flow. */
+  readonly onChange?: (flow: Flow) => void;
 }
 
 const FAILURE_TEXT = {
@@ -170,7 +173,7 @@ export function Section({
 }
 
 /** The side panel: what the selected block (or the trigger) does, read-only. */
-export function Inspector({ flow, context, problems, selected }: InspectorProps) {
+export function Inspector({ flow, context, problems, selected, onChange }: InspectorProps) {
   if (selected === 'trigger')
     return <TriggerInspector flow={flow} context={context} problems={problems} />;
   const block = findBlock(flow.blocks, selected);
@@ -186,10 +189,26 @@ export function Inspector({ flow, context, problems, selected }: InspectorProps)
   const folded = fields.filter((f) => isFolded(f.field, f.setting, flow, context));
   const outputs = outputsOf(block, context);
   const own = problems.filter((p) => p.blockId === block.id);
+  const edit =
+    onChange &&
+    ((next: Block) => {
+      onChange({ ...flow, blocks: updateBlock(flow.blocks, block.id, () => next) });
+    });
   return (
     <div className={styles.inspector}>
+      {edit ? (
+        <Field label="Step name">
+          <Input
+            value={block.name}
+            maxLength={60}
+            onChange={(event) => {
+              edit({ ...block, name: event.target.value });
+            }}
+          />
+        </Field>
+      ) : null}
       <header className={styles.inspectorHead}>
-        <h2>{block.name}</h2>
+        {edit ? null : <h2>{block.name}</h2>}
         {block.type === 'step' ? (
           <span className={styles.rowPlugin}>
             {block.call.plugin}.{block.call.member}
@@ -230,7 +249,27 @@ export function Inspector({ flow, context, problems, selected }: InspectorProps)
           <ReadFields fields={folded} flow={flow} context={context} />
         </details>
       ) : null}
-      {'onFailure' in block ? (
+      {'onFailure' in block && edit ? (
+        <Field label="If this fails">
+          <Select
+            options={(['stop', 'continue', 'handle'] as const).map((mode) => ({
+              value: mode,
+              label: FAILURE_TEXT[mode],
+            }))}
+            value={block.onFailure.mode}
+            onChange={(event) => {
+              const mode = event.target.value;
+              const current = block.onFailure;
+              const onFailure =
+                mode === 'handle'
+                  ? { mode, blocks: current.mode === 'handle' ? current.blocks : [] }
+                  : { mode: mode === 'continue' ? ('continue' as const) : ('stop' as const) };
+              edit({ ...block, onFailure } as Block);
+            }}
+          />
+        </Field>
+      ) : null}
+      {'onFailure' in block && !edit ? (
         <Section title="If this fails">
           <p>{FAILURE_TEXT[block.onFailure.mode]}</p>
           {block.type === 'step' && block.retry !== undefined ? (
