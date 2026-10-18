@@ -7,7 +7,7 @@ import type {
   Trigger,
   Variable,
 } from '@petalbot/flows';
-import type { Api, FlowRunSummary } from '@petalbot/ui-sdk';
+import type { Api, FlowRunSummary, PetalConnection } from '@petalbot/ui-sdk';
 
 // The typed boundary to /api/flows (docs/api/openapi.json). Nothing else casts these responses.
 
@@ -243,3 +243,7 @@ export const writeVariableValue = async (
       ...(viewer === undefined ? {} : { viewer }),
     })) as { value: unknown }
   ).value;
+
+/** The chat connections (the chat plugin's `chat.connections`), for test values. */
+export const loadChatConnections = async (connection: PetalConnection) =>
+  ((await connection.call('chat.connections', undefined)) as { id: string }[]).map((c) => c.id);

@@ -12,6 +12,7 @@ import {
   walkBlocks,
   type Block,
   type Catalog,
+  type CatalogTrigger,
   type Expr,
   type Flow,
   type FlowContext,
@@ -479,4 +480,29 @@ export function samplesFor(
   return Object.fromEntries(
     [...roots.types].map(([name, type]) => [name, sampleOf(type, name, connection)]),
   );
+}
+
+/**
+ * A placeholder of an event's input (what plugins emit, and what a test run takes): users are
+ * plain platform users, `platform` follows the connection, optional fields are left out.
+ */
+export function inputSample(type: FlowType, key: string, connection: string): unknown {
+  if (type.kind === 'viewer') return { ...TEST_VIEWER };
+  if (type.kind === 'text' && key === 'platform') return platformOf(connection);
+  if (type.kind === 'object') {
+    return Object.fromEntries(
+      Object.entries(type.fields)
+        .filter(([, field]) => !field.optional)
+        .map(([name, field]) => [name, inputSample(field.type, name, connection)]),
+    );
+  }
+  return sampleOf(type, key, connection);
+}
+
+export function placeholderPayload(
+  trigger: CatalogTrigger,
+  connection: string,
+): Record<string, unknown> {
+  const sample = inputSample(trigger.payload, trigger.root, connection);
+  return typeof sample === 'object' && sample !== null ? (sample as Record<string, unknown>) : {};
 }

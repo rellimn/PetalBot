@@ -878,3 +878,51 @@
 .row[data-trace='not-run'] > .lines {
   opacity: 0.55;
 }
+
+/* Test runs. */
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pb-space-4);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.choice legend {
+  margin-bottom: var(--pb-space-1);
+  font-weight: var(--pb-font-weight-bold);
+}
+
+.recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.valuesForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-2);
+}
+
+.valuesGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-2);
+  margin: 0;
+  padding: var(--pb-space-2) var(--pb-space-3);
+  border: 1px solid var(--pb-border);
+  border-radius: var(--pb-radius-md);
+}
+
+.valuesGroup legend {
+  padding: 0 var(--pb-space-1);
+  font-size: var(--pb-font-size-sm);
+  font-weight: var(--pb-font-weight-bold);
+}

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useBlocker, useParams } from '@tanstack/react-router';
-import { Pencil, Save } from 'lucide-react';
+import { Link, useBlocker, useNavigate, useParams } from '@tanstack/react-router';
+import { FlaskConical, Pencil, Play, Save } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
 import {
@@ -20,6 +20,7 @@ import { errorText } from '../plugins/actions.tsx';
 import {
   flowsKeys,
   loadFlow,
+  runFlow,
   saveFlow,
   setFlowEnabled,
   type FlowDetail,
@@ -33,6 +34,7 @@ import { useFlowsData } from './FlowsPage.tsx';
 import { Inspector } from './Inspector.tsx';
 import { useFlowsLive } from './live.ts';
 import { useCanEditFlows } from './rights.ts';
+import { refusal, TestRunDialog, TestWarning } from './TestRunDialog.tsx';
 import { contextOf } from './values.ts';
 import styles from './flows.module.css';
 
@@ -77,6 +79,8 @@ function FlowView({
   const [mode, setMode] = useState<'view' | 'edit'>('view');
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [running, setRunning] = useState(false);
   const context = contextOf(catalog, list);
   const drafts = useDraft(detail.flow.id, detail, context);
   const draft = drafts.draft;
@@ -84,6 +88,21 @@ function FlowView({
   // The checker runs here too, so problems and default bindings follow the catalog.
   const { flow, problems } = normalizeFlow(editing ? draft.flow : detail.flow, context);
   const unsaved = editing && drafts.dirty;
+  const storedErrors = errorsOf(normalizeFlow(detail.flow, context).problems).length > 0;
+  const navigate = useNavigate();
+
+  const runNow = async () => {
+    try {
+      const { runId } = await runFlow(api, detail.flow.id);
+      setRunning(false);
+      void navigate({
+        to: '/flows/$flowId/runs/$runId',
+        params: { flowId: detail.flow.id, runId },
+      });
+    } catch (error) {
+      toast({ title: 'The run was refused', description: refusal(error), tone: 'danger' });
+    }
+  };
   const names = new Map(list.flows.map((row) => [row.id, row.name]));
   const usedBy = list.flows.find((row) => row.id === flow.id)?.usedBy ?? [];
 
@@ -215,6 +234,29 @@ function FlowView({
             Runs
           </Link>
         ) : null}
+        {canEdit && flow.kind === 'flow' && detail.flow.trigger?.type === 'manual' ? (
+          <Button
+            icon={Play}
+            disabled={storedErrors}
+            onClick={() => {
+              setRunning(true);
+            }}
+          >
+            Run
+          </Button>
+        ) : null}
+        {canEdit && flow.kind === 'flow' ? (
+          <Button
+            variant={editing ? 'secondary' : 'primary'}
+            icon={FlaskConical}
+            disabled={storedErrors}
+            onClick={() => {
+              setTesting(true);
+            }}
+          >
+            Test run
+          </Button>
+        ) : null}
         {canEdit && !editing ? (
           <Button
             icon={Pencil}
@@ -294,6 +336,29 @@ function FlowView({
           />
         </aside>
       </div>
+      {testing ? (
+        <TestRunDialog
+          flow={detail.flow}
+          catalog={catalog}
+          variables={list.variables}
+          dirty={unsaved}
+          onClose={() => {
+            setTesting(false);
+          }}
+        />
+      ) : null}
+      <ConfirmDialog
+        open={running}
+        title="Run the flow?"
+        message={<TestWarning />}
+        confirmLabel="Run for real"
+        onConfirm={() => {
+          void runNow();
+        }}
+        onCancel={() => {
+          setRunning(false);
+        }}
+      />
       <ConfirmDialog
         open={confirm?.kind === 'conflict'}
         title="Overwrite the newer version?"
