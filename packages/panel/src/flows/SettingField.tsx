@@ -22,6 +22,7 @@ import {
   shortcutFor,
   typeLabel,
   valueTree,
+  type Fits,
 } from './values.ts';
 import styles from './flows.module.css';
 
@@ -36,6 +37,8 @@ export interface SettingFieldProps {
   readonly flow: Flow;
   readonly context: FlowContext;
   readonly blockId: string | undefined;
+  /** Which values the picker offers; the field's type by default. */
+  readonly fits?: Fits;
 }
 
 /** Free text: a template. Choices, numbers and such: a fixed value. The rest: values only. */
@@ -113,6 +116,7 @@ function ValueEditor({
   flow,
   context,
   blockId,
+  fits,
 }: SettingFieldProps) {
   const display = (expr: string) => displayExpr(expr, flow, context);
   const groups = valueTree(flow, context, blockId);
@@ -121,7 +125,7 @@ function ValueEditor({
     <div className={styles.valueEditor}>
       <ValuePicker
         groups={groups}
-        type={field.type}
+        type={fits ?? field.type}
         display={display}
         onPick={(expr) => {
           onChange({

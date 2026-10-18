@@ -1,17 +1,32 @@
 import type { ReactNode } from 'react';
 import {
+  PARAM_TYPES,
   paramType,
   variableType,
+  type Trigger,
   type Block,
   type Flow,
   type FlowContext,
   type FlowField,
+  type FlowType,
   type Problem,
   type Setting,
 } from '@petalbot/flows';
-import { Field, Input, Select } from '@petalbot/ui-sdk';
-import { findBlock, updateBlock } from './blocks.ts';
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import {
+  Button,
+  Checkbox,
+  ConfirmButton,
+  Field,
+  IconButton,
+  Input,
+  Select,
+} from '@petalbot/ui-sdk';
+import { useChoices } from '@petalbot/ui-sdk/host';
+import { findBlock, moveBlock, removeBlock, updateBlock } from './blocks.ts';
 import { CheckLine, FixedValue, Problems, SettingValue } from './Canvas.tsx';
+import { ConditionEditor } from './ConditionEditor.tsx';
+import { triggerChoice, triggerOf, triggerOptions } from './NewFlowDialog.tsx';
 import { SettingField } from './SettingField.tsx';
 import { isFolded, triggerLabel, typeLabel } from './values.ts';
 import styles from './flows.module.css';
@@ -23,6 +38,8 @@ export interface InspectorProps {
   readonly selected: string;
   /** Edit mode: the changed flow. */
   readonly onChange?: (flow: Flow) => void;
+  /** Selects another block (after a remove: the trigger). */
+  readonly onSelect?: (id: string) => void;
 }
 
 const FAILURE_TEXT = {
@@ -35,6 +52,7 @@ const FAILURE_TEXT = {
 export function fieldsOf(
   block: Block,
   context: FlowContext,
+  flow?: Flow,
 ): { key: string; field: FlowField; setting: Setting | undefined }[] {
   const entry = (key: string, field: FlowField, setting: Setting | undefined) => ({
     key,
@@ -120,8 +138,16 @@ export function fieldsOf(
       }
       return fields;
     }
-    case 'setOutput':
-      return [entry('value', plain('value', { kind: 'text' }, 'Value'), block.value)];
+    case 'setOutput': {
+      const output = flow?.outputs.find((param) => param.name === block.output);
+      return [
+        entry(
+          'value',
+          plain('value', output ? paramType(output.type) : { kind: 'text' }, 'Value'),
+          block.value,
+        ),
+      ];
+    }
     case 'if':
     case 'stop':
       return [];
@@ -174,9 +200,24 @@ export function Section({
 }
 
 /** The side panel: what the selected block (or the trigger) does, read-only. */
-export function Inspector({ flow, context, problems, selected, onChange }: InspectorProps) {
-  if (selected === 'trigger')
-    return <TriggerInspector flow={flow} context={context} problems={problems} />;
+export function Inspector({
+  flow,
+  context,
+  problems,
+  selected,
+  onChange,
+  onSelect,
+}: InspectorProps) {
+  if (selected === 'trigger') {
+    return (
+      <TriggerInspector
+        flow={flow}
+        context={context}
+        problems={problems}
+        {...(onChange ? { onChange } : {})}
+      />
+    );
+  }
   const block = findBlock(flow.blocks, selected);
   if (block === undefined) return <p className={styles.muted}>Select a step to see it here.</p>;
   const step =
@@ -185,7 +226,7 @@ export function Inspector({ flow, context, problems, selected, onChange }: Inspe
           (s) => s.plugin === block.call.plugin && s.member === block.call.member,
         )
       : undefined;
-  const fields = fieldsOf(block, context);
+  const fields = fieldsOf(block, context, flow);
   const shown = fields.filter((f) => !isFolded(f.field, f.setting, flow, context));
   const folded = fields.filter((f) => isFolded(f.field, f.setting, flow, context));
   const outputs = outputsOf(block, context);
@@ -218,7 +259,19 @@ export function Inspector({ flow, context, problems, selected, onChange }: Inspe
       </header>
       {step?.description === undefined ? null : <p className={styles.muted}>{step.description}</p>}
       {own.length > 0 ? <Problems problems={own} /> : null}
-      {block.type === 'if' ? (
+      {edit ? (
+        <BlockControls
+          block={block}
+          flow={flow}
+          context={context}
+          edit={edit}
+          onFlow={(next, select) => {
+            onChange(next);
+            if (select !== undefined) onSelect?.(select);
+          }}
+        />
+      ) : null}
+      {block.type === 'if' && !edit ? (
         <Section title="Checks">
           {block.condition.items.length === 0 ? (
             <p className={styles.muted}>No checks yet: Then always runs.</p>
@@ -232,9 +285,10 @@ export function Inspector({ flow, context, problems, selected, onChange }: Inspe
           )}
         </Section>
       ) : null}
-      {block.type === 'setVariable' ||
-      block.type === 'addVariable' ||
-      block.type === 'resetVariable' ? (
+      {!edit &&
+      (block.type === 'setVariable' ||
+        block.type === 'addVariable' ||
+        block.type === 'resetVariable') ? (
         <Section title="Variable">
           <p>vars.{context.variables.find((v) => v.id === block.variable)?.name ?? 'unknown'}</p>
         </Section>
@@ -355,6 +409,9 @@ function EditFields({
           flow={flow}
           context={context}
           blockId={block.id}
+          {...(block.type === 'forEach' && key === 'list'
+            ? { fits: (type: FlowType) => type.kind === 'list' }
+            : {})}
           onChange={(next) => {
             edit(withSetting(block, key, next));
           }}
@@ -397,10 +454,12 @@ function TriggerInspector({
   flow,
   context,
   problems,
+  onChange,
 }: {
   readonly flow: Flow;
   readonly context: FlowContext;
   readonly problems: readonly Problem[];
+  readonly onChange?: (flow: Flow) => void;
 }) {
   const own = problems.filter((p) => p.blockId === undefined);
   const trigger = flow.trigger;
@@ -422,7 +481,8 @@ function TriggerInspector({
         <p className={styles.muted}>{found.description}</p>
       )}
       {own.length > 0 ? <Problems problems={own} /> : null}
-      {flow.kind === 'subflow' ? (
+      {onChange ? <TriggerEditor flow={flow} context={context} onChange={onChange} /> : null}
+      {flow.kind === 'subflow' && !onChange ? (
         <>
           <Section title="Inputs">
             <ParamList params={flow.inputs} />
@@ -432,7 +492,7 @@ function TriggerInspector({
           </Section>
         </>
       ) : null}
-      {trigger?.type === 'event' && Object.keys(trigger.filter).length > 0 ? (
+      {!onChange && trigger?.type === 'event' && Object.keys(trigger.filter).length > 0 ? (
         <Section title="Only when">
           <dl className={styles.fields}>
             {Object.entries(trigger.filter).map(([key, fixed]) => (
@@ -454,7 +514,7 @@ function TriggerInspector({
           </p>
         </Section>
       ) : null}
-      {flow.kind === 'flow' ? (
+      {flow.kind === 'flow' && !onChange ? (
         <p className={styles.muted}>
           {flow.oneAtATime ? 'One run at a time; later triggers wait.' : 'Runs may overlap.'}
         </p>
@@ -478,5 +538,390 @@ function ParamList({ params }: { readonly params: Flow['inputs'] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function BlockControls({
+  block,
+  flow,
+  context,
+  edit,
+  onFlow,
+}: {
+  readonly block: Block;
+  readonly flow: Flow;
+  readonly context: FlowContext;
+  readonly edit: (block: Block) => void;
+  readonly onFlow: (flow: Flow, select?: string) => void;
+}) {
+  const step =
+    block.type === 'step'
+      ? context.catalog.steps.find(
+          (s) => s.plugin === block.call.plugin && s.member === block.call.member,
+        )
+      : undefined;
+  return (
+    <>
+      <span className={styles.inline}>
+        <IconButton
+          size="sm"
+          variant="ghost"
+          icon={ArrowUp}
+          label="Move up"
+          onClick={() => {
+            onFlow({ ...flow, blocks: moveBlock(flow.blocks, block.id, -1) });
+          }}
+        />
+        <IconButton
+          size="sm"
+          variant="ghost"
+          icon={ArrowDown}
+          label="Move down"
+          onClick={() => {
+            onFlow({ ...flow, blocks: moveBlock(flow.blocks, block.id, 1) });
+          }}
+        />
+        <ConfirmButton
+          size="sm"
+          variant="ghost"
+          icon={Trash2}
+          confirmLabel="Remove step"
+          onConfirm={() => {
+            onFlow({ ...flow, blocks: removeBlock(flow.blocks, block.id) }, 'trigger');
+          }}
+        >
+          Remove
+        </ConfirmButton>
+      </span>
+      {block.type === 'if' ? (
+        <Section title="Checks">
+          <ConditionEditor
+            condition={block.condition}
+            flow={flow}
+            context={context}
+            blockId={block.id}
+            onChange={(condition) => {
+              edit({ ...block, condition });
+            }}
+          />
+        </Section>
+      ) : null}
+      {block.type === 'forEach' ? (
+        <p className={styles.muted}>
+          Steps inside can use <span className={styles.token}>steps.{block.name}.item</span> and{' '}
+          <span className={styles.token}>.index</span>.
+        </p>
+      ) : null}
+      {block.type === 'runSubflow' ? (
+        <Field label="Subflow">
+          <Select
+            options={context.flows
+              .filter((f) => f.kind === 'subflow' && f.id !== flow.id)
+              .map((f) => ({ value: f.id, label: f.name }))}
+            value={block.subflow}
+            onChange={(event) => {
+              edit({ ...block, subflow: event.target.value, inputs: {} });
+            }}
+          />
+        </Field>
+      ) : null}
+      {block.type === 'setOutput' ? (
+        <Field label="Output">
+          <Select
+            options={flow.outputs.map((output) => ({ value: output.name, label: output.name }))}
+            value={block.output}
+            onChange={(event) => {
+              edit({ ...block, output: event.target.value });
+            }}
+          />
+        </Field>
+      ) : null}
+      {block.type === 'setVariable' ||
+      block.type === 'addVariable' ||
+      block.type === 'resetVariable' ? (
+        <Field label="Variable">
+          <Select
+            options={context.variables.map((v) => ({ value: v.id, label: `vars.${v.name}` }))}
+            value={block.variable}
+            onChange={(event) => {
+              const next = { ...block, variable: event.target.value };
+              delete next.viewer;
+              edit(next);
+            }}
+          />
+        </Field>
+      ) : null}
+      {block.type === 'step' && step?.retryable === true ? (
+        <Field label="Retry">
+          <Select
+            options={[
+              { value: '0', label: 'No retry' },
+              ...[1, 2, 3, 4, 5].map((times) => ({
+                value: String(times),
+                label: `Retry up to ${String(times)} ${times === 1 ? 'time' : 'times'}`,
+              })),
+            ]}
+            value={String(block.retry?.times ?? 0)}
+            onChange={(event) => {
+              const times = Number(event.target.value);
+              const next = { ...block };
+              if (times === 0) delete next.retry;
+              else next.retry = { times };
+              edit(next);
+            }}
+          />
+        </Field>
+      ) : null}
+    </>
+  );
+}
+
+const PARAM_NAME = /^[a-zA-Z][a-zA-Z0-9]*$/;
+
+function ParamEditor({
+  kind,
+  params,
+  onChange,
+}: {
+  readonly kind: 'Input' | 'Output';
+  readonly params: Flow['inputs'];
+  readonly onChange: (params: Flow['inputs']) => void;
+}) {
+  const set = (index: number, param: Flow['inputs'][number] | undefined) => {
+    onChange(params.flatMap((p, i) => (i !== index ? [p] : param ? [param] : [])));
+  };
+  return (
+    <div className={styles.fields}>
+      {params.map((param, index) => {
+        const label = `${kind} ${String(index + 1)}`;
+        return (
+          <div key={index} className={styles.param} role="group" aria-label={label}>
+            <span className={styles.inline}>
+              <Input
+                aria-label={`${label} name`}
+                value={param.name}
+                maxLength={40}
+                onChange={(event) => {
+                  set(index, { ...param, name: event.target.value });
+                }}
+              />
+              <Select
+                aria-label={`${label} type`}
+                options={PARAM_TYPES.map((type) => ({
+                  value: type,
+                  label: typeLabel(paramType(type)),
+                }))}
+                value={param.type}
+                onChange={(event) => {
+                  const type = PARAM_TYPES.find((t) => t === event.target.value) ?? 'text';
+                  set(index, { ...param, type });
+                }}
+              />
+              <IconButton
+                size="sm"
+                variant="ghost"
+                icon={Trash2}
+                label={`Remove ${label.toLowerCase()}`}
+                onClick={() => {
+                  set(index, undefined);
+                }}
+              />
+            </span>
+            {PARAM_NAME.test(param.name) ? null : (
+              <p className={styles.fieldError}>Start with a letter; letters and digits only.</p>
+            )}
+          </div>
+        );
+      })}
+      <Button
+        size="sm"
+        icon={Plus}
+        onClick={() => {
+          onChange([
+            ...params,
+            { name: `${kind.toLowerCase()}${String(params.length + 1)}`, type: 'text' },
+          ]);
+        }}
+      >
+        Add {kind.toLowerCase()}
+      </Button>
+    </div>
+  );
+}
+
+function TriggerEditor({
+  flow,
+  context,
+  onChange,
+}: {
+  readonly flow: Flow;
+  readonly context: FlowContext;
+  readonly onChange: (flow: Flow) => void;
+}) {
+  if (flow.kind === 'subflow') {
+    return (
+      <>
+        <Section title="Inputs">
+          <ParamEditor
+            kind="Input"
+            params={flow.inputs}
+            onChange={(inputs) => {
+              onChange({ ...flow, inputs });
+            }}
+          />
+        </Section>
+        <Section title="Outputs">
+          <ParamEditor
+            kind="Output"
+            params={flow.outputs}
+            onChange={(outputs) => {
+              onChange({ ...flow, outputs });
+            }}
+          />
+        </Section>
+      </>
+    );
+  }
+  const trigger = flow.trigger;
+  const found =
+    trigger?.type === 'event'
+      ? context.catalog.triggers.find((t) => t.id === trigger.event)
+      : undefined;
+  const setTrigger = (next: Trigger) => {
+    onChange({ ...flow, trigger: next });
+  };
+  return (
+    <>
+      <Field label="Starts when">
+        <Select
+          options={triggerOptions(context.catalog)}
+          value={triggerChoice(trigger)}
+          onChange={(event) => {
+            const next = triggerOf(event.target.value, context.catalog, context.variables[0]?.id);
+            if (next) setTrigger(next);
+          }}
+        />
+      </Field>
+      {trigger?.type === 'event' && found
+        ? Object.entries(found.filter).map(([key, field]) => (
+            <FilterField
+              key={key}
+              name={key}
+              type={field.type}
+              value={trigger.filter[key]}
+              onChange={(value) => {
+                const filter = Object.fromEntries(
+                  Object.entries(trigger.filter).filter(([name]) => name !== key),
+                );
+                setTrigger({
+                  ...trigger,
+                  filter: value === undefined ? filter : { ...filter, [key]: value },
+                });
+              }}
+            />
+          ))
+        : null}
+      {trigger?.type === 'schedule' ? (
+        <>
+          <Field label="Every (minutes)">
+            <Input
+              type="number"
+              min={1}
+              max={1440}
+              value={trigger.everyMinutes}
+              onChange={(event) => {
+                const minutes = Math.round(Number(event.target.value));
+                if (minutes >= 1 && minutes <= 1440)
+                  setTrigger({ ...trigger, everyMinutes: minutes });
+              }}
+            />
+          </Field>
+          <Checkbox
+            label="Only while live"
+            checked={trigger.onlyWhileLive}
+            onCheckedChange={(onlyWhileLive) => {
+              setTrigger({ ...trigger, onlyWhileLive });
+            }}
+          />
+        </>
+      ) : null}
+      {trigger?.type === 'variable' ? (
+        <Field label="Variable">
+          <Select
+            options={context.variables.map((v) => ({ value: v.id, label: `vars.${v.name}` }))}
+            value={trigger.variable}
+            onChange={(event) => {
+              setTrigger({ type: 'variable', variable: event.target.value });
+            }}
+          />
+        </Field>
+      ) : null}
+      <Checkbox
+        label="One run at a time"
+        checked={flow.oneAtATime}
+        onCheckedChange={(oneAtATime) => {
+          onChange({ ...flow, oneAtATime });
+        }}
+      />
+    </>
+  );
+}
+
+/** A trigger filter field: "Any", or one fixed value. */
+function FilterField({
+  name,
+  type,
+  value,
+  onChange,
+}: {
+  readonly name: string;
+  readonly type: FlowType;
+  readonly value: unknown;
+  readonly onChange: (value: unknown) => void;
+}) {
+  const choices = useChoices(type.kind === 'text' ? type.choice : undefined);
+  let options: { value: string; label: string }[] | undefined;
+  if (type.kind === 'text' && type.choice !== undefined) options = [...(choices.data ?? [])];
+  else if (type.kind === 'text' && type.values !== undefined)
+    options = type.values.map((v) => ({ value: v, label: v }));
+  else if (type.kind === 'yesno')
+    options = [
+      { value: 'true', label: 'yes' },
+      { value: 'false', label: 'no' },
+    ];
+  const current =
+    typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+      ? String(value)
+      : '';
+  return (
+    <Field label={`Only when ${name} is`}>
+      {options ? (
+        <Select
+          options={[
+            { value: '', label: 'Any' },
+            ...(current !== '' && !options.some((o) => o.value === current)
+              ? [{ value: current, label: current }]
+              : []),
+            ...options,
+          ]}
+          value={current}
+          onChange={(event) => {
+            const raw = event.target.value;
+            if (raw === '') onChange(undefined);
+            else onChange(type.kind === 'yesno' ? raw === 'true' : raw);
+          }}
+        />
+      ) : (
+        <Input
+          placeholder="Any"
+          value={current}
+          onChange={(event) => {
+            const raw = event.target.value;
+            if (raw === '') onChange(undefined);
+            else onChange(type.kind === 'number' ? Number(raw) : raw);
+          }}
+        />
+      )}
+    </Field>
   );
 }

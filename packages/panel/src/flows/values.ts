@@ -177,7 +177,7 @@ function loopFields(
 }
 
 /** The type of a setting where block `blockId` sits, as far as the tree knows it. */
-function settingType(
+export function settingType(
   setting: Setting,
   flow: Flow,
   context: FlowContext,
@@ -333,12 +333,18 @@ export function valueTree(
   return groups;
 }
 
-/** Only values that fit `type`, with the parents that lead to them. */
-export function filterTree(groups: readonly ValueGroup[], type: FlowType): ValueGroup[] {
+/** Whether a value of `type` fits: a type to assign to, or a test. */
+export type Fits = FlowType | ((type: FlowType) => boolean);
+
+export const fitsType = (type: FlowType, fits: Fits): boolean =>
+  typeof fits === 'function' ? fits(type) : assignable(type, fits);
+
+/** Only values that fit, with the parents that lead to them. */
+export function filterTree(groups: readonly ValueGroup[], fits: Fits): ValueGroup[] {
   const keep = (nodes: readonly ValueNode[]): ValueNode[] =>
     nodes.flatMap((node) => {
       const children = keep(node.children);
-      if (children.length === 0 && !assignable(node.type, type)) return [];
+      if (children.length === 0 && !fitsType(node.type, fits)) return [];
       return [{ ...node, children }];
     });
   return groups.flatMap((group) => {

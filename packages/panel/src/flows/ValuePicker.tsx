@@ -1,14 +1,20 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
-import { assignable, type FlowType } from '@petalbot/flows';
 import { Input, Popover } from '@petalbot/ui-sdk';
-import { filterTree, typeLabel, type ValueGroup, type ValueNode } from './values.ts';
+import {
+  filterTree,
+  fitsType,
+  typeLabel,
+  type Fits,
+  type ValueGroup,
+  type ValueNode,
+} from './values.ts';
 import styles from './flows.module.css';
 
 export interface ValuePickerProps {
   readonly groups: readonly ValueGroup[];
-  /** Only values that fit this type are offered. */
-  readonly type: FlowType;
+  /** Only values that fit are offered. */
+  readonly type: Fits;
   readonly onPick: (expr: string) => void;
   readonly trigger: ReactElement;
   /** How an expression reads (step and variable names instead of ids). */
@@ -47,7 +53,9 @@ export function ValuePicker({ groups, type, onPick, trigger, display }: ValuePic
           }}
         />
         {fitting.length === 0 ? (
-          <p className={styles.muted}>Nothing here fits ({typeLabel(type)}).</p>
+          <p className={styles.muted}>
+            Nothing here fits{typeof type === 'function' ? '' : ` (${typeLabel(type)})`}.
+          </p>
         ) : null}
         {query === '' ? (
           fitting.map((group) => (
@@ -71,7 +79,7 @@ export function ValuePicker({ groups, type, onPick, trigger, display }: ValuePic
             {flatten(fitting)
               .filter(
                 (node) =>
-                  assignable(node.type, type) && display(node.expr).toLowerCase().includes(query),
+                  fitsType(node.type, type) && display(node.expr).toLowerCase().includes(query),
               )
               .map((node) => (
                 <li key={node.expr}>
@@ -128,12 +136,12 @@ function TreeNode({
   display,
 }: {
   readonly node: ValueNode;
-  readonly type: FlowType;
+  readonly type: Fits;
   readonly onPick: (expr: string) => void;
   readonly display: (expr: string) => string;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const fits = assignable(node.type, type);
+  const fits = fitsType(node.type, type);
   const hasChildren = node.children.length > 0;
   return (
     <li

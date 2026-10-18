@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Flow, normalizeFlow, type FlowContext } from '@petalbot/flows';
+import { normalizeFlow, type Flow, type FlowContext } from '@petalbot/flows';
 import type { FlowDetail } from './api.ts';
 
 /** An edit in progress: the flow as edited, and the stored version it started from. */
@@ -22,10 +22,17 @@ export function readDraft(flowId: string): Draft | undefined {
   }
   if (text === null) return undefined;
   try {
-    const value = JSON.parse(text) as { base?: unknown; flow?: unknown };
-    const flow = Flow.safeParse(value.flow);
-    if (typeof value.base === 'number' && flow.success && flow.data.id === flowId) {
-      return { base: value.base, flow: flow.data };
+    const value = JSON.parse(text) as { base?: unknown; flow?: Partial<Flow> | null };
+    // Only the shape: a draft may hold what isn't valid yet (an empty name, a bad input name).
+    const flow = value.flow;
+    if (
+      typeof value.base === 'number' &&
+      typeof flow === 'object' &&
+      flow !== null &&
+      flow.id === flowId &&
+      Array.isArray(flow.blocks)
+    ) {
+      return { base: value.base, flow: flow as Flow };
     }
   } catch {
     // unparseable: dropped below

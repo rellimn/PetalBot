@@ -130,11 +130,8 @@ function Lane({
   const slot = props.editing?.addSlot;
   return (
     <>
-      {blocks.map((block, index) => (
-        <div key={block.id} className={styles.slotted}>
-          {slot ? slot(at, index) : null}
-          <BlockRow block={block} depth={depth} props={props} />
-        </div>
+      {blocks.map((block) => (
+        <BlockRow key={block.id} block={block} depth={depth} props={props} />
       ))}
       {slot ? slot(at, blocks.length) : null}
     </>

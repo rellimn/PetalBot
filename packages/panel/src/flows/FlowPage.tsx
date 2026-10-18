@@ -25,6 +25,8 @@ import {
   type FlowDetail,
   type FlowList,
 } from './api.ts';
+import { AddMenu } from './AddMenu.tsx';
+import { insertBlock, type LaneRef } from './blocks.ts';
 import { useDraft } from './draft.ts';
 import { Canvas } from './Canvas.tsx';
 import { useFlowsData } from './FlowsPage.tsx';
@@ -257,13 +259,32 @@ function FlowView({
           problems={problems}
           selected={selected}
           onSelect={setSelected}
+          {...(editing
+            ? {
+                editing: {
+                  addSlot: (at: LaneRef) => (
+                    <AddMenu
+                      at={at}
+                      flow={flow}
+                      context={context}
+                      onAdd={(block) => {
+                        change({ ...flow, blocks: insertBlock(flow.blocks, at, block) });
+                        setSelected(block.id);
+                      }}
+                    />
+                  ),
+                },
+              }
+            : {})}
         />
         <aside className={styles.side} aria-label="Selected step">
           <Inspector
+            key={selected}
             flow={flow}
             context={context}
             problems={problems}
             selected={selected}
+            onSelect={setSelected}
             {...(editing ? { onChange: change } : {})}
           />
         </aside>

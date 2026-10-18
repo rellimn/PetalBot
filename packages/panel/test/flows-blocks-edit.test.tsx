@@ -1,0 +1,208 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Block, Flow } from '@petalbot/flows';
+import { readDraft } from '../src/flows/draft.ts';
+import {
+  FLOW_ID,
+  SUBFLOW_ID,
+  catalog,
+  flow,
+  flowRoutes,
+  server,
+  step,
+  subflow,
+  text,
+} from './flows-fixtures.ts';
+import { renderApp } from './harness.tsx';
+
+afterEach(() => {
+  localStorage.clear();
+});
+
+const ifBlock: Block = {
+  id: 'if01',
+  name: 'If',
+  type: 'if',
+  condition: { match: 'all', not: false, items: [] },
+  then: [],
+  else: [],
+  onFailure: { mode: 'stop' },
+};
+
+/** No plugin offers a retryable step yet: this catalog pretends chat.send is one. */
+const retryable = {
+  ...catalog,
+  steps: catalog.steps.map((s) => (s.id === 'chat.send' ? { ...s, retryable: true } : s)),
+};
+
+async function edit(stored: Flow) {
+  const harness = await renderApp({
+    path: `/flows/${stored.id}`,
+    routes: {
+      ...flowRoutes(server({ flows: [stored] })),
+      'GET /api/flows/catalog': () => retryable,
+    },
+  });
+  await screen.findByRole('heading', { level: 1 });
+  await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  await screen.findByRole('textbox', { name: 'Flow name' });
+  return harness;
+}
+
+const side = () => screen.getByRole('complementary', { name: 'Selected step' });
+const canvas = () => screen.getByRole('group', { name: 'Flow' });
+const draftBlocks = (id = FLOW_ID) => readDraft(id)?.flow.blocks ?? [];
+
+async function addFrom(lane: string, label: string) {
+  await userEvent.click(within(canvas()).getByRole('button', { name: `Add to ${lane}` }));
+  const menu = await screen.findByRole('dialog', { name: 'Add' });
+  await userEvent.click(within(menu).getByRole('button', { name: label }));
+}
+
+describe('Adding and editing blocks', () => {
+  it('groups the add menu', async () => {
+    await edit(flow());
+    await userEvent.click(within(canvas()).getByRole('button', { name: 'Add to the flow' }));
+    const menu = await screen.findByRole('dialog', { name: 'Add' });
+    expect(within(menu).getByRole('heading', { name: 'Actions' })).toBeTruthy();
+    expect(within(menu).getByRole('heading', { name: 'chat' })).toBeTruthy();
+    expect(within(menu).getByRole('heading', { name: 'Control flow' })).toBeTruthy();
+    expect(within(menu).getByRole('button', { name: 'If' })).toBeTruthy();
+    expect(within(menu).queryByRole('button', { name: 'Set output' })).toBeNull();
+    await userEvent.type(within(menu).getByRole('textbox', { name: 'Search blocks' }), 'reply');
+    expect(within(menu).getByRole('button', { name: 'Reply in chat' })).toBeTruthy();
+    expect(within(menu).queryByRole('button', { name: 'If' })).toBeNull();
+  });
+
+  it('offers Set output in subflows', async () => {
+    await edit(subflow({ outputs: [{ name: 'said', type: 'text' }] }));
+    await userEvent.click(within(canvas()).getByRole('button', { name: 'Add to the flow' }));
+    const menu = await screen.findByRole('dialog', { name: 'Add' });
+    expect(within(menu).getByRole('button', { name: 'Set output' })).toBeTruthy();
+  });
+
+  it('adds a step into the Then lane and selects it', async () => {
+    await edit(flow({ blocks: [ifBlock] }));
+    await addFrom('Then', 'Send chat message');
+    const added = (draftBlocks()[0] as Extract<Block, { type: 'if' }>).then[0];
+    expect(added).toMatchObject({ type: 'step', call: { plugin: 'chat', member: 'send' } });
+    expect(within(side()).getByRole<HTMLInputElement>('textbox', { name: 'Step name' }).value).toBe(
+      'Send chat message',
+    );
+  });
+
+  it('edits If checks', async () => {
+    await edit(flow({ blocks: [ifBlock] }));
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^If/ }));
+    await userEvent.selectOptions(within(side()).getByRole('combobox', { name: 'Match' }), 'any');
+    await userEvent.click(within(side()).getByRole('button', { name: 'Add check' }));
+    const check = within(side()).getByRole('group', { name: 'Check 1' });
+    await userEvent.click(within(check).getByRole('button', { name: 'Check 1: choose a value' }));
+    let picker = await screen.findByRole('dialog', { name: 'Values' });
+    await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
+    await userEvent.click(within(picker).getByRole('button', { name: /^text text/ }));
+    await userEvent.selectOptions(
+      within(check).getByRole('combobox', { name: 'Operator' }),
+      'startsWith',
+    );
+    await userEvent.type(within(check).getByRole('textbox', { name: 'compare with' }), '!so');
+    await waitFor(() => {
+      expect((draftBlocks()[0] as Extract<Block, { type: 'if' }>).condition).toEqual({
+        match: 'any',
+        not: false,
+        items: [
+          {
+            left: { kind: 'value', expr: 'message.text', ifMissing: 'stop' },
+            op: 'startsWith',
+            right: { kind: 'text', template: '!so' },
+            not: false,
+          },
+        ],
+      });
+    });
+    await userEvent.click(within(check).getByRole('button', { name: 'Check 1: choose a value' }));
+    picker = await screen.findByRole('dialog', { name: 'Values' });
+    await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
+    await userEvent.click(within(picker).getByRole('button', { name: /^timestamp whole number/ }));
+    const operators = within(check).getByRole<HTMLSelectElement>('combobox', { name: 'Operator' });
+    expect([...operators.options].map((o) => o.textContent)).toContain('is at least');
+  });
+
+  it('sets failure handling and retry', async () => {
+    await edit(flow({ blocks: [step('snd1', 'chat.send', { text: text('hi') })] }));
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^Send chat message/ }));
+    await userEvent.selectOptions(within(side()).getByLabelText('If this fails'), 'handle');
+    expect(within(canvas()).getByText('If this fails')).toBeTruthy();
+    expect(within(canvas()).getByRole('button', { name: 'Add to If this fails' })).toBeTruthy();
+    await userEvent.selectOptions(within(side()).getByLabelText('Retry'), '2');
+    expect(within(canvas()).getByText(/retry 2x/)).toBeTruthy();
+    expect(draftBlocks()[0]).toMatchObject({
+      onFailure: { mode: 'handle', blocks: [] },
+      retry: { times: 2 },
+    });
+  });
+
+  it('moves and removes blocks', async () => {
+    await edit(
+      flow({
+        blocks: [
+          step('snd1', 'chat.send', { text: text('a') }, { name: 'First' }),
+          step('snd2', 'chat.send', { text: text('b') }, { name: 'Second' }),
+        ],
+      }),
+    );
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^Second/ }));
+    await userEvent.click(within(side()).getByRole('button', { name: 'Move up' }));
+    expect(draftBlocks().map((b) => b.name)).toEqual(['Second', 'First']);
+    await userEvent.click(within(side()).getByRole('button', { name: 'Remove' }));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await userEvent.click(within(side()).getByRole('button', { name: 'Remove step' }));
+    expect(draftBlocks().map((b) => b.name)).toEqual(['First']);
+  });
+
+  it('changes the trigger and reports what no longer fits', async () => {
+    await edit(flow({ blocks: [step('rep1', 'chat.reply', { text: text('hi') })] }));
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^Chat message/ }));
+    await userEvent.selectOptions(
+      within(side()).getByRole('combobox', { name: 'Starts when' }),
+      'event:stream.raid',
+    );
+    expect(readDraft(FLOW_ID)?.flow.trigger).toEqual({
+      type: 'event',
+      event: 'stream.raid',
+      major: 2,
+      filter: {},
+    });
+    const reply = within(canvas()).getByRole('button', { name: /^Reply in chat/ }).parentElement;
+    expect(reply?.querySelector('[data-severity="error"]')).not.toBeNull();
+  });
+
+  it('edits subflow inputs', async () => {
+    await edit(subflow());
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^Inputs/ }));
+    await userEvent.click(within(side()).getByRole('button', { name: 'Add input' }));
+    const name = within(side()).getByRole('textbox', { name: 'Input 1 name' });
+    await userEvent.clear(name);
+    await userEvent.type(name, '1x');
+    expect(within(side()).getByText('Start with a letter; letters and digits only.')).toBeTruthy();
+    await userEvent.clear(name);
+    await userEvent.type(name, 'amount');
+    await userEvent.selectOptions(
+      within(side()).getByRole('combobox', { name: 'Input 1 type' }),
+      'number',
+    );
+    expect(readDraft(SUBFLOW_ID)?.flow.inputs).toEqual([{ name: 'amount', type: 'number' }]);
+    await addFrom('the flow', 'Send chat message');
+    await userEvent.click(within(side()).getByRole('button', { name: 'Insert value' }));
+    const picker = await screen.findByRole('dialog', { name: 'Values' });
+    const inputs = within(picker).getByRole('region', { name: 'Inputs' });
+    expect(within(inputs).getByRole('button', { name: /^amount number/ })).toBeTruthy();
+  });
+
+  it('keeps a draft with an unfinished name across a reload', async () => {
+    await edit(flow());
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Flow name' }));
+    expect(readDraft(FLOW_ID)?.flow.name).toBe('');
+  });
+});
