@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Variable, VariableType } from '@petalbot/flows';
 import {
   ApiError,
+  Banner,
   Button,
   Checkbox,
   Dialog,
@@ -17,6 +18,7 @@ import { createVariable, flowsKeys, saveVariable, type FlowList } from '../flows
 import flowStyles from '../flows/flows.module.css';
 
 const NAME = /^[a-zA-Z][a-zA-Z0-9]*$/;
+const NAME_ERROR = 'Start with a letter; letters and digits only, at most 40.';
 const DEFAULTS: Readonly<Record<VariableType, number | string | boolean>> = {
   number: 0,
   text: '',
@@ -28,6 +30,7 @@ export function VariableDialog({
   variable,
   defaultScope = 'global',
   onCreated,
+  usedBy = [],
   onClose,
 }: {
   readonly variable?: Variable;
@@ -35,6 +38,8 @@ export function VariableDialog({
   readonly defaultScope?: Variable['scope'];
   /** Called with a new variable once it is created (before `onClose`). */
   readonly onCreated?: (variable: Variable) => void;
+  /** Names of the flows using the variable (warned about on a type change). */
+  readonly usedBy?: readonly string[];
   readonly onClose: () => void;
 }) {
   const api = useApi();
@@ -48,9 +53,12 @@ export function VariableDialog({
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
 
+  const nameError = name !== '' && (!NAME.test(name) || name.length > 40) ? NAME_ERROR : undefined;
+  const typeChanged = variable !== undefined && type !== variable.type;
+
   const submit = async () => {
     if (!NAME.test(name) || name.length > 40) {
-      setError('Start with a letter; letters and digits only, at most 40.');
+      setError(NAME_ERROR);
       return;
     }
     setBusy(true);
@@ -109,8 +117,8 @@ export function VariableDialog({
       <div className={flowStyles.form}>
         <Field
           label="Name"
-          help="Flows use it as vars.<name>."
-          {...(error === undefined ? {} : { error })}
+          help="Letters and digits, starting with a letter (e.g. raidCount). Flows use it as vars.<name>."
+          {...((error ?? nameError) === undefined ? {} : { error: error ?? nameError })}
         >
           <Input
             value={name}
@@ -154,6 +162,12 @@ export function VariableDialog({
             }}
           />
         </Field>
+        {typeChanged ? (
+          <Banner tone="warning">
+            The value resets to the default.
+            {usedBy.length > 0 ? <p>Used by: {usedBy.join(', ')}</p> : null}
+          </Banner>
+        ) : null}
         {type === 'yesno' ? (
           <Checkbox label="Starts as yes" checked={initial === true} onCheckedChange={setInitial} />
         ) : (

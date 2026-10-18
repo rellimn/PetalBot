@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import type { VariableRow } from '../src/flows/api.ts';
 import { FLOW_ID, flow, flowRoutes, hugs, raids, server } from './flows-fixtures.ts';
 import { apiError, modUser, renderApp, reply, type Handler } from './harness.tsx';
 
@@ -41,8 +42,11 @@ async function renderVariables(
       [`PUT /api/flows/variables/${raids.id}/value`]: ({ body }) => ({
         value: (body as { value: unknown }).value,
       }),
-      'POST /api/flows/variables': ({ body }) =>
-        reply(201, { variable: { ...(body as object), id: '01JNEWVAR00000000000000000' } }),
+      'POST /api/flows/variables': ({ body }) => {
+        const variable = { ...(body as VariableRow), id: '01JNEWVAR00000000000000000' };
+        state.variables.push({ ...variable, usedBy: [] });
+        return reply(201, { variable });
+      },
       [`DELETE /api/flows/variables/${raids.id}`]: () =>
         apiError(409, 'in_use', `Used by 1 flow(s): ${FLOW_ID}`),
       ...options.routes,
@@ -119,13 +123,93 @@ describe('Variables page', () => {
     });
   });
 
-  it("explains why a variable can't be deleted", async () => {
-    await renderVariables();
+  it('shows who uses a variable instead of deleting it', async () => {
+    const harness = await renderVariables();
     const row = await rowOf('vars.raids');
     await userEvent.click(within(row).getByRole('button', { name: 'Delete raids' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Delete raids?' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    expect(await screen.findByText('Used by: Greeter')).toBeTruthy();
+    const dialog = await screen.findByRole('dialog', { name: "Can't delete raids" });
+    expect(within(dialog).getByRole('link', { name: 'Greeter' })).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'Delete' })).toBeNull();
+    const close = within(dialog).getAllByRole('button', { name: 'Close' }).at(-1);
+    if (close) await userEvent.click(close);
+    expect(harness.requests.some((r) => r.method === 'DELETE')).toBe(false);
+  });
+
+  it('warns before a type change', async () => {
+    await renderVariables();
+    const row = await rowOf('vars.raids');
+    await userEvent.click(within(row).getByRole('button', { name: 'Change raids' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change raids' });
+    expect(within(dialog).queryByText('The value resets to the default.')).toBeNull();
+    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'Type' }), 'text');
+    expect(within(dialog).getByText('The value resets to the default.')).toBeTruthy();
+    expect(within(dialog).getByText('Used by: Greeter')).toBeTruthy();
+  });
+
+  it('checks the name as you type', async () => {
+    const harness = await renderVariables();
+    await userEvent.click(screen.getByRole('button', { name: 'New variable' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New variable' });
+    expect(
+      within(dialog).getByText(
+        'Letters and digits, starting with a letter (e.g. raidCount). Flows use it as vars.<name>.',
+      ),
+    ).toBeTruthy();
+    await userEvent.type(within(dialog).getByLabelText('Name'), '1x');
+    expect(
+      within(dialog).getByText('Start with a letter; letters and digits only, at most 40.'),
+    ).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(harness.requests.some((r) => r.method === 'POST')).toBe(false);
+  });
+
+  it('creates a per-viewer variable from its tab and shows it', async () => {
+    await renderVariables({
+      routes: {
+        'GET /api/flows/variables/01JNEWVAR00000000000000000/values': () => ({
+          scope: 'viewer',
+          values: [],
+        }),
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    await userEvent.click(screen.getByRole('button', { name: 'New variable' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New variable' });
+    expect(within(dialog).getByRole<HTMLSelectElement>('combobox', { name: 'Scope' }).value).toBe(
+      'viewer',
+    );
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'wins');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Variable' }).value).toBe(
+        '01JNEWVAR00000000000000000',
+      );
+    });
+  });
+
+  it("sets a viewer's value", async () => {
+    const harness = await renderVariables({
+      routes: {
+        [`PUT /api/flows/variables/${hugs.id}/value`]: ({ body }) => ({
+          value: (body as { value: unknown }).value,
+        }),
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Set a value' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Set a value' });
+    await userEvent.type(within(dialog).getByLabelText('User id'), 'u9');
+    await userEvent.type(within(dialog).getByLabelText('Display name'), 'Zoe');
+    await userEvent.clear(within(dialog).getByLabelText('Value'));
+    await userEvent.type(within(dialog).getByLabelText('Value'), '5');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(harness.requests).toContainEqual({
+        method: 'PUT',
+        path: `/api/flows/variables/${hugs.id}/value`,
+        body: { value: 5, viewer: { platform: 'twitch', userId: 'u9', displayName: 'Zoe' } },
+      });
+    });
   });
 
   it('variables are read-only for view-only mods', async () => {

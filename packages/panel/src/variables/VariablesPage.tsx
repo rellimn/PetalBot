@@ -4,7 +4,6 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { variableType, type Variable } from '@petalbot/flows';
 import {
-  ApiError,
   Button,
   ConfirmDialog,
   EmptyState,
@@ -30,6 +29,8 @@ import { useFlowsLive } from '../flows/live.ts';
 import { useCanEditFlows } from '../flows/rights.ts';
 import { typeLabel } from '../flows/values.ts';
 import flowStyles from '../flows/flows.module.css';
+import { InUseDialog } from '../flows/InUseDialog.tsx';
+import { SetValueDialog } from './SetValueDialog.tsx';
 import { VariableDialog } from './VariableDialog.tsx';
 import styles from './variables.module.css';
 
@@ -50,6 +51,10 @@ export function VariablesPage() {
   const { list } = useFlowsData();
   const [tab, setTab] = useState<'global' | 'viewer'>('global');
   const [editing, setEditing] = useState<Variable | 'new' | null>(null);
+  /** The per-viewer variable shown; the first one when unset. */
+  const [chosen, setChosen] = useState<string | undefined>(undefined);
+  const flowNames = (ids: readonly string[]) =>
+    ids.map((id) => list.data?.flows.find((row) => row.id === id)?.name ?? id);
 
   let content: ReactNode;
   if (list.isPending) content = <Spinner label="Loading variables" />;
@@ -68,6 +73,8 @@ export function VariablesPage() {
           list={list.data}
           canEdit={canEdit}
           onEdit={setEditing}
+          chosen={chosen}
+          onChoose={setChosen}
         />
       );
   }
@@ -107,7 +114,20 @@ export function VariablesPage() {
       {content}
       {editing === null ? null : (
         <VariableDialog
-          {...(editing === 'new' ? {} : { variable: editing })}
+          {...(editing === 'new'
+            ? {
+                defaultScope: tab,
+                onCreated: (variable: Variable) => {
+                  setTab(variable.scope);
+                  setChosen(variable.id);
+                },
+              }
+            : {
+                variable: editing,
+                usedBy: flowNames(
+                  list.data?.variables.find((v) => v.id === editing.id)?.usedBy ?? [],
+                ),
+              })}
           onClose={() => {
             setEditing(null);
           }}
@@ -202,6 +222,10 @@ function RowActions({
   const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const users = variable.usedBy.map((id) => ({
+    id,
+    name: list.flows.find((row) => row.id === id)?.name ?? id,
+  }));
   const remove = async () => {
     setBusy(true);
     try {
@@ -210,15 +234,9 @@ function RowActions({
       void queryClient.invalidateQueries({ queryKey: flowsKeys.all });
     } catch (error) {
       setConfirm(false);
-      const users = variable.usedBy.map(
-        (id) => list.flows.find((row) => row.id === id)?.name ?? id,
-      );
       toast({
         title: `${variable.name} can't be deleted`,
-        description:
-          error instanceof ApiError && error.code === 'in_use' && users.length > 0
-            ? `Used by: ${users.join(', ')}`
-            : errorText(error),
+        description: errorText(error),
         tone: 'danger',
       });
     } finally {
@@ -245,8 +263,17 @@ function RowActions({
           setConfirm(true);
         }}
       />
+      {confirm && users.length > 0 ? (
+        <InUseDialog
+          name={variable.name}
+          users={users}
+          onClose={() => {
+            setConfirm(false);
+          }}
+        />
+      ) : null}
       <ConfirmDialog
-        open={confirm}
+        open={confirm && users.length === 0}
         title={`Delete ${variable.name}?`}
         message="The variable and all its values are deleted."
         confirmLabel="Delete"
@@ -377,14 +404,18 @@ function ViewerValues({
   list,
   canEdit,
   onEdit,
+  chosen,
+  onChoose,
 }: {
   readonly variables: readonly VariableRow[];
   readonly list: FlowList;
   readonly canEdit: boolean;
   readonly onEdit: (variable: Variable) => void;
+  readonly chosen: string | undefined;
+  readonly onChoose: (id: string) => void;
 }) {
   const api = useApi();
-  const [chosen, setChosen] = useState<string | undefined>(undefined);
+  const [setting, setSetting] = useState(false);
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   const [more, setMore] = useState<readonly ViewerValue[]>([]);
@@ -434,7 +465,7 @@ function ViewerValues({
           options={variables.map((v) => ({ value: v.id, label: `vars.${v.name}` }))}
           value={variable.id}
           onChange={(event) => {
-            setChosen(event.target.value);
+            onChoose(event.target.value);
             setMore([]);
           }}
         />
@@ -452,8 +483,31 @@ function ViewerValues({
         </span>
         <span className={flowStyles.muted}>Used by</span>
         <UsedBy ids={variable.usedBy} list={list} />
+        {canEdit ? (
+          <Button
+            size="sm"
+            icon={Plus}
+            onClick={() => {
+              setSetting(true);
+            }}
+          >
+            Set a value
+          </Button>
+        ) : null}
         {canEdit ? <RowActions variable={variable} list={list} onEdit={onEdit} /> : null}
       </div>
+      {setting ? (
+        <SetValueDialog
+          variable={variable}
+          onSaved={() => {
+            setMore([]);
+            void values.refetch();
+          }}
+          onClose={() => {
+            setSetting(false);
+          }}
+        />
+      ) : null}
       {values.isPending ? <Spinner label="Loading values" /> : null}
       {!values.isPending && rows.length === 0 ? (
         <EmptyState title="No values yet">

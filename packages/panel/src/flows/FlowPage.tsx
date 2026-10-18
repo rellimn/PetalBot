@@ -32,6 +32,7 @@ import { insertBlock, type LaneRef } from './blocks.ts';
 import { useDraft } from './draft.ts';
 import { Canvas } from './Canvas.tsx';
 import { useFlowsData } from './FlowsPage.tsx';
+import { InUseDialog } from './InUseDialog.tsx';
 import { Inspector } from './Inspector.tsx';
 import { useFlowsLive } from './live.ts';
 import { useCanEditFlows } from './rights.ts';
@@ -126,6 +127,7 @@ function FlowView({
   };
   const names = new Map(list.flows.map((row) => [row.id, row.name]));
   const usedBy = list.flows.find((row) => row.id === flow.id)?.usedBy ?? [];
+  const callers = usedBy.map((id) => ({ id, name: names.get(id) ?? id }));
 
   const blocker = useBlocker({
     shouldBlockFn: () => unsaved,
@@ -381,8 +383,17 @@ function FlowView({
           }}
         />
       ) : null}
+      {deleting && callers.length > 0 ? (
+        <InUseDialog
+          name={detail.flow.name}
+          users={callers}
+          onClose={() => {
+            setDeleting(false);
+          }}
+        />
+      ) : null}
       <ConfirmDialog
-        open={deleting}
+        open={deleting && callers.length === 0}
         title={`Delete ${detail.flow.name}?`}
         message="The flow, its draft and its runs are deleted."
         confirmLabel="Delete"

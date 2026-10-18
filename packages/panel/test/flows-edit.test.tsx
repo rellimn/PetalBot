@@ -4,10 +4,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Flow } from '@petalbot/flows';
 import {
   FLOW_ID,
+  SUBFLOW_ID,
   flow,
   flowRoutes,
   server,
   step,
+  subflow,
   text,
   type FlowsServer,
 } from './flows-fixtures.ts';
@@ -171,6 +173,22 @@ describe('Editing a flow', () => {
     });
     expect(harness.requests.some((r) => r.method === 'DELETE')).toBe(true);
     expect(localStorage.length).toBe(0);
+  });
+
+  it('shows the callers instead of deleting a used subflow', async () => {
+    const harness = await renderApp({
+      path: `/flows/${SUBFLOW_ID}`,
+      routes: flowRoutes(
+        server({ flows: [flow(), subflow()], rows: { [SUBFLOW_ID]: { usedBy: [FLOW_ID] } } }),
+      ),
+    });
+    await screen.findByRole('heading', { level: 1 });
+    await startEditing();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete flow' }));
+    const dialog = await screen.findByRole('dialog', { name: "Can't delete Thank" });
+    expect(within(dialog).getByRole('link', { name: 'Greeter' })).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(harness.requests.some((r) => r.method === 'DELETE')).toBe(false);
   });
 
   it('says why a subflow in use is not deleted', async () => {
