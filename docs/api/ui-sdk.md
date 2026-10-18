@@ -115,7 +115,7 @@ reload starts with fresh stores.
 | `StatusDot`         | `tone: 'ok' \| 'idle' \| 'warning' \| 'danger'`, `label`, `pulse`                                   |
 | `Field`             | `label`, `help`, `error`; wires the `Input`/`Textarea`/`Select` inside it                           |
 | `Input`, `Textarea` | native props                                                                                        |
-| `Select`            | `options: { value, label }[]` + native props                                                        |
+| `Select`            | `options: { value, label, group? }[]` + native props (`group` -> `<optgroup>`)                                                    |
 | `Checkbox`          | `label`, `checked`, `onCheckedChange`                                                               |
 | `Switch`            | `label`, `checked`, `onCheckedChange`                                                               |
 | `Dialog`            | `open`, `onOpenChange`, `title`, `description`, `footer`                                            |

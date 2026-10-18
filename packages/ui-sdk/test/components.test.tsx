@@ -446,3 +446,26 @@ describe('Popover', () => {
     expect(screen.getByText('Inside')).toBeTruthy();
   });
 });
+
+describe('Select', () => {
+  it('groups options that name a group', () => {
+    render(
+      <Select
+        aria-label="Trigger"
+        options={[
+          { value: 'manual', label: 'Manually' },
+          { value: 'stream.raid', label: 'Raid', group: 'stream' },
+          { value: 'stream.follow', label: 'Follow', group: 'stream' },
+        ]}
+      />,
+    );
+    const select = screen.getByLabelText('Trigger');
+    const group = select.querySelector('optgroup');
+    expect(group?.label).toBe('stream');
+    expect([...(group?.querySelectorAll('option') ?? [])].map((o) => o.textContent)).toEqual([
+      'Raid',
+      'Follow',
+    ]);
+    expect(select.querySelector(':scope > option')?.textContent).toBe('Manually');
+  });
+});

@@ -353,6 +353,9 @@ importers:
 
   packages/panel:
     dependencies:
+      '@petalbot/flows':
+        specifier: workspace:*
+        version: link:../flows
       '@petalbot/sdk':
         specifier: workspace:*
         version: link:../sdk

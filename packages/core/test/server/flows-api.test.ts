@@ -571,4 +571,25 @@ describe('flows API', () => {
     expect(list.variables).toMatchObject([{ id: variable.variable.id, usedBy: [flow.id] }]);
     await server.close();
   });
+  it('lists the inputs and outputs of subflows', async () => {
+    const server = await setup();
+    const { flow } = await create(server, {
+      kind: 'subflow',
+      name: 'Thank',
+      inputs: [{ name: 'amount', type: 'number' }],
+      outputs: [{ name: 'said', type: 'text' }],
+      blocks: [],
+    });
+    const list = (await json(await server.request('/api/flows'))) as {
+      flows: { id: string; inputs: unknown[]; outputs: unknown[] }[];
+    };
+    expect(list.flows).toMatchObject([
+      {
+        id: flow.id,
+        inputs: [{ name: 'amount', type: 'number' }],
+        outputs: [{ name: 'said', type: 'text' }],
+      },
+    ]);
+    await server.close();
+  });
 });

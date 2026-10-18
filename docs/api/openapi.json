@@ -2934,6 +2934,22 @@
                             },
                             "description": "Flows calling this subflow"
                           },
+                          "inputs": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": {}
+                            },
+                            "description": "A subflow's inputs (empty for flows)"
+                          },
+                          "outputs": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": {}
+                            },
+                            "description": "A subflow's outputs (empty for flows)"
+                          },
                           "problems": {
                             "type": "array",
                             "items": {
@@ -2971,6 +2987,8 @@
                           "attention",
                           "runsToday",
                           "usedBy",
+                          "inputs",
+                          "outputs",
                           "problems"
                         ]
                       }

@@ -81,6 +81,8 @@ const listBody = z.object({
       lastRun: runSummarySchema.optional(),
       runsToday: z.number(),
       usedBy: z.array(z.string()).describe('Flows calling this subflow'),
+      inputs: z.array(looseObject).describe("A subflow's inputs (empty for flows)"),
+      outputs: z.array(looseObject).describe("A subflow's outputs (empty for flows)"),
       problems: z.array(problemSchema),
     }),
   ),
@@ -235,6 +237,8 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           ...(last ? { lastRun: last } : {}),
           runsToday: runs.countSince(stored.flow.id, today),
           usedBy: stored.flow.kind === 'subflow' ? callersOf(stored.flow.id) : [],
+          inputs: stored.flow.inputs,
+          outputs: stored.flow.outputs,
           problems: normalizeFlow(stored.flow, ctx).problems,
         };
       });

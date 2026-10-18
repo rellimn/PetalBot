@@ -8,6 +8,8 @@ import { EventsPage } from '../admin/EventsPage.tsx';
 import { LogsPage } from '../admin/LogsPage.tsx';
 import { PluginsPage } from '../admin/PluginsPage.tsx';
 import { DashboardPage } from '../dashboard/DashboardPage.tsx';
+import { FlowPage } from '../flows/FlowPage.tsx';
+import { FlowsPage } from '../flows/FlowsPage.tsx';
 import { OverlaysPage } from '../overlays/OverlaysPage.tsx';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
 import { PluginPage } from '../plugins/PluginPage.tsx';
@@ -58,6 +60,18 @@ const adminEventsRoute = createRoute({
   component: EventsPage,
 });
 
+const flowsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/flows',
+  component: FlowsPage,
+});
+
+const flowRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/flows/$flowId',
+  component: FlowPage,
+});
+
 const dashboardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
@@ -66,6 +80,8 @@ const dashboardRoute = createRoute({
 
 export const routeTree = rootRoute.addChildren([
   dashboardRoute,
+  flowsRoute,
+  flowRoute,
   pluginPageRoute,
   settingsRoute,
   adminPluginsRoute,

@@ -1,0 +1,182 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import {
+  FLOW_ID,
+  SUBFLOW_ID,
+  flow,
+  flowRoutes,
+  run,
+  server,
+  subflow,
+  type FlowsServer,
+} from './flows-fixtures.ts';
+import { modUser, renderApp, reply } from './harness.tsx';
+
+const raidFlow = flow({
+  name: 'Raid thanks',
+  trigger: { type: 'event', event: 'stream.raid', major: 2, filter: {} },
+});
+
+async function renderList(state: FlowsServer, options: { user?: typeof modUser } = {}) {
+  const harness = await renderApp({
+    path: '/flows',
+    ...(options.user ? { user: options.user } : {}),
+    routes: {
+      ...flowRoutes(state),
+      [`PUT /api/flows/${FLOW_ID}/enabled`]: ({ body }) => ({
+        flow: state.flows[0],
+        enabled: (body as { enabled: boolean }).enabled,
+        attention: null,
+        problems: [],
+        updatedAt: 1000,
+      }),
+      'POST /api/flows': ({ body }) =>
+        reply(201, {
+          flow: { ...(body as object), id: '01JNEW0000000000000000000A', schemaVersion: 1 },
+          problems: [],
+          updatedAt: 2000,
+        }),
+    },
+  });
+  await screen.findByRole('heading', { name: 'Flows' });
+  return harness;
+}
+
+describe('Flows list', () => {
+  it('lists flows with trigger, last run and runs today', async () => {
+    await renderList(
+      server({
+        flows: [raidFlow],
+        rows: { [FLOW_ID]: { lastRun: run({ status: 'error' }), runsToday: 3 } },
+      }),
+    );
+    const row = await screen.findByRole('row', { name: /Raid thanks/ });
+    expect(within(row).getByText('Raid')).toBeTruthy();
+    expect(within(row).getByText('Error')).toBeTruthy();
+    expect(within(row).getByText('3')).toBeTruthy();
+  });
+
+  it('opens a flow from its Open button', async () => {
+    const harness = await renderList(server({ flows: [raidFlow] }));
+    const row = await screen.findByRole('row', { name: /Raid thanks/ });
+    await userEvent.click(within(row).getByRole('link', { name: 'Open' }));
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe(`/flows/${FLOW_ID}`);
+    });
+  });
+
+  it('marks flows that need attention', async () => {
+    await renderList(
+      server({ flows: [raidFlow], rows: { [FLOW_ID]: { attention: 'stream was removed' } } }),
+    );
+    expect(await screen.findByText('Needs attention: stream was removed')).toBeTruthy();
+  });
+
+  it('keeps the switch off for flows with errors', async () => {
+    await renderList(
+      server({
+        flows: [raidFlow],
+        rows: {
+          [FLOW_ID]: {
+            problems: [
+              { message: 'a', severity: 'error' },
+              { message: 'b', severity: 'error' },
+            ],
+          },
+        },
+      }),
+    );
+    const row = await screen.findByRole('row', { name: /Raid thanks/ });
+    expect(within(row).getByText('2 problems')).toBeTruthy();
+    expect(
+      within(row).getByRole<HTMLButtonElement>('switch', { name: 'Raid thanks on' }).disabled,
+    ).toBe(true);
+    expect(within(row).getByTitle('Fix the problems first')).toBeTruthy();
+  });
+
+  it('switches a flow on', async () => {
+    const harness = await renderList(server({ flows: [raidFlow] }));
+    await userEvent.click(await screen.findByRole('switch', { name: 'Raid thanks on' }));
+    await waitFor(() => {
+      expect(harness.requests).toContainEqual({
+        method: 'PUT',
+        path: `/api/flows/${FLOW_ID}/enabled`,
+        body: { enabled: true },
+      });
+    });
+  });
+
+  it('lists subflows with inputs and callers', async () => {
+    const thank = subflow({ inputs: [{ name: 'amount', type: 'number' }] });
+    await renderList(
+      server({ flows: [raidFlow, thank], rows: { [SUBFLOW_ID]: { usedBy: [FLOW_ID] } } }),
+    );
+    const section = await screen.findByRole('region', { name: 'Subflows' });
+    const row = within(section).getByRole('row', { name: /Thank/ });
+    expect(within(row).getByText('amount: number')).toBeTruthy();
+    expect(within(row).getByRole('link', { name: 'Raid thanks' })).toBeTruthy();
+  });
+
+  it('creates a flow from a grouped trigger list', async () => {
+    const harness = await renderList(server());
+    await userEvent.click(await screen.findByRole('button', { name: 'New flow' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New flow' });
+    const select = within(dialog).getByLabelText<HTMLSelectElement>('Starts when');
+    const stream = [...select.querySelectorAll('optgroup')].find((g) => g.label === 'stream');
+    expect([...(stream?.querySelectorAll('option') ?? [])].map((o) => o.textContent)).toContain(
+      'Raid',
+    );
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Raid thanks');
+    await userEvent.selectOptions(select, 'event:stream.raid');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/flows/01JNEW0000000000000000000A');
+    });
+    expect(harness.requests.find((r) => r.method === 'POST')?.body).toEqual({
+      kind: 'flow',
+      name: 'Raid thanks',
+      trigger: { type: 'event', event: 'stream.raid', major: 2, filter: {} },
+      blocks: [],
+    });
+  });
+
+  it('lets the owner allow mods to edit', async () => {
+    const harness = await renderList(server());
+    await userEvent.click(await screen.findByRole('switch', { name: 'Mods may edit flows' }));
+    await waitFor(() => {
+      expect(harness.requests).toContainEqual({
+        method: 'PUT',
+        path: '/api/flows/settings',
+        body: { modsMayEdit: true },
+      });
+    });
+  });
+
+  it('hides the setting from mods', async () => {
+    await renderList(server({ modsMayEdit: true }), { user: modUser });
+    expect(await screen.findByRole('button', { name: 'New flow' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Mods may edit flows' })).toBeNull();
+  });
+
+  it('hides edit controls from view-only mods', async () => {
+    await renderList(server({ flows: [raidFlow] }), { user: modUser });
+    const row = await screen.findByRole('row', { name: /Raid thanks/ });
+    expect(within(row).getByText('Off')).toBeTruthy();
+    expect(within(row).queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New flow' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New subflow' })).toBeNull();
+  });
+
+  it('refreshes when the server announces a change', async () => {
+    const state = server({ flows: [raidFlow] });
+    const harness = await renderList(state);
+    await screen.findByRole('row', { name: /Raid thanks/ });
+    expect(harness.socket.ofType('flows')).toMatchObject([{ enabled: true }]);
+    state.flows = [{ ...raidFlow, name: 'Raid party' }];
+    act(() => {
+      harness.socket.receive({ type: 'flows.changed' });
+    });
+    expect(await screen.findByRole('row', { name: /Raid party/ })).toBeTruthy();
+  });
+});

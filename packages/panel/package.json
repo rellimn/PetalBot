@@ -9,6 +9,7 @@
     "dev": "vite"
   },
   "dependencies": {
+    "@petalbot/flows": "workspace:*",
     "@petalbot/sdk": "workspace:*",
     "@petalbot/ui-sdk": "workspace:*",
     "@tanstack/react-query": "5.104.1",
