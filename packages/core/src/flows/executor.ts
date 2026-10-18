@@ -600,7 +600,7 @@ class Run {
     }
     entry.inputs = truncate(Object.fromEntries(roots)) as Record<string, unknown>;
     const child: Frame = {
-      scope: childScope(frame.scope, roots, { types }),
+      scope: childScope(frame.scope, roots, { types, optional: new Set() }),
       outputs: {},
       depth: frame.depth + 1,
     };

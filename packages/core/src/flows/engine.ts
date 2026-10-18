@@ -256,9 +256,9 @@ export class FlowEngine {
   /** Starts a run of a flow with a "Manually" trigger. */
   runManually(flowId: string, actor: Actor): { runId: string } {
     const stored = this.#require(flowId);
-    if (!stored.flow.triggers.some((t) => t.type === 'manual'))
-      throw new FlowRunError('Only flows started "Manually" can be run by hand');
-    return this.#begin(stored.flow, { kind: 'manual', actor });
+    const entry = stored.flow.triggers.findIndex((t) => t.type === 'manual');
+    if (entry < 0) throw new FlowRunError('Only flows started "Manually" can be run by hand');
+    return this.#begin(stored.flow, { kind: 'manual', entry, actor });
   }
 
   /**
@@ -282,7 +282,7 @@ export class FlowEngine {
         throw new ValidationError(`trigger values of ${trigger.event}`, parsed.error.issues);
       checked = parsed.data;
     }
-    return this.#begin(stored.flow, { kind: 'test', actor, values: checked });
+    return this.#begin(stored.flow, { kind: 'test', entry: 0, actor, values: checked });
   }
 
   /** Resolves when no run is active or queued (tests, shutdown). */
@@ -323,13 +323,14 @@ export class FlowEngine {
     // or a flow that replies would answer itself forever.
     if (isFromBot(envelope.payload)) return;
     for (const stored of this.#enabled) {
-      const matched = stored.flow.triggers.some(
+      // The first entry that matches starts the run; one event starts one run per flow.
+      const entry = stored.flow.triggers.findIndex(
         (trigger) =>
           trigger.type === 'event' &&
           trigger.event === envelope.name &&
           matchesFilter(envelope.payload, trigger.filter),
       );
-      if (!matched) continue;
+      if (entry < 0) continue;
       if (envelope.depth >= this.#limits.maxDepth) {
         this.#logger.warn('Flow run not started: the trigger is at the causation depth limit', {
           flow: stored.flow.id,
@@ -338,7 +339,7 @@ export class FlowEngine {
         });
         continue;
       }
-      this.#trigger(stored.flow, { kind: 'event', envelope });
+      this.#trigger(stored.flow, { kind: 'event', entry, envelope });
     }
   }
 
@@ -362,11 +363,12 @@ export class FlowEngine {
   }
 
   #onVariable(change: VariableChange): void {
-    const flows = this.#enabled.filter((stored) =>
-      stored.flow.triggers.some(
+    const flows = this.#enabled.flatMap((stored) => {
+      const entry = stored.flow.triggers.findIndex(
         (trigger) => trigger.type === 'variable' && trigger.variable === change.variableId,
-      ),
-    );
+      );
+      return entry < 0 ? [] : [{ stored, entry }];
+    });
     if (flows.length === 0) return;
     // A core envelope, so variable ping-pong between flows also ends at the depth limit.
     const envelope: EventEnvelope = {
@@ -377,7 +379,7 @@ export class FlowEngine {
       timestamp: this.#now(),
       depth: this.#kernel.causationDepth() + 1,
     };
-    for (const stored of flows) {
+    for (const { stored, entry } of flows) {
       if (envelope.depth >= this.#limits.maxDepth) {
         this.#logger.warn('Flow run not started: the trigger is at the causation depth limit', {
           flow: stored.flow.id,
@@ -386,7 +388,7 @@ export class FlowEngine {
         });
         continue;
       }
-      this.#trigger(stored.flow, { kind: 'variable', envelope, change });
+      this.#trigger(stored.flow, { kind: 'variable', entry, envelope, change });
     }
   }
 
@@ -396,36 +398,44 @@ export class FlowEngine {
     }
   }
 
-  /** Keeps the timers of unchanged schedules, so saving one flow doesn't restart the others. */
+  /**
+   * One timer per schedule entry, keyed `<flowId>#<index>`. Keeps the timers of unchanged
+   * schedules, so saving one flow doesn't restart the others.
+   */
   #armSchedules(): void {
     const wanted = new Map<string, number>();
     if (!this.#stopped) {
       for (const stored of this.#enabled) {
-        const trigger = stored.flow.triggers.find((t) => t.type === 'schedule');
-        if (trigger?.type === 'schedule') wanted.set(stored.flow.id, trigger.everyMinutes);
+        stored.flow.triggers.forEach((trigger, index) => {
+          if (trigger.type === 'schedule')
+            wanted.set(`${stored.flow.id}#${String(index)}`, trigger.everyMinutes);
+        });
       }
     }
-    for (const [flowId, armed] of this.#schedules) {
-      if (wanted.get(flowId) === armed.minutes) continue;
+    for (const [key, armed] of this.#schedules) {
+      if (wanted.get(key) === armed.minutes) continue;
       clearInterval(armed.timer);
-      this.#schedules.delete(flowId);
+      this.#schedules.delete(key);
     }
-    for (const [flowId, minutes] of wanted) {
-      if (this.#schedules.has(flowId)) continue;
+    for (const [key, minutes] of wanted) {
+      if (this.#schedules.has(key)) continue;
+      const hash = key.lastIndexOf('#');
+      const flowId = key.slice(0, hash);
+      const entry = Number(key.slice(hash + 1));
       const timer = setInterval(() => {
-        void this.#tick(flowId);
+        void this.#tick(flowId, entry);
       }, minutes * 60_000);
       timer.unref();
-      this.#schedules.set(flowId, { timer, minutes });
+      this.#schedules.set(key, { timer, minutes });
     }
   }
 
-  async #tick(flowId: string): Promise<void> {
+  async #tick(flowId: string, entry: number): Promise<void> {
     const stored = this.#enabled.find((s) => s.flow.id === flowId);
-    const trigger = stored?.flow.triggers.find((t) => t.type === 'schedule');
+    const trigger = stored?.flow.triggers[entry];
     if (stored === undefined || trigger?.type !== 'schedule') return;
     if (trigger.onlyWhileLive && !(await this.#anyLive(stored.flow))) return;
-    this.#trigger(stored.flow, { kind: 'schedule' });
+    this.#trigger(stored.flow, { kind: 'schedule', entry });
   }
 
   /** Whether any stream connection is live; false when the stream plugin isn't running. */

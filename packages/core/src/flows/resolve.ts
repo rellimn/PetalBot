@@ -83,7 +83,8 @@ export async function resolvePath(
     }
     return { ok: true, value: scope.variables.read(variable.id, viewer) };
   }
-  if (scope.roots.has(root)) {
+  // A root another trigger of the flow gives is missing in this run, not unknown.
+  if (scope.roots.has(root) || scope.rootTypes.types.has(root)) {
     return walk(scope.roots.get(root), second === undefined ? [] : [second, ...rest]);
   }
   const value = scope.catalog.values.find((v) => v.plugin === root && v.member === second);

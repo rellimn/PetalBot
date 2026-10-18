@@ -557,7 +557,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       const scope = {
         catalog,
         roots,
-        rootTypes: { types: new Map() },
+        rootTypes: { types: new Map(), optional: new Set<string>() },
         steps: new Map<string, Record<string, unknown>>(),
         variables,
         call: (name: string, input: unknown) => deps.kernel.callAsCore(name, input, { actor, via }),

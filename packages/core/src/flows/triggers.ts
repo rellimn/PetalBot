@@ -1,6 +1,8 @@
 /** What starts a run, and the values it brings (its roots). */
 import {
+  TRIGGER_ROOT,
   rootsOf,
+  triggerEventId,
   type Catalog,
   type Flow,
   type FlowContext,
@@ -11,13 +13,20 @@ import type { Actor, EventEnvelope } from '@petalbot/sdk';
 import { eventRoots } from './scope.ts';
 import type { VariableChange } from './variable-store.ts';
 
+/** What started a run; `entry` is the 0-based position of the trigger in the flow's list. */
 export type TriggerInput =
-  | { readonly kind: 'event'; readonly envelope: EventEnvelope }
-  | { readonly kind: 'variable'; readonly envelope: EventEnvelope; readonly change: VariableChange }
-  | { readonly kind: 'schedule' }
-  | { readonly kind: 'manual'; readonly actor: Actor }
+  | { readonly kind: 'event'; readonly entry: number; readonly envelope: EventEnvelope }
+  | {
+      readonly kind: 'variable';
+      readonly entry: number;
+      readonly envelope: EventEnvelope;
+      readonly change: VariableChange;
+    }
+  | { readonly kind: 'schedule'; readonly entry: number }
+  | { readonly kind: 'manual'; readonly entry: number; readonly actor: Actor }
   | {
       readonly kind: 'test';
+      readonly entry: number;
       readonly actor: Actor;
       /** Trigger values: an event payload, or `{ value, previous, user? }` for variables. */
       readonly values: unknown;
@@ -48,7 +57,7 @@ export function matchesFilter(
   );
 }
 
-/** The roots a run starts with. */
+/** The roots a run starts with: the values of the trigger that fired, and `trigger`. */
 export function triggerRoots(
   flow: Flow,
   input: TriggerInput,
@@ -60,7 +69,8 @@ export function triggerRoots(
 ): { roots: Map<string, unknown>; rootTypes: Roots } {
   const flowContext: FlowContext = context;
   const rootTypes = rootsOf(flow, flowContext);
-  const trigger = flow.triggers[0];
+  const trigger = flow.triggers[input.entry];
+  const roots = new Map<string, unknown>();
   const payload =
     input.kind === 'event'
       ? input.envelope.payload
@@ -69,9 +79,10 @@ export function triggerRoots(
         : undefined;
   if (trigger?.type === 'event' && payload !== undefined) {
     const found = context.catalog.triggers.find((t) => t.id === trigger.event);
-    if (found !== undefined) return eventRoots(found, payload);
+    if (found !== undefined) {
+      for (const [name, value] of eventRoots(found, payload).roots) roots.set(name, value);
+    }
   }
-  const roots = new Map<string, unknown>();
   if (trigger?.type === 'variable') {
     const change: Record<string, unknown> =
       input.kind === 'variable'
@@ -81,6 +92,9 @@ export function triggerRoots(
           : {};
     roots.set('change', { value: change.value, previous: change.previous });
     if (change.user !== undefined) roots.set('user', change.user);
+  }
+  if (trigger !== undefined) {
+    roots.set(TRIGGER_ROOT, { event: triggerEventId(trigger), entry: input.entry + 1 });
   }
   return { roots, rootTypes };
 }

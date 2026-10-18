@@ -13,6 +13,7 @@ import {
   type Operator,
   type Setting,
   type SubflowParam,
+  type Trigger,
   type Variable,
   type VariableType,
 } from './schema.ts';
@@ -26,7 +27,15 @@ import {
   type PathExpr,
   type TemplateError,
 } from './template.ts';
-import { assignable, fieldsOfType, humanize, type FlowField, type FlowType } from './types.ts';
+import {
+  DIFFERS,
+  assignable,
+  fieldsOfType,
+  humanize,
+  mergeTypes,
+  type FlowField,
+  type FlowType,
+} from './types.ts';
 
 export interface FlowContext {
   readonly catalog: Catalog;
@@ -45,8 +54,18 @@ export interface Problem {
 /** Values every flow of a trigger kind has at its root. */
 export interface Roots {
   readonly types: ReadonlyMap<string, FlowType>;
+  /** Roots only some of the flow's triggers give: they may be missing in a run. */
+  readonly optional: ReadonlySet<string>;
   /** The trigger's own root (`raid`) and payload type, for object defaults. */
   readonly payload?: { readonly root: string; readonly type: FlowType };
+}
+
+/** The root that tells which trigger started a run: `trigger.event`, `trigger.entry`. */
+export const TRIGGER_ROOT = 'trigger';
+
+/** What `trigger.event` says for a trigger: the event name, or `schedule`, `manual`, `variable`. */
+export function triggerEventId(trigger: Trigger): string {
+  return trigger.type === 'event' ? trigger.event : trigger.type;
 }
 
 const TEXT: FlowType = { kind: 'text' };
@@ -86,25 +105,22 @@ export function userType(payload: FlowType): FlowType {
   return user?.kind === 'viewer' ? user : { kind: 'viewer' };
 }
 
-/** The roots of a flow: its trigger's values, or a subflow's inputs. */
-export function rootsOf(flow: Flow, context: FlowContext): Roots {
+const NONE: ReadonlySet<string> = new Set();
+
+/** The values one trigger gives a run (without the `trigger` root). */
+export function rootsOfTrigger(trigger: Trigger, context: FlowContext): Roots {
   const types = new Map<string, FlowType>();
-  if (flow.kind === 'subflow') {
-    for (const param of flow.inputs) types.set(param.name, paramType(param.type));
-    return { types };
-  }
-  const trigger = flow.triggers[0];
-  if (trigger?.type === 'event') {
+  if (trigger.type === 'event') {
     const found = context.catalog.triggers.find((t) => t.id === trigger.event);
-    if (found === undefined) return { types };
+    if (found === undefined) return { types, optional: NONE };
     if (found.hasUser) types.set('user', userType(found.payload));
     if (found.hasConnection) types.set('connection', { kind: 'connection' });
     types.set(found.root, found.payload);
-    return { types, payload: { root: found.root, type: found.payload } };
+    return { types, optional: NONE, payload: { root: found.root, type: found.payload } };
   }
-  if (trigger?.type === 'variable') {
+  if (trigger.type === 'variable') {
     const variable = context.variables.find((v) => v.id === trigger.variable);
-    if (variable === undefined) return { types };
+    if (variable === undefined) return { types, optional: NONE };
     const type = variableType(variable.type);
     if (variable.scope === 'viewer') types.set('user', { kind: 'viewer' });
     const change: FlowType = {
@@ -115,9 +131,54 @@ export function rootsOf(flow: Flow, context: FlowContext): Roots {
       },
     };
     types.set('change', change);
-    return { types };
   }
-  return { types };
+  return { types, optional: NONE };
+}
+
+/**
+ * The roots of a flow: the values of its triggers merged (a value only some give may be missing),
+ * plus `trigger`; or a subflow's inputs.
+ */
+export function rootsOf(flow: Flow, context: FlowContext): Roots {
+  const types = new Map<string, FlowType>();
+  if (flow.kind === 'subflow') {
+    for (const param of flow.inputs) types.set(param.name, paramType(param.type));
+    return { types, optional: NONE };
+  }
+  const each = flow.triggers.map((trigger) => rootsOfTrigger(trigger, context));
+  const names = [...new Set(each.flatMap((roots) => [...roots.types.keys()]))];
+  const optional = new Set<string>();
+  for (const name of names) {
+    const given = each.flatMap((roots) => {
+      const type = roots.types.get(name);
+      return type === undefined ? [] : [type];
+    });
+    types.set(name, mergeTypes(given));
+    if (given.length < each.length) optional.add(name);
+  }
+  const events = [...new Set(flow.triggers.map(triggerEventId))];
+  types.set(TRIGGER_ROOT, {
+    kind: 'object',
+    fields: {
+      event: { type: { kind: 'text', values: events }, optional: false, label: 'Event' },
+      entry: {
+        type: { kind: 'number', integer: true, min: 1, max: Math.max(1, flow.triggers.length) },
+        optional: false,
+        label: 'Entry',
+      },
+    },
+  });
+  const payloads = each.map((roots) => roots.payload);
+  const first = payloads[0];
+  const samePayload =
+    first !== undefined && payloads.every((payload) => payload?.root === first.root);
+  return {
+    types,
+    optional,
+    ...(samePayload
+      ? { payload: { root: first.root, type: types.get(first.root) ?? first.type } }
+      : {}),
+  };
 }
 
 /**
@@ -200,7 +261,7 @@ class Checker {
   run(): Flow {
     const blocks = this.#dedupe(this.#flow.blocks, new Map());
     const roots = rootsOf(this.#flow, this.#context);
-    this.#checkTrigger();
+    const triggers = this.#checkTriggers();
     for (const name of roots.types.keys()) {
       if (this.#context.catalog.plugins.some((p) => p.id === name)) {
         this.#problem({
@@ -209,7 +270,7 @@ class Checker {
         });
       }
     }
-    return { ...this.#flow, blocks: this.#lane(blocks, { roots, steps: new Map() }) };
+    return { ...this.#flow, triggers, blocks: this.#lane(blocks, { roots, steps: new Map() }) };
   }
 
   #problem(problem: Omit<Problem, 'severity'> & { severity?: Problem['severity'] }): void {
@@ -245,36 +306,45 @@ class Checker {
     }
   }
 
-  #checkTrigger(): void {
-    const trigger = this.#flow.triggers[0];
-    if (trigger?.type === 'event') {
-      const found = this.#context.catalog.triggers.find((t) => t.id === trigger.event);
-      if (found === undefined) {
-        this.#problem({ message: `Trigger ${trigger.event} is not offered to flows` });
-        return;
+  #checkTriggers(): Trigger[] {
+    return this.#flow.triggers.map((trigger, index) => {
+      const at = `triggers.${String(index)}`;
+      if (trigger.type === 'event') {
+        const found = this.#context.catalog.triggers.find((t) => t.id === trigger.event);
+        if (found === undefined) {
+          this.#problem({ field: at, message: `Trigger ${trigger.event} is not offered to flows` });
+          return trigger;
+        }
+        if (found.major !== trigger.major) {
+          this.#problem({
+            field: at,
+            message: `${found.label} was built for ${found.plugin} ${String(trigger.major)}.x; it is ${String(found.major)}.x now`,
+          });
+        }
+        this.#checkFilter(found, trigger.filter, at);
+      } else if (trigger.type === 'variable') {
+        if (!this.#context.variables.some((v) => v.id === trigger.variable)) {
+          this.#problem({ field: at, message: 'The variable does not exist' });
+        }
       }
-      if (found.major !== trigger.major) {
-        this.#problem({
-          message: `${found.label} was built for ${found.plugin} ${String(trigger.major)}.x; it is ${String(found.major)}.x now`,
-        });
-      }
-      this.#checkFilter(found, trigger.filter);
-    } else if (trigger?.type === 'variable') {
-      if (!this.#context.variables.some((v) => v.id === trigger.variable)) {
-        this.#problem({ message: 'The variable does not exist' });
-      }
-    }
+      return trigger;
+    });
   }
 
-  #checkFilter(trigger: CatalogTrigger, filter: Readonly<Record<string, unknown>>): void {
+  #checkFilter(
+    trigger: CatalogTrigger,
+    filter: Readonly<Record<string, unknown>>,
+    at: string,
+  ): void {
     for (const [key, fixed] of Object.entries(filter)) {
       const field = Object.hasOwn(trigger.filter, key) ? trigger.filter[key] : undefined;
+      const path = `${at}.filter.${key}`;
       if (field === undefined) {
-        this.#problem({ field: key, message: `${trigger.label} can not be filtered by ${key}` });
+        this.#problem({ field: path, message: `${trigger.label} can not be filtered by ${key}` });
         continue;
       }
       const message = fixedProblem(fixed, field.type);
-      if (message !== undefined) this.#problem({ field: key, message });
+      if (message !== undefined) this.#problem({ field: path, message });
     }
   }
 
@@ -752,7 +822,15 @@ class Checker {
     if (rootType !== undefined) {
       if (Object.keys(expr.args).length > 0)
         return { ok: false, message: `${root} takes no arguments` };
-      return walkFields(rootType, second === undefined ? [] : [second, ...rest], false, root);
+      const walked = walkFields(
+        rootType,
+        second === undefined ? [] : [second, ...rest],
+        env.roots.optional.has(root),
+        root,
+      );
+      if (walked.ok && walked.type.kind === 'unsupported' && walked.type.why === DIFFERS)
+        return { ok: false, message: `"${expr.path.join('.')}" ${DIFFERS}` };
+      return walked;
     }
     const value = this.#context.catalog.values.find(
       (v) => v.plugin === root && v.member === second,

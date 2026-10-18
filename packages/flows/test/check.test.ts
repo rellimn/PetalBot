@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeFlow, type FlowContext } from '../src/check.ts';
+import { normalizeFlow, rootsOf, type FlowContext } from '../src/check.ts';
 import { referencesOf, rewriteReferences } from '../src/references.ts';
 import type { Block, Flow } from '../src/schema.ts';
 import {
@@ -228,7 +228,9 @@ describe('normalizeFlow', () => {
           triggers: [{ type: 'event', event: 'counter.changed', major: 4, filter: { value: 1 } }],
         }),
       ),
-    ).toMatchObject([{ field: 'value', message: 'Counter changed can not be filtered by value' }]);
+    ).toMatchObject([
+      { field: 'triggers.0.filter.value', message: 'Counter changed can not be filtered by value' },
+    ]);
   });
 
   it('reports an invalid regex', () => {
@@ -405,5 +407,88 @@ describe('references', () => {
       catalog,
     );
     expect(settingsOf(rewritten.blocks[0])?.counter).toEqual(fixed('other'));
+  });
+});
+
+describe('several triggers', () => {
+  const chat = { type: 'event', event: 'chat.message', major: 4, filter: {} } as const;
+  const raid = { type: 'event', event: 'stream.raid', major: 2, filter: {} } as const;
+
+  it('merges the roots of two triggers', () => {
+    const roots = rootsOf(flow({ triggers: [chat, raid] }), context);
+    expect(roots.types.get('connection')).toEqual({ kind: 'connection' });
+    expect(roots.optional.has('connection')).toBe(false);
+    expect(roots.optional.has('user')).toBe(true);
+    expect(roots.optional.has('message')).toBe(true);
+    expect(roots.optional.has('raid')).toBe(true);
+    expect(roots.types.get('trigger')).toEqual({
+      kind: 'object',
+      fields: {
+        event: {
+          type: { kind: 'text', values: ['chat.message', 'stream.raid'] },
+          optional: false,
+          label: 'Event',
+        },
+        entry: {
+          type: { kind: 'number', integer: true, min: 1, max: 2 },
+          optional: false,
+          label: 'Entry',
+        },
+      },
+    });
+    expect(roots.payload).toBeUndefined();
+  });
+
+  it('keeps one trigger as before, plus the trigger root', () => {
+    const roots = rootsOf(flow(), context);
+    expect(roots.optional.size).toBe(0);
+    expect(roots.payload?.root).toBe('message');
+    expect([...roots.types.keys()].sort()).toEqual(['connection', 'message', 'trigger', 'user']);
+  });
+
+  it('makes user optional with a schedule entry', () => {
+    const roots = rootsOf(
+      flow({ triggers: [chat, { type: 'schedule', everyMinutes: 5, onlyWhileLive: false }] }),
+      context,
+    );
+    expect(roots.optional.has('user')).toBe(true);
+  });
+
+  it('reports a value that differs between triggers', () => {
+    const named = {
+      ...hugs,
+      id: '01JEEEEEEEEEEEEEEEEEEEEEEE',
+      name: 'title',
+      scope: 'global',
+      type: 'text',
+      default: '',
+    } as const;
+    const ctx: FlowContext = { ...context, variables: [raids, named] };
+    const triggers = [
+      { type: 'variable', variable: raids.id },
+      { type: 'variable', variable: named.id },
+    ] as const;
+    const using = flow({
+      triggers: [...triggers],
+      blocks: [
+        step('snd1', 'chat.send', { target: fixed('twitch:robin'), text: text('{change.value}') }),
+      ],
+    });
+    expect(errors(using, ctx)).toMatchObject([
+      { blockId: 'snd1', field: 'text', message: '"change.value" differs between triggers' },
+    ]);
+    expect(errors(flow({ triggers: [...triggers] }), ctx)).toEqual([]);
+  });
+
+  it('checks the filter of each entry', () => {
+    const counter = {
+      type: 'event',
+      event: 'counter.changed',
+      major: 4,
+      filter: { value: 1 },
+    } as const;
+    expect(errors(flow({ triggers: [chat, counter] }))).toMatchObject([
+      { field: 'triggers.1.filter.value', message: 'Counter changed can not be filtered by value' },
+    ]);
   });
 });

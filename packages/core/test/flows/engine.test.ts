@@ -298,6 +298,79 @@ describe('FlowEngine', () => {
     expect(t.runs.list(stored.id, { limit: 5 })).toMatchObject([{ status: 'done' }]);
   });
 
+  it('starts one run for an event that passes two entries', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const chat = { type: 'event', event: 'chat.message', major: 4, filter: {} } as const;
+    const stored = t.add(flow(chat, [send('hi')], { triggers: [chat, chat] }));
+    t.chatMessage('hello');
+    await t.settle();
+    expect(t.sent.map((s) => s.text)).toEqual(['hi']);
+    const [run] = t.runs.list(stored.id, { limit: 5 });
+    expect(t.runs.get(run?.id ?? '')?.record).toMatchObject({
+      trigger: { trigger: { event: 'chat.message', entry: 1 } },
+    });
+  });
+
+  it('starts from the second entry', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const raid = { type: 'event', event: 'stream.raid', major: 2, filter: {} } as const;
+    const chat = { type: 'event', event: 'chat.message', major: 4, filter: {} } as const;
+    const stored = t.add(
+      flow(raid, [send('{trigger.event} {trigger.entry}')], { triggers: [raid, chat] }),
+    );
+    t.chatMessage('hello');
+    await t.settle();
+    expect(t.sent.map((s) => s.text)).toEqual(['chat.message 2']);
+    expect(t.runs.list(stored.id, { limit: 5 })).toHaveLength(1);
+  });
+
+  it('arms one timer per schedule entry', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const t = await setup();
+    await t.engine.start();
+    const every = (minutes: number) =>
+      ({ type: 'schedule', everyMinutes: minutes, onlyWhileLive: false }) as const;
+    t.add(flow(every(1), [send('tick {trigger.entry}')], { triggers: [every(1), every(2)] }));
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    await t.settle();
+    expect(t.sent.map((s) => s.text).sort()).toEqual(['tick 1', 'tick 1', 'tick 2']);
+  });
+
+  it('a schedule entry stops at a step that needs user', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const t = await setup();
+    await t.engine.start();
+    const hugs: Variable = {
+      id: '01JCCCCCCCCCCCCCCCCCCCCCCC',
+      name: 'hugs',
+      scope: 'viewer',
+      type: 'number',
+      default: 0,
+      resetOnLive: false,
+    };
+    t.variables.save(hugs);
+    const chat = { type: 'event', event: 'chat.message', major: 4, filter: {} } as const;
+    const schedule = { type: 'schedule', everyMinutes: 1, onlyWhileLive: false } as const;
+    const add: Block = {
+      id: block(),
+      name: 'Add',
+      type: 'addVariable',
+      variable: hugs.id,
+      viewer: { kind: 'value', expr: 'user', ifMissing: 'stop' },
+      amount: fixed(1),
+    };
+    const stored = t.add(flow(chat, [add], { triggers: [chat, schedule] }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    await t.settle();
+    const [run] = t.runs.list(stored.id, { limit: 5 });
+    expect(run?.summary).toBe('Stopped at Add: user is missing');
+    expect(run?.status).toBe('unfinished');
+    expect(JSON.stringify(t.runs.get(run?.id ?? '')?.record)).toContain('user is missing');
+    expect(t.variables.values(hugs.id, { limit: 10, offset: 0 })).toEqual([]);
+  });
+
   it('runs every flow on one trigger', async () => {
     const t = await setup();
     await t.engine.start();

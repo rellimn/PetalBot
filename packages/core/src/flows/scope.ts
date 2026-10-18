@@ -77,7 +77,14 @@ export function eventRoots(
     roots.set('connection', source.connection);
     types.set('connection', { kind: 'connection' });
   }
-  return { roots, rootTypes: { types, payload: { root: trigger.root, type: trigger.payload } } };
+  return {
+    roots,
+    rootTypes: {
+      types,
+      optional: new Set(),
+      payload: { root: trigger.root, type: trigger.payload },
+    },
+  };
 }
 
 export function createScope(options: ScopeOptions): RunScope {

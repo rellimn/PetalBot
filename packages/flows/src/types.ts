@@ -218,3 +218,80 @@ export function assignable(from: FlowType, to: FlowType): boolean {
       return from.kind === to.kind;
   }
 }
+
+/** What a value is when the triggers of a flow give it different kinds. */
+export const DIFFERS = 'differs between triggers';
+
+function mergeFields(
+  records: readonly Readonly<Record<string, FlowField>>[],
+): Record<string, FlowField> {
+  const keys = [...new Set(records.flatMap((record) => Object.keys(record)))];
+  return Object.fromEntries(
+    keys.map((key) => {
+      const present = records.flatMap((record) =>
+        Object.hasOwn(record, key) && record[key] ? [record[key]] : [],
+      );
+      return [
+        key,
+        {
+          type: mergeTypes(present.map((field) => field.type)),
+          optional: present.length < records.length || present.some((field) => field.optional),
+          label: present[0]?.label ?? humanize(key),
+        },
+      ];
+    }),
+  );
+}
+
+/**
+ * One type for a value several triggers give: what they share. Fields only some have become
+ * optional; kinds that differ make the value unusable.
+ */
+export function mergeTypes(types: readonly FlowType[]): FlowType {
+  const [first, ...rest] = types;
+  if (first === undefined) return { kind: 'unsupported', why: DIFFERS };
+  if (rest.length === 0) return first;
+  if (rest.some((type) => type.kind !== first.kind)) return { kind: 'unsupported', why: DIFFERS };
+  switch (first.kind) {
+    case 'object':
+      return {
+        kind: 'object',
+        fields: mergeFields(types.map((type) => (type.kind === 'object' ? type.fields : {}))),
+      };
+    case 'viewer': {
+      const extras = types.map((type) => (type.kind === 'viewer' ? (type.extra ?? {}) : {}));
+      const extra = mergeFields(extras);
+      return Object.keys(extra).length === 0 ? { kind: 'viewer' } : { kind: 'viewer', extra };
+    }
+    case 'number': {
+      const numbers = types.filter((type) => type.kind === 'number');
+      const mins = numbers.map((type) => type.min);
+      const maxes = numbers.map((type) => type.max);
+      return {
+        kind: 'number',
+        integer: numbers.every((type) => type.integer),
+        ...(mins.every((min) => min !== undefined) ? { min: Math.min(...mins) } : {}),
+        ...(maxes.every((max) => max !== undefined) ? { max: Math.max(...maxes) } : {}),
+      };
+    }
+    case 'text': {
+      const texts = types.filter((type) => type.kind === 'text');
+      const values = texts.map((type) => type.values);
+      const choice = first.choice;
+      return {
+        kind: 'text',
+        ...(values.every((v) => v !== undefined) ? { values: [...new Set(values.flat())] } : {}),
+        ...(choice !== undefined && texts.every((type) => type.choice === choice)
+          ? { choice }
+          : {}),
+      };
+    }
+    case 'list':
+      return {
+        kind: 'list',
+        of: mergeTypes(types.map((type) => (type.kind === 'list' ? type.of : type))),
+      };
+    default:
+      return first;
+  }
+}

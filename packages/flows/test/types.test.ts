@@ -7,6 +7,7 @@ import {
   fieldsOf,
   fieldsOfType,
   humanize,
+  mergeTypes,
   typeOf,
   type FlowType,
 } from '../src/types.ts';
@@ -122,5 +123,68 @@ describe('assignable', () => {
   it('checks list elements', () => {
     expect(assignable({ kind: 'list', of: number }, { kind: 'list', of: text })).toBe(true);
     expect(assignable({ kind: 'list', of: text }, { kind: 'list', of: number })).toBe(false);
+  });
+});
+
+describe('mergeTypes', () => {
+  const text: FlowType = { kind: 'text' };
+  const number: FlowType = { kind: 'number', integer: false };
+
+  it('keeps shared fields and makes one-sided ones optional', () => {
+    expect(
+      mergeTypes([
+        {
+          kind: 'object',
+          fields: {
+            a: { type: text, optional: false, label: 'A' },
+            b: { type: text, optional: false, label: 'B' },
+          },
+        },
+        { kind: 'object', fields: { a: { type: text, optional: false, label: 'A' } } },
+      ]),
+    ).toEqual({
+      kind: 'object',
+      fields: {
+        a: { type: text, optional: false, label: 'A' },
+        b: { type: text, optional: true, label: 'B' },
+      },
+    });
+  });
+
+  it("merges a viewer's extra fields", () => {
+    const badges = {
+      type: { kind: 'object', fields: {} },
+      optional: false,
+      label: 'Badges',
+    } as const;
+    expect(mergeTypes([{ kind: 'viewer', extra: { badges } }, { kind: 'viewer' }])).toEqual({
+      kind: 'viewer',
+      extra: { badges: { ...badges, optional: true } },
+    });
+    expect(mergeTypes([{ kind: 'viewer' }, { kind: 'viewer' }])).toEqual({ kind: 'viewer' });
+  });
+
+  it('widens numbers and joins text values', () => {
+    expect(
+      mergeTypes([
+        { kind: 'number', integer: true, min: 1 },
+        { kind: 'number', integer: false, min: 0 },
+      ]),
+    ).toEqual({ kind: 'number', integer: false, min: 0 });
+    expect(mergeTypes([{ kind: 'number', integer: true, min: 1 }, number])).toEqual(number);
+    expect(
+      mergeTypes([
+        { kind: 'text', values: ['a'] },
+        { kind: 'text', values: ['b'] },
+      ]),
+    ).toEqual({ kind: 'text', values: ['a', 'b'] });
+    expect(mergeTypes([{ kind: 'text', values: ['a'] }, text])).toEqual(text);
+  });
+
+  it('gives up on kinds that differ', () => {
+    expect(mergeTypes([number, text])).toEqual({
+      kind: 'unsupported',
+      why: 'differs between triggers',
+    });
   });
 });
