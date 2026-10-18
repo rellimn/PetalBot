@@ -442,11 +442,28 @@ export const TEST_VIEWER = { id: 'test-viewer', login: 'testviewer', displayName
 
 const platformOf = (connection: string): string => connection.split(':')[0] ?? 'twitch';
 
+/** Placeholders for a viewer's extra fields (a chat user's `badges`). */
+function extraSamples(
+  type: Extract<FlowType, { kind: 'viewer' }>,
+  connection: string,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(type.extra ?? {})
+      .filter(([, field]) => !field.optional)
+      .map(([name, field]) => [name, inputSample(field.type, name, connection)]),
+  );
+}
+
 /** A placeholder for a value of `type` (optional fields left out). */
 export function sampleOf(type: FlowType, key: string, connection: string): unknown {
   switch (type.kind) {
     case 'viewer':
-      return { ...TEST_VIEWER, platform: platformOf(connection), connection };
+      return {
+        ...TEST_VIEWER,
+        platform: platformOf(connection),
+        connection,
+        ...extraSamples(type, connection),
+      };
     case 'number':
       return type.min ?? 42;
     case 'text':
@@ -487,7 +504,7 @@ export function samplesFor(
  * plain platform users, `platform` follows the connection, optional fields are left out.
  */
 export function inputSample(type: FlowType, key: string, connection: string): unknown {
-  if (type.kind === 'viewer') return { ...TEST_VIEWER };
+  if (type.kind === 'viewer') return { ...TEST_VIEWER, ...extraSamples(type, connection) };
   if (type.kind === 'text' && key === 'platform') return platformOf(connection);
   if (type.kind === 'object') {
     return Object.fromEntries(

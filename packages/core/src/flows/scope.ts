@@ -1,5 +1,11 @@
 /** What a run can read: its roots (trigger values or subflow inputs), step outputs, variables. */
-import type { Catalog, CatalogTrigger, FlowType, Roots } from '@petalbot/flows';
+import {
+  userType,
+  type Catalog,
+  type CatalogTrigger,
+  type FlowType,
+  type Roots,
+} from '@petalbot/flows';
 import type { PlatformUser, Source, Viewer } from '@petalbot/sdk';
 import type { VariableStore } from './variable-store.ts';
 
@@ -65,7 +71,7 @@ export function eventRoots(
   const types = new Map<string, FlowType>([[trigger.root, trigger.payload]]);
   if (trigger.hasUser && isRecord(converted) && converted.user !== undefined) {
     roots.set('user', converted.user);
-    types.set('user', { kind: 'viewer' });
+    types.set('user', userType(trigger.payload));
   }
   if (trigger.hasConnection && source !== undefined) {
     roots.set('connection', source.connection);

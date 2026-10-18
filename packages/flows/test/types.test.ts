@@ -2,7 +2,14 @@ import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import { ConnectionId, Target, Viewer, choice, codecs } from '@petalbot/sdk';
 import { ChatMessage, chatContract } from '../../../plugins/chat/src/contract.ts';
-import { assignable, fieldsOf, humanize, typeOf, type FlowType } from '../src/types.ts';
+import {
+  assignable,
+  fieldsOf,
+  fieldsOfType,
+  humanize,
+  typeOf,
+  type FlowType,
+} from '../src/types.ts';
 
 const objectFields = (type: FlowType) => {
   if (type.kind !== 'object') throw new Error(`expected an object, got ${type.kind}`);
@@ -16,6 +23,21 @@ describe('typeOf', () => {
     const replyTo = fields.replyTo;
     expect(replyTo?.optional).toBe(true);
     expect(replyTo && objectFields(replyTo.type).user?.type.kind).toBe('viewer');
+  });
+
+  it("keeps a viewer's extra fields", () => {
+    const user = objectFields(typeOf(ChatMessage, { userAsViewer: true })).user?.type;
+    expect(user).toMatchObject({ kind: 'viewer', extra: { badges: { type: { kind: 'object' } } } });
+    const fields = user ? fieldsOfType(user) : {};
+    expect(Object.keys(fields)).toEqual([
+      'id',
+      'login',
+      'displayName',
+      'platform',
+      'connection',
+      'badges',
+    ]);
+    expect(typeOf(Viewer)).toEqual({ kind: 'viewer' });
   });
 
   it('leaves user-shaped objects without a connection as objects elsewhere', () => {

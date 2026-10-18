@@ -369,6 +369,7 @@ function ValuesForm({
                         },
                       }
                     : {}),
+                  ...type.extra,
                 } satisfies Record<string, FlowField>);
           return (
             <fieldset key={key} className={styles.valuesGroup}>

@@ -80,6 +80,12 @@ export function paramField(param: SubflowParam): FlowField {
   };
 }
 
+/** The payload's `user` as a viewer type, with its extra fields. */
+export function userType(payload: FlowType): FlowType {
+  const user = fieldsOfType(payload).user?.type;
+  return user?.kind === 'viewer' ? user : { kind: 'viewer' };
+}
+
 /** The roots of a flow: its trigger's values, or a subflow's inputs. */
 export function rootsOf(flow: Flow, context: FlowContext): Roots {
   const types = new Map<string, FlowType>();
@@ -91,7 +97,7 @@ export function rootsOf(flow: Flow, context: FlowContext): Roots {
   if (trigger?.type === 'event') {
     const found = context.catalog.triggers.find((t) => t.id === trigger.event);
     if (found === undefined) return { types };
-    if (found.hasUser) types.set('user', { kind: 'viewer' });
+    if (found.hasUser) types.set('user', userType(found.payload));
     if (found.hasConnection) types.set('connection', { kind: 'connection' });
     types.set(found.root, found.payload);
     return { types, payload: { root: found.root, type: found.payload } };

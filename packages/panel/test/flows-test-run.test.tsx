@@ -113,6 +113,20 @@ describe('Test runs', () => {
     });
   });
 
+  it("sets a viewer's extra fields", async () => {
+    const harness = await openTest(greeter);
+    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await answerConnections(harness);
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Moderator' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
+    await waitFor(() => {
+      expect(posted(harness)?.values).toMatchObject({
+        user: { badges: { moderator: true, vip: false } },
+      });
+    });
+  });
+
   it('includes an optional value when ticked', async () => {
     const harness = await openTest(greeter);
     await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
@@ -194,5 +208,8 @@ describe('placeholderPayload', () => {
     });
     expect(payload).not.toHaveProperty('replyTo');
     expect(payload.user).not.toHaveProperty('platform');
+    expect(payload.user).toMatchObject({
+      badges: { broadcaster: false, moderator: false, vip: false, subscriber: false },
+    });
   });
 });

@@ -14,7 +14,11 @@ export type FlowType =
       readonly max?: number;
     }
   | { readonly kind: 'yesno' }
-  | { readonly kind: 'viewer' }
+  | {
+      readonly kind: 'viewer';
+      /** Fields beyond a viewer's own, e.g. a chat user's `badges`. */
+      readonly extra?: Readonly<Record<string, FlowField>>;
+    }
   | { readonly kind: 'connection' }
   | { readonly kind: 'target' }
   | { readonly kind: 'list'; readonly of: FlowType }
@@ -67,6 +71,7 @@ export function unwrap(schema: z.core.$ZodType): Unwrapped {
 }
 
 const USER_FIELDS = ['id', 'login', 'displayName'] as const;
+const VIEWER_KEYS: ReadonlySet<string> = new Set([...USER_FIELDS, 'platform', 'connection']);
 
 function isString(schema: z.core.$ZodType | undefined): boolean {
   return schema !== undefined && unwrap(schema).schema._zod.def.type === 'string';
@@ -128,7 +133,12 @@ export function typeOf(schema: z.core.$ZodType, options: TypeOptions = {}): Flow
       const shape = def.shape as Readonly<Record<string, z.core.$ZodType>>;
       if (USER_FIELDS.every((field) => isString(shape[field]))) {
         const hasPlace = isString(shape.platform) && shape.connection !== undefined;
-        if (hasPlace || options.userAsViewer === true) return { kind: 'viewer' };
+        if (hasPlace || options.userAsViewer === true) {
+          const extra = Object.fromEntries(
+            Object.entries(fieldsOf(schema, options)).filter(([key]) => !VIEWER_KEYS.has(key)),
+          );
+          return Object.keys(extra).length === 0 ? { kind: 'viewer' } : { kind: 'viewer', extra };
+        }
       }
       return { kind: 'object', fields: fieldsOf(schema, options) };
     }
@@ -179,7 +189,8 @@ const VIEWER_FIELDS: Readonly<Record<string, FlowField>> = {
 /** The fields a value of `type` has (a viewer's fields included); empty for plain values. */
 export function fieldsOfType(type: FlowType): Readonly<Record<string, FlowField>> {
   if (type.kind === 'object') return type.fields;
-  if (type.kind === 'viewer') return VIEWER_FIELDS;
+  if (type.kind === 'viewer')
+    return type.extra ? { ...VIEWER_FIELDS, ...type.extra } : VIEWER_FIELDS;
   return {};
 }
 

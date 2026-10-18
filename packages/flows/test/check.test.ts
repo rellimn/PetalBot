@@ -65,6 +65,26 @@ describe('normalizeFlow', () => {
     ).toMatchObject([{ blockId: 'snd1', field: 'text', message: 'Unknown step "Nope"' }]);
   });
 
+  it("lets checks use a viewer's extra fields", () => {
+    const moderator: Block = {
+      id: 'if01',
+      name: 'If',
+      type: 'if',
+      condition: {
+        match: 'any',
+        not: false,
+        items: [
+          { left: value('user.badges.moderator'), op: 'isTrue', not: false },
+          { left: value('message.user.badges.vip'), op: 'isTrue', not: false },
+        ],
+      },
+      then: [],
+      else: [],
+      onFailure: { mode: 'stop' },
+    };
+    expect(check(flow({ blocks: [moderator] })).problems).toEqual([]);
+  });
+
   it('fills viewer inputs with the trigger user', () => {
     const result = check(flow({ blocks: [step('to01', 'chat.timeout', { seconds: fixed(60) })] }));
     expect(result.problems).toEqual([]);
