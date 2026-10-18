@@ -12,6 +12,7 @@ import {
 import { Field, Input, Select } from '@petalbot/ui-sdk';
 import { findBlock, updateBlock } from './blocks.ts';
 import { CheckLine, FixedValue, Problems, SettingValue } from './Canvas.tsx';
+import { SettingField } from './SettingField.tsx';
 import { isFolded, triggerLabel, typeLabel } from './values.ts';
 import styles from './flows.module.css';
 
@@ -240,13 +241,21 @@ export function Inspector({ flow, context, problems, selected, onChange }: Inspe
       ) : null}
       {shown.length > 0 ? (
         <Section title="Settings">
-          <ReadFields fields={shown} flow={flow} context={context} />
+          {edit ? (
+            <EditFields fields={shown} block={block} flow={flow} context={context} edit={edit} />
+          ) : (
+            <ReadFields fields={shown} flow={flow} context={context} />
+          )}
         </Section>
       ) : null}
       {folded.length > 0 ? (
         <details className={styles.more}>
           <summary>More options</summary>
-          <ReadFields fields={folded} flow={flow} context={context} />
+          {edit ? (
+            <EditFields fields={folded} block={block} flow={flow} context={context} edit={edit} />
+          ) : (
+            <ReadFields fields={folded} flow={flow} context={context} />
+          )}
         </details>
       ) : null}
       {'onFailure' in block && edit ? (
@@ -291,6 +300,66 @@ export function Inspector({ flow, context, problems, selected, onChange }: Inspe
           </ul>
         </Section>
       ) : null}
+    </div>
+  );
+}
+
+/** The block with one setting changed (unset when `setting` is undefined). */
+export function withSetting(block: Block, key: string, setting: Setting | undefined): Block {
+  const change = (record: Readonly<Record<string, Setting>>): Record<string, Setting> =>
+    Object.fromEntries([
+      ...Object.entries(record).filter(([name]) => name !== key),
+      ...(setting === undefined ? [] : [[key, setting] as const]),
+    ]);
+  switch (block.type) {
+    case 'step':
+      return { ...block, settings: change(block.settings) };
+    case 'runSubflow':
+      return { ...block, inputs: change(block.inputs) };
+    case 'setVariable':
+    case 'addVariable':
+    case 'resetVariable':
+      if (key === 'viewer') {
+        if (setting !== undefined) return { ...block, viewer: setting };
+        const next = { ...block };
+        delete next.viewer;
+        return next;
+      }
+      return setting === undefined ? block : { ...block, [key]: setting };
+    default:
+      return setting === undefined ? block : { ...block, [key]: setting };
+  }
+}
+
+function EditFields({
+  fields,
+  block,
+  flow,
+  context,
+  edit,
+}: {
+  readonly fields: readonly { key: string; field: FlowField; setting: Setting | undefined }[];
+  readonly block: Block;
+  readonly flow: Flow;
+  readonly context: FlowContext;
+  readonly edit: (block: Block) => void;
+}) {
+  return (
+    <div className={styles.fields}>
+      {fields.map(({ key, field, setting }) => (
+        <SettingField
+          key={`${block.id}:${key}`}
+          name={key}
+          field={field}
+          setting={setting}
+          flow={flow}
+          context={context}
+          blockId={block.id}
+          onChange={(next) => {
+            edit(withSetting(block, key, next));
+          }}
+        />
+      ))}
     </div>
   );
 }

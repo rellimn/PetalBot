@@ -520,3 +520,145 @@
   font-size: var(--pb-font-size-lg);
   font-weight: var(--pb-font-weight-bold);
 }
+
+/* Value fields and the picker. */
+.settingField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
+}
+
+.settingHead {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+  font-size: var(--pb-font-size-sm);
+}
+
+.settingName {
+  font-weight: var(--pb-font-weight-bold);
+}
+
+.settingHead > :last-child {
+  margin-left: auto;
+}
+
+.valueEditor,
+.templateEditor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
+}
+
+.valueButton {
+  display: flex;
+  align-items: center;
+  min-height: var(--pb-control-height);
+  padding: 0 var(--pb-space-2);
+  border: 1px solid var(--pb-border);
+  border-radius: var(--pb-radius-md);
+  background: var(--pb-surface-1);
+  color: var(--pb-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ifMissing {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+  font-size: var(--pb-font-size-sm);
+}
+
+.preview {
+  margin: 0;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-2);
+  width: min(360px, calc(100vw - 64px));
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+}
+
+.pickerGroup h4 {
+  margin: 0 0 var(--pb-space-1);
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+  font-weight: var(--pb-font-weight-bold);
+}
+
+.tree {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tree .tree {
+  padding-left: var(--pb-space-4);
+  border-left: 1px solid var(--pb-border);
+  margin-left: 7px;
+}
+
+.treeRow {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-1);
+}
+
+.expand,
+.expandSpace {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}
+
+.expand {
+  padding: 0;
+  border: none;
+  border-radius: var(--pb-radius-sm);
+  background: none;
+  color: var(--pb-text-muted);
+  cursor: pointer;
+}
+
+.pick {
+  flex: 1;
+  padding: 2px var(--pb-space-2);
+  border: none;
+  border-radius: var(--pb-radius-sm);
+  background: none;
+  color: var(--pb-text);
+  font: inherit;
+  font-size: var(--pb-font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pick:hover {
+  background: var(--pb-surface-3);
+}
+
+.pick[data-parent] {
+  cursor: default;
+}
+
+.pickKey {
+  font-weight: var(--pb-font-weight-medium);
+}
+
+.pickNote {
+  color: var(--pb-text-muted);
+  font-style: italic;
+}

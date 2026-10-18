@@ -429,3 +429,48 @@ export function isFolded(
   const bound = defaultExpr(field.type, rootsOf(flow, context));
   return bound !== undefined && setting.expr === bound;
 }
+
+/** The test viewer placeholders and previews use. */
+export const TEST_VIEWER = { id: 'test-viewer', login: 'testviewer', displayName: 'TestViewer' };
+
+const platformOf = (connection: string): string => connection.split(':')[0] ?? 'twitch';
+
+/** A placeholder for a value of `type` (optional fields left out). */
+export function sampleOf(type: FlowType, key: string, connection: string): unknown {
+  switch (type.kind) {
+    case 'viewer':
+      return { ...TEST_VIEWER, platform: platformOf(connection), connection };
+    case 'number':
+      return type.min ?? 42;
+    case 'text':
+      return type.values?.[0] ?? `sample ${key}`;
+    case 'yesno':
+      return false;
+    case 'connection':
+      return connection;
+    case 'target':
+      return { connection };
+    case 'list':
+      return [];
+    case 'object':
+      return Object.fromEntries(
+        Object.entries(type.fields)
+          .filter(([, field]) => !field.optional)
+          .map(([name, field]) => [name, sampleOf(field.type, name, connection)]),
+      );
+    case 'unsupported':
+      return undefined;
+  }
+}
+
+/** Sample root values for template previews: the trigger's object, `user`, `connection`, inputs. */
+export function samplesFor(
+  flow: Flow,
+  context: FlowContext,
+  connection: string,
+): Record<string, unknown> {
+  const roots = rootsOf(flow, context);
+  return Object.fromEntries(
+    [...roots.types].map(([name, type]) => [name, sampleOf(type, name, connection)]),
+  );
+}
