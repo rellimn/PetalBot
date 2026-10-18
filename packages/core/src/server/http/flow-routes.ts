@@ -55,13 +55,14 @@ const runSummarySchema = z.object({
   summary: z.string(),
   actor: z.string(),
 });
+const updatedAt = z.number().describe('When the flow was last saved (ms); drafts compare it');
 const flowBody = z.object({
   flow: looseObject.describe('The stored flow (schema version 1)'),
   enabled: z.boolean(),
   attention: z.string().nullable().describe('Why the core switched the flow off'),
   problems: z.array(problemSchema),
 });
-const savedBody = z.object({ flow: looseObject, problems: z.array(problemSchema) });
+const savedBody = z.object({ flow: looseObject, problems: z.array(problemSchema), updatedAt });
 const referenceSchema = z.object({
   kind: z.enum(['block', 'trigger', 'subflow', 'variable', 'choice']),
   key: z.string(),
@@ -83,7 +84,9 @@ const listBody = z.object({
       problems: z.array(problemSchema),
     }),
   ),
-  variables: z.array(looseObject),
+  variables: z.array(
+    looseObject.and(z.object({ usedBy: z.array(z.string()).describe('Flows using the variable') })),
+  ),
 });
 const settingsBody = z.object({
   modsMayEdit: z.boolean().describe('Mods may edit flows and variables'),
@@ -177,7 +180,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
     if (stored.enabled && errorsOf(problems).length > 0) {
       flows.setEnabled(normalized.id, false, 'Saved with problems');
     }
-    return { flow: normalized, problems };
+    return { flow: normalized, problems, updatedAt: stored.updatedAt };
   };
 
   const startOfToday = () => {
@@ -236,7 +239,13 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
         };
       });
       return c.json(
-        wire<z.input<typeof listBody>>({ flows: list, variables: variables.list() }),
+        wire<z.input<typeof listBody>>({
+          flows: list,
+          variables: variables.list().map((variable) => ({
+            ...variable,
+            usedBy: usersOf(variable.id),
+          })),
+        }),
         200,
       );
     },
@@ -805,6 +814,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           enabled: stored.enabled,
           attention: stored.attention,
           problems: normalizeFlow(stored.flow, context()).problems,
+          updatedAt: stored.updatedAt,
         }),
         200,
       );
@@ -906,6 +916,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           enabled: after.enabled,
           attention: after.attention,
           problems,
+          updatedAt: after.updatedAt,
         }),
         200,
       );

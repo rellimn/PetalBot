@@ -101,7 +101,7 @@ const MESSAGES: Readonly<Record<string, MessageDoc>> = {
     schema: flowsMessage,
     action: 'receive',
     summary:
-      'Panel only: receive flows.run for every run start and finish, and flows.changed when flows, variables or the blocks change (enabled: false stops).',
+      'Panel only: receive flows.run for every run start and finish, and flows.changed when flows, variables (also values written by runs, at most once a second) or the blocks change (enabled: false stops).',
   },
   flowsRun: {
     schema: flowsRunMessage,

@@ -2978,8 +2978,27 @@
                     "variables": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "additionalProperties": {}
+                        "allOf": [
+                          {
+                            "type": "object",
+                            "additionalProperties": {}
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "usedBy": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Flows using the variable"
+                              }
+                            },
+                            "required": [
+                              "usedBy"
+                            ]
+                          }
+                        ]
                       }
                     }
                   },
@@ -3075,11 +3094,16 @@
                           "severity"
                         ]
                       }
+                    },
+                    "updatedAt": {
+                      "type": "number",
+                      "description": "When the flow was last saved (ms); drafts compare it"
                     }
                   },
                   "required": [
                     "flow",
-                    "problems"
+                    "problems",
+                    "updatedAt"
                   ]
                 }
               }
@@ -4593,11 +4617,16 @@
                           "severity"
                         ]
                       }
+                    },
+                    "updatedAt": {
+                      "type": "number",
+                      "description": "When the flow was last saved (ms); drafts compare it"
                     }
                   },
                   "required": [
                     "flow",
-                    "problems"
+                    "problems",
+                    "updatedAt"
                   ]
                 }
               }

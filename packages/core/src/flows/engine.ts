@@ -101,6 +101,8 @@ function isFromBot(payload: unknown): boolean {
   );
 }
 
+const VARIABLE_NOTIFY_MS = 1000;
+
 export class FlowEngine {
   readonly #kernel: Kernel;
   readonly #manager: PluginManager;
@@ -127,6 +129,8 @@ export class FlowEngine {
   readonly #changeListeners = new Set<() => void>();
   readonly #disposers: (() => void)[] = [];
   #refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  #variableTimer: ReturnType<typeof setTimeout> | undefined;
+  #variablePending = false;
   #stopped = false;
 
   constructor(options: FlowEngineOptions) {
@@ -154,6 +158,7 @@ export class FlowEngine {
       }),
       this.#variables.onChange((change) => {
         this.#onVariable(change);
+        this.#variableChanged();
       }),
       this.#flows.onChange(() => {
         this.#reloadEnabled();
@@ -183,6 +188,7 @@ export class FlowEngine {
     this.#stopped = true;
     for (const dispose of this.#disposers.splice(0)) dispose();
     if (this.#refreshTimer !== undefined) clearTimeout(this.#refreshTimer);
+    if (this.#variableTimer !== undefined) clearTimeout(this.#variableTimer);
     for (const armed of this.#schedules.values()) clearInterval(armed.timer);
     this.#schedules.clear();
     const dropped = [...this.#queues.values()].reduce((sum, queue) => sum + queue.length, 0);
@@ -303,6 +309,7 @@ export class FlowEngine {
   #scheduleRefresh(): void {
     if (this.#stopped) return;
     if (this.#refreshTimer !== undefined) clearTimeout(this.#refreshTimer);
+    if (this.#variableTimer !== undefined) clearTimeout(this.#variableTimer);
     this.#refreshTimer = setTimeout(() => {
       this.#refreshTimer = undefined;
       this.refresh().catch((error: unknown) => {
@@ -330,6 +337,25 @@ export class FlowEngine {
       }
       this.#trigger(stored.flow, { kind: 'event', envelope });
     }
+  }
+
+  /** Variable writes (a chat flood can write per viewer) reach the panel at most once a second. */
+  #variableChanged(): void {
+    if (this.#variableTimer !== undefined) {
+      this.#variablePending = true;
+      return;
+    }
+    this.#changed();
+    const tick = () => {
+      if (!this.#variablePending) {
+        this.#variableTimer = undefined;
+        return;
+      }
+      this.#variablePending = false;
+      this.#changed();
+      this.#variableTimer = setTimeout(tick, VARIABLE_NOTIFY_MS);
+    };
+    this.#variableTimer = setTimeout(tick, VARIABLE_NOTIFY_MS);
   }
 
   #onVariable(change: VariableChange): void {

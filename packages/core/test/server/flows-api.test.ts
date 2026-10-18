@@ -522,4 +522,53 @@ describe('flows API', () => {
     });
     await server.close();
   });
+  it('returns updatedAt and changes it on save', async () => {
+    const server = await setup();
+    const created = (await create(server)) as unknown as {
+      flow: { id: string };
+      updatedAt: number;
+    };
+    expect(created.updatedAt).toEqual(expect.any(Number));
+    const before = (await json(await server.request(`/api/flows/${created.flow.id}`))).updatedAt;
+    expect(before).toBe(created.updatedAt);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const saved = await json(
+      await server.request(`/api/flows/${created.flow.id}`, {
+        method: 'PUT',
+        body: { ...manualFlow(), name: 'Renamed', schemaVersion: 1 },
+      }),
+    );
+    expect(saved.updatedAt).toBeGreaterThan(created.updatedAt);
+    const after = await json(await server.request(`/api/flows/${created.flow.id}`));
+    expect(after.updatedAt).toBe(saved.updatedAt);
+    await server.close();
+  });
+
+  it('lists which flows use a variable', async () => {
+    const server = await setup();
+    const variable = (await json(
+      await server.request('/api/flows/variables', {
+        method: 'POST',
+        body: { name: 'hugs', scope: 'global', type: 'number', default: 0 },
+      }),
+    )) as { variable: { id: string } };
+    const { flow } = await create(
+      server,
+      manualFlow([
+        {
+          id: 'set1',
+          name: 'Set hugs',
+          type: 'setVariable',
+          variable: variable.variable.id,
+          value: { kind: 'fixed', value: 3 },
+          onFailure: { mode: 'stop' },
+        },
+      ]),
+    );
+    const list = (await json(await server.request('/api/flows'))) as {
+      variables: { id: string; usedBy: string[] }[];
+    };
+    expect(list.variables).toMatchObject([{ id: variable.variable.id, usedBy: [flow.id] }]);
+    await server.close();
+  });
 });

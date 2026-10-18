@@ -617,4 +617,20 @@ describe('FlowEngine', () => {
     await t.settle();
     expect(seen).toEqual(['running', 'done']);
   });
+  it('announces variable writes, at most once a second', async () => {
+    const t = await setup();
+    await t.engine.start();
+    t.variables.save(raids);
+    let changes = 0;
+    t.engine.onChange(() => {
+      changes += 1;
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    for (let n = 0; n < 5; n += 1) t.variables.add(raids.id, 1);
+    expect(changes).toBe(1);
+    vi.advanceTimersByTime(1000);
+    expect(changes).toBe(2);
+    vi.advanceTimersByTime(5000);
+    expect(changes).toBe(2);
+  });
 });
