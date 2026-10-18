@@ -232,6 +232,37 @@ describe('PetalConnection', () => {
     ]);
   });
 
+  it('streams flows messages while listened, also across reconnects', async () => {
+    const { connection, socket } = connect();
+    socket.hello();
+    const seen: string[] = [];
+    const off = connection.streamFlows((message) => seen.push(message.type));
+    expect(socket.ofType('flows')).toMatchObject([{ enabled: true }]);
+    socket.receive({
+      type: 'flows.run',
+      run: {
+        id: 'r1',
+        flowId: 'f1',
+        status: 'running',
+        test: false,
+        startedAt: 1,
+        summary: '',
+        actor: 'robin',
+      },
+    });
+    socket.receive({ type: 'flows.changed' });
+    expect(seen).toEqual(['flows.run', 'flows.changed']);
+    socket.drop();
+    await vi.advanceTimersByTimeAsync(500);
+    FakeSocket.latest().hello();
+    expect(FakeSocket.latest().ofType('flows')).toMatchObject([{ enabled: true }]);
+    off();
+    expect(FakeSocket.latest().ofType('flows')).toMatchObject([
+      { enabled: true },
+      { enabled: false },
+    ]);
+  });
+
   it('stops for good', async () => {
     const { connection, socket } = connect();
     socket.hello();

@@ -45,6 +45,23 @@ export interface LogEntry {
   readonly data: Readonly<Record<string, unknown>>;
 }
 
+/** A flow run as the `flows` stream and the runs API show it. */
+export interface FlowRunSummary {
+  readonly id: string;
+  readonly flowId: string;
+  readonly status: 'running' | 'done' | 'outcome' | 'error' | 'unfinished';
+  readonly test: boolean;
+  readonly startedAt: number;
+  readonly finishedAt?: number;
+  readonly summary: string;
+  /** Who set the run off, as shown. */
+  readonly actor: string;
+}
+
+/** Messages of the `flows` stream (panel only). */
+export type FlowsMessage =
+  { readonly type: 'flows.run'; readonly run: FlowRunSummary } | { readonly type: 'flows.changed' };
+
 /** URLs of an overlay's bundle while its plugin runs (from `hello` and `plugin.state`). */
 export interface OverlayBundleInfo {
   readonly hash: string;

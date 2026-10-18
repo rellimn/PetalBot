@@ -8,12 +8,25 @@ export interface PopoverProps {
   /** Accessible name of the popover content. */
   readonly label?: string;
   readonly align?: 'start' | 'center' | 'end';
+  /** Controls the popover when given (with `onOpenChange`); it opens on its own otherwise. */
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
   readonly children: ReactNode;
 }
 
-export function Popover({ trigger, label, align = 'end', children }: PopoverProps) {
+export function Popover({
+  trigger,
+  label,
+  align = 'end',
+  open,
+  onOpenChange,
+  children,
+}: PopoverProps) {
   return (
-    <RadixPopover.Root>
+    <RadixPopover.Root
+      {...(open === undefined ? {} : { open })}
+      {...(onOpenChange === undefined ? {} : { onOpenChange })}
+    >
       <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
       <RadixPopover.Portal>
         <RadixPopover.Content

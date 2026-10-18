@@ -3,6 +3,7 @@ import { createStore, type ReadonlyStore } from '../store.ts';
 import { ClientError } from './errors.ts';
 import type {
   DiscoveryProblem,
+  FlowsMessage,
   Identity,
   LogEntry,
   OverlayBundleInfo,
@@ -118,6 +119,7 @@ export class PetalConnection {
   readonly #subscriptions = new Map<string, Subscription>();
   readonly #logListeners = new Set<(entry: LogEntry) => void>();
   readonly #inspectListeners = new Set<(event: EventEnvelope) => void>();
+  readonly #flowsListeners = new Set<(message: FlowsMessage) => void>();
 
   constructor(options: ConnectionOptions) {
     this.#url = options.url;
@@ -252,6 +254,11 @@ export class PetalConnection {
   /** Every event, for the inspector (owners only). */
   inspect(listener: (event: EventEnvelope) => void): () => void {
     return this.#stream('inspect', this.#inspectListeners, listener);
+  }
+
+  /** Flow runs starting and finishing, and changes to flows and variables (panel only). */
+  streamFlows(listener: (message: FlowsMessage) => void): () => void {
+    return this.#stream('flows', this.#flowsListeners, listener);
   }
 
   /** Reloads the plugin list (also done after every reconnect). */
@@ -394,6 +401,10 @@ export class PetalConnection {
       case 'inspect.event':
         notify(this.#inspectListeners, message.envelope as EventEnvelope);
         break;
+      case 'flows.run':
+      case 'flows.changed':
+        notify(this.#flowsListeners, message as unknown as FlowsMessage);
+        break;
       case 'log.entry':
         notify(this.#logListeners, message.entry as LogEntry);
         break;
@@ -424,6 +435,7 @@ export class PetalConnection {
     }
     if (this.#logListeners.size > 0) this.#sendToggle('logs', true);
     if (this.#inspectListeners.size > 0) this.#sendToggle('inspect', true);
+    if (this.#flowsListeners.size > 0) this.#sendToggle('flows', true);
     const queued = this.#outbox;
     this.#outbox = [];
     for (const entry of queued) {
@@ -455,7 +467,7 @@ export class PetalConnection {
   }
 
   #stream<T>(
-    type: 'logs' | 'inspect',
+    type: 'logs' | 'inspect' | 'flows',
     listeners: Set<(value: T) => void>,
     listener: (value: T) => void,
   ): () => void {
@@ -467,7 +479,7 @@ export class PetalConnection {
     };
   }
 
-  #sendToggle(type: 'logs' | 'inspect', enabled: boolean): void {
+  #sendToggle(type: 'logs' | 'inspect' | 'flows', enabled: boolean): void {
     if (this.status !== 'open') return;
     this.#socket?.send(JSON.stringify({ type, id: this.#id(), enabled }));
   }

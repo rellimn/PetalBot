@@ -15,6 +15,7 @@ import {
   IconButton,
   Input,
   Menu,
+  Popover,
   Select,
   Spinner,
   StatusDot,
@@ -413,5 +414,35 @@ describe('Button.module.css', () => {
     expect(block).toContain('transform: none');
     expect(block).not.toContain('transition: none');
     expect(block).toContain('background var(--pb-transition)');
+  });
+});
+
+describe('Popover', () => {
+  it('can be controlled', async () => {
+    const changes: boolean[] = [];
+    const { rerender } = render(
+      <Popover
+        trigger={<Button>Open</Button>}
+        label="Values"
+        open={false}
+        onOpenChange={(next) => changes.push(next)}
+      >
+        <p>Inside</p>
+      </Popover>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(changes).toEqual([true]);
+    expect(screen.queryByText('Inside')).toBeNull();
+    rerender(
+      <Popover
+        trigger={<Button>Open</Button>}
+        label="Values"
+        open
+        onOpenChange={(next) => changes.push(next)}
+      >
+        <p>Inside</p>
+      </Popover>,
+    );
+    expect(screen.getByText('Inside')).toBeTruthy();
   });
 });

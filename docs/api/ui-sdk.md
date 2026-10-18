@@ -61,6 +61,7 @@ api.counter.changed.useEvent((event) => playSound());
 | `useUser()`                                                             | `{ id, name, role }` of the logged-in user.                                                                                                                          |
 | `useConnectionStatus()`                                                 | `'connecting' \| 'open' \| 'reconnecting' \| 'ended'`.                                                                                                               |
 | `useConnection().state`                                                 | `ReadonlyStore` of `{ status, plugins, pluginsLoaded, problems }` for `useStore` or `subscribe`.                                                                     |
+| `useConnection().streamFlows(listener)`                                 | Panel only (core pages): `FlowsMessage` (`flows.run` with a `FlowRunSummary`, `flows.changed`) while someone listens; re-enabled after reconnects. Returns the unsubscribe. |
 | `useApi()`                                                              | JSON over HTTP (`get/post/put/patch/delete`, results are `unknown`), e.g. for `/api/p/<id>/…` routes.                                                                |
 | `toast(input)`, `useToast()`                                            | `toast({ title, description?, tone?: 'info' \| 'success' \| 'warning' \| 'danger', durationMs? })`, also outside components. `useToast()` returns the same function. |
 | `ClientError`, `ApiError`                                               | Error classes (`code`, `message`; `ApiError` also `status`, `plugins`, `issues`).                                                                                    |
@@ -120,7 +121,7 @@ reload starts with fresh stores.
 | `Dialog`            | `open`, `onOpenChange`, `title`, `description`, `footer`                                            |
 | `ConfirmDialog`     | `title`, `message`, `confirmLabel`, `tone`, `busy`, `requireText`, `onConfirm`, `onCancel`          |
 | `Menu`              | `label`, `items: { label, onSelect, tone?, disabled?, icon? }[]`, `trigger?`                        |
-| `Popover`           | `trigger`, `label`, `align`                                                                         |
+| `Popover`           | `trigger`, `label`, `align`, `open` + `onOpenChange` (controlled when given)                                                                       |
 | `Banner`            | `tone`, `action`                                                                                    |
 | `Spinner`           | `size`, `label` (`null` hides it from screen readers)                                               |
 | `EmptyState`        | `title`, `action`                                                                                   |

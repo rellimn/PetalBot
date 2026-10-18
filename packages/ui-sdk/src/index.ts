@@ -66,6 +66,8 @@ export { ApiError, ClientError, type ApiIssue } from './client/errors.ts';
 export { createApi, type Api, type ApiOptions } from './client/http.ts';
 export type {
   DiscoveryProblem,
+  FlowRunSummary,
+  FlowsMessage,
   Identity,
   LogEntry,
   LogLevel,
