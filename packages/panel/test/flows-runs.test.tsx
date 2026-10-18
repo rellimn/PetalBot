@@ -1,10 +1,21 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { Block } from '@petalbot/flows';
+import type { Block, Flow } from '@petalbot/flows';
 import type { RunDetail, TraceEntry } from '../src/flows/api.ts';
 import { traceIndex } from '../src/flows/RunsPage.tsx';
-import { FLOW_ID, fixed, flow, flowRoutes, run, server, step, text } from './flows-fixtures.ts';
+import {
+  FLOW_ID,
+  SUBFLOW_ID,
+  fixed,
+  flow,
+  flowRoutes,
+  run,
+  server,
+  step,
+  subflow,
+  text,
+} from './flows-fixtures.ts';
 import { renderApp } from './harness.tsx';
 
 const send = step('snd1', 'chat.send', { text: text('Thanks {user.displayName}!') });
@@ -43,13 +54,14 @@ async function renderRuns(
     runs?: (typeof okRun)[];
     details?: Record<string, RunDetail>;
     more?: (typeof okRun)[];
+    others?: Flow[];
   } = {},
 ) {
   const runs = options.runs ?? [failedRun, okRun];
   const harness = await renderApp({
     path: `/flows/${FLOW_ID}/runs`,
     routes: {
-      ...flowRoutes(server({ flows: [stored] })),
+      ...flowRoutes(server({ flows: [stored, ...(options.others ?? [])] })),
       [`GET /api/flows/${FLOW_ID}/runs`]: ({ url }) =>
         url.searchParams.has('before') ? { runs: options.more ?? [] } : { runs },
       ...Object.fromEntries(
@@ -191,6 +203,48 @@ describe('Flow runs', () => {
     expect(
       harness.requests.some((r) => r.path === `/api/flows/${FLOW_ID}/runs?before=${last}`),
     ).toBe(true);
+  });
+});
+
+describe('Subflow runs', () => {
+  it('shows the steps of a subflow inside the caller', async () => {
+    const thank = subflow({
+      blocks: [step('snd9', 'chat.send', { text: text('thanks') }, { name: 'Thank them' })],
+    });
+    const call: Block = {
+      id: 'sub1',
+      name: 'Thank',
+      type: 'runSubflow',
+      subflow: SUBFLOW_ID,
+      inputs: {},
+      onFailure: { mode: 'stop' },
+    };
+    await renderRuns({
+      others: [thank],
+      details: {
+        [failedRun.id]: detail(
+          failedRun,
+          [
+            entry('sub1', {
+              status: 'failed',
+              failure: { reason: 'platform-error', message: 'down' },
+              lanes: {
+                subflow: [
+                  entry('snd9', {
+                    status: 'failed',
+                    failure: { reason: 'platform-error', message: 'down' },
+                  }),
+                ],
+              },
+            }),
+          ],
+          [call],
+        ),
+      },
+    });
+    const nested = await screen.findByRole('group', { name: 'Subflow Thank' });
+    const head = within(nested).getByRole('button', { name: /^Thank them/ });
+    expect(head.parentElement?.dataset.trace).toBe('error');
   });
 });
 

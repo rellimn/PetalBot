@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Block, Flow } from '@petalbot/flows';
-import { FLOW_ID, fixed, flow, flowRoutes, server, step, text } from './flows-fixtures.ts';
+import { FLOW_ID, catalog, fixed, flow, flowRoutes, server, step, text } from './flows-fixtures.ts';
 import { renderApp } from './harness.tsx';
 
 afterEach(() => {
@@ -161,5 +161,38 @@ describe('Flow value fields', () => {
       kind: 'fixed',
       value: { connection: 'twitch:other' },
     });
+  });
+  it('lets an unset yes/no be set to no', async () => {
+    const loud = {
+      ...catalog,
+      steps: catalog.steps.map((s) =>
+        s.id === 'chat.send'
+          ? {
+              ...s,
+              inputs: {
+                ...s.inputs,
+                loud: { type: { kind: 'yesno' as const }, optional: false, label: 'Loud' },
+              },
+            }
+          : s,
+      ),
+    };
+    const harness = await renderApp({
+      path: `/flows/${FLOW_ID}`,
+      routes: {
+        ...flowRoutes(
+          server({ flows: [flow({ blocks: [step('snd1', 'chat.send', { text: text('hi') })] })] }),
+        ),
+        'GET /api/flows/catalog': () => loud,
+      },
+    });
+    await screen.findByRole('heading', { level: 1 });
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Send chat message/ }));
+    const side = screen.getByRole('complementary', { name: 'Selected step' });
+    const select = within(side).getByRole<HTMLSelectElement>('combobox', { name: 'loud' });
+    expect(select.value).toBe('');
+    await userEvent.selectOptions(select, 'no');
+    expect(settingsOf(await save(harness)).loud).toEqual({ kind: 'fixed', value: false });
   });
 });

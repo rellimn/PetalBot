@@ -309,7 +309,6 @@ export class FlowEngine {
   #scheduleRefresh(): void {
     if (this.#stopped) return;
     if (this.#refreshTimer !== undefined) clearTimeout(this.#refreshTimer);
-    if (this.#variableTimer !== undefined) clearTimeout(this.#variableTimer);
     this.#refreshTimer = setTimeout(() => {
       this.#refreshTimer = undefined;
       this.refresh().catch((error: unknown) => {

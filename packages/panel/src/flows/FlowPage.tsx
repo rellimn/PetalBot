@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate, useParams } from '@tanstack/react-router';
-import { FlaskConical, Pencil, Play, Save } from 'lucide-react';
+import { FlaskConical, Pencil, Play, Save, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
 import {
@@ -18,6 +18,7 @@ import {
 } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import {
+  deleteFlow,
   flowsKeys,
   loadFlow,
   runFlow,
@@ -81,6 +82,7 @@ function FlowView({
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [running, setRunning] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const context = contextOf(catalog, list);
   const drafts = useDraft(detail.flow.id, detail, context);
   const draft = drafts.draft;
@@ -90,6 +92,24 @@ function FlowView({
   const unsaved = editing && drafts.dirty;
   const storedErrors = errorsOf(normalizeFlow(detail.flow, context).problems).length > 0;
   const navigate = useNavigate();
+
+  const remove = async () => {
+    try {
+      await deleteFlow(api, detail.flow.id);
+      drafts.discard();
+      setMode('view');
+      void queryClient.invalidateQueries({ queryKey: flowsKeys.list });
+      void navigate({ to: '/flows', ignoreBlocker: true });
+    } catch (error) {
+      toast({
+        title: `${detail.flow.name} was not deleted`,
+        description: errorText(error),
+        tone: 'danger',
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const runNow = async () => {
     try {
@@ -151,6 +171,15 @@ function FlowView({
   if (editing) {
     actions = (
       <>
+        <Button
+          variant="ghost"
+          icon={Trash2}
+          onClick={() => {
+            setDeleting(true);
+          }}
+        >
+          Delete flow
+        </Button>
         {unsaved ? <Badge tone="warning">Not saved</Badge> : null}
         {unsaved ? (
           <ConfirmButton
@@ -347,6 +376,19 @@ function FlowView({
           }}
         />
       ) : null}
+      <ConfirmDialog
+        open={deleting}
+        title={`Delete ${detail.flow.name}?`}
+        message="The flow, its draft and its runs are deleted."
+        confirmLabel="Delete"
+        tone="danger"
+        onConfirm={() => {
+          void remove();
+        }}
+        onCancel={() => {
+          setDeleting(false);
+        }}
+      />
       <ConfirmDialog
         open={running}
         title="Run the flow?"

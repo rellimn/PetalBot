@@ -11,7 +11,7 @@ import {
   text,
   type FlowsServer,
 } from './flows-fixtures.ts';
-import { renderApp } from './harness.tsx';
+import { apiError, renderApp } from './harness.tsx';
 
 afterEach(() => {
   localStorage.clear();
@@ -154,5 +154,39 @@ describe('Editing a flow', () => {
     expect(puts(harness)[0]?.body).toMatchObject({
       blocks: [{ name: 'Say hi', onFailure: { mode: 'continue' } }],
     });
+  });
+  it('deletes a flow and its draft', async () => {
+    const state = server({ flows: [flow()] });
+    const harness = await renderApp({
+      path: `/flows/${FLOW_ID}`,
+      routes: { ...flowRoutes(state), [`DELETE /api/flows/${FLOW_ID}`]: () => undefined },
+    });
+    await screen.findByRole('heading', { level: 1 });
+    await rename('Gone soon');
+    await userEvent.click(screen.getByRole('button', { name: 'Delete flow' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Greeter?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/flows');
+    });
+    expect(harness.requests.some((r) => r.method === 'DELETE')).toBe(true);
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('says why a subflow in use is not deleted', async () => {
+    await renderApp({
+      path: `/flows/${FLOW_ID}`,
+      routes: {
+        ...flowRoutes(server({ flows: [flow()] })),
+        [`DELETE /api/flows/${FLOW_ID}`]: () =>
+          apiError(409, 'in_use', 'Used by 1 flow(s): 01JAAAAAAAAAAAAAAAAAAAAAAB'),
+      },
+    });
+    await screen.findByRole('heading', { level: 1 });
+    await startEditing();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete flow' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Greeter?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText(/Used by 1 flow/)).toBeTruthy();
   });
 });

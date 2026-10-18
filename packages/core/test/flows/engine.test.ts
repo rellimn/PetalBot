@@ -633,4 +633,30 @@ describe('FlowEngine', () => {
     vi.advanceTimersByTime(5000);
     expect(changes).toBe(2);
   });
+  it('keeps announcing variable writes after the plugins change', async () => {
+    const t = await setup();
+    let pluginChanged = (): void => undefined;
+    vi.spyOn(t.manager, 'onChange').mockImplementation((listener) => {
+      pluginChanged = () => {
+        listener(t.manager.list()[0] as never);
+      };
+      return () => undefined;
+    });
+    await t.engine.start();
+    t.variables.save(raids);
+    let changes = 0;
+    t.engine.onChange(() => {
+      changes += 1;
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    t.variables.add(raids.id, 1);
+    expect(changes).toBe(1);
+    // A plugin change schedules a refresh while the variable window is open.
+    pluginChanged();
+    vi.advanceTimersByTime(5000);
+    await t.engine.idle();
+    const before = changes;
+    t.variables.add(raids.id, 1);
+    expect(changes).toBe(before + 1);
+  });
 });

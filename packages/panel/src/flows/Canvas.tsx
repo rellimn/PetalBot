@@ -44,6 +44,8 @@ export interface CanvasProps {
   readonly trace?: ReadonlyMap<string, TraceEntry>;
   /** Extra content under a block (the runs page shows what it used and gave). */
   readonly detail?: (block: Block) => ReactNode;
+  /** Accessible name of the canvas. Default "Flow". */
+  readonly label?: string;
 }
 
 /** The flow as one stem: the trigger, then the blocks in the order they run. */
@@ -51,7 +53,7 @@ export function Canvas(props: CanvasProps) {
   const { flow, problems } = props;
   const flowProblems = problems.filter((p) => p.blockId === undefined);
   return (
-    <div className={styles.canvas} aria-label="Flow" role="group">
+    <div className={styles.canvas} aria-label={props.label ?? 'Flow'} role="group">
       <div className={styles.lane} data-depth={0}>
         <TriggerRow {...props} />
         {flowProblems.length > 0 ? <Problems problems={flowProblems} /> : null}

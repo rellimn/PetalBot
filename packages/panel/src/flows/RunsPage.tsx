@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
-import type { Block, Catalog } from '@petalbot/flows';
+import type { Block, Catalog, Flow } from '@petalbot/flows';
 import { Badge, Button, EmptyState, Spinner, useApi, useToast } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import {
@@ -164,7 +164,6 @@ function RunView({
 }) {
   const api = useApi();
   const run = useQuery({ queryKey: flowsKeys.run(runId), queryFn: () => loadRun(api, runId) });
-  const [iterations, setIterations] = useState<ReadonlyMap<string, number>>(new Map());
   if (run.isPending) return <Spinner label="Loading the run" />;
   if (run.isError)
     return <EmptyState title="The run could not be loaded">{errorText(run.error)}</EmptyState>;
@@ -192,31 +191,108 @@ function RunView({
       </>
     );
   }
-  const trace = traceIndex(data.record.trace ?? [], iterations);
-  const context = contextOf(catalog, list);
   return (
     <>
       {header}
       {data.record.truncated === true ? (
         <p className={styles.muted}>The run was long; later steps are not recorded.</p>
       ) : null}
-      <Canvas
-        flow={flow}
-        context={context}
-        problems={[]}
-        trace={trace}
-        detail={(block) => (
-          <TraceDetail
-            block={block}
-            entry={trace.get(block.id)}
-            iteration={iterations.get(block.id) ?? 1}
-            onIteration={(n) => {
-              setIterations(new Map(iterations).set(block.id, n));
-            }}
-          />
-        )}
-      />
+      <TraceCanvas flow={flow} entries={data.record.trace ?? []} catalog={catalog} list={list} />
     </>
+  );
+}
+
+/** A flow drawn with a run's trace; a subflow's steps are drawn inside its Run subflow step. */
+function TraceCanvas({
+  flow,
+  entries,
+  catalog,
+  list,
+  label,
+}: {
+  readonly flow: Flow;
+  readonly entries: readonly TraceEntry[];
+  readonly catalog: Catalog;
+  readonly list: FlowList;
+  readonly label?: string;
+}) {
+  const [iterations, setIterations] = useState<ReadonlyMap<string, number>>(new Map());
+  const trace = traceIndex(entries, iterations);
+  return (
+    <Canvas
+      flow={flow}
+      context={contextOf(catalog, list)}
+      problems={[]}
+      trace={trace}
+      {...(label === undefined ? {} : { label })}
+      detail={(block) => {
+        const entry = trace.get(block.id);
+        const inner = entry?.lanes?.subflow;
+        return (
+          <>
+            <TraceDetail
+              block={block}
+              entry={entry}
+              iteration={iterations.get(block.id) ?? 1}
+              onIteration={(n) => {
+                setIterations(new Map(iterations).set(block.id, n));
+              }}
+            />
+            {block.type === 'runSubflow' && inner && inner.length > 0 ? (
+              <SubflowTrace
+                subflowId={block.subflow}
+                name={block.name}
+                entries={inner}
+                catalog={catalog}
+                list={list}
+              />
+            ) : null}
+          </>
+        );
+      }}
+    />
+  );
+}
+
+function SubflowTrace({
+  subflowId,
+  name,
+  entries,
+  catalog,
+  list,
+}: {
+  readonly subflowId: string;
+  readonly name: string;
+  readonly entries: readonly TraceEntry[];
+  readonly catalog: Catalog;
+  readonly list: FlowList;
+}) {
+  const api = useApi();
+  // The subflow as it is now: runs don't record the subflow version they called.
+  const subflow = useQuery({
+    queryKey: flowsKeys.flow(subflowId),
+    queryFn: () => loadFlow(api, subflowId),
+  });
+  if (subflow.isPending) return <Spinner label="Loading the subflow" />;
+  if (subflow.isError) {
+    return (
+      <ul className={styles.problemList} aria-label={`Subflow ${name}`}>
+        {entries.map((entry) => (
+          <li key={entry.blockId}>
+            {entry.blockId}: {entry.failure?.message ?? entry.status}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <TraceCanvas
+      flow={subflow.data.flow}
+      entries={entries}
+      catalog={catalog}
+      list={list}
+      label={`Subflow ${name}`}
+    />
   );
 }
 

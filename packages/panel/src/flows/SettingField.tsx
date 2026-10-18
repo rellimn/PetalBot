@@ -174,8 +174,14 @@ function ValueEditor({
 function TemplateEditor({ name, setting, onChange, flow, context, blockId }: SettingFieldProps) {
   const api = useApi();
   const stored = setting?.kind === 'text' ? setting.template : '';
-  // Typed text stays as typed; the checker's rewrite (names to ids) shows on the next mount.
+  // Typed text stays as typed (the checker reformats it); a change from elsewhere replaces it.
   const [text, setText] = useState(() => editableTemplate(stored, flow, context));
+  const [seen, setSeen] = useState(stored);
+  if (seen !== stored) {
+    setSeen(stored);
+    const outside = editableTemplate(stored, flow, context);
+    if (outside !== editableTemplate(text, flow, context)) setText(outside);
+  }
   const [debounced, setDebounced] = useState(text);
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -268,12 +274,14 @@ function FixedEditor({ name, field, setting, onChange }: SettingFieldProps) {
       <Select
         aria-label={name}
         options={[
+          ...(typeof value === 'boolean' ? [] : [{ value: '', label: 'Choose...' }]),
           { value: 'yes', label: 'yes' },
           { value: 'no', label: 'no' },
         ]}
-        value={value === true ? 'yes' : 'no'}
+        value={typeof value === 'boolean' ? (value ? 'yes' : 'no') : ''}
         onChange={(event) => {
-          set(event.target.value === 'yes');
+          if (event.target.value === '') onChange(undefined);
+          else set(event.target.value === 'yes');
         }}
       />
     );
@@ -285,10 +293,16 @@ function FixedEditor({ name, field, setting, onChange }: SettingFieldProps) {
     return (
       <Select
         aria-label={name}
-        options={type.values.map((option) => ({ value: option, label: option }))}
-        value={typeof value === 'string' ? value : ''}
+        options={[
+          ...(typeof value === 'string' && type.values.includes(value)
+            ? []
+            : [{ value: '', label: 'Choose...' }]),
+          ...type.values.map((option) => ({ value: option, label: option })),
+        ]}
+        value={typeof value === 'string' && type.values.includes(value) ? value : ''}
         onChange={(event) => {
-          set(event.target.value);
+          if (event.target.value === '') onChange(undefined);
+          else set(event.target.value);
         }}
       />
     );

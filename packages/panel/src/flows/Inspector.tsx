@@ -541,6 +541,16 @@ function ParamList({ params }: { readonly params: Flow['inputs'] }) {
   );
 }
 
+/** A "Choose..." entry while `value` is none of the options (unset, or gone). */
+function withChoose(
+  options: { value: string; label: string }[],
+  value: string,
+): { value: string; label: string }[] {
+  return options.some((option) => option.value === value)
+    ? options
+    : [{ value, label: 'Choose...' }, ...options];
+}
+
 function BlockControls({
   block,
   flow,
@@ -615,9 +625,12 @@ function BlockControls({
       {block.type === 'runSubflow' ? (
         <Field label="Subflow">
           <Select
-            options={context.flows
-              .filter((f) => f.kind === 'subflow' && f.id !== flow.id)
-              .map((f) => ({ value: f.id, label: f.name }))}
+            options={withChoose(
+              context.flows
+                .filter((f) => f.kind === 'subflow' && f.id !== flow.id)
+                .map((f) => ({ value: f.id, label: f.name })),
+              block.subflow,
+            )}
             value={block.subflow}
             onChange={(event) => {
               edit({ ...block, subflow: event.target.value, inputs: {} });
@@ -628,7 +641,10 @@ function BlockControls({
       {block.type === 'setOutput' ? (
         <Field label="Output">
           <Select
-            options={flow.outputs.map((output) => ({ value: output.name, label: output.name }))}
+            options={withChoose(
+              flow.outputs.map((output) => ({ value: output.name, label: output.name })),
+              block.output,
+            )}
             value={block.output}
             onChange={(event) => {
               edit({ ...block, output: event.target.value });
@@ -641,7 +657,10 @@ function BlockControls({
       block.type === 'resetVariable' ? (
         <Field label="Variable">
           <Select
-            options={context.variables.map((v) => ({ value: v.id, label: `vars.${v.name}` }))}
+            options={withChoose(
+              context.variables.map((v) => ({ value: v.id, label: `vars.${v.name}` })),
+              block.variable,
+            )}
             value={block.variable}
             onChange={(event) => {
               const next = { ...block, variable: event.target.value };

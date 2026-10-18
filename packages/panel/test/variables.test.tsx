@@ -149,4 +149,48 @@ describe('Variables page', () => {
       expect(input.value).toBe('9');
     });
   });
+  it('drops loaded pages when the values change', async () => {
+    let shifted = false;
+    const viewer = (n: number) => ({
+      platform: 'twitch',
+      userId: `u${String(n)}`,
+      displayName: `Viewer ${String(n)}`,
+      value: n,
+    });
+    const harness = await renderVariables({
+      routes: {
+        [`GET /api/flows/variables/${hugs.id}/values`]: ({ url }) => {
+          const offset = Number(url.searchParams.get('offset') ?? 0);
+          const all = Array.from({ length: 51 }, (_, n) => viewer(shifted ? 50 - n : n));
+          return { scope: 'viewer', values: all.slice(offset, offset + 50) };
+        },
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    await rowOf('Viewer 0');
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await rowOf('Viewer 50')).toBeTruthy();
+    shifted = true;
+    act(() => {
+      harness.socket.receive({ type: 'flows.changed' });
+    });
+    await waitFor(() => {
+      expect(screen.getAllByRole('row', { name: /Viewer 50\b/ })).toHaveLength(1);
+      expect(screen.queryByRole('row', { name: /Viewer 0\b/ })).toBeNull();
+    });
+  });
+  it('writes nothing when a number is cleared', async () => {
+    const harness = await renderVariables();
+    const row = await rowOf('vars.raids');
+    const input = await within(row).findByRole<HTMLInputElement>('spinbutton', {
+      name: 'raids value',
+    });
+    await waitFor(() => {
+      expect(input.value).toBe('3');
+    });
+    await userEvent.clear(input);
+    await userEvent.tab();
+    expect(harness.requests.some((r) => r.method === 'PUT')).toBe(false);
+    expect(input.value).toBe('3');
+  });
 });

@@ -205,4 +205,28 @@ describe('Adding and editing blocks', () => {
     await userEvent.clear(screen.getByRole('textbox', { name: 'Flow name' }));
     expect(readDraft(FLOW_ID)?.flow.name).toBe('');
   });
+  it('keeps each check its own text after removing one', async () => {
+    const check = (word: string) => ({
+      left: { kind: 'value' as const, expr: 'message.text', ifMissing: 'stop' as const },
+      op: 'equals' as const,
+      right: { kind: 'text' as const, template: word },
+      not: false,
+    });
+    await edit(
+      flow({
+        blocks: [
+          {
+            ...ifBlock,
+            condition: { match: 'any', not: false, items: [check('!so'), check('!hug')] },
+          },
+        ],
+      }),
+    );
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^If/ }));
+    await userEvent.click(within(side()).getByRole('button', { name: 'Remove check 1' }));
+    const remaining = within(side()).getByRole('group', { name: 'Check 1' });
+    expect(
+      within(remaining).getByRole<HTMLTextAreaElement>('textbox', { name: 'compare with' }).value,
+    ).toBe('!hug');
+  });
 });

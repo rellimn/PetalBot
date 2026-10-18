@@ -342,6 +342,11 @@ function ValueEditor({
   }
   const commit = () => {
     if (draft === null) return;
+    // An emptied number field means "no change", not 0.
+    if (variable.type === 'number' && draft.trim() === '') {
+      setDraft(null);
+      return;
+    }
     const next = variable.type === 'number' ? Number(draft) : draft;
     setDraft(null);
     if (next !== value && !(typeof next === 'number' && Number.isNaN(next))) void write(next);
@@ -399,6 +404,12 @@ function ViewerValues({
       loadVariableValues(api, variable?.id ?? '', debounced === '' ? {} : { search: debounced }),
     enabled: variable !== undefined,
   });
+  // A refreshed first page invalidates the pages loaded after it (rows shift).
+  const [pageAt, setPageAt] = useState(values.dataUpdatedAt);
+  if (pageAt !== values.dataUpdatedAt) {
+    setPageAt(values.dataUpdatedAt);
+    setMore([]);
+  }
   if (variable === undefined) {
     return (
       <EmptyState title="No per-viewer variables">
