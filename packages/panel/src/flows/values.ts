@@ -21,6 +21,7 @@ import {
   type Trigger,
   type Variable,
 } from '@petalbot/flows';
+import type { FlowList } from './api.ts';
 import { enclosingLoops, findBlock, stepsBefore } from './blocks.ts';
 
 /** What starts a flow, as the list and the trigger petal show it. */
@@ -42,6 +43,29 @@ export function triggerLabel(
       return `vars.${name} changed`;
     }
   }
+}
+
+/**
+ * What the checker needs to know besides the flow: the catalog, the subflows (their inputs and
+ * outputs, as the list has them) and the variables.
+ */
+export function contextOf(catalog: Catalog, list: FlowList): FlowContext {
+  return {
+    catalog,
+    flows: list.flows
+      .filter((row) => row.kind === 'subflow')
+      .map((row) => ({
+        schemaVersion: 1,
+        id: row.id,
+        kind: 'subflow',
+        name: row.name,
+        inputs: [...row.inputs],
+        outputs: [...row.outputs],
+        oneAtATime: false,
+        blocks: [],
+      })),
+    variables: list.variables,
+  };
 }
 
 /** A value a field can use, with the fields inside it. */

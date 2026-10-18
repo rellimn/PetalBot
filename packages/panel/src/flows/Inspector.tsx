@@ -1,0 +1,374 @@
+import type { ReactNode } from 'react';
+import {
+  paramType,
+  variableType,
+  type Block,
+  type Flow,
+  type FlowContext,
+  type FlowField,
+  type Problem,
+  type Setting,
+} from '@petalbot/flows';
+import { findBlock } from './blocks.ts';
+import { CheckLine, FixedValue, Problems, SettingValue } from './Canvas.tsx';
+import { isFolded, triggerLabel, typeLabel } from './values.ts';
+import styles from './flows.module.css';
+
+export interface InspectorProps {
+  readonly flow: Flow;
+  readonly context: FlowContext;
+  readonly problems: readonly Problem[];
+  readonly selected: string;
+}
+
+const FAILURE_TEXT = {
+  stop: 'Stop the flow',
+  continue: 'Continue',
+  handle: 'Run steps, then stop',
+} as const;
+
+/** The fields of a block with their settings, in the order the side panel lists them. */
+export function fieldsOf(
+  block: Block,
+  context: FlowContext,
+): { key: string; field: FlowField; setting: Setting | undefined }[] {
+  const entry = (key: string, field: FlowField, setting: Setting | undefined) => ({
+    key,
+    field,
+    setting,
+  });
+  const plain = (key: string, type: FlowField['type'], label: string) => ({
+    type,
+    optional: false,
+    label,
+  });
+  switch (block.type) {
+    case 'step': {
+      const step = context.catalog.steps.find(
+        (s) => s.plugin === block.call.plugin && s.member === block.call.member,
+      );
+      if (!step) {
+        return Object.entries(block.settings).map(([key, setting]) =>
+          entry(key, plain(key, { kind: 'unsupported', why: 'unknown step' }, key), setting),
+        );
+      }
+      return Object.entries(step.inputs).map(([key, field]) =>
+        entry(key, field, block.settings[key]),
+      );
+    }
+    case 'forEach':
+      return [
+        entry(
+          'list',
+          plain('list', { kind: 'list', of: { kind: 'unsupported', why: 'any' } }, 'List'),
+          block.list,
+        ),
+      ];
+    case 'repeat':
+      return [
+        entry(
+          'times',
+          plain('times', { kind: 'number', integer: true, min: 1, max: 100 }, 'Times'),
+          block.times,
+        ),
+      ];
+    case 'wait':
+      return [
+        entry(
+          'seconds',
+          plain('seconds', { kind: 'number', integer: false, min: 0, max: 3600 }, 'Seconds'),
+          block.seconds,
+        ),
+      ];
+    case 'fail':
+      return [entry('reason', plain('reason', { kind: 'text' }, 'Reason'), block.reason)];
+    case 'runSubflow': {
+      const subflow = context.flows.find((f) => f.id === block.subflow);
+      return (subflow?.inputs ?? []).map((param) =>
+        entry(
+          param.name,
+          plain(param.name, paramType(param.type), param.label ?? param.name),
+          block.inputs[param.name],
+        ),
+      );
+    }
+    case 'setVariable':
+    case 'addVariable':
+    case 'resetVariable': {
+      const variable = context.variables.find((v) => v.id === block.variable);
+      const fields: { key: string; field: FlowField; setting: Setting | undefined }[] = [];
+      if (variable?.scope === 'viewer') {
+        fields.push(entry('viewer', plain('viewer', { kind: 'viewer' }, 'Viewer'), block.viewer));
+      }
+      if (block.type === 'setVariable' && variable) {
+        fields.push(
+          entry('value', plain('value', variableType(variable.type), 'Value'), block.value),
+        );
+      }
+      if (block.type === 'addVariable') {
+        fields.push(
+          entry(
+            'amount',
+            plain('amount', { kind: 'number', integer: false }, 'Amount'),
+            block.amount,
+          ),
+        );
+      }
+      return fields;
+    }
+    case 'setOutput':
+      return [entry('value', plain('value', { kind: 'text' }, 'Value'), block.value)];
+    case 'if':
+    case 'stop':
+      return [];
+  }
+}
+
+/** Outputs a block gives later steps, with their types. */
+export function outputsOf(
+  block: Block,
+  context: FlowContext,
+): readonly { key: string; type: string }[] {
+  if (block.type === 'step') {
+    const step = context.catalog.steps.find(
+      (s) => s.plugin === block.call.plugin && s.member === block.call.member,
+    );
+    return Object.entries(step?.outputs ?? {}).map(([key, field]) => ({
+      key,
+      type: typeLabel(field.type, field.optional),
+    }));
+  }
+  if (block.type === 'runSubflow') {
+    const subflow = context.flows.find((f) => f.id === block.subflow);
+    return (subflow?.outputs ?? []).map((param) => ({
+      key: param.name,
+      type: typeLabel(paramType(param.type)),
+    }));
+  }
+  if (block.type === 'forEach')
+    return [
+      { key: 'item', type: 'list item' },
+      { key: 'index', type: 'whole number' },
+    ];
+  if (block.type === 'repeat') return [{ key: 'index', type: 'whole number' }];
+  return [];
+}
+
+export function Section({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section className={styles.inspectorSection} aria-label={title}>
+      <h3>{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** The side panel: what the selected block (or the trigger) does, read-only. */
+export function Inspector({ flow, context, problems, selected }: InspectorProps) {
+  if (selected === 'trigger')
+    return <TriggerInspector flow={flow} context={context} problems={problems} />;
+  const block = findBlock(flow.blocks, selected);
+  if (block === undefined) return <p className={styles.muted}>Select a step to see it here.</p>;
+  const step =
+    block.type === 'step'
+      ? context.catalog.steps.find(
+          (s) => s.plugin === block.call.plugin && s.member === block.call.member,
+        )
+      : undefined;
+  const fields = fieldsOf(block, context);
+  const shown = fields.filter((f) => !isFolded(f.field, f.setting, flow, context));
+  const folded = fields.filter((f) => isFolded(f.field, f.setting, flow, context));
+  const outputs = outputsOf(block, context);
+  const own = problems.filter((p) => p.blockId === block.id);
+  return (
+    <div className={styles.inspector}>
+      <header className={styles.inspectorHead}>
+        <h2>{block.name}</h2>
+        {block.type === 'step' ? (
+          <span className={styles.rowPlugin}>
+            {block.call.plugin}.{block.call.member}
+          </span>
+        ) : null}
+      </header>
+      {step?.description === undefined ? null : <p className={styles.muted}>{step.description}</p>}
+      {own.length > 0 ? <Problems problems={own} /> : null}
+      {block.type === 'if' ? (
+        <Section title="Checks">
+          {block.condition.items.length === 0 ? (
+            <p className={styles.muted}>No checks yet: Then always runs.</p>
+          ) : (
+            <p className={styles.muted}>{block.condition.match === 'all' ? 'All of' : 'Any of'}</p>
+          )}
+          {block.condition.items.map((item, index) =>
+            'op' in item ? (
+              <CheckLine key={index} check={item} flow={flow} context={context} />
+            ) : null,
+          )}
+        </Section>
+      ) : null}
+      {block.type === 'setVariable' ||
+      block.type === 'addVariable' ||
+      block.type === 'resetVariable' ? (
+        <Section title="Variable">
+          <p>vars.{context.variables.find((v) => v.id === block.variable)?.name ?? 'unknown'}</p>
+        </Section>
+      ) : null}
+      {shown.length > 0 ? (
+        <Section title="Settings">
+          <ReadFields fields={shown} flow={flow} context={context} />
+        </Section>
+      ) : null}
+      {folded.length > 0 ? (
+        <details className={styles.more}>
+          <summary>More options</summary>
+          <ReadFields fields={folded} flow={flow} context={context} />
+        </details>
+      ) : null}
+      {'onFailure' in block ? (
+        <Section title="If this fails">
+          <p>{FAILURE_TEXT[block.onFailure.mode]}</p>
+          {block.type === 'step' && block.retry !== undefined ? (
+            <p className={styles.muted}>Retry up to {block.retry.times} times</p>
+          ) : null}
+        </Section>
+      ) : null}
+      {outputs.length > 0 ? (
+        <Section title="Later steps can use">
+          <ul className={styles.outputs}>
+            {outputs.map((output) => (
+              <li key={output.key}>
+                <span className={styles.token}>
+                  steps.{block.name}.{output.key}
+                </span>{' '}
+                <span className={styles.muted}>{output.type}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      ) : null}
+    </div>
+  );
+}
+
+function ReadFields({
+  fields,
+  flow,
+  context,
+}: {
+  readonly fields: readonly { key: string; field: FlowField; setting: Setting | undefined }[];
+  readonly flow: Flow;
+  readonly context: FlowContext;
+}) {
+  return (
+    <dl className={styles.fields}>
+      {fields.map(({ key, field, setting }) => (
+        <div key={key} className={styles.field}>
+          <dt>
+            {key} <span className={styles.muted}>{typeLabel(field.type, field.optional)}</span>
+          </dt>
+          <dd>
+            {setting === undefined ? (
+              <span className={styles.muted}>Not set</span>
+            ) : (
+              <SettingValue setting={setting} type={field.type} flow={flow} context={context} />
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function TriggerInspector({
+  flow,
+  context,
+  problems,
+}: {
+  readonly flow: Flow;
+  readonly context: FlowContext;
+  readonly problems: readonly Problem[];
+}) {
+  const own = problems.filter((p) => p.blockId === undefined);
+  const trigger = flow.trigger;
+  const found =
+    trigger?.type === 'event'
+      ? context.catalog.triggers.find((t) => t.id === trigger.event)
+      : undefined;
+  return (
+    <div className={styles.inspector}>
+      <header className={styles.inspectorHead}>
+        <h2>
+          {flow.kind === 'subflow'
+            ? 'Inputs'
+            : triggerLabel(trigger, context.catalog, context.variables)}
+        </h2>
+        {found ? <span className={styles.rowPlugin}>{found.id}</span> : null}
+      </header>
+      {found?.description === undefined ? null : (
+        <p className={styles.muted}>{found.description}</p>
+      )}
+      {own.length > 0 ? <Problems problems={own} /> : null}
+      {flow.kind === 'subflow' ? (
+        <>
+          <Section title="Inputs">
+            <ParamList params={flow.inputs} />
+          </Section>
+          <Section title="Outputs">
+            <ParamList params={flow.outputs} />
+          </Section>
+        </>
+      ) : null}
+      {trigger?.type === 'event' && Object.keys(trigger.filter).length > 0 ? (
+        <Section title="Only when">
+          <dl className={styles.fields}>
+            {Object.entries(trigger.filter).map(([key, fixed]) => (
+              <div key={key} className={styles.field}>
+                <dt>{key}</dt>
+                <dd>
+                  <FixedValue value={fixed} type={found?.filter[key]?.type} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
+      ) : null}
+      {found ? (
+        <Section title="Steps can use">
+          <p>
+            <span className={styles.token}>{found.root}</span>{' '}
+            <span className={styles.muted}>{found.label}</span>
+          </p>
+        </Section>
+      ) : null}
+      {flow.kind === 'flow' ? (
+        <p className={styles.muted}>
+          {flow.oneAtATime ? 'One run at a time; later triggers wait.' : 'Runs may overlap.'}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function ParamList({ params }: { readonly params: Flow['inputs'] }) {
+  return params.length === 0 ? (
+    <p className={styles.muted}>None</p>
+  ) : (
+    <ul className={styles.outputs}>
+      {params.map((param) => (
+        <li key={param.name}>
+          <span className={styles.token}>{param.name}</span>{' '}
+          <span className={styles.muted}>{typeLabel(paramType(param.type))}</span>
+          {param.label === undefined ? null : (
+            <span className={styles.muted}> ({param.label})</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}

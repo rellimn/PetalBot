@@ -147,6 +147,7 @@ export function flowRoutes(state: FlowsServer): Record<string, Handler> {
       return detailOf(current, {
         updatedAt: state.updatedAt[stored.id] ?? 1000,
         ...(state.rows?.[stored.id]?.enabled === true ? { enabled: true } : {}),
+        attention: state.rows?.[stored.id]?.attention ?? null,
       });
     };
   }
