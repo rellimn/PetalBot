@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Plus } from 'lucide-react';
+import { Download, Plus, Upload } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { Catalog, Problem } from '@petalbot/flows';
 import {
@@ -27,6 +27,7 @@ import {
 import { useFlowsLive } from './live.ts';
 import { NewFlowDialog } from './NewFlowDialog.tsx';
 import { useCanEditFlows, useFlowSettings } from './rights.ts';
+import { ExportDialog, ImportDialog } from './TransferDialogs.tsx';
 import { triggerLabel } from './values.ts';
 import styles from './flows.module.css';
 
@@ -68,6 +69,7 @@ export function FlowsPage() {
   const canEdit = useCanEditFlows();
   const { catalog, list } = useFlowsData();
   const [creating, setCreating] = useState<'flow' | 'subflow' | null>(null);
+  const [transfer, setTransfer] = useState<'export' | 'import' | null>(null);
 
   let content: ReactNode;
   if (catalog.isPending || list.isPending) {
@@ -87,6 +89,28 @@ export function FlowsPage() {
       <header className={styles.header}>
         <h1>Flows</h1>
         {user.role === 'owner' ? <ModsMayEdit /> : null}
+        <Button
+          variant="ghost"
+          icon={Download}
+          disabled={!list.data}
+          onClick={() => {
+            setTransfer('export');
+          }}
+        >
+          Export
+        </Button>
+        {canEdit ? (
+          <Button
+            variant="ghost"
+            icon={Upload}
+            disabled={!list.data || !catalog.data}
+            onClick={() => {
+              setTransfer('import');
+            }}
+          >
+            Import
+          </Button>
+        ) : null}
         {canEdit ? (
           <>
             <Button
@@ -112,6 +136,23 @@ export function FlowsPage() {
         ) : null}
       </header>
       {content}
+      {transfer === 'export' && list.data ? (
+        <ExportDialog
+          list={list.data}
+          onClose={() => {
+            setTransfer(null);
+          }}
+        />
+      ) : null}
+      {transfer === 'import' && list.data && catalog.data ? (
+        <ImportDialog
+          list={list.data}
+          catalog={catalog.data}
+          onClose={() => {
+            setTransfer(null);
+          }}
+        />
+      ) : null}
       {creating && catalog.data ? (
         <NewFlowDialog
           kind={creating}
