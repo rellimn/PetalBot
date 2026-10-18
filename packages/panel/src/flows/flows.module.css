@@ -735,3 +735,146 @@
   color: var(--pb-danger);
   font-size: var(--pb-font-size-sm);
 }
+
+/* Runs. */
+.runs {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: var(--pb-space-4);
+  align-items: start;
+}
+
+@media (width < 760px) {
+  .runs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.runList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-2);
+}
+
+.runList ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-row-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.runItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--pb-row-pad-y) var(--pb-row-pad-x);
+  border-radius: var(--pb-radius-md);
+  background: var(--pb-surface-2);
+  color: var(--pb-text);
+  font-size: var(--pb-font-size-sm);
+  text-decoration: none;
+}
+
+.runItem:hover,
+.runItem[aria-current='page'] {
+  background: var(--pb-surface-3);
+}
+
+.runItem[aria-current='page'] {
+  box-shadow: inset 3px 0 0 var(--pb-accent);
+}
+
+.runWhen {
+  font-weight: var(--pb-font-weight-medium);
+}
+
+.runDetail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-3);
+  min-width: 0;
+}
+
+.runHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2);
+}
+
+.traceDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: var(--pb-space-2);
+}
+
+.failError,
+.failOutcome {
+  margin: 0;
+  font-size: var(--pb-font-size-sm);
+}
+
+.failError {
+  color: var(--pb-danger);
+}
+
+.failOutcome {
+  color: var(--pb-text);
+}
+
+.iteration {
+  min-width: 24px;
+  padding: 0 var(--pb-space-1);
+  border: 1px solid var(--pb-border);
+  border-radius: var(--pb-radius-sm);
+  background: none;
+  color: var(--pb-text);
+  font: inherit;
+  font-size: var(--pb-font-size-sm);
+  cursor: pointer;
+}
+
+.iteration[aria-pressed='true'] {
+  border-color: var(--pb-accent);
+  background: var(--pb-accent);
+  color: var(--pb-accent-fg);
+}
+
+.linkButton {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--pb-accent-text);
+  font: inherit;
+  font-size: var(--pb-font-size-sm);
+  cursor: pointer;
+}
+
+/* Trace markers: ran, failed (error or outcome), not run. */
+.row[data-trace='ran'] > .marker {
+  border-color: var(--pb-accent);
+  background: var(--pb-accent);
+}
+
+.row[data-trace='error'] > .marker {
+  border-color: var(--pb-danger);
+  background: var(--pb-danger);
+}
+
+.row[data-trace='outcome'] > .marker {
+  border-color: var(--pb-text-muted);
+  background: var(--pb-text-muted);
+}
+
+.row[data-trace='not-run'] > .marker {
+  border-style: dashed;
+}
+
+.row[data-trace='not-run'] > .rowHead,
+.row[data-trace='not-run'] > .lines {
+  opacity: 0.55;
+}

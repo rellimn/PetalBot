@@ -1,0 +1,296 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from '@tanstack/react-router';
+import { useState, type ReactNode } from 'react';
+import type { Block, Catalog } from '@petalbot/flows';
+import { Badge, Button, EmptyState, Spinner, useApi, useToast } from '@petalbot/ui-sdk';
+import { errorText } from '../plugins/actions.tsx';
+import {
+  flowsKeys,
+  loadFlow,
+  loadRun,
+  loadRuns,
+  type FlowList,
+  type FlowRunSummary,
+  type RunDetail,
+  type TraceEntry,
+} from './api.ts';
+import { Canvas, fixedText } from './Canvas.tsx';
+import { formatWhen, RunBadge, useFlowsData } from './FlowsPage.tsx';
+import { useFlowsLive } from './live.ts';
+import { contextOf } from './values.ts';
+import styles from './flows.module.css';
+
+/** Trace entries by block id; loops show their `iteration` (1-based, default 1). */
+export function traceIndex(
+  trace: readonly TraceEntry[],
+  iteration: ReadonlyMap<string, number>,
+): Map<string, TraceEntry> {
+  const index = new Map<string, TraceEntry>();
+  const add = (entries: readonly TraceEntry[]) => {
+    for (const entry of entries) {
+      index.set(entry.blockId, entry);
+      const lanes = entry.lanes;
+      if (!lanes) continue;
+      for (const lane of [lanes.then, lanes.else, lanes.failure]) if (lane) add(lane);
+      const iterations = lanes.iterations;
+      if (iterations && iterations.length > 0) {
+        const chosen = Math.min(iteration.get(entry.blockId) ?? 1, iterations.length);
+        add(iterations[chosen - 1] ?? []);
+      }
+    }
+  };
+  add(trace);
+  return index;
+}
+
+const SHOWN_LINES = 3;
+
+export function RunsPage() {
+  useFlowsLive();
+  const api = useApi();
+  const toast = useToast();
+  const params = useParams({ strict: false });
+  const flowId = params.flowId ?? '';
+  const { catalog, list } = useFlowsData();
+  const detail = useQuery({
+    queryKey: flowsKeys.flow(flowId),
+    queryFn: () => loadFlow(api, flowId),
+  });
+  const runs = useQuery({ queryKey: flowsKeys.runs(flowId), queryFn: () => loadRuns(api, flowId) });
+  const [older, setOlder] = useState<readonly FlowRunSummary[]>([]);
+  const [end, setEnd] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const all = [
+    ...(runs.data ?? []),
+    ...older.filter((o) => !runs.data?.some((r) => r.id === o.id)),
+  ];
+  const selectedId = params.runId ?? all[0]?.id;
+
+  const loadMore = async () => {
+    const last = all.at(-1);
+    if (!last) return;
+    setLoading(true);
+    try {
+      const page = await loadRuns(api, flowId, last.id);
+      setOlder([...older, ...page]);
+      if (page.length < 50) setEnd(true);
+    } catch (error) {
+      toast({ title: 'Loading runs failed', description: errorText(error), tone: 'danger' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  let content: ReactNode;
+  if (runs.isPending) content = <Spinner label="Loading runs" />;
+  else if (runs.isError) {
+    content = <EmptyState title="Runs could not be loaded">{errorText(runs.error)}</EmptyState>;
+  } else if (all.length === 0) {
+    content = <EmptyState title="No runs yet">Runs show here when the flow starts.</EmptyState>;
+  } else {
+    content = (
+      <div className={styles.runs}>
+        <nav aria-label="Runs" className={styles.runList}>
+          <ul>
+            {all.map((summary) => (
+              <li key={summary.id}>
+                <Link
+                  to="/flows/$flowId/runs/$runId"
+                  params={{ flowId, runId: summary.id }}
+                  className={styles.runItem}
+                  aria-current={summary.id === selectedId ? 'page' : undefined}
+                >
+                  <span className={styles.runWhen}>{formatWhen(summary.startedAt)}</span>
+                  <span className={styles.inline}>
+                    <RunBadge status={summary.status} />
+                    {summary.test ? <Badge tone="accent">Test</Badge> : null}
+                  </span>
+                  <span className={styles.muted}>{summary.actor}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {end || runs.data.length < 50 ? null : (
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={loading}
+              onClick={() => {
+                void loadMore();
+              }}
+            >
+              Load more
+            </Button>
+          )}
+        </nav>
+        <div className={styles.runDetail}>
+          {selectedId === undefined || !catalog.data || !list.data ? null : (
+            <RunView
+              key={selectedId}
+              runId={selectedId}
+              summary={all.find((r) => r.id === selectedId)}
+              catalog={catalog.data}
+              list={list.data}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <Link to="/flows/$flowId" params={{ flowId }} className={styles.back}>
+          {detail.data?.flow.name ?? 'Flow'} &gt;
+        </Link>
+        <h1>Runs</h1>
+      </header>
+      {content}
+    </div>
+  );
+}
+
+function RunView({
+  runId,
+  summary,
+  catalog,
+  list,
+}: {
+  readonly runId: string;
+  readonly summary: FlowRunSummary | undefined;
+  readonly catalog: Catalog;
+  readonly list: FlowList;
+}) {
+  const api = useApi();
+  const run = useQuery({ queryKey: flowsKeys.run(runId), queryFn: () => loadRun(api, runId) });
+  const [iterations, setIterations] = useState<ReadonlyMap<string, number>>(new Map());
+  if (run.isPending) return <Spinner label="Loading the run" />;
+  if (run.isError)
+    return <EmptyState title="The run could not be loaded">{errorText(run.error)}</EmptyState>;
+  const data: RunDetail = run.data;
+  const status = summary?.status ?? data.status;
+  const header = (
+    <div className={styles.runHead}>
+      <RunBadge status={status} />
+      {data.test ? <Badge tone="accent">Test</Badge> : null}
+      <span>{data.summary}</span>
+      {data.finishedAt === undefined ? null : (
+        <span className={styles.muted}>{String(data.finishedAt - data.startedAt)} ms</span>
+      )}
+      <span className={styles.muted}>by {data.actor}</span>
+    </div>
+  );
+  const flow = data.record?.flow;
+  if (status === 'running' || !flow) {
+    return (
+      <>
+        {header}
+        <p className={styles.muted}>
+          {status === 'running' ? 'The steps appear when the run ends.' : 'No trace was recorded.'}
+        </p>
+      </>
+    );
+  }
+  const trace = traceIndex(data.record.trace ?? [], iterations);
+  const context = contextOf(catalog, list);
+  return (
+    <>
+      {header}
+      {data.record.truncated === true ? (
+        <p className={styles.muted}>The run was long; later steps are not recorded.</p>
+      ) : null}
+      <Canvas
+        flow={flow}
+        context={context}
+        problems={[]}
+        trace={trace}
+        detail={(block) => (
+          <TraceDetail
+            block={block}
+            entry={trace.get(block.id)}
+            iteration={iterations.get(block.id) ?? 1}
+            onIteration={(n) => {
+              setIterations(new Map(iterations).set(block.id, n));
+            }}
+          />
+        )}
+      />
+    </>
+  );
+}
+
+const isErrorReason = (reason: string) =>
+  reason === 'platform-error' || reason === 'rate-limited' || reason === 'error';
+
+function TraceDetail({
+  block,
+  entry,
+  iteration,
+  onIteration,
+}: {
+  readonly block: Block;
+  readonly entry: TraceEntry | undefined;
+  readonly iteration: number;
+  readonly onIteration: (n: number) => void;
+}) {
+  const [all, setAll] = useState(false);
+  if (entry === undefined) return null;
+  const lines = [
+    ...Object.entries(entry.inputs ?? {}).map(([key, value]) => ({ kind: 'used', key, value })),
+    ...Object.entries(entry.outputs ?? {}).map(([key, value]) => ({ kind: 'gave', key, value })),
+  ];
+  const shown = all ? lines : lines.slice(0, SHOWN_LINES);
+  const count = entry.lanes?.iterations?.length ?? 0;
+  return (
+    <div className={styles.traceDetail}>
+      {(block.type === 'forEach' || block.type === 'repeat') && count > 0 ? (
+        <span className={styles.inline} role="group" aria-label="Iterations">
+          {Array.from({ length: count }, (_, i) => i + 1).map((n) => (
+            <button
+              key={n}
+              type="button"
+              className={styles.iteration}
+              aria-label={`Iteration ${String(n)}`}
+              aria-pressed={n === iteration}
+              onClick={() => {
+                onIteration(n);
+              }}
+            >
+              {n}
+            </button>
+          ))}
+        </span>
+      ) : null}
+      {shown.map((line) => (
+        <p key={`${line.kind}:${line.key}`} className={styles.line}>
+          <span className={styles.lineKey}>{line.kind}</span>
+          <span>
+            {line.key}: {fixedText(line.value)}
+          </span>
+        </p>
+      ))}
+      {lines.length > SHOWN_LINES ? (
+        <button
+          type="button"
+          className={styles.linkButton}
+          onClick={() => {
+            setAll(!all);
+          }}
+        >
+          {all ? 'Show less' : 'Show all'}
+        </button>
+      ) : null}
+      {entry.failure ? (
+        <p className={isErrorReason(entry.failure.reason) ? styles.failError : styles.failOutcome}>
+          {entry.failure.message}
+        </p>
+      ) : null}
+      {entry.warnings.map((warning) => (
+        <p key={warning} className={styles.attention}>
+          {warning}
+        </p>
+      ))}
+    </div>
+  );
+}

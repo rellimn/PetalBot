@@ -1,0 +1,211 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { Block } from '@petalbot/flows';
+import type { RunDetail, TraceEntry } from '../src/flows/api.ts';
+import { traceIndex } from '../src/flows/RunsPage.tsx';
+import { FLOW_ID, fixed, flow, flowRoutes, run, server, step, text } from './flows-fixtures.ts';
+import { renderApp } from './harness.tsx';
+
+const send = step('snd1', 'chat.send', { text: text('Thanks {user.displayName}!') });
+const after = step('snd2', 'chat.send', { text: text('bye') }, { name: 'Goodbye' });
+const loop: Block = {
+  id: 'rep1',
+  name: 'Repeat',
+  type: 'repeat',
+  times: fixed(2),
+  body: [step('snd3', 'chat.send', { text: text('again') }, { name: 'Again' })],
+};
+const stored = flow({ blocks: [send, after] });
+
+const entry = (blockId: string, extra: Partial<TraceEntry> = {}): TraceEntry => ({
+  blockId,
+  status: 'ok',
+  warnings: [],
+  startedAt: 1,
+  ms: 3,
+  ...extra,
+});
+
+const failedRun = run({
+  id: '01JRUN00000000000000000002',
+  status: 'error',
+  summary: 'Send failed',
+});
+const okRun = run({ id: '01JRUN00000000000000000001', status: 'done' });
+
+function detail(summary: typeof failedRun, trace: TraceEntry[], blocks = stored.blocks): RunDetail {
+  return { ...summary, record: { flow: { ...stored, blocks }, trace } };
+}
+
+async function renderRuns(
+  options: {
+    runs?: (typeof okRun)[];
+    details?: Record<string, RunDetail>;
+    more?: (typeof okRun)[];
+  } = {},
+) {
+  const runs = options.runs ?? [failedRun, okRun];
+  const harness = await renderApp({
+    path: `/flows/${FLOW_ID}/runs`,
+    routes: {
+      ...flowRoutes(server({ flows: [stored] })),
+      [`GET /api/flows/${FLOW_ID}/runs`]: ({ url }) =>
+        url.searchParams.has('before') ? { runs: options.more ?? [] } : { runs },
+      ...Object.fromEntries(
+        Object.entries(options.details ?? {}).map(([id, value]) => [
+          `GET /api/flows/runs/${id}`,
+          () => value,
+        ]),
+      ),
+    },
+  });
+  await screen.findByRole('heading', { level: 1, name: /Runs/ });
+  return harness;
+}
+
+const trace = () => screen.getByRole('group', { name: 'Flow' });
+const rowOf = (name: string) => {
+  const head = within(trace()).getByRole('button', { name: new RegExp(`^${name}`) });
+  if (!head.parentElement) throw new Error(name);
+  return head.parentElement;
+};
+
+describe('Flow runs', () => {
+  it('lists runs and shows the newest trace', async () => {
+    await renderRuns({
+      details: {
+        [failedRun.id]: detail(failedRun, [
+          entry('snd1', {
+            status: 'failed',
+            inputs: { text: 'Thanks Mia!' },
+            failure: { reason: 'platform-error', message: 'There is no chat connection here' },
+          }),
+        ]),
+      },
+    });
+    const list = screen.getByRole('navigation', { name: 'Runs' });
+    expect(within(list).getAllByRole('link')).toHaveLength(2);
+    expect(within(list).getByText('Error')).toBeTruthy();
+    const sent = await waitFor(() => rowOf('Send chat message'));
+    expect(sent.textContent).toContain('text: "Thanks Mia!"');
+    expect(within(sent).getByText('There is no chat connection here')).toBeTruthy();
+  });
+
+  it('colors errors and outcomes differently', async () => {
+    await renderRuns({
+      details: {
+        [failedRun.id]: detail(failedRun, [
+          entry('snd1', {
+            status: 'failed',
+            failure: { reason: 'platform-error', message: 'down' },
+          }),
+          entry('snd2', { status: 'failed', failure: { reason: 'not-found', message: 'gone' } }),
+        ]),
+      },
+    });
+    await waitFor(() => {
+      expect(rowOf('Send chat message').dataset.trace).toBe('error');
+    });
+    expect(rowOf('Goodbye').dataset.trace).toBe('outcome');
+  });
+
+  it("dims steps that didn't run", async () => {
+    await renderRuns({ details: { [failedRun.id]: detail(failedRun, [entry('snd1')]) } });
+    await waitFor(() => {
+      expect(rowOf('Send chat message').dataset.trace).toBe('ran');
+    });
+    expect(rowOf('Goodbye').dataset.trace).toBe('not-run');
+  });
+
+  it('switches loop iterations', async () => {
+    await renderRuns({
+      details: {
+        [failedRun.id]: detail(
+          failedRun,
+          [
+            entry('rep1', {
+              lanes: {
+                iterations: [
+                  [entry('snd3', { inputs: { text: 'first' } })],
+                  [entry('snd3', { inputs: { text: 'second' } })],
+                ],
+              },
+            }),
+          ],
+          [loop],
+        ),
+      },
+    });
+    await waitFor(() => {
+      expect(rowOf('Again').textContent).toContain('"first"');
+    });
+    await userEvent.click(within(rowOf('Repeat')).getByRole('button', { name: 'Iteration 2' }));
+    expect(rowOf('Again').textContent).toContain('"second"');
+  });
+
+  it('adds runs live', async () => {
+    const harness = await renderRuns({
+      runs: [okRun],
+      details: { [okRun.id]: detail(okRun, [entry('snd1')]) },
+    });
+    const list = screen.getByRole('navigation', { name: 'Runs' });
+    await within(list).findByText('Done');
+    const live = { ...run({ id: '01JRUN00000000000000000009', status: 'running' }) };
+    delete live.finishedAt;
+    act(() => {
+      harness.socket.receive({ type: 'flows.run', run: live });
+    });
+    expect(await within(list).findByText('Running')).toBeTruthy();
+    act(() => {
+      harness.socket.receive({
+        type: 'flows.run',
+        run: { ...live, status: 'done', finishedAt: 5 },
+      });
+    });
+    await waitFor(() => {
+      expect(within(list).getAllByText('Done')).toHaveLength(2);
+    });
+  });
+
+  it('shows a running run without steps', async () => {
+    const running = run({ id: '01JRUN00000000000000000003', status: 'running' });
+    await renderRuns({ runs: [running], details: { [running.id]: { ...running, record: null } } });
+    expect(await screen.findByText('The steps appear when the run ends.')).toBeTruthy();
+  });
+
+  it('loads more runs', async () => {
+    const older = run({ id: '01JRUN00000000000000000000', status: 'outcome' });
+    const page = Array.from({ length: 50 }, (_, i) =>
+      run({ id: `01JRUN000000000000000001${String(99 - i).padStart(2, '0')}` }),
+    );
+    const last = page.at(-1)?.id ?? '';
+    const harness = await renderRuns({
+      runs: page,
+      more: [older],
+      details: { [page[0]?.id ?? '']: detail(failedRun, []) },
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    const list = screen.getByRole('navigation', { name: 'Runs' });
+    expect(await within(list).findByText('Ended early')).toBeTruthy();
+    expect(
+      harness.requests.some((r) => r.path === `/api/flows/${FLOW_ID}/runs?before=${last}`),
+    ).toBe(true);
+  });
+});
+
+describe('traceIndex', () => {
+  it('indexes nested lanes and the chosen iteration', () => {
+    const index = traceIndex(
+      [
+        entry('if01', { lanes: { then: [entry('a')], failure: [entry('f')] } }),
+        entry('rep1', {
+          lanes: { iterations: [[entry('b', { ms: 1 })], [entry('b', { ms: 2 })]] },
+        }),
+      ],
+      new Map([['rep1', 2]]),
+    );
+    expect([...index.keys()].sort()).toEqual(['a', 'b', 'f', 'if01', 'rep1']);
+    expect(index.get('b')?.ms).toBe(2);
+  });
+});

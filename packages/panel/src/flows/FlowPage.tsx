@@ -210,6 +210,11 @@ function FlowView({
           <h1>{flow.name}</h1>
         )}
         {actions}
+        {flow.kind === 'flow' && !editing ? (
+          <Link to="/flows/$flowId/runs" params={{ flowId: flow.id }} className={styles.open}>
+            Runs
+          </Link>
+        ) : null}
         {canEdit && !editing ? (
           <Button
             icon={Pencil}
