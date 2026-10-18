@@ -14,7 +14,7 @@ import {
   type RunDetail,
   type TraceEntry,
 } from './api.ts';
-import { Canvas, fixedText } from './Canvas.tsx';
+import { Canvas } from './Canvas.tsx';
 import { formatWhen, RunBadge, useFlowsData } from './FlowsPage.tsx';
 import { useFlowsLive } from './live.ts';
 import { contextOf } from './values.ts';
@@ -42,8 +42,6 @@ export function traceIndex(
   add(trace);
   return index;
 }
-
-const SHOWN_LINES = 3;
 
 export function RunsPage() {
   useFlowsLive();
@@ -100,7 +98,7 @@ export function RunsPage() {
                   className={styles.runItem}
                   aria-current={summary.id === selectedId ? 'page' : undefined}
                 >
-                  <span className={styles.runWhen}>{formatWhen(summary.startedAt)}</span>
+                  <span className={styles.runWhen}>{formatWhen(summary.startedAt, true)}</span>
                   <span className={styles.inline}>
                     <RunBadge status={summary.status} />
                     {summary.test ? <Badge tone="accent">Test</Badge> : null}
@@ -197,7 +195,18 @@ function RunView({
       {data.record.truncated === true ? (
         <p className={styles.muted}>The run was long; later steps are not recorded.</p>
       ) : null}
-      <TraceCanvas flow={flow} entries={data.record.trace ?? []} catalog={catalog} list={list} />
+      <TraceCanvas
+        flow={flow}
+        entries={data.record.trace ?? []}
+        catalog={catalog}
+        list={list}
+        start={<ValueLines kind="got" values={data.record.trigger} />}
+      />
+      {data.record.outputs === undefined ? null : (
+        <div className={styles.traceDetail}>
+          <ValueLines kind="gave" values={data.record.outputs} />
+        </div>
+      )}
     </>
   );
 }
@@ -209,12 +218,15 @@ function TraceCanvas({
   catalog,
   list,
   label,
+  start,
 }: {
   readonly flow: Flow;
   readonly entries: readonly TraceEntry[];
   readonly catalog: Catalog;
   readonly list: FlowList;
   readonly label?: string;
+  /** Shown under the trigger: the values the run started with. */
+  readonly start?: ReactNode;
 }) {
   const [iterations, setIterations] = useState<ReadonlyMap<string, number>>(new Map());
   const trace = traceIndex(entries, iterations);
@@ -225,6 +237,7 @@ function TraceCanvas({
       problems={[]}
       trace={trace}
       {...(label === undefined ? {} : { label })}
+      {...(start === undefined ? {} : { start })}
       detail={(block) => {
         const entry = trace.get(block.id);
         const inner = entry?.lanes?.subflow;
@@ -296,6 +309,32 @@ function SubflowTrace({
   );
 }
 
+/** One line per value; objects and lists in full, as JSON. */
+export function ValueLines({
+  kind,
+  values,
+}: {
+  readonly kind: string;
+  readonly values: Readonly<Record<string, unknown>> | undefined;
+}) {
+  if (values === undefined) return null;
+  return (
+    <>
+      {Object.entries(values).map(([key, value]) => (
+        <div key={key} className={styles.valueLine}>
+          <span className={styles.lineKey}>{kind}</span>
+          <span>{key}:</span>{' '}
+          {typeof value === 'object' && value !== null ? (
+            <pre className={styles.json}>{JSON.stringify(value, null, 2)}</pre>
+          ) : (
+            <span>{value === undefined ? 'nothing' : JSON.stringify(value)}</span>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
 const isErrorReason = (reason: string) =>
   reason === 'platform-error' || reason === 'rate-limited' || reason === 'error';
 
@@ -310,16 +349,15 @@ function TraceDetail({
   readonly iteration: number;
   readonly onIteration: (n: number) => void;
 }) {
-  const [all, setAll] = useState(false);
   if (entry === undefined) return null;
-  const lines = [
-    ...Object.entries(entry.inputs ?? {}).map(([key, value]) => ({ kind: 'used', key, value })),
-    ...Object.entries(entry.outputs ?? {}).map(([key, value]) => ({ kind: 'gave', key, value })),
-  ];
-  const shown = all ? lines : lines.slice(0, SHOWN_LINES);
   const count = entry.lanes?.iterations?.length ?? 0;
   return (
     <div className={styles.traceDetail}>
+      <p className={styles.line}>
+        <span className={styles.lineKey}>
+          {entry.status === 'skipped' ? 'skipped' : `${entry.status}, ${String(entry.ms)} ms`}
+        </span>
+      </p>
       {(block.type === 'forEach' || block.type === 'repeat') && count > 0 ? (
         <span className={styles.inline} role="group" aria-label="Iterations">
           {Array.from({ length: count }, (_, i) => i + 1).map((n) => (
@@ -338,27 +376,14 @@ function TraceDetail({
           ))}
         </span>
       ) : null}
-      {shown.map((line) => (
-        <p key={`${line.kind}:${line.key}`} className={styles.line}>
-          <span className={styles.lineKey}>{line.kind}</span>
-          <span>
-            {line.key}: {fixedText(line.value)}
-          </span>
-        </p>
-      ))}
-      {lines.length > SHOWN_LINES ? (
-        <button
-          type="button"
-          className={styles.linkButton}
-          onClick={() => {
-            setAll(!all);
-          }}
-        >
-          {all ? 'Show less' : 'Show all'}
-        </button>
-      ) : null}
+      <ValueLines kind="used" values={entry.inputs} />
+      <ValueLines kind="gave" values={entry.outputs} />
       {entry.failure ? (
         <p className={isErrorReason(entry.failure.reason) ? styles.failError : styles.failOutcome}>
+          <span className={styles.lineKey}>
+            {entry.failure.reason}
+            {entry.failure.code === undefined ? '' : ` (${entry.failure.code})`}:
+          </span>{' '}
           {entry.failure.message}
         </p>
       ) : null}

@@ -206,6 +206,65 @@ describe('Flow runs', () => {
   });
 });
 
+describe('Run details', () => {
+  it('shows full objects, causes and results', async () => {
+    const viewer = {
+      id: 'u1',
+      login: 'clanker',
+      displayName: 'Clanker',
+      platform: 'twitch',
+      connection: 'twitch:robin',
+    };
+    const failed: RunDetail = {
+      ...failedRun,
+      record: {
+        flow: { ...stored, blocks: [send, after] },
+        trigger: { message: { text: 'hello', user: viewer } },
+        trace: [
+          entry('snd1', {
+            inputs: { target: { connection: 'twitch:robin' }, viewer },
+            outputs: { messageId: 'm7' },
+            ms: 42,
+          }),
+          entry('snd2', {
+            status: 'failed',
+            failure: {
+              reason: 'not-found',
+              code: 'connection-not-found',
+              message: 'No such channel',
+            },
+          }),
+        ],
+      },
+    };
+    await renderRuns({ details: { [failedRun.id]: failed } });
+    const sent = await waitFor(() => rowOf('Send chat message'));
+    expect(sent.textContent).toContain('"displayName": "Clanker"');
+    expect(sent.textContent).toContain('"connection": "twitch:robin"');
+    expect(sent.textContent).toContain('messageId');
+    expect(sent.textContent).toContain('42 ms');
+    const goodbye = rowOf('Goodbye');
+    expect(goodbye.textContent).toContain('not-found');
+    expect(goodbye.textContent).toContain('connection-not-found');
+    const trigger = rowOf('Chat message');
+    expect(trigger.textContent).toContain('"text": "hello"');
+  });
+
+  it('tells runs of the same minute apart', async () => {
+    await renderRuns({
+      runs: [
+        run({ id: '01JRUN00000000000000000005', startedAt: Date.UTC(2026, 9, 18, 12, 0, 5) }),
+        run({ id: '01JRUN00000000000000000004', startedAt: Date.UTC(2026, 9, 18, 12, 0, 40) }),
+      ],
+    });
+    const list = screen.getByRole('navigation', { name: 'Runs' });
+    const labels = within(list)
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+    expect(new Set(labels).size).toBe(2);
+  });
+});
+
 describe('Subflow runs', () => {
   it('shows the steps of a subflow inside the caller', async () => {
     const thank = subflow({

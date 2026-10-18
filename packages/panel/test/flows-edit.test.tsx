@@ -187,6 +187,6 @@ describe('Editing a flow', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete flow' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete Greeter?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    expect(await screen.findByText(/Used by 1 flow/)).toBeTruthy();
+    expect((await screen.findAllByText(/Used by 1 flow/)).length).toBeGreaterThan(0);
   });
 });

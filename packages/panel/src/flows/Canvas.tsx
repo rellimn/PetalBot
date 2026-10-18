@@ -46,6 +46,8 @@ export interface CanvasProps {
   readonly detail?: (block: Block) => ReactNode;
   /** Accessible name of the canvas. Default "Flow". */
   readonly label?: string;
+  /** Extra content under the trigger (the runs page shows the trigger values). */
+  readonly start?: ReactNode;
 }
 
 /** The flow as one stem: the trigger, then the blocks in the order they run. */
@@ -114,6 +116,7 @@ function TriggerRow(props: CanvasProps) {
         <span className={styles.rowPlugin}>{isSubflow ? 'subflow' : 'starts when'}</span>
       </button>
       {lines.length > 0 ? <div className={styles.lines}>{lines}</div> : null}
+      {props.start === undefined ? null : <div className={styles.traceDetail}>{props.start}</div>}
     </div>
   );
 }

@@ -50,8 +50,11 @@ export function RunBadge({ status }: { readonly status: FlowRunSummary['status']
   return <Badge tone={RUN_TONES[status]}>{RUN_LABELS[status]}</Badge>;
 }
 
-export const formatWhen = (ms: number): string =>
-  new Date(ms).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+export const formatWhen = (ms: number, seconds = false): string =>
+  new Date(ms).toLocaleString(undefined, {
+    dateStyle: 'short',
+    timeStyle: seconds ? 'medium' : 'short',
+  });
 
 const errorsOf = (problems: readonly Problem[]) => problems.filter((p) => p.severity === 'error');
 
