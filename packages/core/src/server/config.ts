@@ -46,7 +46,12 @@ export const configSchema = z.object({
   overlayDir: z.string().optional(),
   logLevel: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   dev: z.boolean().default(false),
-  eventLog: z.object({ capacity: z.number().int().min(1).default(1000) }).prefault({}),
+  eventLog: z
+    .object({
+      capacity: z.number().int().min(1).default(1000),
+      perName: z.number().int().min(0).max(1000).default(20),
+    })
+    .prefault({}),
 });
 
 /** What `petalbot.config.ts` exports; defaulted fields are optional. */

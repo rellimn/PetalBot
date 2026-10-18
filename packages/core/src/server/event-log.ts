@@ -21,6 +21,8 @@ export interface EventLogOptions {
   readonly capacity?: number;
   /** Trim after this many inserts. Default 100. */
   readonly trimEvery?: number;
+  /** The newest events of every name kept beyond `capacity`, so rare events stay testable. Default 20. */
+  readonly perName?: number;
 }
 
 export interface EventPageQuery {
@@ -43,28 +45,36 @@ interface EventRow {
 export class EventLog {
   readonly #capacity: number;
   readonly #trimEvery: number;
+  readonly #perName: number;
   readonly #insert;
   readonly #trim;
   readonly #latest;
   readonly #before;
+  readonly #recent;
   #sinceTrim = 0;
 
   constructor(sqlite: Sqlite, options: EventLogOptions = {}) {
     sqlite.exec(SCHEMA);
     this.#capacity = options.capacity ?? 1000;
     this.#trimEvery = options.trimEvery ?? 100;
+    this.#perName = options.perName ?? 20;
     this.#insert = sqlite.prepare<[string, string, string, number, string | null, number, string]>(
       `INSERT OR IGNORE INTO petalbot_event_log (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)`,
     );
-    this.#trim = sqlite.prepare<[number]>(
+    this.#trim = sqlite.prepare<[number, number]>(
       'DELETE FROM petalbot_event_log WHERE id NOT IN ' +
-        '(SELECT id FROM petalbot_event_log ORDER BY id DESC LIMIT ?)',
+        '(SELECT id FROM petalbot_event_log ORDER BY id DESC LIMIT ?) ' +
+        'AND id NOT IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER ' +
+        '(PARTITION BY name ORDER BY id DESC) AS n FROM petalbot_event_log) WHERE n <= ?)',
     );
     this.#latest = sqlite.prepare<[number], EventRow>(
       `SELECT ${COLUMNS} FROM petalbot_event_log ORDER BY id DESC LIMIT ?`,
     );
     this.#before = sqlite.prepare<[string, number], EventRow>(
       `SELECT ${COLUMNS} FROM petalbot_event_log WHERE id < ? ORDER BY id DESC LIMIT ?`,
+    );
+    this.#recent = sqlite.prepare<[string, number], EventRow>(
+      `SELECT ${COLUMNS} FROM petalbot_event_log WHERE name = ? ORDER BY id DESC LIMIT ?`,
     );
     this.trim();
   }
@@ -85,7 +95,7 @@ export class EventLog {
 
   trim(): void {
     this.#sinceTrim = 0;
-    this.#trim.run(this.#capacity);
+    this.#trim.run(this.#capacity, this.#perName);
   }
 
   /** Newest first. */
@@ -95,6 +105,11 @@ export class EventLog {
         ? this.#latest.all(query.limit)
         : this.#before.all(query.before, query.limit);
     return rows.map(toEnvelope);
+  }
+
+  /** The newest events of one name, newest first. */
+  recent(name: string, limit: number): EventEnvelope[] {
+    return this.#recent.all(name, limit).map(toEnvelope);
   }
 }
 

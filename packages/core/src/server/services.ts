@@ -91,7 +91,10 @@ export function createServices(options: ServicesOptions): Services {
   const sessions = new SessionStore(sqlite, clock);
   const overlays = new OverlayInstanceStore(sqlite, clock);
   const users = new UserStore(sqlite, clock);
-  const eventLog = new EventLog(sqlite, { capacity: config.eventLog.capacity });
+  const eventLog = new EventLog(sqlite, {
+    capacity: config.eventLog.capacity,
+    perName: config.eventLog.perName,
+  });
   const logs = options.logs ?? new LogRing();
   const flowStore = new FlowStore(sqlite, clock);
   const variables = new VariableStore(sqlite);

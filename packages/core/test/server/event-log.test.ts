@@ -23,7 +23,7 @@ describe('EventLog', () => {
   });
 
   it('keeps at most `capacity` events', () => {
-    const log = new EventLog(openDatabase(':memory:'), { capacity: 3, trimEvery: 1 });
+    const log = new EventLog(openDatabase(':memory:'), { capacity: 3, trimEvery: 1, perName: 0 });
     for (let n = 1; n <= 5; n++) log.record(envelope(n));
     expect(log.list({ limit: 10 }).map((e) => e.id)).toEqual(['0005', '0004', '0003']);
   });
@@ -32,7 +32,7 @@ describe('EventLog', () => {
     const sqlite = openDatabase(':memory:');
     const first = new EventLog(sqlite);
     for (let n = 1; n <= 4; n++) first.record(envelope(n));
-    const second = new EventLog(sqlite, { capacity: 2 });
+    const second = new EventLog(sqlite, { capacity: 2, perName: 0 });
     expect(second.list({ limit: 10 }).map((e) => e.id)).toEqual(['0004', '0003']);
   });
 
@@ -40,5 +40,29 @@ describe('EventLog', () => {
     const log = new EventLog(openDatabase(':memory:'));
     log.record(envelope(1, { big: 1n }));
     expect(log.list({ limit: 1 })[0]?.payload).toBe('[unserializable payload]');
+  });
+  it('keeps the newest per name beyond the capacity', () => {
+    const log = new EventLog(openDatabase(':memory:'), {
+      capacity: 10,
+      perName: 3,
+      trimEvery: 1000,
+    });
+    for (let n = 1; n <= 5; n++) log.record({ ...envelope(n), name: 'stream.raid' });
+    for (let n = 6; n <= 55; n++) log.record(envelope(n));
+    log.trim();
+    const all = log.list({ limit: 100 });
+    expect(all.filter((e) => e.name === 'chat.message')).toHaveLength(10);
+    expect(all.filter((e) => e.name === 'stream.raid').map((e) => e.id)).toEqual([
+      '0005',
+      '0004',
+      '0003',
+    ]);
+  });
+
+  it('recent lists one name newest first', () => {
+    const log = new EventLog(openDatabase(':memory:'));
+    for (let n = 1; n <= 3; n++) log.record({ ...envelope(n), name: 'stream.raid' });
+    log.record(envelope(4));
+    expect(log.recent('stream.raid', 2).map((e) => e.id)).toEqual(['0003', '0002']);
   });
 });

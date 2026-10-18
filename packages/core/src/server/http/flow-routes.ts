@@ -20,6 +20,7 @@ import {
 } from '@petalbot/flows';
 import { ValidationError, type Actor } from '@petalbot/sdk';
 import { FlowRunError } from '../../flows/engine.ts';
+import { matchesFilter } from '../../flows/triggers.ts';
 import { resolvePath } from '../../flows/resolve.ts';
 import type { VariableValue } from '../../flows/variable-store.ts';
 import type { AppDeps } from '../deps.ts';
@@ -974,6 +975,55 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
     },
   );
 
+  const recentEvent = z.object({
+    id: z.string(),
+    timestamp: z.number(),
+    who: z.string().optional().describe('Display name of the user in the payload'),
+    summary: z.string().describe("The payload's text, or the trigger's label"),
+    payload: anyJson,
+  });
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/flows/{id}/recent-events',
+      tags: ['flows'],
+      summary: "Recent events of a flow's trigger, for test runs",
+      description: `${EDIT} The newest 20 logged events of the trigger's event that match its filter, newest first. Answers 409 conflict for flows not started by an event.`,
+      security: SECURITY,
+      request: { params: flowParams },
+      responses: {
+        200: json(z.object({ events: z.array(recentEvent) }), 'Up to 20 events'),
+        ...errors(401, 403, 404, 409),
+      },
+    }),
+    (c) => {
+      requireEdit(c);
+      const stored = findFlow(c.req.valid('param').id);
+      const trigger = stored.flow.trigger;
+      if (trigger?.type !== 'event') {
+        throw new ApiError(409, 'conflict', 'Only flows started by an event have recent events');
+      }
+      const label =
+        engine.catalog().triggers.find((t) => t.id === trigger.event)?.label ?? trigger.event;
+      const events = deps.eventLog
+        .recent(trigger.event, 100)
+        .filter((event) => matchesFilter(event.payload, trigger.filter))
+        .slice(0, 20)
+        .map((event) => {
+          const who = whoOf(event.payload);
+          return {
+            id: event.id,
+            timestamp: event.timestamp,
+            ...(who === undefined ? {} : { who }),
+            summary: summaryOf(event.payload) ?? label,
+            payload: event.payload,
+          };
+        });
+      return c.json({ events }, 200);
+    },
+  );
+
   app.openapi(
     createRoute({
       method: 'get',
@@ -999,4 +1049,25 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       return c.json({ runs: runs.list(id, { limit: 50, ...(before ? { before } : {}) }) }, 200);
     },
   );
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The first user-shaped field's display name: `user`, then any top-level object with one. */
+function whoOf(payload: unknown): string | undefined {
+  if (!isRecord(payload)) return undefined;
+  const candidates = [payload.user, ...Object.values(payload)];
+  for (const candidate of candidates) {
+    if (isRecord(candidate) && typeof candidate.displayName === 'string') {
+      return candidate.displayName;
+    }
+  }
+  return undefined;
+}
+
+function summaryOf(payload: unknown): string | undefined {
+  return isRecord(payload) && typeof payload.text === 'string'
+    ? payload.text.slice(0, 80)
+    : undefined;
 }

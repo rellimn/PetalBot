@@ -27,7 +27,7 @@ import {
 import { createServices } from './services.ts';
 
 /** Version of the documented HTTP and WebSocket APIs (plugin apiVersion 1). */
-export const API_VERSION = '1.1.0';
+export const API_VERSION = '1.2.0';
 
 const OPENAPI_DESCRIPTION = [
   'The HTTP API of one PetalBot instance.',

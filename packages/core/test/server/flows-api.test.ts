@@ -444,4 +444,82 @@ describe('flows API', () => {
     expect(response.status).toBe(403);
     await server.close();
   });
+  const counterFlow = (filter: Record<string, unknown> = { counter: 'r1' }) => ({
+    kind: 'flow',
+    name: 'On change',
+    trigger: { type: 'event', event: 'counter.changed', major: 4, filter },
+    blocks: [],
+  });
+  const logEvent = (server: TestServer, n: number, payload: unknown, name = 'counter.changed') => {
+    server.services.eventLog.record({
+      id: `01J000000000000000000000${String(n).padStart(2, '0')}`,
+      name,
+      payload,
+      source: 'counter',
+      timestamp: 1000 + n,
+      depth: 0,
+    });
+  };
+
+  it('lists recent events matching the filter', async () => {
+    const server = await setup();
+    const { flow } = await create(server, counterFlow());
+    logEvent(server, 1, {
+      counter: 'r1',
+      value: 1,
+      by: 'a',
+      text: 'first',
+      user: { displayName: 'Ann' },
+    });
+    logEvent(server, 2, { counter: 'r2', value: 2, by: 'b' });
+    logEvent(server, 3, {
+      counter: 'r1',
+      value: 3,
+      by: 'c',
+      text: 'third',
+      user: { displayName: 'Bob' },
+    });
+    logEvent(server, 4, { text: 'other' }, 'chat.message');
+    const response = await server.request(`/api/flows/${flow.id}/recent-events`);
+    expect(response.status).toBe(200);
+    const { events } = (await json(response)) as { events: Record<string, unknown>[] };
+    expect(events.map((e) => [e.summary, e.who, e.timestamp])).toEqual([
+      ['third', 'Bob', 1003],
+      ['first', 'Ann', 1001],
+    ]);
+    expect(events[0]?.payload).toMatchObject({ counter: 'r1', value: 3 });
+    await server.close();
+  });
+
+  it('summarizes recent events without text by the trigger label', async () => {
+    const server = await setup();
+    const { flow } = await create(server, counterFlow({}));
+    logEvent(server, 1, { counter: 'r1', value: 1, by: 'a' });
+    const { events } = (await json(
+      await server.request(`/api/flows/${flow.id}/recent-events`),
+    )) as { events: Record<string, unknown>[] };
+    expect(events).toHaveLength(1);
+    expect(events[0]).not.toHaveProperty('who');
+    expect(events[0]).toMatchObject({ timestamp: 1001, summary: 'Counter changed' });
+    await server.close();
+  });
+
+  it('refuses recent events to view-only mods', async () => {
+    const server = await setup();
+    const { flow } = await create(server, counterFlow());
+    const response = await server.request(`/api/flows/${flow.id}/recent-events`, { as: modUser });
+    expect(response.status).toBe(403);
+    await server.close();
+  });
+
+  it('answers conflict for recent events of a flow not started by an event', async () => {
+    const server = await setup();
+    const { flow } = await create(server);
+    const response = await server.request(`/api/flows/${flow.id}/recent-events`);
+    expect(response.status).toBe(409);
+    expect(await json(response)).toMatchObject({
+      error: { code: 'conflict', message: 'Only flows started by an event have recent events' },
+    });
+    await server.close();
+  });
 });
