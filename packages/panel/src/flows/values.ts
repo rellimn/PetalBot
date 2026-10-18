@@ -535,8 +535,10 @@ export function isFolded(
   return bound !== undefined && setting.expr === bound;
 }
 
-/** Folding (pages design 7.3) is for plugin step inputs only: who and what a subflow or a
- * variable step acts on is always shown. */
+/**
+ * Folding (an input hidden under "More options" while unset or on its default) is for plugin
+ * step inputs only: who and what a subflow or a variable step acts on is always shown.
+ */
 export function foldsAway(
   block: Block,
   field: FlowField,

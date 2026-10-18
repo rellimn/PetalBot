@@ -272,6 +272,38 @@ describe('Adding and editing blocks', () => {
     });
   });
 
+  it("keeps a variable trigger's Only when when its variable changes", async () => {
+    const onlyWhen = {
+      match: 'all' as const,
+      not: false,
+      items: [
+        {
+          left: { kind: 'value' as const, expr: 'change.value', ifMissing: 'stop' as const },
+          op: 'atLeast' as const,
+          right: { kind: 'fixed' as const, value: 10 },
+          not: false,
+        },
+      ],
+    };
+    const other = { ...raids, id: '01JEEEEEEEEEEEEEEEEEEEEEEE', name: 'wins' };
+    await edit(flow({ triggers: [{ type: 'variable', variable: raids.id, onlyWhen }] }), {
+      variables: [
+        { ...raids, usedBy: [] },
+        { ...other, usedBy: [] },
+      ],
+    });
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^vars.raids changed/ }));
+    await userEvent.selectOptions(
+      within(side()).getByRole('combobox', { name: 'Variable' }),
+      other.id,
+    );
+    expect(readDraft(FLOW_ID)?.flow.triggers[0]).toMatchObject({
+      type: 'variable',
+      variable: other.id,
+      onlyWhen,
+    });
+  });
+
   it('edits subflow inputs', async () => {
     await edit(subflow());
     await userEvent.click(within(canvas()).getByRole('button', { name: /^Inputs/ }));

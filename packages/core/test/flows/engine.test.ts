@@ -788,6 +788,38 @@ describe('FlowEngine', () => {
     vi.advanceTimersByTime(5000);
     expect(changes).toBe(2);
   });
+  it('announces skipped events, at most once a second', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const chat = {
+      type: 'event',
+      event: 'chat.message',
+      major: 4,
+      filter: {},
+      onlyWhen: {
+        match: 'all',
+        not: false,
+        items: [
+          {
+            left: { kind: 'value', expr: 'message.text', ifMissing: 'stop' },
+            op: 'contains',
+            right: { kind: 'text', template: '!hi' },
+            not: false,
+          },
+        ],
+      },
+    } as const;
+    t.add(flow(chat, [send('hello')]));
+    let changes = 0;
+    t.engine.onChange(() => {
+      changes += 1;
+    });
+    t.chatMessage('one');
+    t.chatMessage('two');
+    await t.settle();
+    expect(changes).toBe(1);
+  });
+
   it('keeps announcing variable writes after the plugins change', async () => {
     const t = await setup();
     let pluginChanged = (): void => undefined;

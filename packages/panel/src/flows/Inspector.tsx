@@ -698,7 +698,7 @@ function EntryPanel({
             options={context.variables.map((v) => ({ value: v.id, label: `vars.${v.name}` }))}
             value={trigger.variable}
             onChange={(event) => {
-              setTrigger({ type: 'variable', variable: event.target.value });
+              setTrigger({ ...trigger, variable: event.target.value });
             }}
           />
         </Field>

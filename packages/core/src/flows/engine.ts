@@ -179,7 +179,7 @@ export class FlowEngine {
       }),
       this.#variables.onChange((change) => {
         this.#onVariable(change);
-        this.#variableChanged();
+        this.#throttledChanged();
       }),
       this.#flows.onChange(() => {
         this.#reloadEnabled();
@@ -446,6 +446,8 @@ export class FlowEngine {
     const day = startOfDay(this.#now());
     const known = this.#skips.get(flowId);
     this.#skips.set(flowId, { day, count: known?.day === day ? known.count + 1 : 1 });
+    // The flow list shows "skipped today".
+    this.#throttledChanged();
   }
 
   /** Events skipped today by a trigger's "Only when" (since the core started). */
@@ -454,8 +456,11 @@ export class FlowEngine {
     return known?.day === startOfDay(this.#now()) ? known.count : 0;
   }
 
-  /** Variable writes (a chat flood can write per viewer) reach the panel at most once a second. */
-  #variableChanged(): void {
+  /**
+   * Variable writes and skipped events (a chat flood can write per viewer, or be skipped) reach
+   * the panel at most once a second.
+   */
+  #throttledChanged(): void {
     if (this.#variableTimer !== undefined) {
       this.#variablePending = true;
       return;

@@ -180,7 +180,10 @@ describe('Test runs', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Test run' });
     await within(dialog).findByText(/hello bot/);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
-    expect(await screen.findByText(/Invalid trigger values of chat.message/)).toBeTruthy();
+    // A toast is announced through a second, hidden copy for a moment.
+    expect(
+      (await screen.findAllByText(/Invalid trigger values of chat.message/)).length,
+    ).toBeGreaterThan(0);
     expect(screen.getByRole('dialog', { name: 'Test run' })).toBeTruthy();
   });
 
