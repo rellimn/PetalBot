@@ -241,7 +241,7 @@ function FlowTables({
                 <FlowRowView
                   key={row.id}
                   row={row}
-                  trigger={triggerLabel(row.trigger, catalog, list.variables)}
+                  trigger={triggerLabel(row.triggers[0], catalog, list.variables)}
                   canEdit={canEdit}
                 />
               ))}

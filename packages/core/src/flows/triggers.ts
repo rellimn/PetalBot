@@ -60,7 +60,7 @@ export function triggerRoots(
 ): { roots: Map<string, unknown>; rootTypes: Roots } {
   const flowContext: FlowContext = context;
   const rootTypes = rootsOf(flow, flowContext);
-  const trigger = flow.trigger;
+  const trigger = flow.triggers[0];
   const payload =
     input.kind === 'event'
       ? input.envelope.payload

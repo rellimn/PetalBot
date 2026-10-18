@@ -71,13 +71,12 @@ const increment = (extra: Partial<Extract<Block, { type: 'step' }>> = {}) =>
 
 function flow(blocks: Block[], kind: 'flow' | 'subflow' = 'flow'): Flow {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: kind === 'flow' ? '01JAAAAAAAAAAAAAAAAAAAAAAA' : SUBFLOW_ID,
     kind,
     name: 'Test',
-    ...(kind === 'flow'
-      ? { trigger: { type: 'event', event: 'chat.message', major: 4, filter: {} } as const }
-      : {}),
+    triggers:
+      kind === 'flow' ? [{ type: 'event', event: 'chat.message', major: 4, filter: {} }] : [],
     inputs: kind === 'subflow' ? [{ name: 'amount', type: 'number' }] : [],
     outputs: kind === 'subflow' ? [{ name: 'total', type: 'number' }] : [],
     oneAtATime: false,

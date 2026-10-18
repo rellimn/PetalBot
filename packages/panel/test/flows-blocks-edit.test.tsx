@@ -168,7 +168,7 @@ describe('Adding and editing blocks', () => {
       within(side()).getByRole('combobox', { name: 'Starts when' }),
       'event:stream.raid',
     );
-    expect(readDraft(FLOW_ID)?.flow.trigger).toEqual({
+    expect(readDraft(FLOW_ID)?.flow.triggers[0]).toEqual({
       type: 'event',
       event: 'stream.raid',
       major: 2,

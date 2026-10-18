@@ -22,11 +22,11 @@ export const text = (template: string): Setting => ({ kind: 'text', template });
 
 export function flow(overrides: Partial<Flow> = {}): Flow {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: FLOW_ID,
     kind: 'flow',
     name: 'Greeter',
-    trigger: { type: 'event', event: 'chat.message', major: 4, filter: {} },
+    triggers: [{ type: 'event', event: 'chat.message', major: 4, filter: {} }],
     inputs: [],
     outputs: [],
     oneAtATime: false,
@@ -37,7 +37,7 @@ export function flow(overrides: Partial<Flow> = {}): Flow {
 
 export function subflow(overrides: Partial<Flow> = {}): Flow {
   const base: Flow = { ...flow({ id: SUBFLOW_ID, kind: 'subflow', name: 'Thank' }) };
-  delete (base as { trigger?: unknown }).trigger;
+  base.triggers = [];
   return { ...base, ...overrides };
 }
 
@@ -98,7 +98,7 @@ export function rowOf(stored: Flow, overrides: Partial<FlowRow> = {}): FlowRow {
     name: stored.name,
     enabled: false,
     attention: null,
-    ...(stored.trigger ? { trigger: stored.trigger } : {}),
+    triggers: stored.triggers,
     runsToday: 0,
     usedBy: [],
     inputs: stored.inputs,

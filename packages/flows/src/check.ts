@@ -93,7 +93,7 @@ export function rootsOf(flow: Flow, context: FlowContext): Roots {
     for (const param of flow.inputs) types.set(param.name, paramType(param.type));
     return { types };
   }
-  const trigger = flow.trigger;
+  const trigger = flow.triggers[0];
   if (trigger?.type === 'event') {
     const found = context.catalog.triggers.find((t) => t.id === trigger.event);
     if (found === undefined) return { types };
@@ -246,7 +246,7 @@ class Checker {
   }
 
   #checkTrigger(): void {
-    const trigger = this.#flow.trigger;
+    const trigger = this.#flow.triggers[0];
     if (trigger?.type === 'event') {
       const found = this.#context.catalog.triggers.find((t) => t.id === trigger.event);
       if (found === undefined) {

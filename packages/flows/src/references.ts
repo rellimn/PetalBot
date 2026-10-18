@@ -1,5 +1,5 @@
 /**
- * What a flow refers to outside itself: plugin blocks, its trigger, subflows,
+ * What a flow refers to outside itself: plugin blocks, its triggers, subflows,
  * variables and plugin-owned items picked through `choice()` fields. Import lists the ones that
  * don't exist on the target instance and rewrites them to what the user picked instead.
  */
@@ -13,6 +13,7 @@ import {
   type Condition,
   type Flow,
   type Setting,
+  type Trigger,
 } from './schema.ts';
 import { parseExpr, parseTemplate, printExpr, printTemplate, type Expr } from './template.ts';
 
@@ -64,17 +65,18 @@ export function referencesOf(flow: Flow, catalog: Catalog): Reference[] {
     if (!entry.where.includes(where)) entry.where.push(where);
     found.set(key, entry);
   };
-  const trigger = flow.trigger;
-  if (trigger?.type === 'event') {
-    add('trigger', `trigger:${trigger.event}`, trigger.event, 'trigger');
-    const choices = choiceFields(catalog, trigger.event);
-    for (const [key, fixed] of Object.entries(trigger.filter)) {
-      const rpc = choices[key];
-      if (rpc !== undefined && typeof fixed === 'string')
-        add('choice', `choice:${rpc}:${fixed}`, fixed, 'trigger');
+  for (const trigger of flow.triggers) {
+    if (trigger.type === 'event') {
+      add('trigger', `trigger:${trigger.event}`, trigger.event, 'trigger');
+      const choices = choiceFields(catalog, trigger.event);
+      for (const [key, fixed] of Object.entries(trigger.filter)) {
+        const rpc = choices[key];
+        if (rpc !== undefined && typeof fixed === 'string')
+          add('choice', `choice:${rpc}:${fixed}`, fixed, 'trigger');
+      }
+    } else if (trigger.type === 'variable') {
+      add('variable', `variable:${trigger.variable}`, trigger.variable, 'trigger');
     }
-  } else if (trigger?.type === 'variable') {
-    add('variable', `variable:${trigger.variable}`, trigger.variable, 'trigger');
   }
   walkBlocks(flow.blocks, (block) => {
     if (block.type === 'step') {
@@ -175,20 +177,23 @@ export function rewriteReferences(
   const members = ids(bindings, 'block');
   const choice = (rpc: string, value: unknown) =>
     typeof value === 'string' ? (bindings[`choice:${rpc}:${value}`] ?? value) : value;
-  let trigger = flow.trigger;
-  if (trigger?.type === 'event') {
-    const event = bindings[`trigger:${trigger.event}`] ?? trigger.event;
-    const choices = choiceFields(catalog, trigger.event);
-    const filter = Object.fromEntries(
-      Object.entries(trigger.filter).map(([key, fixed]) => {
-        const rpc = choices[key];
-        return [key, rpc === undefined ? fixed : choice(rpc, fixed)];
-      }),
-    );
-    trigger = { ...trigger, event, filter };
-  } else if (trigger?.type === 'variable') {
-    trigger = { ...trigger, variable: variables.get(trigger.variable) ?? trigger.variable };
-  }
+  const triggers = flow.triggers.map((trigger): Trigger => {
+    if (trigger.type === 'event') {
+      const event = bindings[`trigger:${trigger.event}`] ?? trigger.event;
+      const choices = choiceFields(catalog, trigger.event);
+      const filter = Object.fromEntries(
+        Object.entries(trigger.filter).map(([key, fixed]) => {
+          const rpc = choices[key];
+          return [key, rpc === undefined ? fixed : choice(rpc, fixed)];
+        }),
+      );
+      return { ...trigger, event, filter };
+    }
+    if (trigger.type === 'variable') {
+      return { ...trigger, variable: variables.get(trigger.variable) ?? trigger.variable };
+    }
+    return trigger;
+  });
   const blocks = mapBlocks(flow.blocks, (block): Block => {
     switch (block.type) {
       case 'step': {
@@ -254,5 +259,5 @@ export function rewriteReferences(
         return block;
     }
   });
-  return { ...flow, ...(trigger ? { trigger } : {}), blocks };
+  return { ...flow, triggers, blocks };
 }

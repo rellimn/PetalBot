@@ -11,6 +11,7 @@ import {
   referencesOf,
   renderTemplate,
   rewriteReferences,
+  upgradeExportFile,
   walkBlocks,
   type FlowContext,
   type PathExpr,
@@ -57,7 +58,7 @@ const runSummarySchema = z.object({
 });
 const updatedAt = z.number().describe('When the flow was last saved (ms); drafts compare it');
 const flowBody = z.object({
-  flow: looseObject.describe('The stored flow (schema version 1)'),
+  flow: looseObject.describe('The stored flow (schema version 2)'),
   enabled: z.boolean(),
   attention: z.string().nullable().describe('Why the core switched the flow off'),
   problems: z.array(problemSchema),
@@ -77,7 +78,7 @@ const listBody = z.object({
       name: z.string(),
       enabled: z.boolean(),
       attention: z.string().nullable(),
-      trigger: anyJson.optional(),
+      triggers: z.array(looseObject).describe('What starts the flow (empty for subflows)'),
       lastRun: runSummarySchema.optional(),
       runsToday: z.number(),
       usedBy: z.array(z.string()).describe('Flows calling this subflow'),
@@ -233,7 +234,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           name: stored.flow.name,
           enabled: stored.enabled,
           attention: stored.attention,
-          ...(stored.flow.trigger ? { trigger: stored.flow.trigger } : {}),
+          triggers: stored.flow.triggers,
           ...(last ? { lastRun: last } : {}),
           runsToday: runs.countSince(stored.flow.id, today),
           usedBy: stored.flow.kind === 'subflow' ? callersOf(stored.flow.id) : [],
@@ -622,7 +623,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       for (const id of body.flows) add(id);
       const file: ExportFile = {
         format: 'petalbot-flows',
-        version: 1,
+        version: 2,
         flows: [...flowIds].map((id) => findFlow(id).flow),
         variables: [...variableIds].map((id) => findVariable(id)),
       };
@@ -659,7 +660,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
     async (c) => {
       const session = requireEdit(c);
       const body = c.req.valid('json');
-      const file = parse(ExportFile, body.file, 'import file');
+      const file = parse(ExportFile, upgradeExportFile(body.file), 'import file');
       const bindings = body.bindings ?? {};
       const catalog = engine.catalog();
       const fileFlows = new Set(file.flows.map((f) => f.id));
@@ -791,7 +792,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       requireEdit(c);
       const flow = parse(
         Flow,
-        { inputs: [], outputs: [], ...c.req.valid('json'), schemaVersion: 1, id: ulid() },
+        { inputs: [], outputs: [], ...c.req.valid('json'), schemaVersion: 2, id: ulid() },
         'flow',
       );
       return c.json(save(flow) as unknown as z.input<typeof savedBody>, 201);
@@ -1015,7 +1016,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
     (c) => {
       requireEdit(c);
       const stored = findFlow(c.req.valid('param').id);
-      const trigger = stored.flow.trigger;
+      const trigger = stored.flow.triggers[0];
       if (trigger?.type !== 'event') {
         throw new ApiError(409, 'conflict', 'Only flows started by an event have recent events');
       }

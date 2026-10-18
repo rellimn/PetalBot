@@ -10,11 +10,11 @@ import { openDatabase } from '../../src/storage/database.ts';
 const FLOW_ID = '01JAAAAAAAAAAAAAAAAAAAAAAA';
 const OTHER_ID = '01JBBBBBBBBBBBBBBBBBBBBBBB';
 const flow = (id = FLOW_ID, name = 'Greet'): Flow => ({
-  schemaVersion: 1,
+  schemaVersion: 2,
   id,
   kind: 'flow',
   name,
-  trigger: { type: 'manual' },
+  triggers: [{ type: 'manual' }],
   inputs: [],
   outputs: [],
   oneAtATime: false,
@@ -70,6 +70,37 @@ describe('FlowStore', () => {
       enabled: false,
       attention: 'plugin counter is gone',
     });
+  });
+
+  it('migrates version 1 rows in place', () => {
+    const sqlite = openDatabase(':memory:');
+    new FlowStore(sqlite);
+    const old: Record<string, unknown> = {
+      ...flow(),
+      schemaVersion: 1,
+      trigger: { type: 'manual' },
+    };
+    delete old.triggers;
+    sqlite
+      .prepare(
+        "INSERT INTO petalbot_flows (id, kind, name, enabled, attention, definition, updated_at) VALUES (?, 'flow', 'Greet', 1, NULL, ?, 7)",
+      )
+      .run(FLOW_ID, JSON.stringify(old));
+    const store = new FlowStore(sqlite);
+    const row = sqlite
+      .prepare<[string], { definition: string; updated_at: number }>(
+        'SELECT definition, updated_at FROM petalbot_flows WHERE id = ?',
+      )
+      .get(FLOW_ID);
+    expect(JSON.parse(row?.definition ?? '{}')).toMatchObject({
+      schemaVersion: 2,
+      triggers: [{ type: 'manual' }],
+    });
+    expect(row?.updated_at).toBe(7);
+    expect(store.get(FLOW_ID)?.flow).toEqual(flow());
+    expect(store.get(FLOW_ID)?.enabled).toBe(true);
+    const again = new FlowStore(sqlite);
+    expect(again.get(FLOW_ID)?.updatedAt).toBe(7);
   });
 
   it('tells listeners about changes', () => {
@@ -195,6 +226,19 @@ describe('RunStore', () => {
       record: { trace: [] },
     });
     expect(store.last(FLOW_ID)?.id).toBe('r1');
+  });
+
+  it('serves version 1 run records as version 2', () => {
+    const store = new RunStore(openDatabase(':memory:'));
+    start(store, 'r1');
+    const old: Record<string, unknown> = {
+      ...flow(),
+      schemaVersion: 1,
+      trigger: { type: 'manual' },
+    };
+    delete old.triggers;
+    store.finish('r1', { status: 'done', summary: 'Done', record: { flow: old, trace: [] } });
+    expect(store.get('r1')?.record).toEqual({ flow: flow(), trace: [] });
   });
 
   it('lists runs of a flow newest first, paged', () => {

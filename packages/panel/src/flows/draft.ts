@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { normalizeFlow, type Flow, type FlowContext } from '@petalbot/flows';
+import { normalizeFlow, upgradeFlow, type Flow, type FlowContext } from '@petalbot/flows';
 import type { FlowDetail } from './api.ts';
 
 /** An edit in progress: the flow as edited, and the stored version it started from. */
@@ -22,9 +22,10 @@ export function readDraft(flowId: string): Draft | undefined {
   }
   if (text === null) return undefined;
   try {
-    const value = JSON.parse(text) as { base?: unknown; flow?: Partial<Flow> | null };
+    const value = JSON.parse(text) as { base?: unknown; flow?: unknown };
     // Only the shape: a draft may hold what isn't valid yet (an empty name, a bad input name).
-    const flow = value.flow;
+    // Drafts written before a schema change are upgraded like stored flows.
+    const flow = upgradeFlow(value.flow) as Partial<Flow> | null | undefined;
     if (
       typeof value.base === 'number' &&
       typeof flow === 'object' &&

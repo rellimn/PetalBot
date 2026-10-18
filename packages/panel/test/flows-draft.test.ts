@@ -19,6 +19,17 @@ describe('flow drafts', () => {
     expect(readDraft(FLOW_ID)).toBeUndefined();
   });
 
+  it('upgrades a version 1 draft', () => {
+    const old: Record<string, unknown> = {
+      ...flow(),
+      schemaVersion: 1,
+      trigger: { type: 'event', event: 'chat.message', major: 4, filter: {} },
+    };
+    delete old.triggers;
+    localStorage.setItem(KEY, JSON.stringify({ base: 3, flow: old }));
+    expect(readDraft(FLOW_ID)).toEqual({ base: 3, flow: flow() });
+  });
+
   it('drops unparseable drafts', () => {
     localStorage.setItem(KEY, '{nope');
     expect(readDraft(FLOW_ID)).toBeUndefined();

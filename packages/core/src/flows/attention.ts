@@ -21,8 +21,8 @@ interface Use {
 
 function usesOf(flow: Flow): Use[] {
   const uses: Use[] = [];
-  const trigger = flow.trigger;
-  if (trigger?.type === 'event') {
+  for (const trigger of flow.triggers) {
+    if (trigger.type !== 'event') continue;
     const dot = trigger.event.indexOf('.');
     uses.push({
       label: 'Trigger',

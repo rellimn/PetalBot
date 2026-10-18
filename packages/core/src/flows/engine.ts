@@ -256,7 +256,7 @@ export class FlowEngine {
   /** Starts a run of a flow with a "Manually" trigger. */
   runManually(flowId: string, actor: Actor): { runId: string } {
     const stored = this.#require(flowId);
-    if (stored.flow.trigger?.type !== 'manual')
+    if (!stored.flow.triggers.some((t) => t.type === 'manual'))
       throw new FlowRunError('Only flows started "Manually" can be run by hand');
     return this.#begin(stored.flow, { kind: 'manual', actor });
   }
@@ -267,7 +267,7 @@ export class FlowEngine {
    */
   testRun(flowId: string, values: unknown, actor: Actor): { runId: string } {
     const stored = this.#require(flowId);
-    const trigger = stored.flow.trigger;
+    const trigger = stored.flow.triggers[0];
     let checked = values;
     if (trigger?.type === 'event') {
       const def = this.#kernel.eventDef(trigger.event);
@@ -323,9 +323,13 @@ export class FlowEngine {
     // or a flow that replies would answer itself forever.
     if (isFromBot(envelope.payload)) return;
     for (const stored of this.#enabled) {
-      const trigger = stored.flow.trigger;
-      if (trigger?.type !== 'event' || trigger.event !== envelope.name) continue;
-      if (!matchesFilter(envelope.payload, trigger.filter)) continue;
+      const matched = stored.flow.triggers.some(
+        (trigger) =>
+          trigger.type === 'event' &&
+          trigger.event === envelope.name &&
+          matchesFilter(envelope.payload, trigger.filter),
+      );
+      if (!matched) continue;
       if (envelope.depth >= this.#limits.maxDepth) {
         this.#logger.warn('Flow run not started: the trigger is at the causation depth limit', {
           flow: stored.flow.id,
@@ -358,10 +362,10 @@ export class FlowEngine {
   }
 
   #onVariable(change: VariableChange): void {
-    const flows = this.#enabled.filter(
-      (stored) =>
-        stored.flow.trigger?.type === 'variable' &&
-        stored.flow.trigger.variable === change.variableId,
+    const flows = this.#enabled.filter((stored) =>
+      stored.flow.triggers.some(
+        (trigger) => trigger.type === 'variable' && trigger.variable === change.variableId,
+      ),
     );
     if (flows.length === 0) return;
     // A core envelope, so variable ping-pong between flows also ends at the depth limit.
@@ -397,7 +401,7 @@ export class FlowEngine {
     const wanted = new Map<string, number>();
     if (!this.#stopped) {
       for (const stored of this.#enabled) {
-        const trigger = stored.flow.trigger;
+        const trigger = stored.flow.triggers.find((t) => t.type === 'schedule');
         if (trigger?.type === 'schedule') wanted.set(stored.flow.id, trigger.everyMinutes);
       }
     }
@@ -418,7 +422,7 @@ export class FlowEngine {
 
   async #tick(flowId: string): Promise<void> {
     const stored = this.#enabled.find((s) => s.flow.id === flowId);
-    const trigger = stored?.flow.trigger;
+    const trigger = stored?.flow.triggers.find((t) => t.type === 'schedule');
     if (stored === undefined || trigger?.type !== 'schedule') return;
     if (trigger.onlyWhileLive && !(await this.#anyLive(stored.flow))) return;
     this.#trigger(stored.flow, { kind: 'schedule' });

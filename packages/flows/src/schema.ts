@@ -1,5 +1,5 @@
 /**
- * Stored flows, subflows and variables (schema version 1), and the export file. Steps, variables
+ * Stored flows, subflows and variables (schema version 2), and the export file. Steps, variables
  * and subflows are referred to by id; templates keep step outputs as `steps.#<id>.<field>`.
  */
 import { z } from 'zod';
@@ -213,6 +213,8 @@ export const Trigger = z.discriminatedUnion('type', [
     major: z.number().int().min(0),
     /** Fixed values of the trigger's filter fields; the run starts only when all match. */
     filter: z.record(z.string(), z.unknown()).default({}),
+    /** Checks on the trigger's values and variables; no match starts no run. */
+    onlyWhen: Condition.optional(),
   }),
   z.object({
     type: z.literal('schedule'),
@@ -220,7 +222,7 @@ export const Trigger = z.discriminatedUnion('type', [
     onlyWhileLive: z.boolean().default(false),
   }),
   z.object({ type: z.literal('manual') }),
-  z.object({ type: z.literal('variable'), variable: FlowId }),
+  z.object({ type: z.literal('variable'), variable: FlowId, onlyWhen: Condition.optional() }),
 ]);
 export type Trigger = z.output<typeof Trigger>;
 
@@ -232,27 +234,30 @@ export const SubflowParam = z.object({
 });
 export type SubflowParam = z.output<typeof SubflowParam>;
 
+export const MAX_TRIGGERS = 10;
+
 export const Flow = z
   .object({
-    schemaVersion: z.literal(1),
+    schemaVersion: z.literal(2),
     id: FlowId,
     kind: z.enum(['flow', 'subflow']),
     name: z.string().trim().min(1).max(80),
-    trigger: Trigger.optional(),
+    /** What starts a run: any one of these (none for subflows). */
+    triggers: z.array(Trigger).max(MAX_TRIGGERS).default([]),
     inputs: z.array(SubflowParam).max(20).default([]),
     outputs: z.array(SubflowParam).max(20).default([]),
     oneAtATime: z.boolean().default(false),
     blocks: Blocks,
   })
   .superRefine((flow, ctx) => {
-    if (flow.kind === 'flow' && flow.trigger === undefined) {
-      ctx.addIssue({ code: 'custom', path: ['trigger'], message: 'A flow needs a trigger' });
+    if (flow.kind === 'flow' && flow.triggers.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['triggers'], message: 'A flow needs a trigger' });
     }
-    if (flow.kind === 'subflow' && flow.trigger !== undefined) {
+    if (flow.kind === 'subflow' && flow.triggers.length > 0) {
       ctx.addIssue({
         code: 'custom',
-        path: ['trigger'],
-        message: 'A subflow has inputs instead of a trigger',
+        path: ['triggers'],
+        message: 'A subflow has inputs instead of triggers',
       });
     }
   });
@@ -282,11 +287,34 @@ export type Variable = z.output<typeof Variable>;
 
 export const ExportFile = z.object({
   format: z.literal('petalbot-flows'),
-  version: z.literal(1),
+  version: z.literal(2),
   flows: z.array(Flow),
   variables: z.array(Variable),
 });
 export type ExportFile = z.output<typeof ExportFile>;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * A stored flow of an older schema version as the current version: version 1 had one optional
+ * `trigger` instead of `triggers`. Anything else comes back unchanged.
+ */
+export function upgradeFlow(raw: unknown): unknown {
+  if (!isRecord(raw) || raw.schemaVersion !== 1) return raw;
+  const { trigger, ...rest } = raw;
+  return { ...rest, schemaVersion: 2, triggers: trigger === undefined ? [] : [trigger] };
+}
+
+/** An export file of an older version (flows of schema version 1) as the current version. */
+export function upgradeExportFile(raw: unknown): unknown {
+  if (!isRecord(raw) || raw.version !== 1) return raw;
+  return {
+    ...raw,
+    version: 2,
+    flows: Array.isArray(raw.flows) ? raw.flows.map(upgradeFlow) : raw.flows,
+  };
+}
 
 /** The lanes a block owns, in reading order. */
 export function childLanes(block: Block): (readonly Block[])[] {

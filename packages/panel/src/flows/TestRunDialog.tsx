@@ -73,7 +73,7 @@ export function TestRunDialog({
   const connection = useConnection();
   const toast = useToast();
   const navigate = useNavigate();
-  const trigger = flow.trigger;
+  const trigger = flow.triggers[0];
   const event =
     trigger?.type === 'event' ? catalog.triggers.find((t) => t.id === trigger.event) : undefined;
   const recent = useQuery({

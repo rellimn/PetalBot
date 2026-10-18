@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Block, Flow, Setting, Variable } from '@petalbot/flows';
+import type { Block, Flow, Setting, Trigger, Variable } from '@petalbot/flows';
 import {
   ValidationError,
   defineContract,
@@ -54,13 +54,13 @@ const wait = (seconds: number): Block => ({
   seconds: fixed(seconds),
 });
 
-function flow(trigger: Flow['trigger'], blocks: Block[], extra: Partial<Flow> = {}): Flow {
+function flow(trigger: Trigger, blocks: Block[], extra: Partial<Flow> = {}): Flow {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: id(),
     kind: 'flow',
     name: 'Test flow',
-    trigger,
+    triggers: [trigger],
     inputs: [],
     outputs: [],
     oneAtATime: false,

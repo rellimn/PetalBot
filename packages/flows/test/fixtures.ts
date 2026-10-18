@@ -21,11 +21,11 @@ export const text = (template: string): Setting => ({ kind: 'text', template });
 
 export function flow(overrides: Partial<Flow> = {}): Flow {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: FLOW_ID,
     kind: 'flow',
     name: 'Test',
-    trigger: { type: 'event', event: 'chat.message', major: 4, filter: {} },
+    triggers: [{ type: 'event', event: 'chat.message', major: 4, filter: {} }],
     inputs: [],
     outputs: [],
     oneAtATime: false,

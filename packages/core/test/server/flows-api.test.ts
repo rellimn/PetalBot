@@ -53,7 +53,7 @@ const sendBlock = (text: string, name = 'Send chat message') => ({
 const manualFlow = (blocks: unknown[] = [sendBlock('hi')], name = 'Greet') => ({
   kind: 'flow',
   name,
-  trigger: { type: 'manual' },
+  triggers: [{ type: 'manual' }],
   blocks,
 });
 
@@ -69,7 +69,7 @@ describe('flows API', () => {
     const { flow } = await create(server);
     const read = await json(await server.request(`/api/flows/${flow.id}`));
     expect(read).toMatchObject({
-      flow: { name: 'Greet', schemaVersion: 1 },
+      flow: { name: 'Greet', schemaVersion: 2 },
       enabled: false,
       attention: null,
       problems: [],
@@ -135,7 +135,7 @@ describe('flows API', () => {
     const variableId = (variable.variable as { id: string }).id;
     const edits: [string, string, unknown][] = [
       ['POST', '/api/flows', manualFlow()],
-      ['PUT', `/api/flows/${flow.id}`, { ...manualFlow(), id: flow.id, schemaVersion: 1 }],
+      ['PUT', `/api/flows/${flow.id}`, { ...manualFlow(), id: flow.id, schemaVersion: 2 }],
       ['DELETE', `/api/flows/${flow.id}`, undefined],
       ['PUT', `/api/flows/${flow.id}/enabled`, { enabled: true }],
       ['POST', `/api/flows/${flow.id}/run`, undefined],
@@ -214,7 +214,7 @@ describe('flows API', () => {
     const { flow } = await create(server, {
       kind: 'flow',
       name: 'On change',
-      trigger: { type: 'event', event: 'counter.changed', major: 4, filter: {} },
+      triggers: [{ type: 'event', event: 'counter.changed', major: 4, filter: {} }],
       blocks: [sendBlock('{changed.counter} is {changed.value}')],
     });
     const invalid = await server.request(`/api/flows/${flow.id}/test`, {
@@ -331,7 +331,7 @@ describe('flows API', () => {
         body: { flows: [flow.id], variables: [] },
       }),
     );
-    expect(file).toMatchObject({ format: 'petalbot-flows', version: 1 });
+    expect(file).toMatchObject({ format: 'petalbot-flows', version: 2 });
     expect((file.flows as { id: string }[]).map((f) => f.id).sort()).toEqual(
       [flow.id, sub.flow.id].sort(),
     );
@@ -342,11 +342,11 @@ describe('flows API', () => {
   it('import lists missing references, then creates the flows switched off', async () => {
     const server = await setup();
     const imported = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       id: '01JEEEEEEEEEEEEEEEEEEEEEEE',
       kind: 'flow',
       name: 'Imported',
-      trigger: { type: 'manual' },
+      triggers: [{ type: 'manual' }],
       inputs: [],
       outputs: [],
       oneAtATime: false,
@@ -362,7 +362,7 @@ describe('flows API', () => {
         { ...sendBlock('x'), id: 'tw01', call: { plugin: 'twitch', member: 'shoutout', major: 1 } },
       ],
     };
-    const file = { format: 'petalbot-flows', version: 1, flows: [imported], variables: [] };
+    const file = { format: 'petalbot-flows', version: 2, flows: [imported], variables: [] };
     const first = await json(
       await server.request('/api/flows/import', { method: 'POST', body: { file } }),
     );
@@ -392,13 +392,46 @@ describe('flows API', () => {
     const server = await setup();
     const { flow } = await create(server);
     const existing = await json(await server.request(`/api/flows/${flow.id}`));
-    const file = { format: 'petalbot-flows', version: 1, flows: [existing.flow], variables: [] };
+    const file = { format: 'petalbot-flows', version: 2, flows: [existing.flow], variables: [] };
     const result = await json(
       await server.request('/api/flows/import', { method: 'POST', body: { file } }),
     );
     const created = (result.created as { flows: string[] }).flows;
     expect(created).toHaveLength(1);
     expect(created[0]).not.toBe(flow.id);
+    await server.close();
+  });
+
+  it('imports a version 1 file', async () => {
+    const server = await setup();
+    const old = {
+      schemaVersion: 1,
+      id: '01JEEEEEEEEEEEEEEEEEEEEEEE',
+      kind: 'flow',
+      name: 'Old',
+      trigger: { type: 'manual' },
+      inputs: [],
+      outputs: [],
+      oneAtATime: false,
+      blocks: [sendBlock('hi')],
+    };
+    const file = { format: 'petalbot-flows', version: 1, flows: [old], variables: [] };
+    const result = await json(
+      await server.request('/api/flows/import', { method: 'POST', body: { file } }),
+    );
+    expect(result).toEqual({ created: { flows: [old.id], variables: [] } });
+    const stored = await json(await server.request(`/api/flows/${old.id}`));
+    expect(stored.flow).toMatchObject({ schemaVersion: 2, triggers: [{ type: 'manual' }] });
+    expect(stored.flow).not.toHaveProperty('trigger');
+    await server.close();
+  });
+
+  it('lists the triggers of flows', async () => {
+    const server = await setup();
+    await create(server);
+    const list = await json(await server.request('/api/flows'));
+    expect(list.flows).toMatchObject([{ triggers: [{ type: 'manual' }] }]);
+    expect((list.flows as object[])[0]).not.toHaveProperty('trigger');
     await server.close();
   });
 
@@ -447,7 +480,7 @@ describe('flows API', () => {
   const counterFlow = (filter: Record<string, unknown> = { counter: 'r1' }) => ({
     kind: 'flow',
     name: 'On change',
-    trigger: { type: 'event', event: 'counter.changed', major: 4, filter },
+    triggers: [{ type: 'event', event: 'counter.changed', major: 4, filter }],
     blocks: [],
   });
   const logEvent = (server: TestServer, n: number, payload: unknown, name = 'counter.changed') => {
@@ -535,7 +568,7 @@ describe('flows API', () => {
     const saved = await json(
       await server.request(`/api/flows/${created.flow.id}`, {
         method: 'PUT',
-        body: { ...manualFlow(), name: 'Renamed', schemaVersion: 1 },
+        body: { ...manualFlow(), name: 'Renamed', schemaVersion: 2 },
       }),
     );
     expect(saved.updatedAt).toBeGreaterThan(created.updatedAt);

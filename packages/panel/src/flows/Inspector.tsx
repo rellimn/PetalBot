@@ -462,7 +462,7 @@ function TriggerInspector({
   readonly onChange?: (flow: Flow) => void;
 }) {
   const own = problems.filter((p) => p.blockId === undefined);
-  const trigger = flow.trigger;
+  const trigger = flow.triggers[0];
   const found =
     trigger?.type === 'event'
       ? context.catalog.triggers.find((t) => t.id === trigger.event)
@@ -801,13 +801,13 @@ function TriggerEditor({
       </>
     );
   }
-  const trigger = flow.trigger;
+  const trigger = flow.triggers[0];
   const found =
     trigger?.type === 'event'
       ? context.catalog.triggers.find((t) => t.id === trigger.event)
       : undefined;
   const setTrigger = (next: Trigger) => {
-    onChange({ ...flow, trigger: next });
+    onChange({ ...flow, triggers: [next, ...flow.triggers.slice(1)] });
   };
   return (
     <>

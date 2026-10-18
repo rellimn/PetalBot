@@ -15,7 +15,7 @@ import { modUser, renderApp, reply } from './harness.tsx';
 
 const raidFlow = flow({
   name: 'Raid thanks',
-  trigger: { type: 'event', event: 'stream.raid', major: 2, filter: {} },
+  triggers: [{ type: 'event', event: 'stream.raid', major: 2, filter: {} }],
 });
 
 async function renderList(state: FlowsServer, options: { user?: typeof modUser } = {}) {
@@ -33,7 +33,7 @@ async function renderList(state: FlowsServer, options: { user?: typeof modUser }
       }),
       'POST /api/flows': ({ body }) =>
         reply(201, {
-          flow: { ...(body as object), id: '01JNEW0000000000000000000A', schemaVersion: 1 },
+          flow: { ...(body as object), id: '01JNEW0000000000000000000A', schemaVersion: 2 },
           problems: [],
           updatedAt: 2000,
         }),
@@ -136,7 +136,7 @@ describe('Flows list', () => {
     expect(harness.requests.find((r) => r.method === 'POST')?.body).toEqual({
       kind: 'flow',
       name: 'Raid thanks',
-      trigger: { type: 'event', event: 'stream.raid', major: 2, filter: {} },
+      triggers: [{ type: 'event', event: 'stream.raid', major: 2, filter: {} }],
       blocks: [],
     });
   });

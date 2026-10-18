@@ -71,7 +71,7 @@ export function Canvas(props: CanvasProps) {
 function TriggerRow(props: CanvasProps) {
   const { flow, context, selected, onSelect } = props;
   const isSubflow = flow.kind === 'subflow';
-  const trigger = flow.trigger;
+  const trigger = flow.triggers[0];
   const lines: ReactNode[] = [];
   if (isSubflow) {
     for (const input of flow.inputs) {

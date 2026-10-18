@@ -264,7 +264,9 @@ function FlowView({
             Runs
           </Link>
         ) : null}
-        {canEdit && flow.kind === 'flow' && detail.flow.trigger?.type === 'manual' ? (
+        {canEdit &&
+        flow.kind === 'flow' &&
+        detail.flow.triggers.some((t) => t.type === 'manual') ? (
           <Button
             icon={Play}
             disabled={storedErrors}

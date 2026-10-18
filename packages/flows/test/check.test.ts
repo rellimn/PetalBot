@@ -107,7 +107,7 @@ describe('normalizeFlow', () => {
 
   it('has no default where the trigger has no user', () => {
     const stored = flow({
-      trigger: { type: 'event', event: 'stream.online', major: 2, filter: {} },
+      triggers: [{ type: 'event', event: 'stream.online', major: 2, filter: {} }],
       blocks: [step('to01', 'chat.timeout', { seconds: fixed(60) })],
     });
     expect(errors(stored)).toMatchObject([
@@ -220,12 +220,12 @@ describe('normalizeFlow', () => {
 
   it('checks the trigger and its filter', () => {
     expect(
-      errors(flow({ trigger: { type: 'event', event: 'chat.nope', major: 4, filter: {} } })),
+      errors(flow({ triggers: [{ type: 'event', event: 'chat.nope', major: 4, filter: {} }] })),
     ).toMatchObject([{ message: 'Trigger chat.nope is not offered to flows' }]);
     expect(
       errors(
         flow({
-          trigger: { type: 'event', event: 'counter.changed', major: 4, filter: { value: 1 } },
+          triggers: [{ type: 'event', event: 'counter.changed', major: 4, filter: { value: 1 } }],
         }),
       ),
     ).toMatchObject([{ field: 'value', message: 'Counter changed can not be filtered by value' }]);
@@ -305,7 +305,7 @@ describe('normalizeFlow', () => {
 
   it('checks variable steps', () => {
     const stored = flow({
-      trigger: { type: 'event', event: 'stream.online', major: 2, filter: {} },
+      triggers: [{ type: 'event', event: 'stream.online', major: 2, filter: {} }],
       blocks: [
         { id: 'av01', name: 'Add', type: 'addVariable', variable: HUGS_ID, amount: fixed(1) },
       ],
@@ -326,7 +326,7 @@ describe('normalizeFlow', () => {
         outputs: [{ name: 'total', type: 'number' }],
       }),
     };
-    delete (subflow as { trigger?: unknown }).trigger;
+    subflow.triggers = [];
     const call = (inputs: Record<string, ReturnType<typeof fixed>>): Flow =>
       flow({
         blocks: [
@@ -375,7 +375,7 @@ function raidsId(): string {
 
 describe('references', () => {
   const stored = flow({
-    trigger: { type: 'event', event: 'stream.raid', major: 2, filter: {} },
+    triggers: [{ type: 'event', event: 'stream.raid', major: 2, filter: {} }],
     blocks: [
       step('inc1', 'counter.increment', { counter: fixed('main') }),
       {

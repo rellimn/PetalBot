@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ExportFile, Flow, Variable, walkBlocks, type Block } from '../src/schema.ts';
+import {
+  ExportFile,
+  Flow,
+  Variable,
+  upgradeExportFile,
+  upgradeFlow,
+  walkBlocks,
+  type Block,
+} from '../src/schema.ts';
 import { HUGS_ID, SUBFLOW_ID, fixed, flow, hugs, step, text, value } from './fixtures.ts';
 
 const everyBlock: Block[] = [
@@ -64,15 +72,74 @@ describe('Flow', () => {
       Flow.safeParse(flow({ blocks: [{ id: 'Charge redeemer', name: 'x', type: 'stop' }] }))
         .success,
     ).toBe(false);
-    expect(Flow.safeParse({ ...flow(), schemaVersion: 2 }).success).toBe(false);
+    expect(Flow.safeParse({ ...flow(), schemaVersion: 3 }).success).toBe(false);
   });
 
   it('needs a trigger on flows and none on subflows', () => {
-    const noTrigger: Partial<Flow> = flow();
-    delete noTrigger.trigger;
-    expect(Flow.safeParse(noTrigger).success).toBe(false);
-    expect(Flow.safeParse({ ...flow(), kind: 'subflow' }).success).toBe(false);
+    const noTrigger = flow({ triggers: [] });
+    const refused = Flow.safeParse(noTrigger);
+    expect(refused.success).toBe(false);
+    expect(refused.error?.issues[0]?.path).toEqual(['triggers']);
+    expect(Flow.safeParse({ ...flow(), kind: 'subflow' }).error?.issues[0]?.path).toEqual([
+      'triggers',
+    ]);
     expect(Flow.safeParse({ ...noTrigger, kind: 'subflow' }).success).toBe(true);
+  });
+
+  it('refuses more than 10 triggers', () => {
+    const manual = { type: 'manual' } as const;
+    expect(
+      Flow.safeParse(flow({ triggers: Array.from({ length: 10 }, () => manual) })).success,
+    ).toBe(true);
+    expect(
+      Flow.safeParse(flow({ triggers: Array.from({ length: 11 }, () => manual) })).success,
+    ).toBe(false);
+  });
+
+  it('keeps Only when checks on event and variable triggers', () => {
+    const onlyWhen = {
+      match: 'all' as const,
+      not: false,
+      items: [
+        { left: value('message.text'), op: 'contains' as const, right: text('!hi'), not: false },
+      ],
+    };
+    const stored = flow({
+      triggers: [
+        { type: 'event', event: 'chat.message', major: 4, filter: {}, onlyWhen },
+        { type: 'variable', variable: HUGS_ID, onlyWhen },
+      ],
+    });
+    expect(Flow.parse(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
+  });
+});
+
+describe('upgradeFlow', () => {
+  const v1 = (extra: Record<string, unknown>): Record<string, unknown> => {
+    const old: Record<string, unknown> = { ...flow(), schemaVersion: 1, ...extra };
+    delete old.triggers;
+    return old;
+  };
+
+  it('upgrades a version 1 flow', () => {
+    const trigger = { type: 'event', event: 'chat.message', major: 4, filter: {} };
+    const upgraded = upgradeFlow(v1({ trigger })) as Record<string, unknown>;
+    expect(upgraded.schemaVersion).toBe(2);
+    expect(upgraded.triggers).toEqual([trigger]);
+    expect('trigger' in upgraded).toBe(false);
+    expect(Flow.parse(upgraded)).toEqual(flow());
+  });
+
+  it('upgrades a version 1 subflow to no triggers', () => {
+    const upgraded = upgradeFlow(v1({ kind: 'subflow' })) as Record<string, unknown>;
+    expect(upgraded.triggers).toEqual([]);
+  });
+
+  it('leaves version 2 flows and other values alone', () => {
+    const current = flow();
+    expect(upgradeFlow(current)).toBe(current);
+    expect(upgradeFlow(null)).toBeNull();
+    expect(upgradeFlow('x')).toBe('x');
   });
 });
 
@@ -86,8 +153,24 @@ describe('Variable', () => {
 
 describe('ExportFile', () => {
   it('carries flows and variables', () => {
-    const file = { format: 'petalbot-flows', version: 1, flows: [flow()], variables: [hugs] };
+    const file = { format: 'petalbot-flows', version: 2, flows: [flow()], variables: [hugs] };
     expect(ExportFile.parse(file)).toEqual(file);
+  });
+
+  it('upgrades a version 1 export file', () => {
+    const { triggers, ...rest } = flow();
+    const old = {
+      format: 'petalbot-flows',
+      version: 1,
+      flows: [{ ...rest, schemaVersion: 1, trigger: triggers[0] }],
+      variables: [hugs],
+    };
+    expect(ExportFile.parse(upgradeExportFile(old))).toEqual({
+      format: 'petalbot-flows',
+      version: 2,
+      flows: [flow()],
+      variables: [hugs],
+    });
   });
 });
 

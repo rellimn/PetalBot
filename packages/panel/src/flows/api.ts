@@ -20,7 +20,8 @@ export interface FlowRow {
   readonly name: string;
   readonly enabled: boolean;
   readonly attention: string | null;
-  readonly trigger?: Trigger;
+  /** What starts the flow (empty for subflows). */
+  readonly triggers: readonly Trigger[];
   readonly lastRun?: FlowRunSummary;
   readonly runsToday: number;
   /** Flows calling this subflow. */
@@ -120,8 +121,11 @@ export type ImportResult =
     };
 
 /** What a new flow or a save sends: the flow without the fields the server assigns. */
-export type FlowInput = Omit<Flow, 'id' | 'schemaVersion' | 'inputs' | 'outputs' | 'oneAtATime'> &
-  Partial<Pick<Flow, 'inputs' | 'outputs' | 'oneAtATime'>>;
+export type FlowInput = Omit<
+  Flow,
+  'id' | 'schemaVersion' | 'triggers' | 'inputs' | 'outputs' | 'oneAtATime'
+> &
+  Partial<Pick<Flow, 'triggers' | 'inputs' | 'outputs' | 'oneAtATime'>>;
 
 export type VariableInput = Omit<Variable, 'id' | 'resetOnLive'> & {
   readonly resetOnLive?: boolean;

@@ -93,7 +93,7 @@ export function NewFlowDialog({
       const saved = await createFlow(
         api,
         kind === 'flow'
-          ? { kind, name: trimmed, ...(trigger ? { trigger } : {}), blocks: [] }
+          ? { kind, name: trimmed, triggers: trigger ? [trigger] : [], blocks: [] }
           : { kind, name: trimmed, inputs: [], outputs: [], blocks: [] },
       );
       void queryClient.invalidateQueries({ queryKey: flowsKeys.list });

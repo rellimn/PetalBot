@@ -182,7 +182,7 @@ describe('Test runs', () => {
   });
 
   it('runs a manual flow', async () => {
-    const harness = await openTest(flow({ trigger: { type: 'manual' } }), {
+    const harness = await openTest(flow({ triggers: [{ type: 'manual' }] }), {
       [`POST /api/flows/${FLOW_ID}/run`]: () => ({ runId: RUN_ID }),
     });
     await userEvent.click(screen.getByRole('button', { name: 'Run' }));

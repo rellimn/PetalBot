@@ -8,7 +8,7 @@ Plugins never import it; they mark contract members instead ([guide](../../docs/
 | `types.ts`                  | The flow type language (`text`, `number`, `yesno`, `viewer`, `connection`, `target`, `list`, `object`, `unsupported`) derived from zod schemas, labels, `assignable`. |
 | `catalog.ts`                | `buildCatalog(contracts)`: the triggers, steps and values plugins offer. Served as JSON by `GET /api/flows/catalog`.                                                  |
 | `template.ts`, `formats.ts` | The template parser, printer and renderer.                                                                                                                            |
-| `schema.ts`                 | Stored flows (schema version 1), variables and the export file.                                                                                                       |
+| `schema.ts`                 | Stored flows (schema version 2: a list of `triggers`), variables and the export file; `upgradeFlow` reads older versions.                                             |
 | `check.ts`                  | `normalizeFlow`: problems, default bindings, step and variable names -> ids.                                                                                          |
 | `references.ts`             | What a flow refers to outside itself, for import and re-binding.                                                                                                      |
 

@@ -1,4 +1,4 @@
-import { Flow } from '@petalbot/flows';
+import { Flow, upgradeFlow } from '@petalbot/flows';
 import type { Sqlite } from '../storage/database.ts';
 
 const SCHEMA = `
@@ -42,6 +42,7 @@ export class FlowStore {
 
   constructor(sqlite: Sqlite, clock: { readonly now?: () => number } = {}) {
     sqlite.exec(SCHEMA);
+    migrate(sqlite);
     this.#now = clock.now ?? Date.now;
     this.#list = sqlite.prepare<[], FlowRow>(`SELECT ${COLUMNS} FROM petalbot_flows ORDER BY id`);
     this.#get = sqlite.prepare<[string], FlowRow>(
@@ -96,10 +97,27 @@ export class FlowStore {
   }
 }
 
+/** Rewrites rows stored with an older schema version in the current one; idempotent. */
+function migrate(sqlite: Sqlite): void {
+  const rows = sqlite
+    .prepare<[], { id: string; definition: string }>('SELECT id, definition FROM petalbot_flows')
+    .all();
+  const update = sqlite.prepare<[string, string]>(
+    'UPDATE petalbot_flows SET definition = ? WHERE id = ?',
+  );
+  sqlite.transaction(() => {
+    for (const row of rows) {
+      const stored: unknown = JSON.parse(row.definition);
+      const upgraded = upgradeFlow(stored);
+      if (upgraded !== stored) update.run(JSON.stringify(upgraded), row.id);
+    }
+  })();
+}
+
 function toStored(row: FlowRow): StoredFlow {
   return {
     // Parsed again: defaults of newer schema fields apply to rows stored before them.
-    flow: Flow.parse(JSON.parse(row.definition)),
+    flow: Flow.parse(upgradeFlow(JSON.parse(row.definition))),
     enabled: row.enabled === 1,
     attention: row.attention,
     updatedAt: row.updated_at,

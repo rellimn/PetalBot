@@ -56,9 +56,10 @@ export function contextOf(catalog: Catalog, list: FlowList): FlowContext {
     flows: list.flows
       .filter((row) => row.kind === 'subflow')
       .map((row) => ({
-        schemaVersion: 1,
+        schemaVersion: 2,
         id: row.id,
         kind: 'subflow',
+        triggers: [],
         name: row.name,
         inputs: [...row.inputs],
         outputs: [...row.outputs],
@@ -265,8 +266,8 @@ export function valueTree(
         ),
       });
     }
-  } else if (flow.trigger?.type === 'event' && roots.payload) {
-    const trigger = flow.trigger;
+  } else if (flow.triggers[0]?.type === 'event' && roots.payload) {
+    const trigger = flow.triggers[0];
     const label = context.catalog.triggers.find((t) => t.id === trigger.event)?.label;
     groups.push({
       label: `Trigger: ${label ?? trigger.event}`,
@@ -276,7 +277,7 @@ export function valueTree(
         }),
       ],
     });
-  } else if (flow.trigger?.type === 'variable') {
+  } else if (flow.triggers[0]?.type === 'variable') {
     groups.push({
       label: 'Change',
       nodes: [...roots.types].map(([name, type]) => nodeOf(name, name, type, false)),

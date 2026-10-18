@@ -1,4 +1,4 @@
-import type { RunStatus } from '@petalbot/flows';
+import { upgradeFlow, type RunStatus } from '@petalbot/flows';
 import type { Sqlite } from '../storage/database.ts';
 
 const SCHEMA = `
@@ -108,7 +108,7 @@ export class RunStore {
       ? undefined
       : {
           ...toSummary(row),
-          record: row.record === null ? null : (JSON.parse(row.record) as unknown),
+          record: row.record === null ? null : upgradeRecord(JSON.parse(row.record)),
         };
   }
 
@@ -158,6 +158,12 @@ export class RunStore {
   deleteFlow(flowId: string): void {
     this.#sqlite.prepare<[string]>('DELETE FROM petalbot_flow_runs WHERE flow_id = ?').run(flowId);
   }
+}
+
+/** Records keep the flow version that ran; older ones are shown in the current schema. */
+function upgradeRecord(record: unknown): unknown {
+  if (typeof record !== 'object' || record === null || !('flow' in record)) return record;
+  return { ...record, flow: upgradeFlow(record.flow) };
 }
 
 function toSummary(row: RunRow): RunSummary {
