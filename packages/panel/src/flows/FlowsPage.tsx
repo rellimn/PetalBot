@@ -28,7 +28,7 @@ import { useFlowsLive } from './live.ts';
 import { NewFlowDialog } from './NewFlowDialog.tsx';
 import { useCanEditFlows, useFlowSettings } from './rights.ts';
 import { ExportDialog, ImportDialog } from './TransferDialogs.tsx';
-import { triggerLabel } from './values.ts';
+import { triggersLabel } from './values.ts';
 import styles from './flows.module.css';
 
 const RUN_LABELS: Readonly<Record<FlowRunSummary['status'], string>> = {
@@ -241,7 +241,7 @@ function FlowTables({
                 <FlowRowView
                   key={row.id}
                   row={row}
-                  trigger={triggerLabel(row.triggers[0], catalog, list.variables)}
+                  trigger={triggersLabel(row.triggers, catalog, list.variables, 2)}
                   canEdit={canEdit}
                 />
               ))}
@@ -362,7 +362,14 @@ function FlowRowView({
           <span className={styles.muted}>Never</span>
         )}
       </td>
-      <td>{row.runsToday}</td>
+      <td>
+        <span className={styles.today}>
+          {row.runsToday}
+          {row.skippedToday > 0 ? (
+            <span className={styles.muted}>skipped today: {row.skippedToday}</span>
+          ) : null}
+        </span>
+      </td>
       <td className={styles.actions}>
         <Link to="/flows/$flowId" params={{ flowId: row.id }} className={styles.open}>
           Open

@@ -23,6 +23,7 @@ import {
   typeLabel,
   valueTree,
   type Fits,
+  type ValueGroup,
 } from './values.ts';
 import styles from './flows.module.css';
 
@@ -39,6 +40,8 @@ export interface SettingFieldProps {
   readonly blockId: string | undefined;
   /** Which values the picker offers; the field's type by default. */
   readonly fits?: Fits;
+  /** The values offered instead of the block's (an "Only when" offers its trigger's). */
+  readonly tree?: readonly ValueGroup[];
 }
 
 /** Free text: a template. Choices, numbers and such: a fixed value. The rest: values only. */
@@ -117,9 +120,10 @@ function ValueEditor({
   context,
   blockId,
   fits,
+  tree,
 }: SettingFieldProps) {
   const display = (expr: string) => displayExpr(expr, flow, context);
-  const groups = valueTree(flow, context, blockId);
+  const groups = tree ?? valueTree(flow, context, blockId);
   const current = setting?.kind === 'value' ? setting : undefined;
   return (
     <div className={styles.valueEditor}>
@@ -171,7 +175,15 @@ function ValueEditor({
   );
 }
 
-function TemplateEditor({ name, setting, onChange, flow, context, blockId }: SettingFieldProps) {
+function TemplateEditor({
+  name,
+  setting,
+  onChange,
+  flow,
+  context,
+  blockId,
+  tree,
+}: SettingFieldProps) {
   const api = useApi();
   const stored = setting?.kind === 'text' ? setting.template : '';
   // Typed text stays as typed (the checker reformats it); a change from elsewhere replaces it.
@@ -215,7 +227,7 @@ function TemplateEditor({ name, setting, onChange, flow, context, blockId }: Set
       />
       <div className={styles.inline}>
         <ValuePicker
-          groups={valueTree(flow, context, blockId)}
+          groups={tree ?? valueTree(flow, context, blockId)}
           type={{ kind: 'text' }}
           display={(expr) => displayExpr(expr, flow, context)}
           onPick={(expr) => {

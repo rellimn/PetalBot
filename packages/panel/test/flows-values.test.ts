@@ -7,6 +7,8 @@ import {
   isFolded,
   shortcutFor,
   templateParts,
+  triggerValueTree,
+  triggersLabel,
   typeLabel,
   valueTree,
   type ValueGroup,
@@ -178,5 +180,43 @@ describe('value tree', () => {
     const groups = valueTree(thank, context, 'rep1');
     expect(groups[0]?.label).toBe('Inputs');
     expect(groups[0]?.nodes.map((n) => n.expr)).toEqual(['amount']);
+  });
+});
+
+describe('several triggers', () => {
+  const chat = { type: 'event', event: 'chat.message', major: 4, filter: {} } as const;
+  const raid = { type: 'event', event: 'stream.raid', major: 2, filter: {} } as const;
+  const both = flow({ triggers: [chat, raid] });
+
+  it('labels a trigger list', () => {
+    const triggers = [raid, chat, { type: 'manual' } as const];
+    expect(triggersLabel(triggers, catalog, [])).toBe('Raid, or Chat message, or Manually');
+    expect(triggersLabel(triggers, catalog, [], 2)).toBe('Raid, or Chat message +1');
+    expect(triggersLabel([raid], catalog, [], 2)).toBe('Raid');
+  });
+
+  it('groups the values of two triggers', () => {
+    const groups = valueTree(both, context, undefined);
+    const labels = groups.map((g) => g.label);
+    expect(labels).toEqual(
+      expect.arrayContaining(['Shortcuts', 'Trigger: Chat message', 'Trigger: Raid', 'Trigger']),
+    );
+    expect(find(groups, 'message')?.optional).toBe(true);
+    expect(find(groups, 'connection')?.note).toBe('from the trigger that fired');
+    expect(find(groups, 'user')?.optional).toBe(true);
+    expect(find(groups, 'trigger.entry')).toBeTruthy();
+    expect(shortcutFor('message.user', both, context)).toBe('message.user');
+  });
+
+  it('hides the trigger root with one trigger', () => {
+    expect(valueTree(flow(), context, undefined).map((g) => g.label)).not.toContain('Trigger');
+  });
+
+  it("offers Only when the entry's values and variables only", () => {
+    const groups = triggerValueTree(both, context, 1);
+    expect(groups.map((g) => g.label)).toEqual(['Trigger: Raid', 'Variables']);
+    expect(find(groups, 'raid')?.optional).toBe(false);
+    expect(find(groups, `vars.#${hugs.id}`)).toBeUndefined();
+    expect(find(groups, `vars.#${raids.id}`)).toBeTruthy();
   });
 });

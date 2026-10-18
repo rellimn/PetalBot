@@ -8,6 +8,8 @@ import {
   printExpr,
   printTemplate,
   rootsOf,
+  rootsOfTrigger,
+  TRIGGER_ROOT,
   variableType,
   walkBlocks,
   type Block,
@@ -18,6 +20,7 @@ import {
   type FlowContext,
   type FlowField,
   type FlowType,
+  type Roots,
   type Setting,
   type Trigger,
   type Variable,
@@ -44,6 +47,18 @@ export function triggerLabel(
       return `vars.${name} changed`;
     }
   }
+}
+
+/** A flow's triggers as one label: "Raid, or Chat message"; with `limit`, then "+N". */
+export function triggersLabel(
+  triggers: readonly Trigger[],
+  catalog: Catalog | undefined,
+  variables: readonly Pick<Variable, 'id' | 'name'>[],
+  limit?: number,
+): string {
+  const labels = triggers.map((trigger) => triggerLabel(trigger, catalog, variables));
+  if (limit === undefined || labels.length <= limit) return labels.join(', or ');
+  return `${labels.slice(0, limit).join(', or ')} +${String(labels.length - limit)}`;
 }
 
 /**
@@ -113,12 +128,12 @@ function nodeOf(
   };
 }
 
-/** The paths the shortcuts `user` and `connection` stand for in this flow. */
+/** The paths the shortcuts `user` and `connection` stand for in this flow (one trigger only). */
 function shortcutTargets(flow: Flow, context: FlowContext): Map<string, string> {
   const roots = rootsOf(flow, context);
   const targets = new Map<string, string>();
   const payload = roots.payload;
-  if (payload === undefined) return targets;
+  if (payload === undefined || flow.triggers.length !== 1) return targets;
   const fields = fieldsOfType(payload.type);
   if (roots.types.has('user') && fields.user?.type.kind === 'viewer') {
     targets.set('user', `${payload.root}.user`);
@@ -183,7 +198,8 @@ export function settingType(
   setting: Setting,
   flow: Flow,
   context: FlowContext,
-  blockId: string,
+  blockId: string | undefined,
+  tree?: readonly ValueGroup[],
 ): FlowType | undefined {
   if (setting.kind === 'text') return { kind: 'text' };
   if (setting.kind === 'fixed') {
@@ -205,7 +221,7 @@ export function settingType(
   const parsed = parseExpr(setting.expr);
   if (!parsed.ok || parsed.expr.kind !== 'path') return undefined;
   const path = parsed.expr.path.join('.');
-  return findNode(valueTree(flow, context, blockId), path)?.type;
+  return findNode(tree ?? valueTree(flow, context, blockId), path)?.type;
 }
 
 function findNode(groups: readonly ValueGroup[], expr: string): ValueNode | undefined {
@@ -255,6 +271,18 @@ export function valueTree(
         }),
       ),
     });
+  } else if (flow.kind === 'flow' && flow.triggers.length > 1) {
+    const shortcuts = SHORTCUTS.flatMap((name) => {
+      const type = roots.types.get(name);
+      return type === undefined
+        ? []
+        : [
+            nodeOf(name, name, type, roots.optional.has(name), {
+              note: 'from the trigger that fired',
+            }),
+          ];
+    });
+    if (shortcuts.length > 0) groups.push({ label: 'Shortcuts', nodes: shortcuts });
   }
 
   if (flow.kind === 'subflow') {
@@ -266,22 +294,18 @@ export function valueTree(
         ),
       });
     }
-  } else if (flow.triggers[0]?.type === 'event' && roots.payload) {
-    const trigger = flow.triggers[0];
-    const label = context.catalog.triggers.find((t) => t.id === trigger.event)?.label;
-    groups.push({
-      label: `Trigger: ${label ?? trigger.event}`,
-      nodes: [
-        nodeOf(roots.payload.root, roots.payload.root, roots.payload.type, false, {
-          ...(label === undefined ? {} : { typeName: label }),
-        }),
-      ],
-    });
-  } else if (flow.triggers[0]?.type === 'variable') {
-    groups.push({
-      label: 'Change',
-      nodes: [...roots.types].map(([name, type]) => nodeOf(name, name, type, false)),
-    });
+  } else {
+    const seen = new Set<string>();
+    for (const trigger of flow.triggers) {
+      const group = triggerGroup(trigger, context, roots, flow.triggers.length === 1);
+      if (group === undefined || seen.has(group.label)) continue;
+      seen.add(group.label);
+      groups.push(group);
+    }
+    const which = roots.types.get(TRIGGER_ROOT);
+    if (flow.triggers.length > 1 && which !== undefined) {
+      groups.push({ label: 'Trigger', nodes: [nodeOf(TRIGGER_ROOT, TRIGGER_ROOT, which, false)] });
+    }
   }
 
   if (blockId !== undefined) {
@@ -321,6 +345,79 @@ export function valueTree(
 
   const variables = context.variables.filter(
     (variable) => variable.scope === 'global' || roots.types.has('user'),
+  );
+  if (variables.length > 0) {
+    groups.push({
+      label: 'Variables',
+      nodes: variables.map((variable) =>
+        nodeOf(`vars.#${variable.id}`, variable.name, variableType(variable.type), false, {
+          ...(variable.scope === 'viewer' ? { note: 'per viewer: for user' } : {}),
+        }),
+      ),
+    });
+  }
+  return groups;
+}
+
+const SHORTCUTS = ['user', 'connection'] as const;
+
+/**
+ * The group of one trigger's own values: `Trigger: <label>` with its root (optional unless every
+ * trigger gives it), or `Change` for variable triggers.
+ */
+function triggerGroup(
+  trigger: Trigger,
+  context: FlowContext,
+  roots: Roots,
+  only: boolean,
+): ValueGroup | undefined {
+  const own = rootsOfTrigger(trigger, context);
+  if (trigger.type === 'event' && own.payload) {
+    const { root } = own.payload;
+    const label = context.catalog.triggers.find((t) => t.id === trigger.event)?.label;
+    return {
+      label: `Trigger: ${label ?? trigger.event}`,
+      nodes: [
+        nodeOf(root, root, roots.types.get(root) ?? own.payload.type, roots.optional.has(root), {
+          ...(label === undefined ? {} : { typeName: label }),
+        }),
+      ],
+    };
+  }
+  if (trigger.type === 'variable') {
+    const names = [...own.types.keys()].filter((name) => only || name === 'change');
+    return {
+      label: 'Change',
+      nodes: names.map((name) =>
+        nodeOf(
+          name,
+          name,
+          roots.types.get(name) ?? { kind: 'unsupported', why: '' },
+          roots.optional.has(name),
+        ),
+      ),
+    };
+  }
+  return undefined;
+}
+
+/**
+ * What an "Only when" of trigger `index` can use: that trigger's own values (as it gives them,
+ * nothing optional) and the variables.
+ */
+export function triggerValueTree(flow: Flow, context: FlowContext, index: number): ValueGroup[] {
+  const trigger = flow.triggers[index];
+  if (trigger === undefined) return [];
+  const own = rootsOfTrigger(trigger, context);
+  const groups: ValueGroup[] = [];
+  const label =
+    trigger.type === 'event'
+      ? `Trigger: ${context.catalog.triggers.find((t) => t.id === trigger.event)?.label ?? trigger.event}`
+      : 'Change';
+  const nodes = [...own.types].map(([name, type]) => nodeOf(name, name, type, false));
+  if (nodes.length > 0) groups.push({ label, nodes });
+  const variables = context.variables.filter(
+    (variable) => variable.scope === 'global' || own.types.has('user'),
   );
   if (variables.length > 0) {
     groups.push({

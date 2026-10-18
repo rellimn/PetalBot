@@ -178,6 +178,57 @@ describe('Adding and editing blocks', () => {
     expect(reply?.querySelector('[data-severity="error"]')).not.toBeNull();
   });
 
+  it('adds and removes a trigger', async () => {
+    await edit(flow());
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^Chat message/ }));
+    await userEvent.selectOptions(
+      within(side()).getByRole('combobox', { name: 'Add trigger' }),
+      'event:stream.raid',
+    );
+    expect(within(canvas()).getByRole('button', { name: /^Chat message, or Raid/ })).toBeTruthy();
+    expect(readDraft(FLOW_ID)?.flow.triggers).toHaveLength(2);
+    await userEvent.click(within(canvas()).getByRole('button', { name: 'Trigger 2: Raid' }));
+    await userEvent.click(within(side()).getByRole('button', { name: 'Remove trigger' }));
+    expect(readDraft(FLOW_ID)?.flow.triggers).toEqual([
+      { type: 'event', event: 'chat.message', major: 4, filter: {} },
+    ]);
+    expect(within(side()).queryByRole('button', { name: 'Remove trigger' })).toBeNull();
+  });
+
+  it('edits Only when', async () => {
+    await edit(flow());
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^Chat message/ }));
+    const onlyWhen = within(side()).getByRole('region', { name: 'Only when' });
+    await userEvent.click(within(onlyWhen).getByRole('button', { name: 'Add check' }));
+    const check = within(onlyWhen).getByRole('group', { name: 'Check 1' });
+    await userEvent.click(within(check).getByRole('button', { name: 'Check 1: choose a value' }));
+    const picker = await screen.findByRole('dialog', { name: 'Values' });
+    expect(within(picker).queryByRole('region', { name: 'stream' })).toBeNull();
+    expect(within(picker).queryByRole('region', { name: 'Steps' })).toBeNull();
+    await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
+    await userEvent.click(within(picker).getByRole('button', { name: /^text text/ }));
+    await userEvent.selectOptions(
+      within(check).getByRole('combobox', { name: 'Operator' }),
+      'contains',
+    );
+    await userEvent.type(within(check).getByRole('textbox', { name: 'compare with' }), '!hi');
+    await waitFor(() => {
+      const trigger = readDraft(FLOW_ID)?.flow.triggers[0];
+      expect(trigger?.type === 'event' && trigger.onlyWhen).toEqual({
+        match: 'all',
+        not: false,
+        items: [
+          {
+            left: { kind: 'value', expr: 'message.text', ifMissing: 'stop' },
+            op: 'contains',
+            right: { kind: 'text', template: '!hi' },
+            not: false,
+          },
+        ],
+      });
+    });
+  });
+
   it('edits subflow inputs', async () => {
     await edit(subflow());
     await userEvent.click(within(canvas()).getByRole('button', { name: /^Inputs/ }));

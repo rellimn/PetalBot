@@ -100,6 +100,7 @@ export function rowOf(stored: Flow, overrides: Partial<FlowRow> = {}): FlowRow {
     attention: null,
     triggers: stored.triggers,
     runsToday: 0,
+    skippedToday: 0,
     usedBy: [],
     inputs: stored.inputs,
     outputs: stored.outputs,

@@ -951,3 +951,29 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.today {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
+}
+
+.entry {
+  justify-self: start;
+  padding: 0 var(--pb-space-2);
+  border: 1px solid var(--pb-border);
+  border-radius: var(--pb-radius-sm);
+  background: var(--pb-surface-1);
+  color: var(--pb-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.entry[aria-pressed='true'] {
+  border-color: var(--pb-accent);
+}
+
+.onlyWhen {
+  display: grid;
+  gap: var(--pb-space-1);
+}

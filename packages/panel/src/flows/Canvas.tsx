@@ -11,11 +11,12 @@ import {
   type Operator,
   type Problem,
   type Setting,
+  type Trigger,
 } from '@petalbot/flows';
 import { useChoices } from '@petalbot/ui-sdk/host';
 import type { TraceEntry } from './api.ts';
 import type { LaneRef } from './blocks.ts';
-import { displayExpr, isFolded, templateParts, triggerLabel } from './values.ts';
+import { displayExpr, isFolded, templateParts, triggerLabel, triggersLabel } from './values.ts';
 import styles from './flows.module.css';
 
 export const OPERATOR_LABELS: Readonly<Record<Operator, string>> = {
@@ -71,7 +72,6 @@ export function Canvas(props: CanvasProps) {
 function TriggerRow(props: CanvasProps) {
   const { flow, context, selected, onSelect } = props;
   const isSubflow = flow.kind === 'subflow';
-  const trigger = flow.triggers[0];
   const lines: ReactNode[] = [];
   if (isSubflow) {
     for (const input of flow.inputs) {
@@ -88,15 +88,27 @@ function TriggerRow(props: CanvasProps) {
         </Line>,
       );
     }
-  } else if (trigger?.type === 'event') {
-    const found = context.catalog.triggers.find((t) => t.id === trigger.event);
-    for (const [key, fixed] of Object.entries(trigger.filter)) {
-      lines.push(
-        <Line key={key} name={key}>
-          <FixedValue value={fixed} type={found?.filter[key]?.type} />
-        </Line>,
-      );
-    }
+  } else {
+    const several = flow.triggers.length > 1;
+    flow.triggers.forEach((entry, index) => {
+      const id = `trigger:${String(index)}`;
+      const label = triggerLabel(entry, context.catalog, context.variables);
+      if (several) {
+        lines.push(
+          <button
+            key={id}
+            type="button"
+            className={styles.entry}
+            aria-label={`Trigger ${String(index + 1)}: ${label}`}
+            aria-pressed={selected === id}
+            onClick={() => onSelect?.(id)}
+          >
+            {label}
+          </button>,
+        );
+      }
+      lines.push(...entryLines(entry, index, flow, context));
+    });
   }
   if (!isSubflow && flow.oneAtATime) {
     lines.push(<Line key="one" name="one at a time" />);
@@ -111,7 +123,7 @@ function TriggerRow(props: CanvasProps) {
         onClick={() => onSelect?.('trigger')}
       >
         <span className={styles.rowName}>
-          {isSubflow ? 'Inputs' : triggerLabel(trigger, context.catalog, context.variables)}
+          {isSubflow ? 'Inputs' : triggersLabel(flow.triggers, context.catalog, context.variables)}
         </span>
         <span className={styles.rowPlugin}>{isSubflow ? 'subflow' : 'starts when'}</span>
       </button>
@@ -119,6 +131,37 @@ function TriggerRow(props: CanvasProps) {
       {props.start === undefined ? null : <div className={styles.traceDetail}>{props.start}</div>}
     </div>
   );
+}
+
+/** A trigger's filter values and "Only when" checks, as lines under the trigger. */
+function entryLines(
+  trigger: Trigger,
+  index: number,
+  flow: Flow,
+  context: FlowContext,
+): ReactNode[] {
+  const lines: ReactNode[] = [];
+  if (trigger.type === 'event') {
+    const found = context.catalog.triggers.find((t) => t.id === trigger.event);
+    for (const [key, fixed] of Object.entries(trigger.filter)) {
+      lines.push(
+        <Line key={`${String(index)}:${key}`} name={key}>
+          <FixedValue value={fixed} type={found?.filter[key]?.type} />
+        </Line>,
+      );
+    }
+  }
+  if ((trigger.type === 'event' || trigger.type === 'variable') && trigger.onlyWhen) {
+    if (trigger.onlyWhen.items.length > 0) {
+      lines.push(
+        <div key={`${String(index)}:only`} className={styles.onlyWhen}>
+          <span className={styles.lineKey}>only when</span>
+          <ConditionLines condition={trigger.onlyWhen} flow={flow} context={context} />
+        </div>,
+      );
+    }
+  }
+  return lines;
 }
 
 function Lane({
@@ -426,7 +469,7 @@ function BlockLines({
 
 const isCheck = (item: Check | Condition): item is Check => 'op' in item;
 
-function ConditionLines({
+export function ConditionLines({
   condition,
   flow,
   context,

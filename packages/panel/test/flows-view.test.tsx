@@ -52,6 +52,38 @@ describe('Flow page, read-only', () => {
     expect(replyRow.textContent).not.toContain('to:');
   });
 
+  it('shows every trigger and selects one', async () => {
+    const raid = { type: 'event', event: 'stream.raid', major: 2, filter: {} } as const;
+    const chat = {
+      type: 'event',
+      event: 'chat.message',
+      major: 4,
+      filter: {},
+      onlyWhen: {
+        match: 'all',
+        not: false,
+        items: [
+          {
+            left: { kind: 'value', expr: 'message.text', ifMissing: 'stop' },
+            op: 'contains',
+            right: text('!hi'),
+            not: false,
+          },
+        ],
+      },
+    } as const;
+    await renderFlow(flow({ triggers: [raid, chat] }));
+    const canvas = screen.getByRole('group', { name: 'Flow' });
+    expect(within(canvas).getByRole('button', { name: /^Raid, or Chat message/ })).toBeTruthy();
+    await userEvent.click(within(canvas).getByRole('button', { name: 'Trigger 2: Chat message' }));
+    const side = screen.getByRole('complementary', { name: 'Selected step' });
+    expect(within(side).getByRole('heading', { name: 'Chat message' })).toBeTruthy();
+    const onlyWhen = within(side).getByRole('region', { name: 'Only when' });
+    expect(onlyWhen.textContent).toContain('message.text');
+    expect(onlyWhen.textContent).toContain('contains');
+    expect(within(side).queryByRole('button', { name: 'Remove trigger' })).toBeNull();
+  });
+
   it('shows failure handling on the row', async () => {
     const continuing = step(
       'snd1',

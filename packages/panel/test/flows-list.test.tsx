@@ -57,6 +57,21 @@ describe('Flows list', () => {
     expect(within(row).getByText('3')).toBeTruthy();
   });
 
+  it('shows skipped today and several triggers', async () => {
+    const both = {
+      ...raidFlow,
+      triggers: [
+        ...raidFlow.triggers,
+        { type: 'manual' as const },
+        { type: 'schedule' as const, everyMinutes: 5, onlyWhileLive: false },
+      ],
+    };
+    await renderList(server({ flows: [both], rows: { [FLOW_ID]: { skippedToday: 4 } } }));
+    const row = await screen.findByRole('row', { name: /Raid thanks/ });
+    expect(within(row).getByText('Raid, or Manually +1')).toBeTruthy();
+    expect(within(row).getByText('skipped today: 4')).toBeTruthy();
+  });
+
   it('opens a flow from its Open button', async () => {
     const harness = await renderList(server({ flows: [raidFlow] }));
     const row = await screen.findByRole('row', { name: /Raid thanks/ });

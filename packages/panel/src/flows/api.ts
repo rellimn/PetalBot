@@ -24,6 +24,8 @@ export interface FlowRow {
   readonly triggers: readonly Trigger[];
   readonly lastRun?: FlowRunSummary;
   readonly runsToday: number;
+  /** Events a trigger's "Only when" skipped today. */
+  readonly skippedToday: number;
   /** Flows calling this subflow. */
   readonly usedBy: readonly string[];
   /** A subflow's inputs and outputs (empty for flows). */

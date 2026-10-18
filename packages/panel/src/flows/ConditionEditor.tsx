@@ -14,13 +14,16 @@ import { Button, IconButton, Input, Select } from '@petalbot/ui-sdk';
 import { OPERATOR_LABELS } from './Canvas.tsx';
 import { SettingField } from './SettingField.tsx';
 import { ValuePicker } from './ValuePicker.tsx';
-import { displayExpr, settingType, shortcutFor, valueTree } from './values.ts';
+import { displayExpr, settingType, shortcutFor, valueTree, type ValueGroup } from './values.ts';
 import styles from './flows.module.css';
 
 interface EditorProps {
   readonly flow: Flow;
   readonly context: FlowContext;
-  readonly blockId: string;
+  /** The If block; undefined for a trigger's "Only when". */
+  readonly blockId: string | undefined;
+  /** The values offered instead of the block's (an "Only when" offers its trigger's). */
+  readonly tree?: readonly ValueGroup[];
 }
 
 const isCheck = (item: Check | Condition): item is Check => 'op' in item;
@@ -62,7 +65,10 @@ export function ConditionEditor({
     );
     onChange({ ...condition, items });
   };
-  const firstRoot = [...rootsOf(props.flow, props.context).types.keys()][0];
+  const firstRoot =
+    props.tree === undefined
+      ? [...rootsOf(props.flow, props.context).types.keys()][0]
+      : props.tree[0]?.nodes[0]?.expr;
   const newCheck = (): Check =>
     firstRoot === undefined
       ? { left: { kind: 'fixed', value: '' }, op: 'isSet', not: false }
@@ -150,12 +156,13 @@ function CheckEditor({
   flow,
   context,
   blockId,
+  tree,
 }: EditorProps & {
   readonly name: string;
   readonly check: Check;
   readonly onChange: (check: Check | undefined) => void;
 }) {
-  const left = settingType(check.left, flow, context, blockId);
+  const left = settingType(check.left, flow, context, blockId, tree);
   const operators = OPERATORS_BY_KIND[left?.kind ?? 'text'] ?? ['isSet'];
   const display = (expr: string) => displayExpr(expr, flow, context);
   const withOp = (op: Operator, not: boolean, leftType = left): Check => {
@@ -168,7 +175,7 @@ function CheckEditor({
     <div className={styles.check} role="group" aria-label={name}>
       <div className={styles.checkRow}>
         <ValuePicker
-          groups={valueTree(flow, context, blockId)}
+          groups={tree ?? valueTree(flow, context, blockId)}
           type={() => true}
           display={display}
           onPick={(expr) => {
@@ -177,7 +184,7 @@ function CheckEditor({
               expr: shortcutFor(expr, flow, context),
               ifMissing: 'stop',
             };
-            const type = settingType(picked, flow, context, blockId);
+            const type = settingType(picked, flow, context, blockId, tree);
             const allowed = OPERATORS_BY_KIND[type?.kind ?? 'text'] ?? ['isSet'];
             const op = allowed.includes(check.op) ? check.op : (allowed[0] ?? 'isSet');
             const next = { ...withOp(op, check.not, type), left: picked };
@@ -246,6 +253,7 @@ function CheckEditor({
           flow={flow}
           context={context}
           blockId={blockId}
+          {...(tree === undefined ? {} : { tree })}
           onChange={(right) => {
             if (right !== undefined) {
               onChange({ ...check, right });
