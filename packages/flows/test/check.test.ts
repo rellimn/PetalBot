@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeFlow, rootsOf, type FlowContext } from '../src/check.ts';
+import {
+  describeCheck,
+  firstFailing,
+  normalizeFlow,
+  rootsOf,
+  type FlowContext,
+} from '../src/check.ts';
 import { referencesOf, rewriteReferences } from '../src/references.ts';
-import type { Block, Flow } from '../src/schema.ts';
+import type { Block, Check, Condition, Flow } from '../src/schema.ts';
 import {
   HUGS_ID,
   SUBFLOW_ID,
@@ -400,6 +406,32 @@ describe('references', () => {
     ]);
   });
 
+  it('lists and rewrites variables used in Only when', () => {
+    const watched = flow({
+      triggers: [
+        {
+          type: 'event',
+          event: 'chat.message',
+          major: 4,
+          filter: {},
+          onlyWhen: {
+            match: 'all',
+            not: false,
+            items: [
+              { left: value(`vars.#${HUGS_ID}`), op: 'atLeast', right: fixed(1), not: false },
+            ],
+          },
+        },
+      ],
+    });
+    expect(referencesOf(watched, catalog).map((ref) => ref.key)).toContain(`variable:${HUGS_ID}`);
+    const rewritten = rewriteReferences(watched, { [`variable:${HUGS_ID}`]: raidsId() }, catalog);
+    const trigger = rewritten.triggers[0];
+    expect(trigger?.type === 'event' && trigger.onlyWhen?.items[0]).toMatchObject({
+      left: value(`vars.#${raidsId()}`),
+    });
+  });
+
   it('rewrites references by key', () => {
     const rewritten = rewriteReferences(
       stored,
@@ -490,5 +522,71 @@ describe('several triggers', () => {
     expect(errors(flow({ triggers: [chat, counter] }))).toMatchObject([
       { field: 'triggers.1.filter.value', message: 'Counter changed can not be filtered by value' },
     ]);
+  });
+});
+
+describe('Only when', () => {
+  const chat = { type: 'event', event: 'chat.message', major: 4, filter: {} } as const;
+  const check = (left: string, op: Check['op'], right?: Check['right']): Check => ({
+    left: value(left),
+    op,
+    ...(right === undefined ? {} : { right }),
+    not: false,
+  });
+  const all = (...items: Check[]): Condition => ({ match: 'all', not: false, items });
+
+  it("checks Only when against the entry's own values", () => {
+    const raid = {
+      type: 'event',
+      event: 'stream.raid',
+      major: 2,
+      filter: {},
+      onlyWhen: all(
+        check('raid.viewers', 'atLeast', fixed(10)),
+        check('vars.raids', 'atLeast', fixed(1)),
+      ),
+    } as const;
+    const result = normalizeFlow(flow({ triggers: [raid, chat] }), context);
+    expect(result.problems).toEqual([]);
+    const stored = result.flow.triggers[0];
+    expect(stored?.type === 'event' && stored.onlyWhen?.items[1]).toMatchObject({
+      left: value(`vars.#${raids.id}`),
+    });
+  });
+
+  it('refuses plugin values and steps in Only when', () => {
+    const live = { ...chat, onlyWhen: all(check('stream.isLive', 'isTrue')) };
+    expect(errors(flow({ triggers: [live] }))).toMatchObject([
+      {
+        field: 'triggers.0.onlyWhen.0.left',
+        message: "Only when can use the trigger's values and variables",
+      },
+    ]);
+  });
+
+  it('reports unknown values in Only when', () => {
+    const wrong = { ...chat, onlyWhen: all(check('raid.viewers', 'atLeast', fixed(1))) };
+    expect(errors(flow({ triggers: [wrong] }))).toMatchObject([
+      { field: 'triggers.0.onlyWhen.0.left' },
+    ]);
+  });
+
+  it('describes a check', () => {
+    expect(describeCheck(check('message.text', 'contains', text('!hydrate')), [])).toBe(
+      'message.text contains "!hydrate"',
+    );
+    expect(
+      describeCheck({ ...check(`vars.#${raids.id}`, 'atLeast', fixed(10)), not: true }, [raids]),
+    ).toBe('vars.raids not is at least 10');
+    expect(describeCheck(check('user', 'isSet'), [])).toBe('user is set');
+  });
+
+  it('finds the first failing check', () => {
+    const a = check('a', 'isSet');
+    const b = check('b', 'isSet');
+    const failing = new Set([b]);
+    expect(firstFailing(all(a, b), (c) => !failing.has(c))).toBe(b);
+    expect(firstFailing({ match: 'any', not: false, items: [b, a] }, () => false)).toBe(b);
+    expect(firstFailing(all(a), () => true)).toBeUndefined();
   });
 });

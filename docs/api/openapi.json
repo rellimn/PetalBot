@@ -2934,6 +2934,10 @@
                           "runsToday": {
                             "type": "number"
                           },
+                          "skippedToday": {
+                            "type": "number",
+                            "description": "Events a trigger's \"Only when\" skipped today"
+                          },
                           "usedBy": {
                             "type": "array",
                             "items": {
@@ -2994,6 +2998,7 @@
                           "attention",
                           "triggers",
                           "runsToday",
+                          "skippedToday",
                           "usedBy",
                           "inputs",
                           "outputs",

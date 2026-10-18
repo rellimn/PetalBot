@@ -3,7 +3,13 @@
  * executes them inside their trigger's causation and keeps the run log. Runs live in memory only.
  */
 import { monotonicFactory } from 'ulid';
-import { buildCatalog, type Catalog, type Flow, type Variable } from '@petalbot/flows';
+import {
+  buildCatalog,
+  type Catalog,
+  type Condition,
+  type Flow,
+  type Variable,
+} from '@petalbot/flows';
 import {
   ValidationError,
   describeActor,
@@ -21,7 +27,8 @@ import { attentionOf } from './attention.ts';
 import { DEFAULT_LIMITS, executeFlow, truncate, type Limits } from './executor.ts';
 import type { FlowStore, StoredFlow } from './flow-store.ts';
 import type { RunStore, RunSummary } from './run-store.ts';
-import { createScope } from './scope.ts';
+import { checkOnlyWhen } from './only-when.ts';
+import { createScope, eventRoots } from './scope.ts';
 import { matchesFilter, triggerRoots, type TriggerInput } from './triggers.ts';
 import type { VariableChange, VariableStore } from './variable-store.ts';
 
@@ -102,6 +109,12 @@ function isFromBot(payload: unknown): boolean {
 }
 
 const VARIABLE_NOTIFY_MS = 1000;
+const UNREADABLE_WARN_MS = 60 * 60 * 1000;
+
+function startOfDay(ms: number): number {
+  const date = new Date(ms);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
 
 export class FlowEngine {
   readonly #kernel: Kernel;
@@ -128,6 +141,10 @@ export class FlowEngine {
   readonly #runListeners = new Set<(run: RunSummary) => void>();
   readonly #changeListeners = new Set<() => void>();
   readonly #disposers: (() => void)[] = [];
+  /** Skipped events per flow and local day (in memory). */
+  readonly #skips = new Map<string, { day: number; count: number }>();
+  /** When an unreadable "Only when" was last logged, per flow. */
+  readonly #unreadable = new Map<string, number>();
   #refreshTimer: ReturnType<typeof setTimeout> | undefined;
   #variableTimer: ReturnType<typeof setTimeout> | undefined;
   #variablePending = false;
@@ -323,13 +340,7 @@ export class FlowEngine {
     // or a flow that replies would answer itself forever.
     if (isFromBot(envelope.payload)) return;
     for (const stored of this.#enabled) {
-      // The first entry that matches starts the run; one event starts one run per flow.
-      const entry = stored.flow.triggers.findIndex(
-        (trigger) =>
-          trigger.type === 'event' &&
-          trigger.event === envelope.name &&
-          matchesFilter(envelope.payload, trigger.filter),
-      );
+      const entry = this.#matchEvent(stored.flow, envelope);
       if (entry < 0) continue;
       if (envelope.depth >= this.#limits.maxDepth) {
         this.#logger.warn('Flow run not started: the trigger is at the causation depth limit', {
@@ -341,6 +352,56 @@ export class FlowEngine {
       }
       this.#trigger(stored.flow, { kind: 'event', entry, envelope });
     }
+  }
+
+  /**
+   * The first entry whose event, filter and "Only when" pass (one event starts one run per
+   * flow), or -1. An event that passed a filter but no "Only when" counts as skipped.
+   */
+  #matchEvent(flow: Flow, envelope: EventEnvelope): number {
+    let filtered = false;
+    for (const [index, trigger] of flow.triggers.entries()) {
+      if (trigger.type !== 'event' || trigger.event !== envelope.name) continue;
+      if (!matchesFilter(envelope.payload, trigger.filter)) continue;
+      filtered = true;
+      if (trigger.onlyWhen === undefined) return index;
+      const found = this.#catalog.triggers.find((t) => t.id === trigger.event);
+      if (found === undefined) continue;
+      const roots = eventRoots(found, envelope.payload).roots;
+      if (this.#onlyWhen(flow, trigger.onlyWhen, roots)) return index;
+    }
+    if (filtered) this.#skipped(flow.id);
+    return -1;
+  }
+
+  #onlyWhen(flow: Flow, condition: Condition, roots: ReadonlyMap<string, unknown>): boolean {
+    const result = checkOnlyWhen(condition, roots, this.#variables);
+    if (result.passed) return true;
+    if ('error' in result) {
+      const now = this.#now();
+      const last = this.#unreadable.get(flow.id);
+      if (last === undefined || now - last >= UNREADABLE_WARN_MS) {
+        this.#unreadable.set(flow.id, now);
+        this.#logger.warn('Flow trigger check could not be read', {
+          flow: flow.id,
+          name: flow.name,
+          error: result.error,
+        });
+      }
+    }
+    return false;
+  }
+
+  #skipped(flowId: string): void {
+    const day = startOfDay(this.#now());
+    const known = this.#skips.get(flowId);
+    this.#skips.set(flowId, { day, count: known?.day === day ? known.count + 1 : 1 });
+  }
+
+  /** Events skipped today by a trigger's "Only when" (since the core started). */
+  skippedToday(flowId: string): number {
+    const known = this.#skips.get(flowId);
+    return known?.day === startOfDay(this.#now()) ? known.count : 0;
   }
 
   /** Variable writes (a chat flood can write per viewer) reach the panel at most once a second. */
@@ -363,11 +424,20 @@ export class FlowEngine {
   }
 
   #onVariable(change: VariableChange): void {
+    const roots = new Map<string, unknown>([
+      ['change', { value: change.value, previous: change.previous }],
+      ...(change.viewer === undefined ? [] : [['user', change.viewer] as const]),
+    ]);
     const flows = this.#enabled.flatMap((stored) => {
-      const entry = stored.flow.triggers.findIndex(
-        (trigger) => trigger.type === 'variable' && trigger.variable === change.variableId,
-      );
-      return entry < 0 ? [] : [{ stored, entry }];
+      let filtered = false;
+      for (const [entry, trigger] of stored.flow.triggers.entries()) {
+        if (trigger.type !== 'variable' || trigger.variable !== change.variableId) continue;
+        filtered = true;
+        if (trigger.onlyWhen === undefined || this.#onlyWhen(stored.flow, trigger.onlyWhen, roots))
+          return [{ stored, entry }];
+      }
+      if (filtered) this.#skipped(stored.flow.id);
+      return [];
     });
     if (flows.length === 0) return;
     // A core envelope, so variable ping-pong between flows also ends at the depth limit.

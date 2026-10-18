@@ -371,6 +371,82 @@ describe('FlowEngine', () => {
     expect(t.variables.values(hugs.id, { limit: 10, offset: 0 })).toEqual([]);
   });
 
+  it('skips events that fail Only when', async () => {
+    const t = await setup();
+    await t.engine.start();
+    const onlyWhen = {
+      match: 'all',
+      not: false,
+      items: [
+        {
+          left: { kind: 'value', expr: 'message.text', ifMissing: 'stop' },
+          op: 'contains',
+          right: { kind: 'text', template: '!hi' },
+          not: false,
+        },
+      ],
+    } as const;
+    const counter = {
+      type: 'event',
+      event: 'counter.changed',
+      major: 4,
+      filter: { counter: 'main' },
+      onlyWhen: {
+        match: 'all',
+        not: false,
+        items: [
+          {
+            left: { kind: 'value', expr: 'changed.value', ifMissing: 'stop' },
+            op: 'atLeast',
+            right: fixed(100),
+            not: false,
+          },
+        ],
+      },
+    } as const;
+    const chat = { type: 'event', event: 'chat.message', major: 4, filter: {}, onlyWhen } as const;
+    const stored = t.add(flow(chat, [send('hello')], { triggers: [chat, counter] }));
+    t.chatMessage('just talking');
+    t.chatMessage('!hi there');
+    t.ctxs.counter?.emit('counter.changed', { counter: 'other', value: 1, by: 'test' });
+    await t.settle();
+    expect(t.sent.map((s) => s.text)).toEqual(['hello']);
+    expect(t.runs.list(stored.id, { limit: 5 })).toHaveLength(1);
+    expect(t.engine.skippedToday(stored.id)).toBe(1);
+  });
+
+  it("skips with one warning when a check can't be read", async () => {
+    const t = await setup();
+    await t.engine.start();
+    const ghost = '01JZZZZZZZZZZZZZZZZZZZZZZZ';
+    const chat = {
+      type: 'event',
+      event: 'chat.message',
+      major: 4,
+      filter: {},
+      onlyWhen: {
+        match: 'all',
+        not: false,
+        items: [
+          {
+            left: { kind: 'value', expr: `vars.#${ghost}`, ifMissing: 'stop' },
+            op: 'isSet',
+            not: false,
+          },
+        ],
+      },
+    } as const;
+    const stored = t.add(flow(chat, [send('hello')]));
+    t.chatMessage('one');
+    t.chatMessage('two');
+    await t.settle();
+    expect(t.sent).toEqual([]);
+    expect(t.runs.list(stored.id, { limit: 5 })).toEqual([]);
+    expect(
+      t.entries.filter((e) => e.message === 'Flow trigger check could not be read'),
+    ).toHaveLength(1);
+  });
+
   it('runs every flow on one trigger', async () => {
     const t = await setup();
     await t.engine.start();

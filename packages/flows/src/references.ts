@@ -58,6 +58,13 @@ function variablesIn(setting: Setting): string[] {
   );
 }
 
+/** Every setting of a condition, nested groups included. */
+function conditionSettings(condition: Condition): Setting[] {
+  return condition.items.flatMap((item) =>
+    isCheck(item) ? [item.left, ...(item.right ? [item.right] : [])] : conditionSettings(item),
+  );
+}
+
 export function referencesOf(flow: Flow, catalog: Catalog): Reference[] {
   const found = new Map<string, { kind: Reference['kind']; label: string; where: string[] }>();
   const add = (kind: Reference['kind'], key: string, label: string, where: string) => {
@@ -76,6 +83,11 @@ export function referencesOf(flow: Flow, catalog: Catalog): Reference[] {
       }
     } else if (trigger.type === 'variable') {
       add('variable', `variable:${trigger.variable}`, trigger.variable, 'trigger');
+    }
+    if ((trigger.type === 'event' || trigger.type === 'variable') && trigger.onlyWhen) {
+      for (const setting of conditionSettings(trigger.onlyWhen)) {
+        for (const id of variablesIn(setting)) add('variable', `variable:${id}`, id, 'trigger');
+      }
     }
   }
   walkBlocks(flow.blocks, (block) => {
@@ -187,10 +199,19 @@ export function rewriteReferences(
           return [key, rpc === undefined ? fixed : choice(rpc, fixed)];
         }),
       );
-      return { ...trigger, event, filter };
+      return {
+        ...trigger,
+        event,
+        filter,
+        ...(trigger.onlyWhen ? { onlyWhen: rewriteCondition(trigger.onlyWhen, variables) } : {}),
+      };
     }
     if (trigger.type === 'variable') {
-      return { ...trigger, variable: variables.get(trigger.variable) ?? trigger.variable };
+      return {
+        ...trigger,
+        variable: variables.get(trigger.variable) ?? trigger.variable,
+        ...(trigger.onlyWhen ? { onlyWhen: rewriteCondition(trigger.onlyWhen, variables) } : {}),
+      };
     }
     return trigger;
   });

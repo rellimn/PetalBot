@@ -68,6 +68,10 @@ export function triggerEventId(trigger: Trigger): string {
   return trigger.type === 'event' ? trigger.event : trigger.type;
 }
 
+/** The block id of problems in trigger checks (they belong to no block). */
+const ON_TRIGGER = '';
+const ONLY_WHEN_VALUES = "Only when can use the trigger's values and variables";
+
 const TEXT: FlowType = { kind: 'text' };
 const NUMBER: FlowType = { kind: 'number', integer: false };
 const YESNO: FlowType = { kind: 'yesno' };
@@ -252,6 +256,8 @@ class Checker {
   /** Step name -> id (first block with that name), and id -> name. */
   readonly #ids = new Map<string, string>();
   readonly #names = new Map<string, string>();
+  /** Checking an "Only when": plugin values and steps can't be read there. */
+  #onlyWhen = false;
 
   constructor(flow: Flow, context: FlowContext) {
     this.#flow = flow;
@@ -274,7 +280,13 @@ class Checker {
   }
 
   #problem(problem: Omit<Problem, 'severity'> & { severity?: Problem['severity'] }): void {
-    this.problems.push({ severity: 'error', ...problem });
+    // Checks of triggers belong to no block (ON_TRIGGER).
+    const { blockId, ...rest } = problem;
+    this.problems.push({
+      severity: 'error',
+      ...rest,
+      ...(blockId === undefined || blockId === ON_TRIGGER ? {} : { blockId }),
+    });
   }
 
   /** Renames duplicate names (`Add`, `Add 2`, ...) and records names and ids. */
@@ -327,7 +339,14 @@ class Checker {
           this.#problem({ field: at, message: 'The variable does not exist' });
         }
       }
-      return trigger;
+      if (trigger.type !== 'event' && trigger.type !== 'variable') return trigger;
+      if (trigger.onlyWhen === undefined) return trigger;
+      // Checked before a run exists: the trigger's own values and variables, nothing else.
+      const env: Env = { roots: rootsOfTrigger(trigger, this.#context), steps: new Map() };
+      this.#onlyWhen = true;
+      const onlyWhen = this.#condition(ON_TRIGGER, trigger.onlyWhen, env, `${at}.onlyWhen`);
+      this.#onlyWhen = false;
+      return { ...trigger, onlyWhen };
     });
   }
 
@@ -784,6 +803,8 @@ class Checker {
   #typePath(expr: PathExpr, env: Env): Typed {
     const [root, second, ...rest] = expr.path;
     if (root === undefined) return { ok: false, message: 'Empty value' };
+    if (this.#onlyWhen && root !== 'vars' && !env.roots.types.has(root))
+      return { ok: false, message: ONLY_WHEN_VALUES };
     if (root === 'steps') {
       if (!second?.startsWith('#')) return { ok: false, message: 'Unknown step' };
       const id = second.slice(1);
@@ -969,6 +990,80 @@ export function fixedProblem(value: unknown, type: FlowType): string | undefined
     case 'unsupported':
       return `Flows can not fill this value (${type.why})`;
   }
+}
+
+function named(expr: Expr, variables: readonly Pick<Variable, 'id' | 'name'>[]): Expr {
+  if (expr.kind !== 'path') return expr;
+  const [root, second, ...rest] = expr.path;
+  if (root !== 'vars' || second?.startsWith('#') !== true) return expr;
+  const name = variables.find((v) => `#${v.id}` === second)?.name;
+  return name === undefined ? expr : { ...expr, path: ['vars', name, ...rest] };
+}
+
+function describeSetting(
+  setting: Setting,
+  variables: readonly Pick<Variable, 'id' | 'name'>[],
+): string {
+  switch (setting.kind) {
+    case 'fixed':
+      return JSON.stringify(setting.value);
+    case 'value': {
+      const parsed = parseExpr(setting.expr);
+      return parsed.ok ? printExpr(named(parsed.expr, variables)) : setting.expr;
+    }
+    case 'text': {
+      const parsed = parseTemplate(setting.template);
+      const template = parsed.ok
+        ? printTemplate({
+            parts: parsed.template.parts.map((part) =>
+              typeof part === 'string' ? part : named(part, variables),
+            ),
+          })
+        : setting.template;
+      return JSON.stringify(template);
+    }
+  }
+}
+
+/** A check as people read it: `message.text contains "!hydrate"`, variables by name. */
+export function describeCheck(
+  check: Check,
+  variables: readonly Pick<Variable, 'id' | 'name'>[],
+): string {
+  const words = [
+    describeSetting(check.left, variables),
+    ...(check.not ? ['not'] : []),
+    OPERATOR_LABELS[check.op],
+    ...(check.right === undefined ? [] : [describeSetting(check.right, variables)]),
+  ];
+  return words.join(' ');
+}
+
+/**
+ * The check to blame when a condition is false: for "all of", the first item that fails; for
+ * "any of" (or a negated group), its first item. Groups are entered. `passes` evaluates a check
+ * including its "not".
+ */
+export function firstFailing(
+  condition: Condition,
+  passes: (check: Check) => boolean,
+): Check | undefined {
+  const holds = (item: Check | Condition): boolean => {
+    if (isCheck(item)) return passes(item);
+    const results = item.items.map(holds);
+    const value = item.match === 'all' ? results.every(Boolean) : results.some(Boolean);
+    return item.not ? !value : value;
+  };
+  const firstCheck = (item: Check | Condition): Check | undefined =>
+    isCheck(item) ? item : item.items.map(firstCheck).find((found) => found !== undefined);
+  if (holds(condition)) return undefined;
+  const blamed =
+    condition.match === 'all' && !condition.not
+      ? condition.items.find((item) => !holds(item))
+      : condition.items[0];
+  if (blamed === undefined) return undefined;
+  if (isCheck(blamed)) return blamed;
+  return firstFailing(blamed, passes) ?? firstCheck(blamed);
 }
 
 /** Checks and normalizes a flow for storage. A flow with errors may be saved, not switched on. */

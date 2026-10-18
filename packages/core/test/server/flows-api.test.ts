@@ -260,6 +260,55 @@ describe('flows API', () => {
     await server.close();
   });
 
+  it('refuses deleting a variable an Only when uses', async () => {
+    const server = await setup();
+    const created = await json(
+      await server.request('/api/flows/variables', {
+        method: 'POST',
+        body: { name: 'gate', scope: 'global', type: 'yesno', default: false },
+      }),
+    );
+    const variableId = (created.variable as { id: string }).id;
+    await create(server, {
+      kind: 'flow',
+      name: 'Gated',
+      triggers: [
+        {
+          type: 'event',
+          event: 'counter.changed',
+          major: 4,
+          filter: {},
+          onlyWhen: {
+            match: 'all',
+            not: false,
+            items: [
+              {
+                left: { kind: 'value', expr: 'vars.gate', ifMissing: 'stop' },
+                op: 'isTrue',
+                not: false,
+              },
+            ],
+          },
+        },
+      ],
+      blocks: [],
+    });
+    const response = await server.request(`/api/flows/variables/${variableId}`, {
+      method: 'DELETE',
+    });
+    expect(response.status).toBe(409);
+    expect(await json(response)).toMatchObject({ error: { code: 'in_use' } });
+    await server.close();
+  });
+
+  it('lists skipped today', async () => {
+    const server = await setup();
+    await create(server);
+    const list = await json(await server.request('/api/flows'));
+    expect(list.flows).toMatchObject([{ skippedToday: 0 }]);
+    await server.close();
+  });
+
   it('keeps variable values per viewer and searches them', async () => {
     const server = await setup();
     const created = await json(
