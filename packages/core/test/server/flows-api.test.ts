@@ -232,6 +232,159 @@ describe('flows API', () => {
     await server.close();
   });
 
+  it('tests a draft without storing it', async () => {
+    const server = await setup();
+    const { flow } = await create(server, manualFlow([sendBlock('old')]));
+    const before = await json(await server.request(`/api/flows/${flow.id}`));
+    const response = await server.request(`/api/flows/${flow.id}/test`, {
+      method: 'POST',
+      body: { flow: { ...manualFlow([sendBlock('new')]), schemaVersion: 2 } },
+    });
+    expect(response.status).toBe(200);
+    const { runId } = (await json(response)) as { runId: string };
+    await server.services.flows.engine.idle();
+    expect(sent).toEqual(['new']);
+    const run = await json(await server.request(`/api/flows/runs/${runId}`));
+    expect(JSON.stringify((run.record as { flow: unknown }).flow)).toContain('new');
+    const after = await json(await server.request(`/api/flows/${flow.id}`));
+    expect(JSON.stringify(after.flow)).toContain('old');
+    expect(after.updatedAt).toBe(before.updatedAt);
+    await server.close();
+  });
+
+  it('refuses a draft with errors or of another kind', async () => {
+    const server = await setup();
+    const { flow } = await create(server);
+    const broken = await server.request(`/api/flows/${flow.id}/test`, {
+      method: 'POST',
+      body: {
+        flow: {
+          ...manualFlow([{ ...sendBlock('x'), call: { plugin: 'nope', member: 'x', major: 1 } }]),
+          schemaVersion: 2,
+        },
+      },
+    });
+    expect(broken.status).toBe(409);
+    expect(await json(broken)).toMatchObject({
+      error: {
+        code: 'invalid_flow',
+        message: expect.stringMatching(/^Fix the flow first:/) as string,
+      },
+    });
+    const other = await server.request(`/api/flows/${flow.id}/test`, {
+      method: 'POST',
+      body: {
+        flow: { kind: 'subflow', name: 'X', inputs: [], outputs: [], blocks: [], schemaVersion: 2 },
+      },
+    });
+    expect(other.status).toBe(400);
+    await server.close();
+  });
+
+  const twoEntries = (onlyWhen?: unknown) => ({
+    kind: 'flow',
+    name: 'Two',
+    triggers: [
+      { type: 'manual' },
+      {
+        type: 'event',
+        event: 'counter.changed',
+        major: 4,
+        filter: {},
+        ...(onlyWhen === undefined ? {} : { onlyWhen }),
+      },
+    ],
+    blocks: [sendBlock("{trigger.entry}: {changed.value ?? 'none'}")],
+  });
+
+  it('tests the second trigger', async () => {
+    const server = await setup();
+    const { flow } = await create(server, twoEntries());
+    const invalid = await server.request(`/api/flows/${flow.id}/test`, {
+      method: 'POST',
+      body: { entry: 2, values: { value: 'x' } },
+    });
+    expect(invalid.status).toBe(400);
+    const ok = await server.request(`/api/flows/${flow.id}/test`, {
+      method: 'POST',
+      body: { entry: 2, values: { counter: 'main', value: 3, by: 'me' } },
+    });
+    expect(ok.status).toBe(200);
+    await server.services.flows.engine.idle();
+    expect(sent).toEqual(['2: 3']);
+    const missing = await server.request(`/api/flows/${flow.id}/test`, {
+      method: 'POST',
+      body: { entry: 3 },
+    });
+    expect(missing.status).toBe(400);
+    await server.close();
+  });
+
+  it('answers wouldSkip for values Only when refuses', async () => {
+    const server = await setup();
+    const { flow } = await create(
+      server,
+      twoEntries({
+        match: 'all',
+        not: false,
+        items: [
+          {
+            left: { kind: 'value', expr: 'changed.value', ifMissing: 'stop' },
+            op: 'atLeast',
+            right: { kind: 'fixed', value: 10 },
+            not: false,
+          },
+        ],
+      }),
+    );
+    const response = await server.request(`/api/flows/${flow.id}/test`, {
+      method: 'POST',
+      body: { entry: 2, values: { counter: 'main', value: 3, by: 'me' } },
+    });
+    const body = (await json(response)) as { runId: string; wouldSkip?: string };
+    expect(body.wouldSkip).toBe('changed.value is at least 10');
+    await server.services.flows.engine.idle();
+    expect(sent).toEqual(['2: 3']);
+    const run = await json(await server.request(`/api/flows/runs/${body.runId}`));
+    expect(run.record).toMatchObject({ wouldSkip: 'changed.value is at least 10' });
+    await server.close();
+  });
+
+  it('test runs a subflow with inputs', async () => {
+    const server = await setup();
+    const sub = await create(server, {
+      kind: 'subflow',
+      name: 'Double',
+      inputs: [{ name: 'amount', type: 'number' }],
+      outputs: [{ name: 'doubled', type: 'number' }],
+      blocks: [
+        {
+          id: 'so01',
+          name: 'Output',
+          type: 'setOutput',
+          output: 'doubled',
+          value: { kind: 'value', expr: 'amount', ifMissing: 'stop' },
+        },
+      ],
+    });
+    const response = await server.request(`/api/flows/${sub.flow.id}/test`, {
+      method: 'POST',
+      body: { values: { amount: 2 } },
+    });
+    expect(response.status).toBe(200);
+    const { runId } = (await json(response)) as { runId: string };
+    await server.services.flows.engine.idle();
+    const run = await json(await server.request(`/api/flows/runs/${runId}`));
+    expect(run).toMatchObject({ test: true, status: 'done' });
+    expect(run.record).toMatchObject({ outputs: { doubled: 2 }, trigger: { amount: 2 } });
+    const bad = await server.request(`/api/flows/${sub.flow.id}/test`, {
+      method: 'POST',
+      body: { values: { amount: 'x' } },
+    });
+    expect(bad.status).toBe(400);
+    await server.close();
+  });
+
   it('answers in_use when deleting a used subflow or variable', async () => {
     const server = await setup();
     const sub = await create(server, {
@@ -532,6 +685,8 @@ describe('flows API', () => {
     triggers: [{ type: 'event', event: 'counter.changed', major: 4, filter }],
     blocks: [],
   });
+  const recent = (server: TestServer, trigger: unknown, options: { as?: typeof modUser } = {}) =>
+    server.request('/api/flows/recent-events', { method: 'POST', body: { trigger }, ...options });
   const logEvent = (server: TestServer, n: number, payload: unknown, name = 'counter.changed') => {
     server.services.eventLog.record({
       id: `01J000000000000000000000${String(n).padStart(2, '0')}`,
@@ -545,7 +700,6 @@ describe('flows API', () => {
 
   it('lists recent events matching the filter', async () => {
     const server = await setup();
-    const { flow } = await create(server, counterFlow());
     logEvent(server, 1, {
       counter: 'r1',
       value: 1,
@@ -562,7 +716,7 @@ describe('flows API', () => {
       user: { displayName: 'Bob' },
     });
     logEvent(server, 4, { text: 'other' }, 'chat.message');
-    const response = await server.request(`/api/flows/${flow.id}/recent-events`);
+    const response = await recent(server, counterFlow().triggers[0]);
     expect(response.status).toBe(200);
     const { events } = (await json(response)) as { events: Record<string, unknown>[] };
     expect(events.map((e) => [e.summary, e.who, e.timestamp])).toEqual([
@@ -575,11 +729,10 @@ describe('flows API', () => {
 
   it('summarizes recent events without text by the trigger label', async () => {
     const server = await setup();
-    const { flow } = await create(server, counterFlow({}));
     logEvent(server, 1, { counter: 'r1', value: 1, by: 'a' });
-    const { events } = (await json(
-      await server.request(`/api/flows/${flow.id}/recent-events`),
-    )) as { events: Record<string, unknown>[] };
+    const { events } = (await json(await recent(server, counterFlow({}).triggers[0]))) as {
+      events: Record<string, unknown>[];
+    };
     expect(events).toHaveLength(1);
     expect(events[0]).not.toHaveProperty('who');
     expect(events[0]).toMatchObject({ timestamp: 1001, summary: 'Counter changed' });
@@ -588,19 +741,21 @@ describe('flows API', () => {
 
   it('refuses recent events to view-only mods', async () => {
     const server = await setup();
-    const { flow } = await create(server, counterFlow());
-    const response = await server.request(`/api/flows/${flow.id}/recent-events`, { as: modUser });
+    const response = await recent(server, counterFlow().triggers[0], { as: modUser });
     expect(response.status).toBe(403);
     await server.close();
   });
 
-  it('answers conflict for recent events of a flow not started by an event', async () => {
+  it('answers conflict for recent events of a schedule trigger', async () => {
     const server = await setup();
-    const { flow } = await create(server);
-    const response = await server.request(`/api/flows/${flow.id}/recent-events`);
+    const response = await recent(server, {
+      type: 'schedule',
+      everyMinutes: 5,
+      onlyWhileLive: false,
+    });
     expect(response.status).toBe(409);
     expect(await json(response)).toMatchObject({
-      error: { code: 'conflict', message: 'Only flows started by an event have recent events' },
+      error: { code: 'conflict', message: 'Only event triggers have recent events' },
     });
     await server.close();
   });

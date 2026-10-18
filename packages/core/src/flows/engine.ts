@@ -5,6 +5,7 @@
 import { monotonicFactory } from 'ulid';
 import {
   buildCatalog,
+  describeCheck,
   type Catalog,
   type Condition,
   type Flow,
@@ -24,7 +25,7 @@ import { errorMessage } from '../names.ts';
 import type { PluginManager } from '../plugin-manager.ts';
 import { outsidePlugin } from '../plugin-scope.ts';
 import { attentionOf } from './attention.ts';
-import { DEFAULT_LIMITS, executeFlow, truncate, type Limits } from './executor.ts';
+import { DEFAULT_LIMITS, executeFlow, fitsParam, truncate, type Limits } from './executor.ts';
 import type { FlowStore, StoredFlow } from './flow-store.ts';
 import type { RunStore, RunSummary } from './run-store.ts';
 import { checkOnlyWhen } from './only-when.ts';
@@ -98,6 +99,9 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
     signal.addEventListener('abort', onAbort, { once: true });
   });
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function isFromBot(payload: unknown): boolean {
   return (
@@ -279,27 +283,73 @@ export class FlowEngine {
   }
 
   /**
-   * Runs a flow for real with the given trigger values. Event values are validated
-   * against the event's schema; the flow's filter values win.
+   * Runs a flow (or a draft of it, or a subflow) for real with the given trigger values, marked
+   * Test. Event values are validated against the event's schema, the entry's filter values win;
+   * "Only when" doesn't stop a test, but `wouldSkip` names the check a real event would fail.
+   * Subflow values are its inputs.
    */
-  testRun(flowId: string, values: unknown, actor: Actor): { runId: string } {
-    const stored = this.#require(flowId);
-    const trigger = stored.flow.triggers[0];
-    let checked = values;
-    if (trigger?.type === 'event') {
+  testRun(
+    flow: Flow,
+    input: { readonly entry: number; readonly values: unknown },
+    actor: Actor,
+  ): { runId: string; wouldSkip?: string } {
+    if (flow.kind === 'subflow') {
+      const values = isRecord(input.values) ? input.values : {};
+      const issues = flow.inputs.flatMap((param) =>
+        fitsParam(param.type, values[param.name])
+          ? []
+          : [
+              {
+                code: 'custom' as const,
+                path: [param.name],
+                message: `Expected ${param.type}`,
+                input: values[param.name],
+              },
+            ],
+      );
+      if (issues.length > 0) throw new ValidationError('trigger values', issues);
+      const inputs = Object.fromEntries(
+        flow.inputs.map((param) => [param.name, values[param.name]]),
+      );
+      return this.#begin(flow, { kind: 'test', entry: input.entry, actor, values: inputs });
+    }
+    const trigger = flow.triggers[input.entry];
+    if (trigger === undefined)
+      throw new FlowRunError(`The flow has no trigger ${String(input.entry + 1)}`);
+    let checked = input.values;
+    if (trigger.type === 'event') {
       const def = this.#kernel.eventDef(trigger.event);
       if (def === undefined)
         throw new FlowRunError(`The plugin of ${trigger.event} is not running`);
-      const withFilter = {
-        ...(typeof values === 'object' && values !== null ? values : {}),
-        ...trigger.filter,
-      };
+      const withFilter = { ...(isRecord(input.values) ? input.values : {}), ...trigger.filter };
       const parsed = def.def.schema.safeParse(withFilter);
       if (!parsed.success)
         throw new ValidationError(`trigger values of ${trigger.event}`, parsed.error.issues);
       checked = parsed.data;
     }
-    return this.#begin(stored.flow, { kind: 'test', entry: 0, actor, values: checked });
+    const test: TriggerInput = { kind: 'test', entry: input.entry, actor, values: checked };
+    const wouldSkip = this.#wouldSkip(flow, test);
+    return {
+      ...this.#begin(flow, test, wouldSkip),
+      ...(wouldSkip === undefined ? {} : { wouldSkip }),
+    };
+  }
+
+  /** The "Only when" check a real event with these values would fail, described. */
+  #wouldSkip(flow: Flow, input: TriggerInput): string | undefined {
+    const trigger = flow.triggers[input.entry];
+    if (trigger?.type !== 'event' && trigger?.type !== 'variable') return undefined;
+    if (trigger.onlyWhen === undefined) return undefined;
+    const { roots } = triggerRoots(flow, input, {
+      catalog: this.#catalog,
+      flows: this.#flows.list().map((stored) => stored.flow),
+      variables: this.#variables.list(),
+    });
+    const result = checkOnlyWhen(trigger.onlyWhen, roots, this.#variables);
+    if (result.passed) return undefined;
+    return 'error' in result
+      ? `a check can't be read (${result.error})`
+      : describeCheck(result.failing, this.#variables.list());
   }
 
   /** Resolves when no run is active or queued (tests, shutdown). */
@@ -546,10 +596,12 @@ export class FlowEngine {
     this.#begin(flow, input);
   }
 
-  #begin(flow: Flow, input: TriggerInput): { runId: string } {
+  #begin(flow: Flow, input: TriggerInput, wouldSkip?: string): { runId: string } {
     const runId = this.#ulid();
     this.#active.set(flow.id, (this.#active.get(flow.id) ?? 0) + 1);
-    const promise = outsidePlugin(() => outsideActor(() => this.#run(flow, input, runId)))
+    const promise = outsidePlugin(() =>
+      outsideActor(() => this.#run(flow, input, runId, wouldSkip)),
+    )
       .catch((error: unknown) => {
         this.#logger.error('Flow run failed in the engine', {
           flow: flow.id,
@@ -579,7 +631,12 @@ export class FlowEngine {
     this.#begin(stored.flow, queued.input);
   }
 
-  async #run(flow: Flow, input: TriggerInput, runId: string): Promise<void> {
+  async #run(
+    flow: Flow,
+    input: TriggerInput,
+    runId: string,
+    wouldSkip: string | undefined,
+  ): Promise<void> {
     // Let the trigger's emitter finish first; runs never execute inside its call.
     await Promise.resolve();
     const allFlows = this.#flows.list().map((stored) => stored.flow);
@@ -643,6 +700,7 @@ export class FlowEngine {
           flow,
           trigger: truncate(Object.fromEntries(roots)),
           actor,
+          ...(wouldSkip === undefined ? {} : { wouldSkip }),
           ...result.record,
         },
       });

@@ -77,8 +77,8 @@ export function TestRunDialog({
   const event =
     trigger?.type === 'event' ? catalog.triggers.find((t) => t.id === trigger.event) : undefined;
   const recent = useQuery({
-    queryKey: flowsKeys.recent(flow.id),
-    queryFn: () => loadRecentEvents(api, flow.id),
+    queryKey: flowsKeys.recent(trigger ?? { type: 'manual' }),
+    queryFn: () => loadRecentEvents(api, trigger ?? { type: 'manual' }),
     enabled: event !== undefined,
   });
   const connections = useQuery({

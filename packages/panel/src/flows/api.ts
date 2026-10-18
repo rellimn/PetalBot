@@ -139,7 +139,7 @@ export const flowsKeys = {
   flow: (id: string) => ['flows', 'flow', id] as const,
   runs: (id: string) => ['flows', 'runs', id] as const,
   run: (runId: string) => ['flows', 'run', runId] as const,
-  recent: (id: string) => ['flows', 'recent', id] as const,
+  recent: (trigger: Trigger) => ['flows', 'recent', JSON.stringify(trigger)] as const,
   values: (variableId: string, search: string) => ['flows', 'values', variableId, search] as const,
 };
 
@@ -183,8 +183,8 @@ export const loadRuns = async (api: Api, id: string, before?: string) =>
 export const loadRun = async (api: Api, runId: string) =>
   (await api.get(`/api/flows/runs/${encodeURIComponent(runId)}`)) as RunDetail;
 
-export const loadRecentEvents = async (api: Api, id: string) =>
-  ((await api.get(flowPath(id, 'recent-events'))) as { events: RecentEvent[] }).events;
+export const loadRecentEvents = async (api: Api, trigger: Trigger) =>
+  ((await api.post('/api/flows/recent-events', { trigger })) as { events: RecentEvent[] }).events;
 
 export const previewTemplate = async (
   api: Api,

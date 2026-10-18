@@ -33,7 +33,7 @@ async function openTest(stored: Flow, routes: Record<string, Handler> = {}) {
     plugins: [pluginInfo('chat', { panel: undefined })],
     routes: {
       ...flowRoutes(server({ flows: [stored] })),
-      [`GET /api/flows/${FLOW_ID}/recent-events`]: () => ({ events: [] }),
+      ['POST /api/flows/recent-events']: () => ({ events: [] }),
       [`POST /api/flows/${FLOW_ID}/test`]: () => ({ runId: RUN_ID }),
       [`GET /api/flows/${FLOW_ID}/runs`]: () => ({ runs: [] }),
       ...routes,
@@ -63,7 +63,7 @@ const posted = (harness: Awaited<ReturnType<typeof openTest>>) =>
 describe('Test runs', () => {
   it('tests with a recent event', async () => {
     const harness = await openTest(greeter, {
-      [`GET /api/flows/${FLOW_ID}/recent-events`]: () => ({ events: [recentMessage] }),
+      ['POST /api/flows/recent-events']: () => ({ events: [recentMessage] }),
     });
     await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
     const dialog = await screen.findByRole('dialog', { name: 'Test run' });
@@ -141,7 +141,7 @@ describe('Test runs', () => {
 
   it("edits a recent event's values", async () => {
     await openTest(greeter, {
-      [`GET /api/flows/${FLOW_ID}/recent-events`]: () => ({ events: [recentMessage] }),
+      ['POST /api/flows/recent-events']: () => ({ events: [recentMessage] }),
     });
     await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
     const dialog = await screen.findByRole('dialog', { name: 'Test run' });
@@ -157,7 +157,7 @@ describe('Test runs', () => {
 
   it('shows why a recent event was refused', async () => {
     await openTest(greeter, {
-      [`GET /api/flows/${FLOW_ID}/recent-events`]: () => ({ events: [recentMessage] }),
+      ['POST /api/flows/recent-events']: () => ({ events: [recentMessage] }),
       [`POST /api/flows/${FLOW_ID}/test`]: () =>
         apiError(400, 'validation', 'Invalid trigger values of chat.message', {
           issues: [{ path: ['text'], message: 'Required' }],

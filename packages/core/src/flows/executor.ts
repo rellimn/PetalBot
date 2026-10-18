@@ -635,7 +635,8 @@ function toVariableValue(
   return typeof value === 'boolean' ? value : undefined;
 }
 
-function fitsParam(type: string, value: unknown): boolean {
+/** Whether a value fits a subflow input of `type`. */
+export function fitsParam(type: string, value: unknown): boolean {
   switch (type) {
     case 'number':
       return typeof value === 'number';

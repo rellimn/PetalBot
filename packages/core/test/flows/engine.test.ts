@@ -671,8 +671,14 @@ describe('FlowEngine', () => {
       false,
     );
     const panelUser = { kind: 'user', user: { id: 'o', name: 'Owner', role: 'owner' } } as const;
-    expect(() => t.engine.testRun(stored.id, { value: 'x' }, panelUser)).toThrow(ValidationError);
-    t.engine.testRun(stored.id, { counter: 'other', value: 3, by: 'me' }, panelUser);
+    expect(() => t.engine.testRun(stored, { entry: 0, values: { value: 'x' } }, panelUser)).toThrow(
+      ValidationError,
+    );
+    t.engine.testRun(
+      stored,
+      { entry: 0, values: { counter: 'other', value: 3, by: 'me' } },
+      panelUser,
+    );
     await t.settle();
     expect(t.sent.map((s) => s.text)).toEqual(['main 3']);
     expect(t.runs.list(stored.id, { limit: 1 })).toMatchObject([{ test: true, actor: 'Owner' }]);

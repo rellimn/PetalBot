@@ -71,6 +71,13 @@ export function triggerRoots(
   const rootTypes = rootsOf(flow, flowContext);
   const trigger = flow.triggers[input.entry];
   const roots = new Map<string, unknown>();
+  // A subflow on its own (a test run): its inputs are its roots.
+  if (flow.kind === 'subflow') {
+    if (input.kind === 'test' && isRecord(input.values)) {
+      for (const [name, value] of Object.entries(input.values)) roots.set(name, value);
+    }
+    return { roots, rootTypes };
+  }
   const payload =
     input.kind === 'event'
       ? input.envelope.payload

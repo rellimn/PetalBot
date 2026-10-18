@@ -5023,8 +5023,8 @@
         "tags": [
           "flows"
         ],
-        "summary": "Test run a flow with trigger values",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). Runs for real (messages are sent); the run is marked test. Filter values are fixed by the flow.",
+        "summary": "Test run a flow, a draft of it, or a subflow",
+        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). Runs for real (messages are sent); the run is marked test. With `flow` the draft is tested (checked like a save, never stored); otherwise the stored version. `entry` picks the trigger (from 1). Filter values are fixed by the trigger; \"Only when\" doesn't stop a test. A subflow's values are its inputs.",
         "security": [
           {
             "session": []
@@ -5049,7 +5049,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "values": {}
+                  "values": {},
+                  "entry": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The trigger to test (from 1)"
+                  },
+                  "flow": {
+                    "type": "object",
+                    "additionalProperties": {},
+                    "description": "A draft of the flow to test instead"
+                  }
                 }
               }
             }
@@ -5057,7 +5067,7 @@
         },
         "responses": {
           "200": {
-            "description": "The run started",
+            "description": "The test run started",
             "content": {
               "application/json": {
                 "schema": {
@@ -5065,6 +5075,10 @@
                   "properties": {
                     "runId": {
                       "type": "string"
+                    },
+                    "wouldSkip": {
+                      "type": "string",
+                      "description": "The \"Only when\" check a real event with these values would fail"
                     }
                   },
                   "required": [
@@ -5127,30 +5141,38 @@
         }
       }
     },
-    "/api/flows/{id}/recent-events": {
-      "get": {
+    "/api/flows/recent-events": {
+      "post": {
         "tags": [
           "flows"
         ],
-        "summary": "Recent events of a flow's trigger, for test runs",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). The newest 20 logged events of the trigger's event that match its filter, newest first. Answers 409 conflict for flows not started by an event.",
+        "summary": "Recent events of a trigger, for test runs",
+        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). The newest 20 logged events of the trigger's event that match its filter, newest first. Answers 409 conflict for triggers that aren't events.",
         "security": [
           {
             "session": []
           }
         ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "description": "Flow id (ULID)"
-            },
-            "required": true,
-            "description": "Flow id (ULID)",
-            "name": "id",
-            "in": "path"
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "trigger": {
+                    "type": "object",
+                    "additionalProperties": {},
+                    "description": "A trigger of a flow"
+                  }
+                },
+                "required": [
+                  "trigger"
+                ]
+              }
+            }
           }
-        ],
+        },
         "responses": {
           "200": {
             "description": "Up to 20 events",
@@ -5195,6 +5217,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid request (code validation or auth_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Not logged in",
             "content": {
@@ -5207,16 +5239,6 @@
           },
           "403": {
             "description": "Insufficient role or failed Origin check",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
             "content": {
               "application/json": {
                 "schema": {

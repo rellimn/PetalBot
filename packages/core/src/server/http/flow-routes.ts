@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   ExportFile,
   Flow,
+  Trigger,
   Variable,
   normalizeFlow,
   parseTemplate,
@@ -931,6 +932,16 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
   );
 
   const runStarted = json(z.object({ runId: z.string() }), 'The run started');
+  const testStarted = json(
+    z.object({
+      runId: z.string(),
+      wouldSkip: z
+        .string()
+        .optional()
+        .describe('The "Only when" check a real event with these values would fail'),
+    }),
+    'The test run started',
+  );
 
   const refuseBroken = (id: string) => {
     const stored = findFlow(id);
@@ -975,21 +986,62 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       method: 'post',
       path: '/api/flows/{id}/test',
       tags: ['flows'],
-      summary: 'Test run a flow with trigger values',
-      description: `${EDIT} Runs for real (messages are sent); the run is marked test. Filter values are fixed by the flow.`,
+      summary: 'Test run a flow, a draft of it, or a subflow',
+      description: `${EDIT} Runs for real (messages are sent); the run is marked test. With \`flow\` the draft is tested (checked like a save, never stored); otherwise the stored version. \`entry\` picks the trigger (from 1). Filter values are fixed by the trigger; "Only when" doesn't stop a test. A subflow's values are its inputs.`,
       security: SECURITY,
-      request: { params: flowParams, body: jsonBody(z.object({ values: z.unknown() })) },
-      responses: { 200: runStarted, ...errors(400, 401, 403, 404, 409) },
+      request: {
+        params: flowParams,
+        body: jsonBody(
+          z.object({
+            values: z.unknown().optional(),
+            entry: z.number().int().min(1).optional().describe('The trigger to test (from 1)'),
+            flow: looseObject.optional().describe('A draft of the flow to test instead'),
+          }),
+        ),
+      },
+      responses: { 200: testStarted, ...errors(400, 401, 403, 404, 409) },
     }),
     (c) => {
       const session = requireEdit(c);
       const { id } = c.req.valid('param');
-      refuseBroken(id);
-      const { values } = c.req.valid('json');
-      return c.json(
-        startRun(() => engine.testRun(id, values, actorOf(session))),
-        200,
+      const stored = findFlow(id);
+      const body = c.req.valid('json');
+      let flow = stored.flow;
+      if (body.flow === undefined) {
+        refuseBroken(id);
+      } else {
+        const draft = parse(Flow, { ...body.flow, id }, 'flow');
+        if (draft.kind !== stored.flow.kind) {
+          throw new ValidationError('flow', [
+            {
+              code: 'custom',
+              path: ['kind'],
+              message: 'A flow stays a flow, a subflow a subflow',
+              input: draft.kind,
+            },
+          ]);
+        }
+        const { flow: normalized, problems } = normalizeFlow(draft, context());
+        const first = errorsOf(problems)[0];
+        if (first !== undefined)
+          throw new ApiError(409, 'invalid_flow', `Fix the flow first: ${first.message}`);
+        flow = normalized;
+      }
+      const entry = (body.entry ?? 1) - 1;
+      if (flow.kind === 'flow' && entry >= flow.triggers.length) {
+        throw new ValidationError('entry', [
+          {
+            code: 'custom',
+            path: ['entry'],
+            message: `The flow has ${String(flow.triggers.length)} trigger(s)`,
+            input: body.entry,
+          },
+        ]);
+      }
+      const started = startRun(() =>
+        engine.testRun(flow, { entry, values: body.values }, actorOf(session)),
       );
+      return c.json(started, 200);
     },
   );
 
@@ -1003,24 +1055,25 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
 
   app.openapi(
     createRoute({
-      method: 'get',
-      path: '/api/flows/{id}/recent-events',
+      method: 'post',
+      path: '/api/flows/recent-events',
       tags: ['flows'],
-      summary: "Recent events of a flow's trigger, for test runs",
-      description: `${EDIT} The newest 20 logged events of the trigger's event that match its filter, newest first. Answers 409 conflict for flows not started by an event.`,
+      summary: 'Recent events of a trigger, for test runs',
+      description: `${EDIT} The newest 20 logged events of the trigger's event that match its filter, newest first. Answers 409 conflict for triggers that aren't events.`,
       security: SECURITY,
-      request: { params: flowParams },
+      request: {
+        body: jsonBody(z.object({ trigger: looseObject.describe('A trigger of a flow') })),
+      },
       responses: {
         200: json(z.object({ events: z.array(recentEvent) }), 'Up to 20 events'),
-        ...errors(401, 403, 404, 409),
+        ...errors(400, 401, 403, 409),
       },
     }),
     (c) => {
       requireEdit(c);
-      const stored = findFlow(c.req.valid('param').id);
-      const trigger = stored.flow.triggers[0];
-      if (trigger?.type !== 'event') {
-        throw new ApiError(409, 'conflict', 'Only flows started by an event have recent events');
+      const trigger = parse(Trigger, c.req.valid('json').trigger, 'trigger');
+      if (trigger.type !== 'event') {
+        throw new ApiError(409, 'conflict', 'Only event triggers have recent events');
       }
       const label =
         engine.catalog().triggers.find((t) => t.id === trigger.event)?.label ?? trigger.event;
