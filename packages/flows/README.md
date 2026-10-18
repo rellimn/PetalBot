@@ -12,6 +12,10 @@ Plugins never import it; they mark contract members instead ([guide](../../docs/
 | `check.ts`                  | `normalizeFlow`: problems, default bindings, step and variable names -> ids.                                                                                          |
 | `references.ts`             | What a flow refers to outside itself, for import and re-binding.                                                                                                      |
 
+The panel's flow editor imports this package directly (it isn't in the plugin import map): it runs
+`normalizeFlow` on every edit for problems and default bindings, and uses the template parser to
+show values as tokens and step outputs by name.
+
 ## Templates
 
 Templates only produce text; inserted values are never parsed again.

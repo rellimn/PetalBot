@@ -926,3 +926,7 @@
   font-size: var(--pb-font-size-sm);
   font-weight: var(--pb-font-weight-bold);
 }
+
+.actions .inline {
+  flex-wrap: nowrap;
+}

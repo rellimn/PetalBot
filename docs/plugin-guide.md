@@ -769,6 +769,25 @@ rpc: {
 - **Who called.** Flow calls arrive with `caller: 'core'`, the viewer (or the flow) as `actor` and
   `via: { kind: 'flow', flowId, name, runId }`.
 
+### How blocks look in the editor
+
+Plugin authors declare nothing extra for the editor; it reads the contract.
+
+- **Rows.** A step shows its `flow.label`, the plugin muted on the right, and one `key: value`
+  line per setting (the input's key, e.g. `text: "Hi {user.displayName}!"`). Keep keys short
+  and plain: they are what people read.
+- **Types and "optional".** Every value shows its type (`text`, `whole number`, `yes/no`,
+  `viewer`, `channel`, `list of ...`, `object`). Fields that are optional, defaulted or nullable
+  are marked "optional" in the picker (`replyTo  object, optional`); flows must expect them to be
+  missing.
+- **Folding.** An input that is optional and unset, or still bound to its default (a `Viewer` to
+  `user`, a `Target` to the trigger's connection, an object to the trigger's payload), is not
+  shown on the row and sits under "More options" in the side panel. Name inputs so the defaults
+  are right most of the time (`chat.delete({ target, messageId })` shows only `messageId`).
+- **Choices.** A `choice()` field shows its choice's label (a counter's name), not the stored id.
+- **Outputs.** The success fields of a step's result are listed as "Later steps can use", as
+  `steps.<step name>.<field>`.
+
 Which blocks the domains offer: [chat](../plugins/chat/README.md#flow-blocks),
 [stream](../plugins/stream/README.md#flow-blocks), [counter](../plugins/counter/README.md#flow-blocks).
 Templates and the type language: [packages/flows](../packages/flows/README.md).
