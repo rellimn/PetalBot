@@ -754,6 +754,10 @@ rpc: {
   field (`id`, `login`, `displayName`) becomes a Viewer for flows, so `raid.from` works too.
   Users are recognized by shape, so don't give other objects that shape.
 - **Channels.** `ConnectionId` and `Target` inputs default to the trigger's connection.
+- **Filters and "Only when".** A flow may start from several triggers. Each one pins your
+  `filter` fields to fixed values (with choice dropdowns), and may add "Only when" checks on its
+  payload and on variables (`raid.viewers is at least 10`). Events that fail them start no run, so
+  emit one event per real happening and put what flows want to check into the payload.
 - **Pickers.** A `choice('<own rpc>')` field in an event payload or an RPC input gets a dropdown in
   the editor and is listed (and re-bound) on import, like in settings.
 - **Atomic steps.** "Deduct 100 if they have it" is one step that succeeds or fails. Flows never

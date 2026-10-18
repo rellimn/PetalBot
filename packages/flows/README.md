@@ -35,3 +35,19 @@ Templates only produce text; inserted values are never parsed again.
 
 A missing value renders its fallback or empty text with a warning; a failing plugin value without
 `??` fails the step that uses it.
+
+## Triggers
+
+A flow has one or more `triggers` (schema version 2; `upgradeFlow` reads version 1 rows, run
+records, drafts and export files). A run is started by the first trigger that matches; one event
+starts one run per flow.
+
+- **Values.** `rootsOf` merges the triggers' values: a value only some triggers give is optional,
+  fields only some give become optional, and kinds that differ make it unusable ("differs between
+  triggers"). Each trigger's own root (`message`, `raid`) stays reachable.
+- **`trigger`.** Every flow has `trigger.event` (`stream.raid`, or `schedule`, `manual`,
+  `variable`) and `trigger.entry` (the trigger's position, from 1).
+- **Only when.** Event and variable triggers may carry `onlyWhen`: If-style checks on that
+  trigger's own values and variables only (no plugin values, no steps), checked before a run
+  exists. A missing value makes a check false; no match means no run. `describeCheck` and
+  `firstFailing` say which check a test run's values would fail.
