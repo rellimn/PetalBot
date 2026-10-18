@@ -9,12 +9,14 @@ import {
   catalog,
   flow,
   flowRoutes,
+  raids,
   server,
   step,
   subflow,
   text,
 } from './flows-fixtures.ts';
-import { renderApp } from './harness.tsx';
+import { renderApp, type Handler } from './harness.tsx';
+import type { VariableRow } from '../src/flows/api.ts';
 
 afterEach(() => {
   localStorage.clear();
@@ -36,12 +38,16 @@ const retryable = {
   steps: catalog.steps.map((s) => (s.id === 'chat.send' ? { ...s, retryable: true } : s)),
 };
 
-async function edit(stored: Flow) {
+async function edit(
+  stored: Flow,
+  options: { variables?: VariableRow[]; routes?: Record<string, Handler> } = {},
+) {
   const harness = await renderApp({
     path: `/flows/${stored.id}`,
     routes: {
-      ...flowRoutes(server({ flows: [stored] })),
+      ...flowRoutes(server({ flows: [stored], variables: options.variables ?? [] })),
       'GET /api/flows/catalog': () => retryable,
+      ...options.routes,
     },
   });
   await screen.findByRole('heading', { level: 1 });
@@ -279,5 +285,77 @@ describe('Adding and editing blocks', () => {
     expect(
       within(remaining).getByRole<HTMLTextAreaElement>('textbox', { name: 'compare with' }).value,
     ).toBe('!hug');
+  });
+});
+
+describe('Variables from the editor', () => {
+  const NEW_ID = '01JNEWVAR0000000000000000A';
+  /** The fake server's variables; a created one is stored like the real server does. */
+  const known = (rows: VariableRow[] = []) => {
+    const variables = [...rows];
+    const routes = {
+      'POST /api/flows/variables': ({ body }: { body: unknown }) => {
+        const variable = { ...(body as VariableRow), id: NEW_ID, resetOnLive: false };
+        variables.push({ ...variable, usedBy: [] });
+        return { variable };
+      },
+    };
+    return { variables, routes };
+  };
+
+  async function newVariable(name: string) {
+    const dialog = await screen.findByRole('dialog', { name: 'New variable' });
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), name);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'New variable' })).toBeNull();
+    });
+  }
+
+  it('offers variables without any', async () => {
+    const harness = await edit(flow(), known());
+    await addFrom('the flow', 'Set variable');
+    const dialog = await screen.findByRole('dialog', { name: 'New variable' });
+    expect(within(dialog).getByRole<HTMLSelectElement>('combobox', { name: 'Scope' }).value).toBe(
+      'viewer',
+    );
+    await newVariable('hugs');
+    await waitFor(() => {
+      expect(draftBlocks()[0]).toMatchObject({ type: 'setVariable', variable: NEW_ID });
+    });
+    expect(harness.requests.filter((r) => r.path === '/api/flows/variables')).toHaveLength(1);
+    expect(screen.queryByText('The variable does not exist')).toBeNull();
+  });
+
+  it('creates a variable from a step', async () => {
+    const set: Block = {
+      id: 'sv01',
+      name: 'Set variable',
+      type: 'setVariable',
+      variable: raids.id,
+      value: { kind: 'fixed', value: 1 },
+    };
+    await edit(flow({ blocks: [set] }), known([{ ...raids, usedBy: [] }]));
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^Set variable/ }));
+    await userEvent.selectOptions(
+      within(side()).getByRole('combobox', { name: 'Variable' }),
+      'new',
+    );
+    await newVariable('other');
+    await waitFor(() => {
+      expect(draftBlocks()[0]).toMatchObject({ variable: NEW_ID });
+    });
+    expect(screen.getByRole('textbox', { name: 'Flow name' })).toBeTruthy();
+  });
+
+  it('defaults to global without user', async () => {
+    await edit(flow({ triggers: [{ type: 'manual' }] }), known());
+    await addFrom('the flow', 'Add to variable');
+    const dialog = await screen.findByRole('dialog', { name: 'New variable' });
+    expect(within(dialog).getByRole<HTMLSelectElement>('combobox', { name: 'Scope' }).value).toBe(
+      'global',
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(draftBlocks()).toEqual([]);
   });
 });

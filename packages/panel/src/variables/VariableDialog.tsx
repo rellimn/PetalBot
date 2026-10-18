@@ -13,7 +13,7 @@ import {
   useToast,
 } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
-import { createVariable, flowsKeys, saveVariable } from '../flows/api.ts';
+import { createVariable, flowsKeys, saveVariable, type FlowList } from '../flows/api.ts';
 import flowStyles from '../flows/flows.module.css';
 
 const NAME = /^[a-zA-Z][a-zA-Z0-9]*$/;
@@ -26,16 +26,22 @@ const DEFAULTS: Readonly<Record<VariableType, number | string | boolean>> = {
 /** New variable, or changing one (its scope stays). */
 export function VariableDialog({
   variable,
+  defaultScope = 'global',
+  onCreated,
   onClose,
 }: {
   readonly variable?: Variable;
+  /** The scope a new variable starts with. */
+  readonly defaultScope?: Variable['scope'];
+  /** Called with a new variable once it is created (before `onClose`). */
+  readonly onCreated?: (variable: Variable) => void;
   readonly onClose: () => void;
 }) {
   const api = useApi();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [name, setName] = useState(variable?.name ?? '');
-  const [scope, setScope] = useState<Variable['scope']>(variable?.scope ?? 'global');
+  const [scope, setScope] = useState<Variable['scope']>(variable?.scope ?? defaultScope);
   const [type, setType] = useState<VariableType>(variable?.type ?? 'number');
   const [initial, setInitial] = useState<number | string | boolean>(variable?.default ?? 0);
   const [resetOnLive, setResetOnLive] = useState(variable?.resetOnLive ?? false);
@@ -51,7 +57,16 @@ export function VariableDialog({
     try {
       const body = { name, scope, type, default: initial, resetOnLive };
       if (variable) await saveVariable(api, variable.id, body);
-      else await createVariable(api, body);
+      else {
+        const created = await createVariable(api, body);
+        // Known at once, so a flow that uses it right away has no "does not exist" problem.
+        queryClient.setQueryData<FlowList>(flowsKeys.list, (list) =>
+          list === undefined
+            ? list
+            : { ...list, variables: [...list.variables, { ...created, usedBy: [] }] },
+        );
+        onCreated?.(created);
+      }
       void queryClient.invalidateQueries({ queryKey: flowsKeys.all });
       onClose();
     } catch (caught) {

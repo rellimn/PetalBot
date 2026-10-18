@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   MAX_TRIGGERS,
   PARAM_TYPES,
   paramType,
+  rootsOf,
   variableType,
   type Trigger,
   type Block,
@@ -29,6 +30,7 @@ import { findBlock, moveBlock, removeBlock, updateBlock } from './blocks.ts';
 import { CheckLine, ConditionLines, FixedValue, Problems, SettingValue } from './Canvas.tsx';
 import { ConditionEditor } from './ConditionEditor.tsx';
 import { triggerChoice, triggerOf, triggerOptions } from './NewFlowDialog.tsx';
+import { VariableDialog } from '../variables/VariableDialog.tsx';
 import { SettingField } from './SettingField.tsx';
 import { isFolded, triggerLabel, triggerValueTree, typeLabel } from './values.ts';
 import styles from './flows.module.css';
@@ -800,6 +802,7 @@ function BlockControls({
   readonly edit: (block: Block) => void;
   readonly onFlow: (flow: Flow, select?: string) => void;
 }) {
+  const [creating, setCreating] = useState(false);
   const step =
     block.type === 'step'
       ? context.catalog.steps.find(
@@ -808,6 +811,22 @@ function BlockControls({
       : undefined;
   return (
     <>
+      {creating &&
+      (block.type === 'setVariable' ||
+        block.type === 'addVariable' ||
+        block.type === 'resetVariable') ? (
+        <VariableDialog
+          defaultScope={rootsOf(flow, context).types.has('user') ? 'viewer' : 'global'}
+          onCreated={(variable) => {
+            const next = { ...block, variable: variable.id };
+            delete next.viewer;
+            edit(next);
+          }}
+          onClose={() => {
+            setCreating(false);
+          }}
+        />
+      ) : null}
       <span className={styles.inline}>
         <IconButton
           size="sm"
@@ -893,12 +912,19 @@ function BlockControls({
       block.type === 'resetVariable' ? (
         <Field label="Variable">
           <Select
-            options={withChoose(
-              context.variables.map((v) => ({ value: v.id, label: `vars.${v.name}` })),
-              block.variable,
-            )}
+            options={[
+              ...withChoose(
+                context.variables.map((v) => ({ value: v.id, label: `vars.${v.name}` })),
+                block.variable,
+              ),
+              { value: NEW_VARIABLE, label: 'New variable...' },
+            ]}
             value={block.variable}
             onChange={(event) => {
+              if (event.target.value === NEW_VARIABLE) {
+                setCreating(true);
+                return;
+              }
               const next = { ...block, variable: event.target.value };
               delete next.viewer;
               edit(next);
@@ -932,6 +958,8 @@ function BlockControls({
 }
 
 const PARAM_NAME = /^[a-zA-Z][a-zA-Z0-9]*$/;
+/** The variable select's "New variable..." entry. */
+const NEW_VARIABLE = 'new';
 
 function ParamEditor({
   kind,

@@ -1,7 +1,8 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import type { Block, Flow, FlowContext } from '@petalbot/flows';
+import { rootsOf, type Block, type Flow, type FlowContext } from '@petalbot/flows';
 import { Input, Popover } from '@petalbot/ui-sdk';
+import { VariableDialog } from '../variables/VariableDialog.tsx';
 import { CONTROL_LABELS, newControl, newStep, type ControlType, type LaneRef } from './blocks.ts';
 import styles from './flows.module.css';
 
@@ -16,6 +17,8 @@ const LANE_NAMES: Readonly<Record<LaneRef['lane'], string>> = {
 interface Entry {
   readonly label: string;
   readonly make: () => Block;
+  /** Picking it opens New variable first; the step uses the created variable. */
+  readonly creates?: ControlType;
 }
 
 /** "+ Add" at the end of a lane: actions by plugin, control flow, variables. */
@@ -32,6 +35,7 @@ export function AddMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [creating, setCreating] = useState<ControlType | null>(null);
   const query = search.trim().toLowerCase();
   const matches = (entry: Entry) => query === '' || entry.label.toLowerCase().includes(query);
 
@@ -51,18 +55,20 @@ export function AddMenu({
     'fail',
     ...(flow.kind === 'subflow' ? (['setOutput'] as const) : []),
   ];
-  const variables: ControlType[] =
-    context.variables.length > 0 ? ['setVariable', 'addVariable', 'resetVariable'] : [];
+  const variables: ControlType[] = ['setVariable', 'addVariable', 'resetVariable'];
   const outputs = flow.outputs.map((output) => output.name);
   const entryOf = (type: ControlType): Entry => ({
     label: CONTROL_LABELS[type],
     make: () => newControl(type, { ...context, flows: subflows }, outputs),
+    // Without variables, a variable step starts with creating one.
+    ...(variables.includes(type) && context.variables.length === 0 ? { creates: type } : {}),
   });
 
   const pick = (entry: Entry) => {
     setOpen(false);
     setSearch('');
-    onAdd(entry.make());
+    if (entry.creates !== undefined) setCreating(entry.creates);
+    else onAdd(entry.make());
   };
   const list = (entries: readonly Entry[]) => (
     <ul className={styles.addList}>
@@ -144,6 +150,17 @@ export function AddMenu({
           ) : null}
         </div>
       </Popover>
+      {creating === null ? null : (
+        <VariableDialog
+          defaultScope={rootsOf(flow, context).types.has('user') ? 'viewer' : 'global'}
+          onCreated={(variable) => {
+            onAdd(newControl(creating, { ...context, variables: [variable] }, outputs));
+          }}
+          onClose={() => {
+            setCreating(null);
+          }}
+        />
+      )}
     </div>
   );
 }
