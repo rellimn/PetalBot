@@ -1,4 +1,27 @@
-import type { Catalog, Trigger, Variable } from '@petalbot/flows';
+import {
+  assignable,
+  defaultExpr,
+  fieldsOfType,
+  parseExpr,
+  parseTemplate,
+  paramType,
+  printExpr,
+  printTemplate,
+  rootsOf,
+  variableType,
+  walkBlocks,
+  type Block,
+  type Catalog,
+  type Expr,
+  type Flow,
+  type FlowContext,
+  type FlowField,
+  type FlowType,
+  type Setting,
+  type Trigger,
+  type Variable,
+} from '@petalbot/flows';
+import { enclosingLoops, findBlock, stepsBefore } from './blocks.ts';
 
 /** What starts a flow, as the list and the trigger petal show it. */
 export function triggerLabel(
@@ -19,4 +42,366 @@ export function triggerLabel(
       return `vars.${name} changed`;
     }
   }
+}
+
+/** A value a field can use, with the fields inside it. */
+export interface ValueNode {
+  /** The stored expression (`steps.#<id>.x`, `vars.#<id>`). */
+  readonly expr: string;
+  /** The last segment, as the tree shows it. */
+  readonly key: string;
+  readonly type: FlowType;
+  /** This value may be missing (the field itself, not its parents). */
+  readonly optional: boolean;
+  readonly children: readonly ValueNode[];
+  /** Shown instead of the type label (a trigger's root shows the trigger). */
+  readonly typeName?: string;
+  /** Shown after the type, e.g. "shortcut for message.user". */
+  readonly note?: string;
+}
+
+export interface ValueGroup {
+  readonly label: string;
+  readonly nodes: readonly ValueNode[];
+  readonly note?: string;
+}
+
+function nodeOf(
+  expr: string,
+  key: string,
+  type: FlowType,
+  optional: boolean,
+  extra: Pick<ValueNode, 'typeName' | 'note'> = {},
+): ValueNode {
+  // Lists are leaves: For each takes the whole list.
+  const fields = type.kind === 'list' ? {} : fieldsOfType(type);
+  return {
+    expr,
+    key,
+    type,
+    optional,
+    children: Object.entries(fields).map(([name, field]) =>
+      nodeOf(`${expr}.${name}`, name, field.type, field.optional),
+    ),
+    ...extra,
+  };
+}
+
+/** The paths the shortcuts `user` and `connection` stand for in this flow. */
+function shortcutTargets(flow: Flow, context: FlowContext): Map<string, string> {
+  const roots = rootsOf(flow, context);
+  const targets = new Map<string, string>();
+  const payload = roots.payload;
+  if (payload === undefined) return targets;
+  const fields = fieldsOfType(payload.type);
+  if (roots.types.has('user') && fields.user?.type.kind === 'viewer') {
+    targets.set('user', `${payload.root}.user`);
+  }
+  const source = fields.source;
+  if (roots.types.has('connection') && source && fieldsOfType(source.type).connection) {
+    targets.set('connection', `${payload.root}.source.connection`);
+  }
+  return targets;
+}
+
+/** The shortcut for a path that has one (`message.user` -> `user`), else the path. */
+export function shortcutFor(expr: string, flow: Flow, context: FlowContext): string {
+  for (const [shortcut, target] of shortcutTargets(flow, context)) {
+    if (target === expr) return shortcut;
+  }
+  return expr;
+}
+
+/** Outputs a block gives the blocks after it. */
+function outputsOf(block: Block, context: FlowContext): Readonly<Record<string, FlowField>> {
+  if (block.type === 'step') {
+    return (
+      context.catalog.steps.find(
+        (s) => s.plugin === block.call.plugin && s.member === block.call.member,
+      )?.outputs ?? {}
+    );
+  }
+  if (block.type === 'runSubflow') {
+    const subflow = context.flows.find((f) => f.id === block.subflow);
+    return Object.fromEntries(
+      (subflow?.outputs ?? []).map((param) => [
+        param.name,
+        { type: paramType(param.type), optional: false, label: param.label ?? param.name },
+      ]),
+    );
+  }
+  return {};
+}
+
+const INDEX: FlowField = {
+  type: { kind: 'number', integer: true, min: 0 },
+  optional: false,
+  label: 'Index',
+};
+
+/** What a loop gives its body: `item` (For each) and `index`. */
+function loopFields(
+  loop: Block,
+  flow: Flow,
+  context: FlowContext,
+): Readonly<Record<string, FlowField>> {
+  if (loop.type !== 'forEach') return { index: INDEX };
+  const listType = settingType(loop.list, flow, context, loop.id);
+  const item: FlowType =
+    listType?.kind === 'list' ? listType.of : { kind: 'unsupported', why: 'not a list' };
+  return { item: { type: item, optional: false, label: 'Item' }, index: INDEX };
+}
+
+/** The type of a setting where block `blockId` sits, as far as the tree knows it. */
+function settingType(
+  setting: Setting,
+  flow: Flow,
+  context: FlowContext,
+  blockId: string,
+): FlowType | undefined {
+  if (setting.kind === 'text') return { kind: 'text' };
+  if (setting.kind === 'fixed') {
+    const value = setting.value;
+    if (Array.isArray(value)) {
+      const first: unknown = value[0];
+      return {
+        kind: 'list',
+        of:
+          typeof first === 'number'
+            ? { kind: 'number', integer: false }
+            : typeof first === 'boolean'
+              ? { kind: 'yesno' }
+              : { kind: 'text' },
+      };
+    }
+    return undefined;
+  }
+  const parsed = parseExpr(setting.expr);
+  if (!parsed.ok || parsed.expr.kind !== 'path') return undefined;
+  const path = parsed.expr.path.join('.');
+  return findNode(valueTree(flow, context, blockId), path)?.type;
+}
+
+function findNode(groups: readonly ValueGroup[], expr: string): ValueNode | undefined {
+  const walk = (nodes: readonly ValueNode[]): ValueNode | undefined => {
+    for (const node of nodes) {
+      if (node.expr === expr) return node;
+      if (expr.startsWith(`${node.expr}.`)) {
+        const inner = walk(node.children);
+        if (inner) return inner;
+      }
+    }
+    return undefined;
+  };
+  for (const group of groups) {
+    const found = walk(group.nodes);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** Reading order of every block, for sorting. */
+function orderOf(blocks: readonly Block[]): Map<string, number> {
+  const order = new Map<string, number>();
+  walkBlocks(blocks, (block) => order.set(block.id, order.size));
+  return order;
+}
+
+/**
+ * What a field of block `blockId` can use, grouped: Shortcuts, the trigger (Inputs in subflows,
+ * Change for variable triggers), earlier steps, plugin values, variables.
+ */
+export function valueTree(
+  flow: Flow,
+  context: FlowContext,
+  blockId: string | undefined,
+): ValueGroup[] {
+  const roots = rootsOf(flow, context);
+  const groups: ValueGroup[] = [];
+  const targets = shortcutTargets(flow, context);
+
+  if (targets.size > 0) {
+    groups.push({
+      label: 'Shortcuts',
+      nodes: [...targets].map(([shortcut, target]) =>
+        nodeOf(shortcut, shortcut, roots.types.get(shortcut) ?? { kind: 'viewer' }, false, {
+          note: `shortcut for ${target}`,
+        }),
+      ),
+    });
+  }
+
+  if (flow.kind === 'subflow') {
+    if (flow.inputs.length > 0) {
+      groups.push({
+        label: 'Inputs',
+        nodes: flow.inputs.map((param) =>
+          nodeOf(param.name, param.name, paramType(param.type), false),
+        ),
+      });
+    }
+  } else if (flow.trigger?.type === 'event' && roots.payload) {
+    const trigger = flow.trigger;
+    const label = context.catalog.triggers.find((t) => t.id === trigger.event)?.label;
+    groups.push({
+      label: `Trigger: ${label ?? trigger.event}`,
+      nodes: [
+        nodeOf(roots.payload.root, roots.payload.root, roots.payload.type, false, {
+          ...(label === undefined ? {} : { typeName: label }),
+        }),
+      ],
+    });
+  } else if (flow.trigger?.type === 'variable') {
+    groups.push({
+      label: 'Change',
+      nodes: [...roots.types].map(([name, type]) => nodeOf(name, name, type, false)),
+    });
+  }
+
+  if (blockId !== undefined) {
+    const order = orderOf(flow.blocks);
+    const earlier = [
+      ...stepsBefore(flow.blocks, blockId),
+      ...enclosingLoops(flow.blocks, blockId),
+    ].toSorted((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    const nodes = earlier.flatMap((block) => {
+      const fields =
+        block.type === 'forEach' || block.type === 'repeat'
+          ? enclosingLoops(flow.blocks, blockId).includes(block)
+            ? loopFields(block, flow, context)
+            : {}
+          : outputsOf(block, context);
+      if (Object.keys(fields).length === 0) return [];
+      return [nodeOf(`steps.#${block.id}`, block.name, { kind: 'object', fields }, false)];
+    });
+    if (nodes.length > 0) groups.push({ label: 'Steps', nodes });
+  }
+
+  const byPlugin = new Map<string, ValueNode[]>();
+  for (const value of context.catalog.values) {
+    const usable = Object.values(value.inputs).every(
+      (input) => input.optional || defaultExpr(input.type, roots) !== undefined,
+    );
+    if (!usable) continue;
+    const node = nodeOf(
+      `${value.plugin}.${value.member}`,
+      value.member,
+      value.output,
+      value.mayBeMissing,
+    );
+    byPlugin.set(value.plugin, [...(byPlugin.get(value.plugin) ?? []), node]);
+  }
+  for (const [plugin, nodes] of byPlugin) groups.push({ label: plugin, nodes });
+
+  const variables = context.variables.filter(
+    (variable) => variable.scope === 'global' || roots.types.has('user'),
+  );
+  if (variables.length > 0) {
+    groups.push({
+      label: 'Variables',
+      nodes: variables.map((variable) =>
+        nodeOf(`vars.#${variable.id}`, variable.name, variableType(variable.type), false, {
+          ...(variable.scope === 'viewer' ? { note: 'per viewer: for user' } : {}),
+        }),
+      ),
+    });
+  }
+  return groups;
+}
+
+/** Only values that fit `type`, with the parents that lead to them. */
+export function filterTree(groups: readonly ValueGroup[], type: FlowType): ValueGroup[] {
+  const keep = (nodes: readonly ValueNode[]): ValueNode[] =>
+    nodes.flatMap((node) => {
+      const children = keep(node.children);
+      if (children.length === 0 && !assignable(node.type, type)) return [];
+      return [{ ...node, children }];
+    });
+  return groups.flatMap((group) => {
+    const nodes = keep(group.nodes);
+    return nodes.length === 0 ? [] : [{ ...group, nodes }];
+  });
+}
+
+/** How a type reads in the picker and the side panel. */
+export function typeLabel(type: FlowType, optional = false): string {
+  const label = ((): string => {
+    switch (type.kind) {
+      case 'text':
+        return 'text';
+      case 'number':
+        return type.integer ? 'whole number' : 'number';
+      case 'yesno':
+        return 'yes/no';
+      case 'viewer':
+        return 'viewer';
+      case 'connection':
+        return 'connection';
+      case 'target':
+        return 'channel';
+      case 'list':
+        return `list of ${typeLabel(type.of)}`;
+      case 'object':
+        return 'object';
+      case 'unsupported':
+        return 'unsupported';
+    }
+  })();
+  return optional ? `${label}, optional` : label;
+}
+
+/** Ids -> names in an expression's path (`steps.#ab12` -> `steps.Charge redeemer`). */
+function named<E extends Expr>(expr: E, flow: Flow, context: FlowContext): E {
+  if (expr.kind !== 'path') return expr;
+  const [root, second, ...rest] = expr.path;
+  if (second?.startsWith('#') !== true) return expr;
+  const id = second.slice(1);
+  let name: string | undefined;
+  if (root === 'steps') name = findBlock(flow.blocks, id)?.name;
+  if (root === 'vars') name = context.variables.find((v) => v.id === id)?.name;
+  return name === undefined ? expr : { ...expr, path: [root ?? '', name, ...rest] };
+}
+
+/** An expression as people read it: paths with step and variable names. */
+export function displayExpr(expr: string, flow: Flow, context: FlowContext): string {
+  const parsed = parseExpr(expr);
+  return parsed.ok ? printExpr(named(parsed.expr, flow, context)) : expr;
+}
+
+export type TemplatePart =
+  { readonly text: string } | { readonly expr: string; readonly shown: string };
+
+/** A template as text and value parts, for showing values as tokens. */
+export function templateParts(template: string, flow: Flow, context: FlowContext): TemplatePart[] {
+  const parsed = parseTemplate(template);
+  if (!parsed.ok) return [{ text: template }];
+  return parsed.template.parts.map((part) =>
+    typeof part === 'string'
+      ? { text: part }
+      : { expr: printExpr(part), shown: printExpr(named(part, flow, context)) },
+  );
+}
+
+/** A stored template with names instead of ids, for the text box (the checker maps them back). */
+export function editableTemplate(template: string, flow: Flow, context: FlowContext): string {
+  const parsed = parseTemplate(template);
+  if (!parsed.ok) return template;
+  return printTemplate({
+    parts: parsed.template.parts.map((part) =>
+      typeof part === 'string' ? part : named(part, flow, context),
+    ),
+  });
+}
+
+/** An input folds away while it's optional and unset, or still bound to its default. */
+export function isFolded(
+  field: FlowField,
+  setting: Setting | undefined,
+  flow: Flow,
+  context: FlowContext,
+): boolean {
+  if (setting === undefined) return field.optional;
+  if (setting.kind !== 'value') return false;
+  const bound = defaultExpr(field.type, rootsOf(flow, context));
+  return bound !== undefined && setting.expr === bound;
 }

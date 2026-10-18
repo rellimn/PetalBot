@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import type { Block, Flow, FlowContext, FlowField } from '@petalbot/flows';
+import {
+  displayExpr,
+  editableTemplate,
+  filterTree,
+  isFolded,
+  shortcutFor,
+  templateParts,
+  typeLabel,
+  valueTree,
+  type ValueGroup,
+  type ValueNode,
+} from '../src/flows/values.ts';
+import { catalog, fixed, flow, hugs, raids, step, subflow, text, value } from './flows-fixtures.ts';
+
+const context: FlowContext = { catalog, flows: [], variables: [hugs, raids] };
+
+const find = (groups: readonly ValueGroup[], expr: string): ValueNode | undefined => {
+  const walk = (nodes: readonly ValueNode[]): ValueNode | undefined => {
+    for (const node of nodes) {
+      if (node.expr === expr) return node;
+      const inner = walk(node.children);
+      if (inner) return inner;
+    }
+    return undefined;
+  };
+  for (const group of groups) {
+    const found = walk(group.nodes);
+    if (found) return found;
+  }
+  return undefined;
+};
+
+const increment = step('inc1', 'counter.increment', { counter: fixed('main') });
+const reply = step('rep1', 'chat.reply', { text: text('hi') });
+const greeter = flow({ blocks: [increment, reply] });
+
+const inputOf = (call: string, key: string): FlowField => {
+  const found = catalog.steps.find((s) => s.id === call)?.inputs[key];
+  if (!found) throw new Error(`no ${call}.${key}`);
+  return found;
+};
+
+describe('value tree', () => {
+  it('groups shortcuts, trigger, steps, plugins, variables', () => {
+    const groups = valueTree(greeter, context, 'rep1');
+    expect(groups.map((g) => g.label)).toEqual([
+      'Shortcuts',
+      'Trigger: Chat message',
+      'Steps',
+      'stream',
+      'Variables',
+    ]);
+    expect(groups[0]?.nodes.map((n) => [n.expr, n.note])).toEqual([
+      ['user', 'shortcut for message.user'],
+      ['connection', 'shortcut for message.source.connection'],
+    ]);
+    expect(groups[1]?.nodes.map((n) => [n.key, n.typeName])).toEqual([['message', 'Chat message']]);
+    expect(find(groups, 'stream.isLive')?.type).toEqual({ kind: 'yesno' });
+    expect(groups[4]?.nodes.map((n) => n.expr)).toEqual([`vars.#${hugs.id}`, `vars.#${raids.id}`]);
+  });
+
+  it('shows only earlier steps', () => {
+    expect(valueTree(greeter, context, 'inc1').map((g) => g.label)).not.toContain('Steps');
+    const groups = valueTree(greeter, context, 'rep1');
+    expect(find(groups, 'steps.#inc1.counter.value')?.type).toEqual({
+      kind: 'number',
+      integer: true,
+    });
+  });
+
+  it('marks optional values', () => {
+    const replyTo = find(valueTree(greeter, context, 'rep1'), 'message.replyTo');
+    expect(replyTo?.optional).toBe(true);
+    if (!replyTo) return;
+    expect(typeLabel(replyTo.type, replyTo.optional)).toBe('object, optional');
+    expect(find([{ label: '', nodes: [replyTo] }], 'message.replyTo.user')?.optional).toBe(false);
+  });
+
+  it('offers only fitting values', () => {
+    const groups = filterTree(valueTree(greeter, context, 'rep1'), { kind: 'viewer' });
+    expect(find(groups, 'user')).toBeDefined();
+    expect(find(groups, 'message.user')).toBeDefined();
+    expect(find(groups, 'message.replyTo.user')).toBeDefined();
+    expect(find(groups, 'message.text')).toBeUndefined();
+    expect(find(groups, 'connection')).toBeUndefined();
+    expect(groups.map((g) => g.label)).not.toContain('Variables');
+  });
+
+  it('inserts the shortcut for message.user', () => {
+    expect(shortcutFor('message.user', greeter, context)).toBe('user');
+    expect(shortcutFor('message.source.connection', greeter, context)).toBe('connection');
+    expect(shortcutFor('message.replyTo.user', greeter, context)).toBe('message.replyTo.user');
+  });
+
+  it('labels types', () => {
+    expect(typeLabel({ kind: 'number', integer: true })).toBe('whole number');
+    expect(typeLabel({ kind: 'number', integer: false })).toBe('number');
+    expect(typeLabel({ kind: 'list', of: { kind: 'text' } })).toBe('list of text');
+    expect(typeLabel({ kind: 'target' })).toBe('channel');
+    expect(typeLabel({ kind: 'yesno' })).toBe('yes/no');
+    expect(typeLabel({ kind: 'text' }, true)).toBe('text, optional');
+  });
+
+  it('shows step outputs by name', () => {
+    const named: Flow = flow({ blocks: [{ ...increment, name: 'Charge redeemer' }, reply] });
+    expect(displayExpr('steps.#inc1.counter.value', named, context)).toBe(
+      'steps.Charge redeemer.counter.value',
+    );
+    expect(displayExpr(`vars.#${raids.id}`, named, context)).toBe('vars.raids');
+    expect(displayExpr('message.user.displayName', named, context)).toBe(
+      'message.user.displayName',
+    );
+    expect(templateParts('Now {steps.#inc1.counter.value}!', named, context)).toEqual([
+      { text: 'Now ' },
+      { expr: 'steps.#inc1.counter.value', shown: 'steps.Charge redeemer.counter.value' },
+      { text: '!' },
+    ]);
+    expect(editableTemplate('Now {steps.#inc1.counter.value}!', named, context)).toBe(
+      'Now {steps.Charge redeemer.counter.value}!',
+    );
+  });
+
+  it('offers loop items inside the body', () => {
+    const loop: Block = {
+      id: 'each1',
+      name: 'Each word',
+      type: 'forEach',
+      list: value('steps.#spl1.words'),
+      body: [step('snd1', 'chat.send', { text: text('x') })],
+    };
+    const withList: Flow = flow({
+      blocks: [
+        {
+          id: 'rep2',
+          name: 'Repeat',
+          type: 'repeat',
+          times: fixed(2),
+          body: [loop],
+        },
+      ],
+    });
+    const groups = valueTree(withList, context, 'snd1');
+    const item = find(groups, 'steps.#each1.item');
+    const index = find(groups, 'steps.#each1.index');
+    expect(item).toBeDefined();
+    expect(index && typeLabel(index.type)).toBe('whole number');
+    expect(find(groups, 'steps.#rep2.index')).toBeDefined();
+    expect(displayExpr('steps.#each1.item', withList, context)).toBe('steps.Each word.item');
+  });
+
+  it('types loop items from the list', () => {
+    const loop: Block = {
+      id: 'each1',
+      name: 'For each',
+      type: 'forEach',
+      list: fixed(['a', 'b']),
+      body: [step('snd1', 'chat.send', { text: text('x') })],
+    };
+    const item = find(valueTree(flow({ blocks: [loop] }), context, 'snd1'), 'steps.#each1.item');
+    expect(item?.type).toEqual({ kind: 'text' });
+  });
+
+  it('folds defaulted and unset optional inputs', () => {
+    const target = inputOf('chat.delete', 'target');
+    expect(isFolded(target, value('connection'), greeter, context)).toBe(true);
+    expect(isFolded(target, fixed({ connection: 'twitch:robin' }), greeter, context)).toBe(false);
+    const reason = inputOf('chat.timeout', 'reason');
+    expect(isFolded(reason, undefined, greeter, context)).toBe(true);
+    expect(isFolded(reason, text('spam'), greeter, context)).toBe(false);
+    const seconds = inputOf('chat.timeout', 'seconds');
+    expect(isFolded(seconds, undefined, greeter, context)).toBe(false);
+  });
+
+  it('names the inputs of a subflow', () => {
+    const thank = subflow({ inputs: [{ name: 'amount', type: 'number' }], blocks: [reply] });
+    const groups = valueTree(thank, context, 'rep1');
+    expect(groups[0]?.label).toBe('Inputs');
+    expect(groups[0]?.nodes.map((n) => n.expr)).toEqual(['amount']);
+  });
+});
