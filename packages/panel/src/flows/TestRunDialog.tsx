@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import {
+  paramField,
   variableType,
   type Catalog,
   type CatalogTrigger,
@@ -18,6 +19,7 @@ import {
   Dialog,
   Field,
   Input,
+  Select,
   Spinner,
   useApi,
   useConnection,
@@ -32,7 +34,7 @@ import {
   type RecentEvent,
 } from './api.ts';
 import { formatWhen } from './FlowsPage.tsx';
-import { inputSample, placeholderPayload, TEST_VIEWER } from './values.ts';
+import { inputSample, placeholderPayload, sampleOf, TEST_VIEWER, triggerLabel } from './values.ts';
 import styles from './flows.module.css';
 
 /** Used when no chat connection is known; sends to it fail. */
@@ -58,22 +60,25 @@ export function refusal(error: unknown): string {
 
 export function TestRunDialog({
   flow,
+  draft,
   catalog,
   variables,
-  dirty,
   onClose,
 }: {
+  /** The version to test: the draft in edit mode, else the stored flow. */
   readonly flow: Flow;
+  /** `flow` is a draft: it is sent along and tested instead of the stored version. */
+  readonly draft: boolean;
   readonly catalog: Catalog;
   readonly variables: readonly Variable[];
-  readonly dirty: boolean;
   readonly onClose: () => void;
 }) {
   const api = useApi();
   const connection = useConnection();
   const toast = useToast();
   const navigate = useNavigate();
-  const trigger = flow.triggers[0];
+  const [entry, setEntry] = useState(0);
+  const trigger = flow.triggers[entry];
   const event =
     trigger?.type === 'event' ? catalog.triggers.find((t) => t.id === trigger.event) : undefined;
   const recent = useQuery({
@@ -97,18 +102,40 @@ export function TestRunDialog({
   const chosenEvent = events.find((e) => e.id === picked) ?? events[0];
   const variable =
     trigger?.type === 'variable' ? variables.find((v) => v.id === trigger.variable) : undefined;
-  const placeholders = values ?? defaultValues(event, variable, firstConnection);
+  const inputs = flow.kind === 'subflow' ? inputFields(flow) : undefined;
+  const placeholders =
+    values ??
+    (inputs
+      ? inputDefaults(inputs, firstConnection)
+      : defaultValues(event, variable, firstConnection));
+
+  const choose = (next: number) => {
+    setEntry(next);
+    setSource(undefined);
+    setPicked(undefined);
+    setValues(undefined);
+    setIncluded(new Set());
+  };
 
   const run = async () => {
     let payload: unknown = {};
     if (event && chosenSource === 'recent' && chosenEvent) payload = chosenEvent.payload;
     else if (event) payload = withoutExcluded(event.payload, placeholders, included, '');
-    else if (variable) payload = placeholders;
+    else if (variable || inputs) payload = placeholders;
     setBusy(true);
     try {
-      const { runId } = await testFlow(api, flow.id, payload);
+      const { runId } = await testFlow(api, flow.id, {
+        values: payload,
+        ...(flow.triggers.length > 1 ? { entry: entry + 1 } : {}),
+        ...(draft ? { flow } : {}),
+      });
       onClose();
-      void navigate({ to: '/flows/$flowId/runs/$runId', params: { flowId: flow.id, runId } });
+      // The draft stays in localStorage; leaving for the run needs no "Leave without saving?".
+      void navigate({
+        to: '/flows/$flowId/runs/$runId',
+        params: { flowId: flow.id, runId },
+        ignoreBlocker: true,
+      });
     } catch (error) {
       toast({ title: 'The test was refused', description: refusal(error), tone: 'danger' });
     } finally {
@@ -124,7 +151,23 @@ export function TestRunDialog({
   };
 
   let body: ReactNode;
-  if (event) {
+  if (inputs) {
+    body =
+      Object.keys(inputs).length === 0 ? (
+        <p className={styles.muted}>This subflow takes no inputs.</p>
+      ) : (
+        <ValuesForm
+          fields={inputs}
+          path=""
+          values={placeholders}
+          filter={{}}
+          included={included}
+          onValues={setValues}
+          onIncluded={setIncluded}
+          connection={firstConnection}
+        />
+      );
+  } else if (event) {
     body = (
       <>
         <fieldset className={styles.choice}>
@@ -250,7 +293,20 @@ export function TestRunDialog({
     >
       <div className={styles.form}>
         <TestWarning />
-        {dirty ? <p className={styles.muted}>Tests the saved version</p> : null}
+        {flow.triggers.length > 1 ? (
+          <Field label="Trigger">
+            <Select
+              options={flow.triggers.map((t, at) => ({
+                value: String(at + 1),
+                label: `${String(at + 1)}. ${triggerLabel(t, catalog, variables)}`,
+              }))}
+              value={String(entry + 1)}
+              onChange={(next) => {
+                choose(Number(next.target.value) - 1);
+              }}
+            />
+          </Field>
+        ) : null}
         {body}
       </div>
     </Dialog>
@@ -259,6 +315,20 @@ export function TestRunDialog({
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** A subflow's inputs as the fields of the values form. */
+function inputFields(flow: Flow): Record<string, FlowField> {
+  return Object.fromEntries(flow.inputs.map((param) => [param.name, paramField(param)]));
+}
+
+function inputDefaults(
+  fields: Readonly<Record<string, FlowField>>,
+  connection: string,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(fields).map(([name, field]) => [name, sampleOf(field.type, name, connection)]),
+  );
+}
 
 function defaultValues(
   event: CatalogTrigger | undefined,

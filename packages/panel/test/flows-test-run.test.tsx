@@ -3,7 +3,19 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Flow } from '@petalbot/flows';
 import { placeholderPayload } from '../src/flows/values.ts';
-import { FLOW_ID, catalog, flow, flowRoutes, server, step, text } from './flows-fixtures.ts';
+import { readDraft } from '../src/flows/draft.ts';
+import {
+  FLOW_ID,
+  SUBFLOW_ID,
+  catalog,
+  flow,
+  flowRoutes,
+  run,
+  server,
+  step,
+  subflow,
+  text,
+} from './flows-fixtures.ts';
 import { apiError, pluginInfo, renderApp, type Handler } from './harness.tsx';
 
 afterEach(() => {
@@ -29,13 +41,14 @@ const recentMessage = {
 
 async function openTest(stored: Flow, routes: Record<string, Handler> = {}) {
   const harness = await renderApp({
-    path: `/flows/${FLOW_ID}`,
+    path: `/flows/${stored.id}`,
     plugins: [pluginInfo('chat', { panel: undefined })],
     routes: {
       ...flowRoutes(server({ flows: [stored] })),
       ['POST /api/flows/recent-events']: () => ({ events: [] }),
-      [`POST /api/flows/${FLOW_ID}/test`]: () => ({ runId: RUN_ID }),
-      [`GET /api/flows/${FLOW_ID}/runs`]: () => ({ runs: [] }),
+      [`POST /api/flows/${stored.id}/test`]: () => ({ runId: RUN_ID }),
+      [`GET /api/flows/${stored.id}/runs`]: () => ({ runs: [] }),
+      [`GET /api/flows/runs/${RUN_ID}`]: () => ({ ...run({ id: RUN_ID }), record: null }),
       ...routes,
     },
   });
@@ -56,9 +69,9 @@ const answerConnections = async (harness: Awaited<ReturnType<typeof openTest>>) 
   });
 };
 
-const posted = (harness: Awaited<ReturnType<typeof openTest>>) =>
-  harness.requests.find((r) => r.method === 'POST' && r.path === `/api/flows/${FLOW_ID}/test`)
-    ?.body as { values: Record<string, unknown> } | undefined;
+const posted = (harness: Awaited<ReturnType<typeof openTest>>, id = FLOW_ID) =>
+  harness.requests.find((r) => r.method === 'POST' && r.path === `/api/flows/${id}/test`)?.body as
+    { values: Record<string, unknown>; entry?: number; flow?: Flow } | undefined;
 
 describe('Test runs', () => {
   it('tests with a recent event', async () => {
@@ -171,14 +184,88 @@ describe('Test runs', () => {
     expect(screen.getByRole('dialog', { name: 'Test run' })).toBeTruthy();
   });
 
-  it('says it tests the saved version while a draft is dirty', async () => {
-    await openTest(greeter);
+  it('tests the draft in edit mode', async () => {
+    const harness = await openTest(greeter);
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     const name = await screen.findByRole('textbox', { name: 'Flow name' });
     await userEvent.type(name, ' 2');
     await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
     const dialog = await screen.findByRole('dialog', { name: 'Test run' });
-    expect(within(dialog).getByText('Tests the saved version')).toBeTruthy();
+    expect(within(dialog).queryByText('Tests the saved version')).toBeNull();
+    await answerConnections(harness);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe(`/flows/${FLOW_ID}/runs/${RUN_ID}`);
+    });
+    expect(posted(harness)?.flow?.name).toBe('Greeter 2');
+    expect(screen.queryByRole('dialog', { name: 'Leave without saving?' })).toBeNull();
+    expect(readDraft(FLOW_ID)?.flow.name).toBe('Greeter 2');
+  });
+
+  it('tests the saved version outside edit mode', async () => {
+    const harness = await openTest(greeter);
+    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await answerConnections(harness);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
+    await waitFor(() => {
+      expect(posted(harness)).toBeDefined();
+    });
+    expect(posted(harness)).not.toHaveProperty('flow');
+    expect(screen.queryByText('Tests the saved version')).toBeNull();
+  });
+
+  it('asks which trigger first', async () => {
+    const harness = await openTest(
+      flow({
+        triggers: [
+          { type: 'event', event: 'chat.message', major: 4, filter: {} },
+          { type: 'event', event: 'stream.raid', major: 2, filter: {} },
+          { type: 'manual' },
+        ],
+      }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await answerConnections(harness);
+    const which = within(dialog).getByRole('combobox', { name: 'Trigger' });
+    await userEvent.selectOptions(which, '2');
+    expect(await within(dialog).findByRole('textbox', { name: 'from.displayName' })).toBeTruthy();
+    await userEvent.selectOptions(which, '3');
+    expect(within(dialog).getByText('This flow needs no values to start.')).toBeTruthy();
+    await userEvent.selectOptions(which, '2');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
+    await waitFor(() => {
+      expect(posted(harness)?.entry).toBe(2);
+    });
+    expect(posted(harness)?.values).toMatchObject({ from: { displayName: 'TestViewer' } });
+  });
+
+  it('test runs a subflow with its inputs', async () => {
+    const helper = subflow({
+      inputs: [
+        { name: 'amount', type: 'number' },
+        { name: 'who', type: 'viewer' },
+      ],
+    });
+    const harness = await openTest(helper);
+    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await answerConnections(harness);
+    expect(within(dialog).getByRole('spinbutton', { name: 'amount' })).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
+    await waitFor(() => {
+      expect(posted(harness, SUBFLOW_ID)?.values).toEqual({
+        amount: 42,
+        who: {
+          id: 'test-viewer',
+          login: 'testviewer',
+          displayName: 'TestViewer',
+          platform: 'twitch',
+          connection: 'twitch:robin',
+        },
+      });
+    });
   });
 
   it('runs a manual flow', async () => {

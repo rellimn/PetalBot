@@ -81,6 +81,8 @@ export type RunDetail = FlowRunSummary & {
     readonly trace?: readonly TraceEntry[];
     readonly outputs?: Readonly<Record<string, unknown>>;
     readonly truncated?: boolean;
+    /** A test run: the "Only when" check a real event with these values would fail. */
+    readonly wouldSkip?: string;
   } | null;
 };
 
@@ -172,8 +174,12 @@ export const setFlowEnabled = async (api: Api, id: string, enabled: boolean) =>
 export const runFlow = async (api: Api, id: string) =>
   (await api.post(flowPath(id, 'run'))) as { runId: string };
 
-export const testFlow = async (api: Api, id: string, values: unknown) =>
-  (await api.post(flowPath(id, 'test'), { values })) as { runId: string };
+/** Starts a test run: of the stored flow, or of `flow` (a draft); `entry` picks the trigger. */
+export const testFlow = async (
+  api: Api,
+  id: string,
+  body: { readonly values?: unknown; readonly entry?: number; readonly flow?: Flow },
+) => (await api.post(flowPath(id, 'test'), body)) as { runId: string; wouldSkip?: string };
 
 export const loadRuns = async (api: Api, id: string, before?: string) =>
   (

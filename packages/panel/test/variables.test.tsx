@@ -52,7 +52,12 @@ async function renderVariables(
   return harness;
 }
 
-const rowOf = async (name: string) => screen.findByRole('row', { name: new RegExp(name) });
+/** The table row holding `name` (by text: role queries over 50 rows are slow under load). */
+const rowOf = async (name: string): Promise<HTMLElement> => {
+  const row = (await screen.findByText(name)).closest('tr');
+  if (row === null) throw new Error(`no row with ${name}`);
+  return row;
+};
 
 describe('Variables page', () => {
   it('lists global variables with their values and users', async () => {
@@ -175,8 +180,8 @@ describe('Variables page', () => {
       harness.socket.receive({ type: 'flows.changed' });
     });
     await waitFor(() => {
-      expect(screen.getAllByRole('row', { name: /Viewer 50\b/ })).toHaveLength(1);
-      expect(screen.queryByRole('row', { name: /Viewer 0\b/ })).toBeNull();
+      expect(screen.getAllByText('Viewer 50')).toHaveLength(1);
+      expect(screen.queryByText('Viewer 0')).toBeNull();
     });
   });
   it('writes nothing when a number is cleared', async () => {

@@ -305,6 +305,71 @@ describe('Subflow runs', () => {
     const head = within(nested).getByRole('button', { name: /^Thank them/ });
     expect(head.parentElement?.dataset.trace).toBe('error');
   });
+  it('shows Back to editing while a draft exists', async () => {
+    localStorage.setItem(
+      `petalbot.flow-draft.${FLOW_ID}`,
+      JSON.stringify({ base: 1000, flow: stored }),
+    );
+    await renderRuns({ details: { [failedRun.id]: detail(failedRun, []) } });
+    const back = screen.getByRole('link', { name: 'Back to editing' });
+    expect(back.getAttribute('href')).toBe(`/flows/${FLOW_ID}?edit=true`);
+    localStorage.clear();
+  });
+
+  it('offers no Back to editing without a draft', async () => {
+    await renderRuns({ details: { [failedRun.id]: detail(failedRun, []) } });
+    expect(screen.queryByRole('link', { name: 'Back to editing' })).toBeNull();
+  });
+
+  it('notes a skip and names the trigger that started the run', async () => {
+    const raidFlow = flow({
+      blocks: [send, after],
+      triggers: [
+        { type: 'event', event: 'chat.message', major: 4, filter: {} },
+        { type: 'event', event: 'stream.raid', major: 2, filter: {} },
+      ],
+    });
+    const testRun = run({ id: '01JRUN00000000000000000009', test: true });
+    await renderRuns({
+      runs: [testRun],
+      details: {
+        [testRun.id]: {
+          ...testRun,
+          record: {
+            flow: raidFlow,
+            trace: [],
+            trigger: { trigger: { event: 'stream.raid', entry: 2 } },
+            wouldSkip: 'raid.viewers is at least 10',
+          },
+        },
+      },
+    });
+    expect(
+      await screen.findByText(
+        'A real event like this would be skipped: raid.viewers is at least 10',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Started by Raid')).toBeTruthy();
+  });
+
+  it("lists a subflow's test runs and outputs", async () => {
+    const helper = subflow({ outputs: [{ name: 'doubled', type: 'number' }] });
+    const testRun = run({ id: '01JRUN00000000000000000008', flowId: SUBFLOW_ID, test: true });
+    await renderApp({
+      path: `/flows/${SUBFLOW_ID}`,
+      routes: {
+        ...flowRoutes(server({ flows: [helper] })),
+        [`GET /api/flows/${SUBFLOW_ID}/runs`]: () => ({ runs: [testRun] }),
+        [`GET /api/flows/runs/${testRun.id}`]: () => ({
+          ...testRun,
+          record: { flow: helper, trace: [], outputs: { doubled: 4 }, trigger: { amount: 2 } },
+        }),
+      },
+    });
+    await userEvent.click(await screen.findByRole('link', { name: 'Runs' }));
+    expect(await screen.findByText('4')).toBeTruthy();
+    expect(screen.getAllByText(/doubled:/).length).toBeGreaterThan(0);
+  });
 });
 
 describe('traceIndex', () => {

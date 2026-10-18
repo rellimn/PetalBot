@@ -17,7 +17,8 @@ import {
 import { Canvas } from './Canvas.tsx';
 import { formatWhen, RunBadge, useFlowsData } from './FlowsPage.tsx';
 import { useFlowsLive } from './live.ts';
-import { contextOf } from './values.ts';
+import { readDraft } from './draft.ts';
+import { contextOf, triggerLabel } from './values.ts';
 import styles from './flows.module.css';
 
 /** Trace entries by block id; loops show their `iteration` (1-based, default 1). */
@@ -84,7 +85,15 @@ export function RunsPage() {
   else if (runs.isError) {
     content = <EmptyState title="Runs could not be loaded">{errorText(runs.error)}</EmptyState>;
   } else if (all.length === 0) {
-    content = <EmptyState title="No runs yet">Runs show here when the flow starts.</EmptyState>;
+    content =
+      detail.data?.flow.kind === 'subflow' ? (
+        <EmptyState title="No test runs yet">
+          Test runs of this subflow show here; real calls show in the runs of the flows that call
+          it.
+        </EmptyState>
+      ) : (
+        <EmptyState title="No runs yet">Runs show here when the flow starts.</EmptyState>
+      );
   } else {
     content = (
       <div className={styles.runs}>
@@ -143,6 +152,16 @@ export function RunsPage() {
           {detail.data?.flow.name ?? 'Flow'} &gt;
         </Link>
         <h1>Runs</h1>
+        {readDraft(flowId) === undefined ? null : (
+          <Link
+            to="/flows/$flowId"
+            params={{ flowId }}
+            search={{ edit: true }}
+            className={styles.open}
+          >
+            Back to editing
+          </Link>
+        )}
       </header>
       {content}
     </div>
@@ -176,13 +195,23 @@ function RunView({
         <span className={styles.muted}>{String(data.finishedAt - data.startedAt)} ms</span>
       )}
       <span className={styles.muted}>by {data.actor}</span>
+      {startedBy(data, catalog, list) === undefined ? null : (
+        <span className={styles.muted}>{startedBy(data, catalog, list)}</span>
+      )}
     </div>
   );
+  const note =
+    data.record?.wouldSkip === undefined ? null : (
+      <p className={styles.attention}>
+        A real event like this would be skipped: {data.record.wouldSkip}
+      </p>
+    );
   const flow = data.record?.flow;
   if (status === 'running' || !flow) {
     return (
       <>
         {header}
+        {note}
         <p className={styles.muted}>
           {status === 'running' ? 'The steps appear when the run ends.' : 'No trace was recorded.'}
         </p>
@@ -192,6 +221,7 @@ function RunView({
   return (
     <>
       {header}
+      {note}
       {data.record.truncated === true ? (
         <p className={styles.muted}>The run was long; later steps are not recorded.</p>
       ) : null}
@@ -209,6 +239,18 @@ function RunView({
       )}
     </>
   );
+}
+
+/** "Started by <trigger>" from the run's `trigger` value, when the flow has several. */
+function startedBy(data: RunDetail, catalog: Catalog, list: FlowList): string | undefined {
+  const which = data.record?.trigger?.trigger;
+  const flow = data.record?.flow;
+  if (flow === undefined || flow.triggers.length < 2) return undefined;
+  if (typeof which !== 'object' || which === null || !('entry' in which)) return undefined;
+  const trigger = flow.triggers[Number(which.entry) - 1];
+  return trigger === undefined
+    ? undefined
+    : `Started by ${triggerLabel(trigger, catalog, list.variables)}`;
 }
 
 /** A flow drawn with a run's trace; a subflow's steps are drawn inside its Run subflow step. */

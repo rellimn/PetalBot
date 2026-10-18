@@ -259,7 +259,7 @@ function FlowView({
           <h1>{flow.name}</h1>
         )}
         {actions}
-        {flow.kind === 'flow' && !editing ? (
+        {!editing ? (
           <Link to="/flows/$flowId/runs" params={{ flowId: flow.id }} className={styles.open}>
             Runs
           </Link>
@@ -277,11 +277,11 @@ function FlowView({
             Run
           </Button>
         ) : null}
-        {canEdit && flow.kind === 'flow' ? (
+        {canEdit ? (
           <Button
             variant={editing ? 'secondary' : 'primary'}
             icon={FlaskConical}
-            disabled={storedErrors}
+            disabled={editing ? errorsOf(problems).length > 0 : storedErrors}
             onClick={() => {
               setTesting(true);
             }}
@@ -370,10 +370,10 @@ function FlowView({
       </div>
       {testing ? (
         <TestRunDialog
-          flow={detail.flow}
+          flow={editing ? flow : detail.flow}
+          draft={editing}
           catalog={catalog}
           variables={list.variables}
-          dirty={unsaved}
           onClose={() => {
             setTesting(false);
           }}
