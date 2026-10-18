@@ -72,6 +72,9 @@ const flowRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/flows/$flowId',
   component: FlowPage,
+  // `?edit=true` opens the flow in edit mode (right after creating it).
+  validateSearch: (search: Record<string, unknown>): { edit?: true } =>
+    search.edit === true || search.edit === 'true' ? { edit: true } : {},
 });
 
 const runsRoute = createRoute({

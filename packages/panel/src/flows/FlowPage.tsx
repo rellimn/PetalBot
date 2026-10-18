@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useBlocker, useNavigate, useParams } from '@tanstack/react-router';
+import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { FlaskConical, Pencil, Play, Save, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
@@ -77,7 +77,8 @@ function FlowView({
   const queryClient = useQueryClient();
   const canEdit = useCanEditFlows();
   const [selected, setSelected] = useState('trigger');
-  const [mode, setMode] = useState<'view' | 'edit'>('view');
+  const search = useSearch({ from: '/flows/$flowId' });
+  const [mode, setMode] = useState<'view' | 'edit'>(search.edit === true ? 'edit' : 'view');
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);

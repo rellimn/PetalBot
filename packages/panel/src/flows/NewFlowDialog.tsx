@@ -14,6 +14,7 @@ import {
 } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import { createFlow, flowsKeys } from './api.ts';
+import { writeDraft } from './draft.ts';
 import styles from './flows.module.css';
 
 const BUILT_IN = 'Built-in';
@@ -97,7 +98,13 @@ export function NewFlowDialog({
       );
       void queryClient.invalidateQueries({ queryKey: flowsKeys.list });
       onClose();
-      void navigate({ to: '/flows/$flowId', params: { flowId: saved.flow.id } });
+      // A new flow opens straight in edit mode, on a draft of what was stored.
+      writeDraft(saved.flow.id, { base: saved.updatedAt, flow: saved.flow });
+      void navigate({
+        to: '/flows/$flowId',
+        params: { flowId: saved.flow.id },
+        search: { edit: true },
+      });
     } catch (caught) {
       toast({
         title: `Creating the ${kind} failed`,

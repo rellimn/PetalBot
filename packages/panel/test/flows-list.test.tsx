@@ -141,6 +141,33 @@ describe('Flows list', () => {
     });
   });
 
+  it('opens a new subflow in edit mode', async () => {
+    const created = subflow({ id: '01JNEW0000000000000000000B', name: 'Helper' });
+    await renderApp({
+      path: '/flows',
+      routes: {
+        ...flowRoutes(server()),
+        'POST /api/flows': () => reply(201, { flow: created, problems: [], updatedAt: 2000 }),
+        [`GET /api/flows/${created.id}`]: () => ({
+          flow: created,
+          enabled: false,
+          attention: null,
+          problems: [],
+          updatedAt: 2000,
+        }),
+      },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'New subflow' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New subflow' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Helper');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    const name = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Flow name' });
+    expect(name.value).toBe('Helper');
+    expect(screen.queryByText('You have a draft of this flow.')).toBeNull();
+    expect(screen.queryByText('Not saved')).toBeNull();
+    localStorage.clear();
+  });
+
   it('lets the owner allow mods to edit', async () => {
     const harness = await renderList(server());
     await userEvent.click(await screen.findByRole('switch', { name: 'Mods may edit flows' }));
