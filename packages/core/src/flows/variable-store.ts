@@ -1,6 +1,7 @@
 import { Variable } from '@petalbot/flows';
 import type { Viewer } from '@petalbot/sdk';
 import type { Sqlite } from '../storage/database.ts';
+import { addColumn } from './flow-store.ts';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS petalbot_flow_variables (
@@ -49,6 +50,7 @@ export class VariableStore {
 
   constructor(sqlite: Sqlite) {
     sqlite.exec(SCHEMA);
+    addColumn(sqlite, 'petalbot_flow_variables', 'mods_may_use', 'INTEGER NOT NULL DEFAULT 1');
     this.#sqlite = sqlite;
   }
 
@@ -87,6 +89,22 @@ export class VariableStore {
         )
         .run(variable.id, JSON.stringify(variable));
     })();
+  }
+
+  /** The owner lets mods change it from widgets. Kept outside the definition (not exported). */
+  modsMayUse(id: string): boolean {
+    const row = this.#sqlite
+      .prepare<[string], { mods_may_use: number }>(
+        'SELECT mods_may_use FROM petalbot_flow_variables WHERE id = ?',
+      )
+      .get(id);
+    return row?.mods_may_use === 1;
+  }
+
+  setModsMayUse(id: string, modsMayUse: boolean): void {
+    this.#sqlite
+      .prepare<[number, string]>('UPDATE petalbot_flow_variables SET mods_may_use = ? WHERE id = ?')
+      .run(modsMayUse ? 1 : 0, id);
   }
 
   delete(id: string): void {

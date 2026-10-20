@@ -22,6 +22,7 @@ import {
 } from '@petalbot/flows';
 import { ValidationError, type Actor } from '@petalbot/sdk';
 import { FlowRunError } from '../../flows/engine.ts';
+import { firstFlowError } from '../../flows/run-checks.ts';
 import { matchesFilter } from '../../flows/triggers.ts';
 import { resolvePath } from '../../flows/resolve.ts';
 import type { VariableValue } from '../../flows/variable-store.ts';
@@ -58,9 +59,12 @@ const runSummarySchema = z.object({
   actor: z.string(),
 });
 const updatedAt = z.number().describe('When the flow was last saved (ms); drafts compare it');
+const modsMayUse = z.boolean().describe('The owner lets mods use it from dashboard widgets');
+const modsBody = z.object({ modsMayUse });
 const flowBody = z.object({
   flow: looseObject.describe('The stored flow (schema version 2)'),
   enabled: z.boolean(),
+  modsMayUse,
   attention: z.string().nullable().describe('Why the core switched the flow off'),
   problems: z.array(problemSchema),
 });
@@ -79,6 +83,7 @@ const listBody = z.object({
       name: z.string(),
       enabled: z.boolean(),
       attention: z.string().nullable(),
+      modsMayUse,
       triggers: z.array(looseObject).describe('What starts the flow (empty for subflows)'),
       lastRun: runSummarySchema.optional(),
       runsToday: z.number(),
@@ -90,7 +95,9 @@ const listBody = z.object({
     }),
   ),
   variables: z.array(
-    looseObject.and(z.object({ usedBy: z.array(z.string()).describe('Flows using the variable') })),
+    looseObject.and(
+      z.object({ usedBy: z.array(z.string()).describe('Flows using the variable'), modsMayUse }),
+    ),
   ),
 });
 const settingsBody = z.object({
@@ -236,6 +243,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           name: stored.flow.name,
           enabled: stored.enabled,
           attention: stored.attention,
+          modsMayUse: stored.modsMayUse,
           triggers: stored.flow.triggers,
           ...(last ? { lastRun: last } : {}),
           runsToday: runs.countSince(stored.flow.id, today),
@@ -252,6 +260,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           variables: variables.list().map((variable) => ({
             ...variable,
             usedBy: usersOf(variable.id),
+            modsMayUse: variables.modsMayUse(variable.id),
           })),
         }),
         200,
@@ -319,7 +328,14 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
     }),
     (c) => {
       requireRole(c, 'mod');
-      return c.json({ variables: variables.list() }, 200);
+      return c.json(
+        {
+          variables: variables
+            .list()
+            .map((variable) => ({ ...variable, modsMayUse: variables.modsMayUse(variable.id) })),
+        },
+        200,
+      );
     },
   );
 
@@ -513,6 +529,27 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       const written: VariableValue = variables.write(id, value, key);
       engine.notifyChanged();
       return c.json({ value: written }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'put',
+      path: '/api/flows/variables/{id}/mods',
+      tags: ['flows'],
+      summary: 'Let mods change a variable from widgets',
+      description: `${OWNER} Kept outside the variable's definition: not exported or imported.`,
+      security: SECURITY,
+      request: { params: variableParams, body: jsonBody(modsBody) },
+      responses: { 200: json(modsBody, 'The switch'), ...errors(400, 401, 403, 404) },
+    }),
+    (c) => {
+      requireRole(c, 'owner');
+      const { id } = c.req.valid('param');
+      findVariable(id);
+      variables.setModsMayUse(id, c.req.valid('json').modsMayUse);
+      engine.notifyChanged();
+      return c.json({ modsMayUse: variables.modsMayUse(id) }, 200);
     },
   );
 
@@ -821,6 +858,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           flow: stored.flow,
           enabled: stored.enabled,
           attention: stored.attention,
+          modsMayUse: stored.modsMayUse,
           problems: normalizeFlow(stored.flow, context()).problems,
           updatedAt: stored.updatedAt,
         }),
@@ -890,6 +928,26 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
   app.openapi(
     createRoute({
       method: 'put',
+      path: '/api/flows/{id}/mods',
+      tags: ['flows'],
+      summary: 'Let mods run a flow from widgets',
+      description: `${OWNER} Kept outside the flow's definition: not exported or imported.`,
+      security: SECURITY,
+      request: { params: flowParams, body: jsonBody(modsBody) },
+      responses: { 200: json(modsBody, 'The switch'), ...errors(400, 401, 403, 404) },
+    }),
+    (c) => {
+      requireRole(c, 'owner');
+      const { id } = c.req.valid('param');
+      findFlow(id);
+      flows.setModsMayUse(id, c.req.valid('json').modsMayUse);
+      return c.json({ modsMayUse: findFlow(id).modsMayUse }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'put',
       path: '/api/flows/{id}/enabled',
       tags: ['flows'],
       summary: 'Switch a flow on or off',
@@ -923,6 +981,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           flow: after.flow,
           enabled: after.enabled,
           attention: after.attention,
+          modsMayUse: after.modsMayUse,
           problems,
           updatedAt: after.updatedAt,
         }),
@@ -944,10 +1003,9 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
   );
 
   const refuseBroken = (id: string) => {
-    const stored = findFlow(id);
-    const first = errorsOf(normalizeFlow(stored.flow, context()).problems)[0];
+    const first = firstFlowError(findFlow(id).flow, context());
     if (first !== undefined)
-      throw new ApiError(409, 'invalid_flow', `Fix the flow first: ${first.message}`);
+      throw new ApiError(409, 'invalid_flow', `Fix the flow first: ${first}`);
   };
 
   const startRun = (start: () => { runId: string }) => {

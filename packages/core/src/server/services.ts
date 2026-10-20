@@ -1,6 +1,7 @@
 import { DevReloader } from '../dev-reloader.ts';
 import type { OpenAPIHono } from '@hono/zod-openapi';
 import type { AnyPluginDefinition, Logger } from '@petalbot/sdk';
+import { createCorePlugin } from '../flows/core-plugin.ts';
 import { CoreSettings } from '../flows/core-settings.ts';
 import { FlowEngine } from '../flows/engine.ts';
 import { FlowStore } from '../flows/flow-store.ts';
@@ -115,6 +116,15 @@ export function createServices(options: ServicesOptions): Services {
     runs,
     settings: new CoreSettings(sqlite),
   };
+  manager.addBuiltin(
+    createCorePlugin({
+      flows: flowStore,
+      variables,
+      engine: flows.engine,
+      settings: flows.settings,
+      overlays,
+    }),
+  );
   const gateway = new ClientGateway({
     kernel,
     plugins: manager,

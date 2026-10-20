@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { definePlugin } from '@petalbot/sdk';
 import { chatContract, counterContract } from '../flows/contracts.ts';
-import { modUser } from './fixtures.ts';
+import { modUser, ownerUser } from './fixtures.ts';
 import { createTestServer, type TestServer } from './helpers.ts';
 
 const sent: string[] = [];
@@ -827,6 +827,67 @@ describe('flows API', () => {
         outputs: [{ name: 'said', type: 'text' }],
       },
     ]);
+    await server.close();
+  });
+});
+
+describe('flows API mods switches', () => {
+  it('changes the mods switch of flows and variables as owner only', async () => {
+    const server = await setup();
+    const { flow } = await create(server);
+    const put = (path: string, as = ownerUser) =>
+      server.request(path, { method: 'PUT', body: { modsMayUse: true }, as });
+    expect((await put(`/api/flows/${flow.id}/mods`, modUser)).status).toBe(403);
+    await server.request('/api/flows/settings', { method: 'PUT', body: { modsMayEdit: true } });
+    expect((await put(`/api/flows/${flow.id}/mods`, modUser)).status).toBe(403);
+    const changed = await put(`/api/flows/${flow.id}/mods`);
+    expect(changed.status).toBe(200);
+    expect(await json(changed)).toEqual({ modsMayUse: true });
+    const list = (await json(await server.request('/api/flows'))) as {
+      flows: { id: string; modsMayUse: boolean }[];
+      variables: { id: string; modsMayUse: boolean }[];
+    };
+    expect(list.flows.find((row) => row.id === flow.id)?.modsMayUse).toBe(true);
+    expect(await json(await server.request(`/api/flows/${flow.id}`))).toMatchObject({
+      modsMayUse: true,
+    });
+
+    const created = await server.request('/api/flows/variables', {
+      method: 'POST',
+      body: { name: 'hydrate', scope: 'global', type: 'number', default: 0 },
+    });
+    const { variable } = (await json(created)) as { variable: { id: string } };
+    const variables = async () =>
+      (
+        (await json(await server.request('/api/flows/variables'))) as {
+          variables: { id: string; modsMayUse: boolean }[];
+        }
+      ).variables;
+    expect((await variables())[0]?.modsMayUse).toBe(true);
+    const off = await server.request(`/api/flows/variables/${variable.id}/mods`, {
+      method: 'PUT',
+      body: { modsMayUse: false },
+    });
+    expect(await json(off)).toEqual({ modsMayUse: false });
+    expect((await variables())[0]?.modsMayUse).toBe(false);
+    expect(
+      (
+        await server.request(`/api/flows/variables/${variable.id}/mods`, {
+          method: 'PUT',
+          body: { modsMayUse: true },
+          as: modUser,
+        })
+      ).status,
+    ).toBe(403);
+    expect((await put('/api/flows/nope/mods')).status).toBe(404);
+
+    const file = await json(
+      await server.request('/api/flows/export', {
+        method: 'POST',
+        body: { flows: [flow.id], variables: [variable.id] },
+      }),
+    );
+    expect(JSON.stringify(file)).not.toContain('modsMayUse');
     await server.close();
   });
 });

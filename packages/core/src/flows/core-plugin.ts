@@ -1,0 +1,203 @@
+import type { FlowContext, Variable } from '@petalbot/flows';
+import {
+  AccessError,
+  ValidationError,
+  coreContract,
+  definePlugin,
+  fail,
+  flowNotFound,
+  flowNotRunnable,
+  notAllowed,
+  ok,
+  variableNotFound,
+  type AnyPluginDefinition,
+  type CoreVariableValue,
+  type PanelUser,
+  type RpcMeta,
+} from '@petalbot/sdk';
+import type { OverlayInstanceStore } from '../server/overlays/instance-store.ts';
+import type { CoreSettings } from './core-settings.ts';
+import { FlowRunError, type FlowEngine } from './engine.ts';
+import type { FlowStore } from './flow-store.ts';
+import { firstFlowError } from './run-checks.ts';
+import type { VariableStore } from './variable-store.ts';
+
+export interface CorePluginDeps {
+  readonly flows: FlowStore;
+  readonly variables: VariableStore;
+  readonly engine: FlowEngine;
+  readonly settings: CoreSettings;
+  readonly overlays: OverlayInstanceStore;
+}
+
+const JS_TYPE: Readonly<Record<Variable['type'], string>> = {
+  number: 'number',
+  text: 'string',
+  yesno: 'boolean',
+};
+
+/** The panel user of a direct browser call; anything else may not write or run. */
+function presser(name: string, meta: RpcMeta): PanelUser {
+  if (meta.caller !== 'client' || meta.client?.kind !== 'panel') {
+    throw new AccessError(`core.${name} can only be called from the panel`);
+  }
+  return meta.client.user;
+}
+
+function invalid(what: string, message: string, input: unknown): ValidationError {
+  return new ValidationError(what, [{ code: 'custom', path: [], message, input }]);
+}
+
+/** The built-in plugin behind `coreContract`. */
+export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
+  const { flows, variables, engine, settings, overlays } = deps;
+  const context = (): FlowContext => ({
+    catalog: engine.catalog(),
+    flows: flows.list().map((stored) => stored.flow),
+    variables: variables.list(),
+  });
+  const mayUse = (user: PanelUser, switchedOn: boolean) =>
+    user.role === 'owner' || settings.flowsModsMayEdit() || switchedOn;
+  const refused = () => fail(notAllowed, {}, 'The owner has not allowed mods to change this');
+
+  /** The global variable a write names, or a failure. */
+  const writable = (name: string, id: string, meta: RpcMeta) => {
+    const user = presser(name, meta);
+    const variable = variables.get(id);
+    if (variable === undefined) {
+      return { failure: fail(variableNotFound, { variable: id }, `Unknown variable "${id}"`) };
+    }
+    if (variable.scope !== 'global') {
+      throw invalid('variable', 'This variable is per viewer', id);
+    }
+    if (!mayUse(user, variables.modsMayUse(id))) return { failure: refused() };
+    return { variable };
+  };
+
+  return definePlugin(coreContract, {
+    setup(ctx) {
+      const stopVariables = variables.onChange((change) => {
+        if (change.viewer !== undefined) return;
+        const variable = variables.get(change.variableId);
+        if (variable === undefined) return;
+        ctx.emit('core.variableChanged', {
+          variable: variable.id,
+          name: variable.name,
+          value: change.value,
+          previous: change.previous,
+        });
+      });
+      const listsChanged = () => {
+        ctx.emit('core.listsChanged', {});
+      };
+      const stopEngine = engine.onChange(listsChanged);
+      const stopUpdates = overlays.onUpdate(listsChanged);
+      const stopRevokes = overlays.onRevoke(listsChanged);
+      ctx.onDispose(() => {
+        stopVariables();
+        stopEngine();
+        stopUpdates();
+        stopRevokes();
+      });
+
+      return {
+        rpc: {
+          variables: () =>
+            variables.list().map((variable) => ({
+              id: variable.id,
+              name: variable.name,
+              type: variable.type,
+              scope: variable.scope,
+              modsMayUse: variables.modsMayUse(variable.id),
+            })),
+
+          manualFlows: () =>
+            flows
+              .list()
+              .filter((stored) => stored.flow.triggers.some((t) => t.type === 'manual'))
+              .map((stored) => ({
+                id: stored.flow.id,
+                name: stored.flow.name,
+                enabled: stored.enabled,
+                modsMayUse: stored.modsMayUse,
+              })),
+
+          permissions: () => ({ modsMayEdit: settings.flowsModsMayEdit() }),
+
+          variableValues: ({ ids }) => {
+            const values: Record<string, { name: string; value: CoreVariableValue }> = {};
+            for (const id of ids) {
+              const variable = variables.get(id);
+              if (variable?.scope !== 'global') continue;
+              values[id] = { name: variable.name, value: variables.read(id) };
+            }
+            return values;
+          },
+
+          overlays: (_input, meta) =>
+            overlays
+              .list()
+              .filter((instance) => instance.pluginId === meta.caller)
+              .map((instance) => ({
+                id: instance.id,
+                name: instance.name,
+                overlay: instance.overlay,
+                config: { ...instance.config },
+              })),
+
+          setVariable: ({ variable: id, value }, meta) => {
+            const found = writable('setVariable', id, meta);
+            if (found.failure) return found.failure;
+            if (typeof value !== JS_TYPE[found.variable.type]) {
+              throw invalid('value', `Expected ${found.variable.type}`, value);
+            }
+            return ok({ value: variables.write(id, value) });
+          },
+
+          addToVariable: ({ variable: id, amount }, meta) => {
+            const found = writable('addToVariable', id, meta);
+            if (found.failure) return found.failure;
+            if (found.variable.type !== 'number') {
+              throw invalid('variable', 'Only number variables can be added to', id);
+            }
+            return ok({ value: variables.add(id, amount) });
+          },
+
+          resetVariable: ({ variable: id }, meta) => {
+            const found = writable('resetVariable', id, meta);
+            if (found.failure) return found.failure;
+            return ok({ value: variables.reset(id) });
+          },
+
+          runFlow: ({ flow: id }, meta) => {
+            const user = presser('runFlow', meta);
+            const stored = flows.get(id);
+            if (stored === undefined) {
+              return fail(flowNotFound, { flow: id }, `Unknown flow "${id}"`);
+            }
+            if (!mayUse(user, stored.modsMayUse)) return refused();
+            if (!stored.flow.triggers.some((t) => t.type === 'manual')) {
+              return fail(
+                flowNotRunnable,
+                { flow: id },
+                'Only flows started "Manually" can be run by hand',
+              );
+            }
+            const problem = firstFlowError(stored.flow, context());
+            if (problem !== undefined) {
+              return fail(flowNotRunnable, { flow: id }, `Fix the flow first: ${problem}`);
+            }
+            try {
+              return ok(engine.runManually(id, { kind: 'user', user }));
+            } catch (error) {
+              if (error instanceof FlowRunError) {
+                return fail(flowNotRunnable, { flow: id }, error.message);
+              }
+              throw error;
+            }
+          },
+        },
+      };
+    },
+  });
+}

@@ -53,6 +53,7 @@ describe('FlowStore', () => {
       flow: flow(),
       enabled: false,
       attention: null,
+      modsMayUse: false,
       updatedAt: 5,
     });
     store.delete(FLOW_ID);
@@ -101,6 +102,30 @@ describe('FlowStore', () => {
     expect(store.get(FLOW_ID)?.enabled).toBe(true);
     const again = new FlowStore(sqlite);
     expect(again.get(FLOW_ID)?.updatedAt).toBe(7);
+  });
+
+  it('keeps the mods switch outside the definition', () => {
+    const store = new FlowStore(openDatabase(':memory:'));
+    store.save(flow());
+    expect(store.get(FLOW_ID)?.modsMayUse).toBe(false);
+    store.setModsMayUse(FLOW_ID, true);
+    expect(store.get(FLOW_ID)?.modsMayUse).toBe(true);
+    store.save(flow(FLOW_ID, 'Renamed'));
+    expect(store.get(FLOW_ID)?.modsMayUse).toBe(true);
+    expect(store.get(FLOW_ID)?.flow).not.toHaveProperty('modsMayUse');
+  });
+
+  it('adds the mods column to an existing table', () => {
+    const sqlite = openDatabase(':memory:');
+    sqlite.exec(
+      'CREATE TABLE petalbot_flows (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, ' +
+        'enabled INTEGER NOT NULL, attention TEXT, definition TEXT NOT NULL, updated_at INTEGER NOT NULL)',
+    );
+    sqlite
+      .prepare('INSERT INTO petalbot_flows VALUES (?, ?, ?, 1, NULL, ?, 1)')
+      .run(FLOW_ID, 'flow', 'Greet', JSON.stringify(flow()));
+    const store = new FlowStore(sqlite);
+    expect(store.get(FLOW_ID)).toMatchObject({ enabled: true, modsMayUse: false });
   });
 
   it('tells listeners about changes', () => {
@@ -187,6 +212,28 @@ describe('VariableStore', () => {
     store.delete(hugs.id);
     expect(store.get(hugs.id)).toBeUndefined();
     expect(store.values(hugs.id, {})).toEqual([]);
+  });
+
+  it('keeps a mods switch per variable, on by default', () => {
+    const store = new VariableStore(openDatabase(':memory:'));
+    store.save(raids);
+    expect(store.modsMayUse(raids.id)).toBe(true);
+    store.setModsMayUse(raids.id, false);
+    expect(store.modsMayUse(raids.id)).toBe(false);
+    store.save({ ...raids, name: 'raidCount' });
+    expect(store.modsMayUse(raids.id)).toBe(false);
+  });
+
+  it('adds the variables mods column to an existing table', () => {
+    const sqlite = openDatabase(':memory:');
+    sqlite.exec(
+      'CREATE TABLE petalbot_flow_variables (id TEXT PRIMARY KEY, definition TEXT NOT NULL, value TEXT)',
+    );
+    sqlite
+      .prepare('INSERT INTO petalbot_flow_variables VALUES (?, ?, NULL)')
+      .run(raids.id, JSON.stringify(raids));
+    const store = new VariableStore(sqlite);
+    expect(store.modsMayUse(raids.id)).toBe(true);
   });
 
   it('tells listeners what changed', () => {

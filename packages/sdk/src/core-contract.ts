@@ -1,0 +1,127 @@
+import { z } from 'zod';
+import { defineContract } from './contract.ts';
+import { Result, defineFailure } from './result.ts';
+
+export const CoreVariableValue = z.union([z.number(), z.string(), z.boolean()]);
+export type CoreVariableValue = z.output<typeof CoreVariableValue>;
+
+export const CoreVariableInfo = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: z.enum(['number', 'text', 'yesno']),
+  scope: z.enum(['global', 'viewer']),
+  /** The owner lets mods change it from widgets. */
+  modsMayUse: z.boolean(),
+});
+export type CoreVariableInfo = z.output<typeof CoreVariableInfo>;
+
+export const CoreFlowInfo = z.object({
+  id: z.string(),
+  name: z.string(),
+  enabled: z.boolean(),
+  /** The owner lets mods run it from widgets. */
+  modsMayUse: z.boolean(),
+});
+export type CoreFlowInfo = z.output<typeof CoreFlowInfo>;
+
+export const CoreOverlayInfo = z.object({
+  id: z.string(),
+  name: z.string(),
+  overlay: z.string(),
+  config: z.record(z.string(), z.unknown()),
+});
+export type CoreOverlayInfo = z.output<typeof CoreOverlayInfo>;
+
+export const variableNotFound = defineFailure({
+  code: 'variable-not-found',
+  reason: 'not-found',
+  details: z.object({ variable: z.string() }),
+});
+export const flowNotFound = defineFailure({
+  code: 'flow-not-found',
+  reason: 'not-found',
+  details: z.object({ flow: z.string() }),
+});
+/** The flow can't be run by hand now; the message says why. */
+export const flowNotRunnable = defineFailure({
+  code: 'flow-not-runnable',
+  reason: 'custom',
+  details: z.object({ flow: z.string() }),
+});
+export const notAllowed = defineFailure({
+  code: 'not-allowed',
+  reason: 'forbidden',
+  details: z.object({}),
+});
+
+const VariableRef = z.object({ variable: z.string() });
+
+/**
+ * The contract the core itself provides: flows and variables for plugins. Plugins depend on it
+ * like on any plugin (`dependencies: [coreContract]`, manifest `"core": "^1.0.0"`).
+ *
+ * Plugins may read. Changing a variable and running a flow are browser-only: the core accepts
+ * them only from a panel user's own call (a widget button), never from plugin server code, so a
+ * plugin can't change user variables on its own, not even while it handles that user's call.
+ */
+export const coreContract = defineContract({
+  id: 'core',
+  version: '1.0.0',
+  events: {
+    /** A global variable's value changed (per-viewer values are not announced). */
+    variableChanged: {
+      schema: z.object({
+        variable: z.string(),
+        name: z.string(),
+        value: CoreVariableValue,
+        previous: CoreVariableValue,
+      }),
+      expose: ['panel', 'overlay'],
+    },
+    /** Flows, variables, permissions or overlay instances changed: refetch the lists. */
+    listsChanged: { schema: z.object({}), expose: ['panel'] },
+  },
+  rpc: {
+    variables: { kind: 'query', output: z.array(CoreVariableInfo), expose: { panel: 'mod' } },
+    /** Flows with a "Manually" trigger. */
+    manualFlows: { kind: 'query', output: z.array(CoreFlowInfo), expose: { panel: 'mod' } },
+    permissions: {
+      kind: 'query',
+      output: z.object({ modsMayEdit: z.boolean() }),
+      expose: { panel: 'mod' },
+    },
+    /** Values of global variables by id, with their names; unknown and per-viewer ids are left out. */
+    variableValues: {
+      kind: 'query',
+      input: z.object({ ids: z.array(z.string()).max(20) }),
+      output: z.record(z.string(), z.object({ name: z.string(), value: CoreVariableValue })),
+      expose: { panel: 'mod', overlay: true },
+    },
+    /** The calling plugin's overlay instances. Not for browsers. */
+    overlays: { kind: 'query', output: z.array(CoreOverlayInfo) },
+    /** Browser-only. */
+    setVariable: {
+      input: VariableRef.extend({ value: CoreVariableValue }),
+      output: Result(z.object({ value: CoreVariableValue }), [variableNotFound, notAllowed]),
+      expose: { panel: 'mod' },
+    },
+    /** Browser-only; number variables. */
+    addToVariable: {
+      input: VariableRef.extend({ amount: z.number() }),
+      output: Result(z.object({ value: z.number() }), [variableNotFound, notAllowed]),
+      expose: { panel: 'mod' },
+    },
+    /** Browser-only. */
+    resetVariable: {
+      input: VariableRef,
+      output: Result(z.object({ value: CoreVariableValue }), [variableNotFound, notAllowed]),
+      expose: { panel: 'mod' },
+    },
+    /** Browser-only; flows with a "Manually" trigger. The presser is the run's actor. */
+    runFlow: {
+      input: z.object({ flow: z.string() }),
+      output: Result(z.object({ runId: z.string() }), [flowNotFound, flowNotRunnable, notAllowed]),
+      expose: { panel: 'mod' },
+    },
+  },
+});

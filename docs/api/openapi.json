@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PetalBot HTTP API",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "description": "The HTTP API of one PetalBot instance.\n\n- Authentication: the `petalbot_session` cookie from `/auth/login` -> `/auth/callback`.\n- Every non-GET request outside `/api/p/*` must send `Origin` equal to the public URL.\n- Errors: `{ \"error\": { \"code\", \"message\", \"plugins\"? } }`, never a stack trace.\n- Validation errors (`code: validation`) may list `issues: [{ path, message }]`.\n- Browser navigations (`Accept: text/html`) to `/auth/*` that fail redirect to\n  `/login-error?reason=forbidden|expired|failed|unavailable` instead.\n- Not listed: `GET /plugins/{pluginId}/{hash}/...` serves the panel bundle of a running plugin\n  (panel session required), `GET /plugins/{pluginId}/overlays/{overlay}/{hash}/...` serves its\n  overlay bundles (public), and every other unknown GET path serves the panel (SPA fallback).\n- Also not listed: `GET /overlay/{pluginId}/{overlay}/{instanceId}?t=<token>` serves the overlay\n  host page for OBS (the token is checked by the WebSocket), `GET /overlay/_/...` its files.\n- Request bodies are limited to 1 MiB.\n- Plugin routes live under `/api/p/{pluginId}/...`. They are registered at runtime with\n  `ctx.http.route` and are not listed here; see docs/api/plugin-api.md."
   },
   "components": {
@@ -2883,6 +2883,10 @@
                               "null"
                             ]
                           },
+                          "modsMayUse": {
+                            "type": "boolean",
+                            "description": "The owner lets mods use it from dashboard widgets"
+                          },
                           "triggers": {
                             "type": "array",
                             "items": {
@@ -3001,6 +3005,7 @@
                           "name",
                           "enabled",
                           "attention",
+                          "modsMayUse",
                           "triggers",
                           "runsToday",
                           "skippedToday",
@@ -3028,10 +3033,15 @@
                                   "type": "string"
                                 },
                                 "description": "Flows using the variable"
+                              },
+                              "modsMayUse": {
+                                "type": "boolean",
+                                "description": "The owner lets mods use it from dashboard widgets"
                               }
                             },
                             "required": [
-                              "usedBy"
+                              "usedBy",
+                              "modsMayUse"
                             ]
                           }
                         ]
@@ -3982,6 +3992,112 @@
         }
       }
     },
+    "/api/flows/variables/{id}/mods": {
+      "put": {
+        "tags": [
+          "flows"
+        ],
+        "summary": "Let mods change a variable from widgets",
+        "description": "Minimum role: owner. Kept outside the variable's definition: not exported or imported.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Variable id (ULID)"
+            },
+            "required": true,
+            "description": "Variable id (ULID)",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "modsMayUse": {
+                    "type": "boolean",
+                    "description": "The owner lets mods use it from dashboard widgets"
+                  }
+                },
+                "required": [
+                  "modsMayUse"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The switch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "modsMayUse": {
+                      "type": "boolean",
+                      "description": "The owner lets mods use it from dashboard widgets"
+                    }
+                  },
+                  "required": [
+                    "modsMayUse"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (code validation or auth_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or failed Origin check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/flows/preview": {
       "post": {
         "tags": [
@@ -4502,6 +4618,10 @@
                     "enabled": {
                       "type": "boolean"
                     },
+                    "modsMayUse": {
+                      "type": "boolean",
+                      "description": "The owner lets mods use it from dashboard widgets"
+                    },
                     "attention": {
                       "type": [
                         "string",
@@ -4541,6 +4661,7 @@
                   "required": [
                     "flow",
                     "enabled",
+                    "modsMayUse",
                     "attention",
                     "problems"
                   ]
@@ -4780,6 +4901,112 @@
         }
       }
     },
+    "/api/flows/{id}/mods": {
+      "put": {
+        "tags": [
+          "flows"
+        ],
+        "summary": "Let mods run a flow from widgets",
+        "description": "Minimum role: owner. Kept outside the flow's definition: not exported or imported.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Flow id (ULID)"
+            },
+            "required": true,
+            "description": "Flow id (ULID)",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "modsMayUse": {
+                    "type": "boolean",
+                    "description": "The owner lets mods use it from dashboard widgets"
+                  }
+                },
+                "required": [
+                  "modsMayUse"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The switch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "modsMayUse": {
+                      "type": "boolean",
+                      "description": "The owner lets mods use it from dashboard widgets"
+                    }
+                  },
+                  "required": [
+                    "modsMayUse"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (code validation or auth_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or failed Origin check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/flows/{id}/enabled": {
       "put": {
         "tags": [
@@ -4838,6 +5065,10 @@
                     "enabled": {
                       "type": "boolean"
                     },
+                    "modsMayUse": {
+                      "type": "boolean",
+                      "description": "The owner lets mods use it from dashboard widgets"
+                    },
                     "attention": {
                       "type": [
                         "string",
@@ -4877,6 +5108,7 @@
                   "required": [
                     "flow",
                     "enabled",
+                    "modsMayUse",
                     "attention",
                     "problems"
                   ]

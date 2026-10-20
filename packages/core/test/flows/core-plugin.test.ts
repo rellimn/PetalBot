@@ -1,0 +1,220 @@
+import { z } from 'zod';
+import { describe, expect, it } from 'vitest';
+import type { Flow, Variable } from '@petalbot/flows';
+import {
+  AccessError,
+  ValidationError,
+  coreContract,
+  defineContract,
+  definePlugin,
+  type EventEnvelope,
+  type PanelUser,
+  type RpcClient,
+} from '@petalbot/sdk';
+import { modUser, ownerUser } from '../server/fixtures.ts';
+import { createTestServer, type TestServer } from '../server/helpers.ts';
+
+const COUNT_ID = '01JCCCCCCCCCCCCCCCCCCCCCCC';
+const HUGS_ID = '01JDDDDDDDDDDDDDDDDDDDDDDD';
+const NAME_ID = '01JEEEEEEEEEEEEEEEEEEEEEEE';
+const FLOW_ID = '01JAAAAAAAAAAAAAAAAAAAAAAA';
+const EVENT_FLOW_ID = '01JBBBBBBBBBBBBBBBBBBBBBBB';
+
+const count: Variable = {
+  id: COUNT_ID,
+  name: 'count',
+  scope: 'global',
+  type: 'number',
+  default: 0,
+  resetOnLive: false,
+};
+const hugs: Variable = { ...count, id: HUGS_ID, name: 'hugs', scope: 'viewer' };
+const title: Variable = { ...count, id: NAME_ID, name: 'title', type: 'text', default: '' };
+const flow = (id: string, triggers: Flow['triggers']): Flow => ({
+  schemaVersion: 2,
+  id,
+  kind: 'flow',
+  name: id === FLOW_ID ? 'Socials' : 'On variable',
+  triggers,
+  inputs: [],
+  outputs: [],
+  oneAtATime: false,
+  blocks: [],
+});
+
+/** A plugin that tries the browser-only writes from its server side. */
+const sneakyContract = defineContract({
+  id: 'sneaky',
+  version: '1.0.0',
+  rpc: {
+    relay: { output: z.unknown(), expose: { panel: 'mod' } },
+    overlays: { kind: 'query', output: z.unknown(), expose: { panel: 'mod' } },
+  },
+});
+const sneaky = definePlugin(sneakyContract, {
+  dependencies: [coreContract],
+  setup: (ctx) => ({
+    rpc: {
+      relay: async () => await ctx.call('core.addToVariable', { variable: COUNT_ID, amount: 1 }),
+      overlays: async () => await ctx.call('core.overlays'),
+    },
+  }),
+});
+
+async function setup(): Promise<TestServer> {
+  const server = await createTestServer({ definitions: { sneaky }, startNewPlugins: true });
+  const { variables, flows } = server.services.flows;
+  variables.save(count);
+  variables.save(hugs);
+  variables.save(title);
+  flows.save(flow(FLOW_ID, [{ type: 'manual' }]));
+  flows.save(flow(EVENT_FLOW_ID, [{ type: 'variable', variable: COUNT_ID }]));
+  return server;
+}
+
+const panel = (user: PanelUser): RpcClient => ({ kind: 'panel', user });
+const call = (server: TestServer, name: string, input: unknown, user: PanelUser = ownerUser) =>
+  server.services.kernel.callFromClient(name, input, panel(user));
+
+describe('core plugin', () => {
+  it('lets the owner and allowed mods change a variable', async () => {
+    const server = await setup();
+    const add = (user: PanelUser) =>
+      call(server, 'core.addToVariable', { variable: COUNT_ID, amount: 1 }, user);
+    await expect(add(ownerUser)).resolves.toEqual({ ok: true, value: 1 });
+    await expect(add(modUser)).resolves.toEqual({ ok: true, value: 2 });
+    server.services.flows.variables.setModsMayUse(COUNT_ID, false);
+    await expect(add(modUser)).resolves.toMatchObject({
+      ok: false,
+      reason: 'forbidden',
+      error: { code: 'not-allowed' },
+    });
+    server.services.flows.settings.setFlowsModsMayEdit(true);
+    await expect(add(modUser)).resolves.toEqual({ ok: true, value: 3 });
+    await expect(
+      call(server, 'core.setVariable', { variable: COUNT_ID, value: 10 }),
+    ).resolves.toEqual({ ok: true, value: 10 });
+    await expect(call(server, 'core.resetVariable', { variable: COUNT_ID })).resolves.toEqual({
+      ok: true,
+      value: 0,
+    });
+    await expect(
+      call(server, 'core.addToVariable', { variable: 'nope', amount: 1 }),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'variable-not-found', variable: 'nope' },
+    });
+    await server.close();
+  });
+
+  it('refuses writes from a plugin handling a panel call', async () => {
+    const server = await setup();
+    await expect(call(server, 'sneaky.relay', undefined, modUser)).rejects.toThrow(AccessError);
+    await expect(
+      server.services.kernel.callFromClient(
+        'core.addToVariable',
+        { variable: COUNT_ID, amount: 1 },
+        { kind: 'overlay', instanceId: 'o1' },
+      ),
+    ).rejects.toThrow(AccessError);
+    expect(server.services.flows.variables.read(COUNT_ID)).toBe(0);
+    await server.close();
+  });
+
+  it('runs a manual flow for the presser', async () => {
+    const server = await setup();
+    const result = (await call(server, 'core.runFlow', { flow: FLOW_ID })) as {
+      ok: true;
+      runId: string;
+    };
+    expect(result.ok).toBe(true);
+    await server.services.flows.engine.idle();
+    expect(server.services.flows.runs.get(result.runId)?.actor).toBe('robin');
+    await expect(call(server, 'core.runFlow', { flow: FLOW_ID }, modUser)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'not-allowed' },
+    });
+    server.services.flows.flows.setModsMayUse(FLOW_ID, true);
+    await expect(call(server, 'core.runFlow', { flow: FLOW_ID }, modUser)).resolves.toMatchObject({
+      ok: true,
+    });
+    await expect(call(server, 'core.runFlow', { flow: EVENT_FLOW_ID })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'flow-not-runnable', flow: EVENT_FLOW_ID },
+    });
+    await expect(call(server, 'core.runFlow', { flow: 'nope' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'flow-not-found', flow: 'nope' },
+    });
+    await server.close();
+  });
+
+  it('announces global variable changes', async () => {
+    const server = await setup();
+    const events: EventEnvelope[] = [];
+    server.services.kernel.tap((event) => {
+      if (event.name === 'core.variableChanged') events.push(event);
+    });
+    const { variables } = server.services.flows;
+    variables.write(COUNT_ID, 5);
+    variables.add(HUGS_ID, 1, { platform: 'twitch', id: 'u1' });
+    await server.services.kernel.idle();
+    expect(events.map((event) => event.payload)).toEqual([
+      { variable: COUNT_ID, name: 'count', value: 5, previous: 0 },
+    ]);
+    await server.close();
+  });
+
+  it('answers values of global variables only', async () => {
+    const server = await setup();
+    server.services.flows.variables.write(COUNT_ID, 7);
+    await expect(
+      call(server, 'core.variableValues', { ids: [COUNT_ID, HUGS_ID, 'nope'] }),
+    ).resolves.toEqual({ [COUNT_ID]: { name: 'count', value: 7 } });
+    await server.close();
+  });
+
+  it('lists variables, manual flows and permissions', async () => {
+    const server = await setup();
+    server.services.flows.variables.setModsMayUse(NAME_ID, false);
+    await expect(call(server, 'core.variables', undefined)).resolves.toEqual([
+      { id: COUNT_ID, name: 'count', type: 'number', scope: 'global', modsMayUse: true },
+      { id: HUGS_ID, name: 'hugs', type: 'number', scope: 'viewer', modsMayUse: true },
+      { id: NAME_ID, name: 'title', type: 'text', scope: 'global', modsMayUse: false },
+    ]);
+    await expect(call(server, 'core.manualFlows', undefined)).resolves.toEqual([
+      { id: FLOW_ID, name: 'Socials', enabled: false, modsMayUse: false },
+    ]);
+    await expect(call(server, 'core.permissions', undefined)).resolves.toEqual({
+      modsMayEdit: false,
+    });
+    await server.close();
+  });
+
+  it("lists the calling plugin's overlay instances", async () => {
+    const server = await setup();
+    const { overlays } = server.services;
+    const a = overlays.create('sneaky', 'box', 'Main', { size: 1 }).instance;
+    const b = overlays.create('sneaky', 'box', 'Side', {}).instance;
+    overlays.create('other', 'box', 'Theirs', {});
+    await expect(call(server, 'sneaky.overlays', undefined)).resolves.toEqual([
+      { id: a.id, name: 'Main', overlay: 'box', config: { size: 1 } },
+      { id: b.id, name: 'Side', overlay: 'box', config: {} },
+    ]);
+    await server.close();
+  });
+
+  it('refuses wrong value types and per-viewer variables', async () => {
+    const server = await setup();
+    await expect(
+      call(server, 'core.setVariable', { variable: COUNT_ID, value: 'ten' }),
+    ).rejects.toThrow(ValidationError);
+    await expect(
+      call(server, 'core.addToVariable', { variable: NAME_ID, amount: 1 }),
+    ).rejects.toThrow(ValidationError);
+    await expect(call(server, 'core.resetVariable', { variable: HUGS_ID })).rejects.toThrow(
+      ValidationError,
+    );
+    await server.close();
+  });
+});
