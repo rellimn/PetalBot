@@ -548,3 +548,97 @@ describe('PluginManager dev-only and default-enabled plugins', () => {
     expect(second.manager.get('a').state).toBe('disabled');
   });
 });
+
+describe('PluginManager built-in plugins', () => {
+  const baseContract = defineContract({
+    id: 'base',
+    version: '1.0.0',
+    rpc: { ping: { kind: 'query', output: z.string() } },
+  });
+  const userContract = defineContract({ id: 'user', version: '1.0.0' });
+
+  async function withBuiltin(range = '^1.0.0') {
+    const root = await mkdtemp(join(tmpdir(), 'petalbot-manager-'));
+    await writeManifest(root, 'user', { base: range });
+    const stops: string[] = [];
+    const answers: string[] = [];
+    const sqlite = openDatabase(':memory:');
+    const kernel = new Kernel({
+      logger: createMemoryLogger(),
+      storage: createStorage(sqlite, randomBytes(32)),
+    });
+    const manager = new PluginManager({
+      kernel,
+      sqlite,
+      roots: [root],
+      logger: createMemoryLogger(),
+      startNewPlugins: true,
+      load: () =>
+        Promise.resolve(
+          definePlugin(userContract, {
+            dependencies: [baseContract],
+            async setup(ctx) {
+              answers.push(await ctx.call('base.ping'));
+              ctx.onDispose(() => {
+                stops.push('user');
+              });
+            },
+          }),
+        ),
+    });
+    manager.addBuiltin(
+      definePlugin(baseContract, {
+        setup(ctx) {
+          ctx.onDispose(() => {
+            stops.push('base');
+          });
+          return { rpc: { ping: () => 'pong' } };
+        },
+      }),
+    );
+    return { manager, kernel, stops, answers };
+  }
+
+  it('starts built-in plugins first and lets plugins depend on them', async () => {
+    const { manager, kernel, answers } = await withBuiltin();
+    await manager.start();
+    expect(manager.get('user').state).toBe('running');
+    expect(answers).toEqual(['pong']);
+    expect(manager.list().map((p) => p.id)).toEqual(['user']);
+    expect(kernel.isRunning('base')).toBe(true);
+    expect(() => manager.get('base')).toThrow('Unknown plugin "base"');
+  });
+
+  it('reports a version mismatch against a built-in', async () => {
+    const { manager } = await withBuiltin('^2.0.0');
+    await manager.start();
+    expect(manager.get('user')).toMatchObject({
+      state: 'failed',
+      error: 'requires "base@^2.0.0", found 1.0.0',
+    });
+  });
+
+  it('stops built-in plugins last', async () => {
+    const { manager, stops } = await withBuiltin();
+    await manager.start();
+    await manager.stopAll();
+    expect(stops).toEqual(['user', 'base']);
+  });
+
+  it('keeps built-in contracts out of contracts()', async () => {
+    const { manager } = await withBuiltin();
+    await manager.start();
+    const { sources } = await manager.contracts();
+    expect(sources.map((source) => source.contract.id)).toEqual(['user']);
+  });
+
+  it('takes built-in plugins only before start', async () => {
+    const { manager } = await withBuiltin();
+    await manager.start();
+    expect(() => {
+      manager.addBuiltin(
+        definePlugin(defineContract({ id: 'late', version: '1.0.0' }), { setup: () => undefined }),
+      );
+    }).toThrow('Add built-in plugins before start()');
+  });
+});

@@ -108,6 +108,9 @@ export class PluginManager {
   #order: readonly string[] = [];
   #queue: Promise<unknown> = Promise.resolve();
   readonly #removedListeners = new Set<(pluginId: string) => void>();
+  /** Plugins the core itself provides: started first, stopped last, never listed. */
+  readonly #builtins = new Map<string, AnyPluginDefinition>();
+  #started = false;
   readonly #unsubscribeHealth: () => void;
 
   constructor(options: PluginManagerOptions) {
@@ -124,9 +127,24 @@ export class PluginManager {
     });
   }
 
-  /** Discovers plugins and starts every enabled one, dependencies first. */
+  /**
+   * Adds a plugin the core provides (e.g. the `core` contract). It starts before every discovered
+   * plugin, which may depend on it like on any plugin; it is never listed, enabled or disabled.
+   */
+  addBuiltin(definition: AnyPluginDefinition): void {
+    if (this.#started) throw new Error('Add built-in plugins before start()');
+    const id = definition.contract.id;
+    if (this.#builtins.has(id)) throw new Error(`Built-in plugin "${id}" was added twice`);
+    this.#builtins.set(id, definition);
+  }
+
+  /** Starts the built-in plugins, then every enabled plugin, dependencies first. */
   start(): Promise<void> {
+    this.#started = true;
     return this.#serialize(async () => {
+      for (const definition of this.#builtins.values()) {
+        if (!this.#kernel.isRunning(definition.contract.id)) await this.#kernel.start(definition);
+      }
       await this.#scan();
       for (const id of this.#order) {
         if (this.#store.isEnabled(id)) await this.#startOne(id);
@@ -205,6 +223,7 @@ export class PluginManager {
       for (const id of ordered.reverse()) {
         if (this.#kernel.isRunning(id)) await this.#stopOne(id);
       }
+      for (const id of [...this.#builtins.keys()].reverse()) await this.#kernel.stop(id);
     });
   }
 
@@ -390,6 +409,14 @@ export class PluginManager {
         ([, plugin]) => this.#devOnlyPlugins || !plugin.manifest.devOnly,
       ),
     );
+    for (const [id, plugin] of plugins) {
+      if (!this.#builtins.has(id)) continue;
+      plugins.delete(id);
+      this.#discoveryProblems = [
+        ...this.#discoveryProblems,
+        { dir: plugin.dir, message: `Plugin id "${id}" belongs to a built-in plugin` },
+      ];
+    }
     // A running plugin whose folder disappeared stays known until it is stopped.
     for (const [id, plugin] of this.#plugins) {
       if (!plugins.has(id) && this.#kernel.isRunning(id)) plugins.set(id, plugin);
@@ -405,7 +432,16 @@ export class PluginManager {
         },
       ]),
     );
-    const graph = resolveGraph(nodes);
+    for (const [id, definition] of this.#builtins) {
+      nodes.set(id, {
+        id,
+        version: definition.contract.version,
+        dependencies: {},
+        optionalDependencies: {},
+      });
+    }
+    const resolved = resolveGraph(nodes);
+    const graph = { ...resolved, order: resolved.order.filter((id) => !this.#builtins.has(id)) };
     const removed = [...this.#plugins.keys()].filter((id) => !plugins.has(id));
     const previous = new Set(this.#plugins.keys());
     this.#plugins = plugins;
