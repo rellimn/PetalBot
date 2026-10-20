@@ -7,6 +7,7 @@ import {
   FLOW_ID,
   SUBFLOW_ID,
   catalog,
+  fixed,
   flow,
   flowRoutes,
   raids,
@@ -14,6 +15,7 @@ import {
   step,
   subflow,
   text,
+  value,
 } from './flows-fixtures.ts';
 import { renderApp, type Handler } from './harness.tsx';
 import type { VariableRow } from '../src/flows/api.ts';
@@ -236,6 +238,39 @@ describe('Adding and editing blocks', () => {
       { type: 'event', event: 'chat.message', major: 4, filter: {} },
     ]);
     expect(within(side()).queryByRole('button', { name: 'Remove trigger' })).toBeNull();
+  });
+
+  it('keeps checks on trigger.entry pointing at the same trigger after a removal', async () => {
+    const entry = (n: number) => ({
+      left: value('trigger.entry'),
+      op: 'equals' as const,
+      right: fixed(n),
+      not: false,
+    });
+    await edit(
+      flow({
+        triggers: [
+          { type: 'event', event: 'chat.message', major: 4, filter: {} },
+          { type: 'event', event: 'stream.raid', major: 2, filter: {} },
+          { type: 'event', event: 'stream.follow', major: 2, filter: {} },
+        ],
+        blocks: [
+          {
+            id: 'if01',
+            name: 'If',
+            type: 'if',
+            condition: { match: 'any', not: false, items: [entry(3)] },
+            then: [],
+            else: [],
+            onFailure: { mode: 'stop' },
+          },
+        ],
+      }),
+    );
+    await userEvent.click(within(canvas()).getByRole('button', { name: 'Trigger 2: Raid' }));
+    await userEvent.click(within(side()).getByRole('button', { name: 'Remove trigger' }));
+    const block = readDraft(FLOW_ID)?.flow.blocks[0] as Extract<Block, { type: 'if' }>;
+    expect(block.condition.items).toEqual([entry(2)]);
   });
 
   it('edits Only when', async () => {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeFlow, type Block, type FlowContext } from '@petalbot/flows';
+import {
+  normalizeFlow,
+  type Block,
+  type Check,
+  type FlowContext,
+  type Operator,
+  type Trigger,
+} from '@petalbot/flows';
 import {
   depthOf,
   enclosingLoops,
@@ -10,10 +17,11 @@ import {
   newControl,
   newStep,
   removeBlock,
+  removeTrigger,
   stepsBefore,
   updateBlock,
 } from '../src/flows/blocks.ts';
-import { catalog, flow, fixed, hugs, raids, step, subflow, text } from './flows-fixtures.ts';
+import { catalog, flow, fixed, hugs, raids, step, subflow, text, value } from './flows-fixtures.ts';
 
 const context: FlowContext = { catalog, flows: [subflow()], variables: [hugs, raids] };
 
@@ -144,5 +152,82 @@ describe('block edits', () => {
       expect([type, problems.filter((p) => p.severity === 'error')]).toEqual([type, []]);
     }
     expect(newControl('setVariable', context)).toMatchObject({ variable: hugs.id });
+  });
+});
+
+describe('removing a trigger', () => {
+  const entry = (op: Operator, number: number): Check => ({
+    left: value('trigger.entry'),
+    op,
+    right: fixed(number),
+    not: false,
+  });
+  const ifOf = (id: string, items: Check[], then: Block[] = []): Block =>
+    ({
+      ...ifBlock(id, then),
+      condition: { match: 'any', not: false, items },
+    }) as Block;
+  const chat: Trigger = { type: 'event', event: 'chat.message', major: 4, filter: {} };
+  const raid: Trigger = { type: 'event', event: 'stream.raid', major: 2, filter: {} };
+  const checksOf = (block: Block | undefined) =>
+    (block as Extract<Block, { type: 'if' }>).condition.items;
+
+  it('renumbers checks on later entries and clears checks on the removed one', () => {
+    const follow: Trigger = {
+      type: 'event',
+      event: 'stream.follow',
+      major: 2,
+      filter: {},
+      onlyWhen: { match: 'all', not: false, items: [entry('equals', 3)] },
+    };
+    const kept: Check[] = [
+      entry('equals', 1),
+      entry('atLeast', 2),
+      entry('lessThan', 2),
+      { left: value('raid.viewers'), op: 'equals', right: fixed(3), not: false },
+      { left: value('trigger.entry'), op: 'equals', right: value('raid.viewers'), not: false },
+    ];
+    const before = flow({
+      triggers: [chat, raid, follow],
+      blocks: [
+        ifOf('if01', [
+          entry('equals', 3),
+          entry('atMost', 2),
+          entry('greaterThan', 2),
+          entry('lessThan', 3),
+          { ...entry('atLeast', 3), not: true },
+        ]),
+        ifOf('if02', [entry('equals', 2)], [ifOf('if03', kept)]),
+      ],
+    });
+
+    const after = removeTrigger(before, 1);
+
+    expect(after.triggers).toEqual([
+      chat,
+      { ...follow, onlyWhen: { match: 'all', not: false, items: [entry('equals', 2)] } },
+    ]);
+    expect(checksOf(findBlock(after.blocks, 'if01'))).toEqual([
+      entry('equals', 2),
+      entry('atMost', 1),
+      entry('greaterThan', 1),
+      entry('lessThan', 2),
+      { ...entry('atLeast', 2), not: true },
+    ]);
+    expect(checksOf(findBlock(after.blocks, 'if02'))).toEqual([
+      { left: value('trigger.entry'), op: 'equals', not: false },
+    ]);
+    expect(checksOf(findBlock(after.blocks, 'if03'))).toEqual(kept);
+  });
+
+  it('shows a problem on a check that named the removed entry', () => {
+    const before = flow({ triggers: [chat, raid], blocks: [ifOf('if01', [entry('equals', 2)])] });
+    const { problems } = normalizeFlow(removeTrigger(before, 1), context);
+    expect(problems).toContainEqual(
+      expect.objectContaining({
+        blockId: 'if01',
+        message: '"equals" needs a value to compare with',
+      }),
+    );
   });
 });

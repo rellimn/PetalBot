@@ -26,7 +26,14 @@ import {
   Select,
 } from '@petalbot/ui-sdk';
 import { useChoices } from '@petalbot/ui-sdk/host';
-import { findBlock, initialSetting, moveBlock, removeBlock, updateBlock } from './blocks.ts';
+import {
+  findBlock,
+  initialSetting,
+  moveBlock,
+  removeBlock,
+  removeTrigger,
+  updateBlock,
+} from './blocks.ts';
 import { CheckLine, ConditionLines, FixedValue, Problems, SettingValue } from './Canvas.tsx';
 import { ConditionEditor } from './ConditionEditor.tsx';
 import { triggerChoice, triggerOf, triggerOptions } from './NewFlowDialog.tsx';
@@ -648,7 +655,7 @@ function EntryPanel({
             variant="ghost"
             icon={Trash2}
             onClick={() => {
-              onChange({ ...flow, triggers: flow.triggers.filter((_, at) => at !== index) });
+              onChange(removeTrigger(flow, index));
               onSelect?.('trigger');
             }}
           >

@@ -1,10 +1,15 @@
 import {
   childLanes,
   defaultExpr,
+  isCheck,
   mapBlocks,
   paramType,
+  TRIGGER_ROOT,
   type Block,
   type CatalogStep,
+  type Check,
+  type Condition,
+  type Flow,
   type FlowContext,
   type FlowType,
   type OnFailure,
@@ -107,6 +112,48 @@ export function removeBlock(blocks: readonly Block[], id: string): Block[] {
     }
     return next;
   });
+}
+
+/**
+ * Removes the trigger at `index` and keeps checks on `trigger.entry` pointing at the same
+ * triggers: later numbers move down; a check naming the removed trigger loses its number,
+ * so the editor asks for a new one instead of matching another trigger.
+ */
+export function removeTrigger(flow: Flow, index: number): Flow {
+  const removed = index + 1;
+  const condition = (c: Condition): Condition => ({
+    ...c,
+    items: c.items.map((item) => (isCheck(item) ? check(item) : condition(item))),
+  });
+  const check = (c: Check): Check => {
+    if (c.left.kind !== 'value' || c.left.expr !== `${TRIGGER_ROOT}.entry`) return c;
+    if (c.right?.kind !== 'fixed' || typeof c.right.value !== 'number') return c;
+    const n = c.right.value;
+    if (c.op === 'equals' && n === removed) {
+      return { left: c.left, op: c.op, not: c.not };
+    }
+    // The checks that match the removed number keep it (atLeast 2 still means "from the old 3").
+    const shifts =
+      c.op === 'equals' || c.op === 'atLeast' || c.op === 'lessThan'
+        ? n > removed
+        : c.op === 'atMost' || c.op === 'greaterThan'
+          ? n >= removed
+          : false;
+    return shifts ? { ...c, right: { kind: 'fixed', value: n - 1 } } : c;
+  };
+  return {
+    ...flow,
+    triggers: flow.triggers
+      .filter((_, at) => at !== index)
+      .map((trigger) =>
+        'onlyWhen' in trigger && trigger.onlyWhen !== undefined
+          ? { ...trigger, onlyWhen: condition(trigger.onlyWhen) }
+          : trigger,
+      ),
+    blocks: mapBlocks(flow.blocks, (block) =>
+      block.type === 'if' ? { ...block, condition: condition(block.condition) } : block,
+    ),
+  };
 }
 
 /** Where `id` sits: its lane and position. */
