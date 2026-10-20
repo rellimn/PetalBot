@@ -15,6 +15,8 @@ export interface PluginInfo {
   readonly state: PluginState;
   readonly enabled: boolean;
   readonly degraded: boolean;
+  /** Loaded only because dev-only plugins are on (examples, test tools). */
+  readonly devOnly: boolean;
   readonly error?: string;
   readonly dependencies: readonly string[];
   readonly optionalDependencies: readonly string[];

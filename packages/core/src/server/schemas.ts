@@ -15,6 +15,9 @@ export const pluginInfoSchema = z.object({
   state: z.enum(['disabled', 'starting', 'running', 'stopping', 'failed']),
   enabled: z.boolean(),
   degraded: z.boolean(),
+  devOnly: z
+    .boolean()
+    .describe('Loaded only because dev-only plugins are on (examples, test tools)'),
   error: z.string().optional(),
   dependencies: z.array(z.string()).readonly(),
   optionalDependencies: z.array(z.string()).readonly(),

@@ -362,6 +362,7 @@ describe('ClientGateway', () => {
       dir: '/plugins/alerts',
       state: 'stopping',
       enabled: true,
+      devOnly: false,
       degraded: false,
       dependencies: [],
       optionalDependencies: [],

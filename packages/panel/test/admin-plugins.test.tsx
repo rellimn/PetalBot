@@ -35,6 +35,18 @@ describe('Admin > Plugins', () => {
     expect(screen.getByText('/srv/plugins/old-thing')).toBeTruthy();
   });
 
+  it('marks dev-only plugins', async () => {
+    await renderApp({
+      path: '/admin/plugins',
+      plugins: [pluginInfo('chat'), pluginInfo('counter', { devOnly: true })],
+    });
+    await screen.findByRole('heading', { name: 'Plugins' });
+    await waitFor(() => {
+      expect(within(row('counter')).getByText('Dev only')).toBeTruthy();
+    });
+    expect(within(row('chat')).queryByText('Dev only')).toBeNull();
+  });
+
   it('enables with the switch and confirms affected dependencies', async () => {
     const harness = await renderApp({
       path: '/admin/plugins',

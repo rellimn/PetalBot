@@ -479,3 +479,72 @@ describe('PluginManager UI facts', () => {
     expect(manager.get('counter').state).toBe('failed');
   });
 });
+
+describe('PluginManager dev-only and default-enabled plugins', () => {
+  const plain = (id: string) =>
+    definePlugin(defineContract({ id, version: '1.0.0' }), { setup: () => undefined });
+
+  async function rootWith(manifests: Record<string, Record<string, unknown>>): Promise<string> {
+    const root = await mkdtemp(join(tmpdir(), 'petalbot-manager-'));
+    for (const [id, extra] of Object.entries(manifests)) {
+      const dir = join(root, id);
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        join(dir, 'package.json'),
+        JSON.stringify({ name: id, version: '1.0.0', petalbot: { id, apiVersion: 3, ...extra } }),
+      );
+      await writeBuild(dir);
+    }
+    return root;
+  }
+
+  function managerFor(
+    root: string,
+    options: { devOnlyPlugins?: boolean; sqlite?: Sqlite; startNewPlugins?: boolean } = {},
+  ) {
+    const sqlite = options.sqlite ?? openDatabase(':memory:');
+    const kernel = new Kernel({
+      logger: createMemoryLogger(),
+      storage: createStorage(sqlite, randomBytes(32)),
+    });
+    const manager = new PluginManager({
+      kernel,
+      sqlite,
+      roots: [root],
+      logger: createMemoryLogger(),
+      ...(options.devOnlyPlugins === undefined ? {} : { devOnlyPlugins: options.devOnlyPlugins }),
+      ...(options.startNewPlugins === undefined
+        ? {}
+        : { startNewPlugins: options.startNewPlugins }),
+      load: (plugin) => Promise.resolve(plain(plugin.id)),
+    });
+    return { manager, kernel, sqlite };
+  }
+
+  it('skips dev-only plugins when they are off', async () => {
+    const root = await rootWith({ a: { devOnly: true }, b: {} });
+    const off = managerFor(root, { devOnlyPlugins: false });
+    await off.manager.start();
+    expect(off.manager.list().map((p) => p.id)).toEqual(['b']);
+    await expect(off.manager.enable('a')).rejects.toThrow('Unknown plugin "a"');
+    const on = managerFor(root);
+    await on.manager.start();
+    expect(on.manager.list().map((p) => p.id)).toEqual(['a', 'b']);
+    expect(on.manager.get('a').devOnly).toBe(true);
+    expect(on.manager.get('b').devOnly).toBe(false);
+  });
+
+  it('enables a default-enabled plugin on first sight', async () => {
+    const root = await rootWith({ a: { defaultEnabled: true }, b: {} });
+    const sqlite = openDatabase(':memory:');
+    const first = managerFor(root, { sqlite, startNewPlugins: false });
+    await first.manager.start();
+    expect(first.manager.get('a').state).toBe('running');
+    expect(first.manager.get('b').state).toBe('disabled');
+    await first.manager.disable('a');
+    await first.manager.stopAll();
+    const second = managerFor(root, { sqlite, startNewPlugins: false });
+    await second.manager.start();
+    expect(second.manager.get('a').state).toBe('disabled');
+  });
+});

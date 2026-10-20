@@ -47,6 +47,16 @@ describe('resolveConfig', () => {
     expect(config.secretKey).toHaveLength(32);
   });
 
+  it('dev-only plugins follow dev', () => {
+    const devBase = { publicUrl: 'http://127.0.0.1:8080', dev: true };
+    const devEnv = { PETALBOT_SECRET_KEY: KEY, PETALBOT_DEV_AUTH: 'owner' };
+    expect(resolveConfig(devBase, devEnv, '/srv/bot').devOnlyPlugins).toBe(true);
+    expect(resolveConfig(base, env, '/srv/bot').devOnlyPlugins).toBe(false);
+    expect(resolveConfig({ ...base, devOnlyPlugins: true }, env, '/srv/bot').devOnlyPlugins).toBe(
+      true,
+    );
+  });
+
   it('keeps an in-memory database as is', () => {
     expect(resolveConfig({ ...base, database: ':memory:' }, env, '/x').database).toBe(':memory:');
   });

@@ -33,6 +33,10 @@ export const manifestSchema = z.object({
     .optional(),
   dependencies: dependencyMap,
   optionalDependencies: dependencyMap,
+  /** Loaded only when the config's `devOnlyPlugins` is on (default: in dev). Examples, test tools. */
+  devOnly: z.boolean().default(false),
+  /** Enabled when first discovered (no stored choice), also outside dev. Bundled plugins. */
+  defaultEnabled: z.boolean().default(false),
 });
 
 /** The plugin's `package.json`; its `version` is the contract version. */

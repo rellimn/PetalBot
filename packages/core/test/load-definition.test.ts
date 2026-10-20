@@ -20,6 +20,8 @@ async function pluginWith(
       apiVersion: 3,
       dependencies: manifest.dependencies ?? {},
       optionalDependencies: {},
+      devOnly: false,
+      defaultEnabled: false,
     },
     entries: { server: 'server.js', overlays: {} },
   };

@@ -109,6 +109,7 @@ export function pluginInfo(id: string, overrides: PluginOverrides = {}): PluginI
     state: 'running',
     enabled: true,
     degraded: false,
+    devOnly: false,
     dependencies: [],
     optionalDependencies: [],
     hasPanel: true,

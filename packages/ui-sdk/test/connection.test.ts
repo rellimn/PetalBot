@@ -15,6 +15,7 @@ const plugin = (id: string, state: PluginInfo['state'] = 'running'): PluginInfo 
   state,
   enabled: state !== 'disabled',
   degraded: false,
+  devOnly: false,
   dependencies: [],
   optionalDependencies: [],
   hasPanel: false,

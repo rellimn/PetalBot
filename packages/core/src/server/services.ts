@@ -83,6 +83,7 @@ export function createServices(options: ServicesOptions): Services {
     roots: config.pluginDirs,
     logger,
     startNewPlugins: options.startNewPlugins ?? config.dev,
+    devOnlyPlugins: config.devOnlyPlugins,
     ...(options.load ? { load: options.load } : {}),
   });
   const devReloader = config.dev

@@ -46,7 +46,14 @@ describe('discoverPlugins', () => {
       id: 'quotes',
       version: '1.2.3',
       dir: quotesDir,
-      manifest: { id: 'quotes', apiVersion: 3, dependencies: {}, optionalDependencies: {} },
+      manifest: {
+        id: 'quotes',
+        apiVersion: 3,
+        dependencies: {},
+        optionalDependencies: {},
+        devOnly: false,
+        defaultEnabled: false,
+      },
       entries: { server: 'dist/server.js', overlays: {} },
     });
   });

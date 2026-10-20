@@ -1,5 +1,10 @@
 # Counter: the example plugin
 
+An example for plugin authors. To count things on stream, use variables.
+
+It is marked `"devOnly": true` in its manifest, so PetalBot loads it only when the config's
+`devOnlyPlugins` is on (by default: with `dev: true`).
+
 Several named counters, stored in the plugin's own Drizzle database: a Counters page to create,
 count, reset and remove them, a dashboard widget that shows one counter, and an OBS overlay.
 

@@ -39,6 +39,8 @@ export interface PluginInfo {
   readonly state: PluginState;
   readonly enabled: boolean;
   readonly degraded: boolean;
+  /** Loaded only because dev-only plugins are on (examples, test tools). */
+  readonly devOnly: boolean;
   readonly error?: string;
   readonly dependencies: readonly string[];
   readonly optionalDependencies: readonly string[];
@@ -75,6 +77,8 @@ export interface PluginManagerOptions {
    * on rescans). Default false: new plugins start disabled.
    */
   readonly startNewPlugins?: boolean;
+  /** Load plugins whose manifest says `devOnly`. Default true. */
+  readonly devOnlyPlugins?: boolean;
 }
 
 interface Status {
@@ -96,6 +100,7 @@ export class PluginManager {
   readonly #bundles = new Map<string, PluginBundles>();
   readonly #maxBundleBytes: number | undefined;
   readonly #startNewPlugins: boolean;
+  readonly #devOnlyPlugins: boolean;
   readonly #listeners = new Set<(info: PluginInfo) => void>();
   #plugins = new Map<string, DiscoveredPlugin>();
   #problems = new Map<string, string>();
@@ -113,6 +118,7 @@ export class PluginManager {
     this.#store = new PluginStateStore(options.sqlite);
     this.#maxBundleBytes = options.maxBundleBytes;
     this.#startNewPlugins = options.startNewPlugins ?? false;
+    this.#devOnlyPlugins = options.devOnlyPlugins ?? true;
     this.#unsubscribeHealth = options.kernel.onHealthChange((pluginId) => {
       this.#notify(pluginId);
     });
@@ -379,7 +385,11 @@ export class PluginManager {
     for (const problem of discovery.problems) {
       this.#logger.warn('Plugin discovery problem', { dir: problem.dir, error: problem.message });
     }
-    const plugins = new Map(discovery.plugins);
+    const plugins = new Map(
+      [...discovery.plugins].filter(
+        ([, plugin]) => this.#devOnlyPlugins || !plugin.manifest.devOnly,
+      ),
+    );
     // A running plugin whose folder disappeared stays known until it is stopped.
     for (const [id, plugin] of this.#plugins) {
       if (!plugins.has(id) && this.#kernel.isRunning(id)) plugins.set(id, plugin);
@@ -414,11 +424,14 @@ export class PluginManager {
       }
     }
     const appeared = [...plugins.keys()].filter((id) => !previous.has(id));
-    if (this.#startNewPlugins) {
-      for (const id of appeared) {
-        if (this.#store.has(id)) continue;
+    for (const id of appeared) {
+      if (this.#store.has(id)) continue;
+      if (this.#startNewPlugins) {
         this.#store.setEnabled(id, true);
         this.#logger.info('Enabled a new plugin (dev)', { plugin: id });
+      } else if (plugins.get(id)?.manifest.defaultEnabled === true) {
+        this.#store.setEnabled(id, true);
+        this.#logger.info('Enabled a new plugin (enabled by default)', { plugin: id });
       }
     }
     this.#problems = new Map(graph.problems);
@@ -593,6 +606,7 @@ export class PluginManager {
       state: status.state,
       enabled: this.#store.isEnabled(pluginId),
       degraded: this.#kernel.isDegraded(pluginId),
+      devOnly: plugin.manifest.devOnly,
       ...(status.error === undefined ? {} : { error: status.error }),
       dependencies: Object.keys(plugin.manifest.dependencies),
       optionalDependencies: Object.keys(plugin.manifest.optionalDependencies),

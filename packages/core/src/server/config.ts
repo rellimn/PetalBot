@@ -46,6 +46,8 @@ export const configSchema = z.object({
   overlayDir: z.string().optional(),
   logLevel: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   dev: z.boolean().default(false),
+  /** Load plugins marked `devOnly` in their manifest. Default: the value of `dev`. */
+  devOnlyPlugins: z.boolean().optional(),
   eventLog: z
     .object({
       capacity: z.number().int().min(1).default(1000),
@@ -59,7 +61,11 @@ export type PetalBotConfig = z.input<typeof configSchema>;
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
-export type ResolvedConfig = Omit<z.output<typeof configSchema>, 'panelDir' | 'overlayDir'> & {
+export type ResolvedConfig = Omit<
+  z.output<typeof configSchema>,
+  'panelDir' | 'overlayDir' | 'devOnlyPlugins'
+> & {
+  readonly devOnlyPlugins: boolean;
   readonly panelDir: string;
   readonly overlayDir: string;
   readonly publicOrigin: string;
@@ -105,6 +111,7 @@ export function resolveConfig(raw: unknown, env: Env, baseDir: string): Resolved
     panelDir: config.panelDir === undefined ? DEFAULT_PANEL_DIR : resolve(baseDir, config.panelDir),
     overlayDir:
       config.overlayDir === undefined ? DEFAULT_OVERLAY_DIR : resolve(baseDir, config.overlayDir),
+    devOnlyPlugins: config.devOnlyPlugins ?? config.dev,
     publicOrigin: url.origin,
     secretKey: parseSecretKey(env.PETALBOT_SECRET_KEY),
     oidcClientSecret,

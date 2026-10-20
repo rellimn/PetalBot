@@ -67,7 +67,7 @@ describe('buildCatalog', () => {
     expect(catalog.plugins).toEqual([
       { id: 'chat', version: '4.0.0', running: true },
       { id: 'stream', version: '2.1.0', running: true },
-      { id: 'counter', version: '4.2.0', running: false },
+      { id: 'counter', version: '4.2.1', running: false },
     ]);
   });
 

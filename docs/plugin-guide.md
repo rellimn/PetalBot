@@ -10,7 +10,9 @@ This guide walks through a plugin from start to finish, then lists the rules tha
 [docs/api/plugin-api.md](api/plugin-api.md) (contracts, server, build, testing) and
 [docs/api/ui-sdk.md](api/ui-sdk.md) (client, components, tokens). The counter
 ([plugins/counter](../plugins/counter/README.md)) is the full worked example; most excerpts below
-come from it.
+come from it. It is an example for plugin authors, not a feature: to count things on stream, use
+variables. Its manifest marks it `"devOnly": true`, so it loads only in dev (see
+[plugin-api.md](api/plugin-api.md) for the manifest).
 
 ## 1. Before you start
 
@@ -362,7 +364,7 @@ export default definePanel(counterContract, {
   widgets: {
     value: {
       title: 'Counter',
-      description: 'One counter with a button that counts',
+      description: 'An example for plugin authors. To count things on stream, use variables.',
       minRole: 'mod',
       component: CounterWidget,
     },

@@ -361,6 +361,10 @@
           "degraded": {
             "type": "boolean"
           },
+          "devOnly": {
+            "type": "boolean",
+            "description": "Loaded only because dev-only plugins are on (examples, test tools)"
+          },
           "error": {
             "type": "string"
           },
@@ -413,6 +417,7 @@
           "state",
           "enabled",
           "degraded",
+          "devOnly",
           "dependencies",
           "optionalDependencies",
           "hasPanel"

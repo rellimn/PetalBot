@@ -1,6 +1,6 @@
 {
   "name": "@petalbot-plugin/counter",
-  "version": "4.2.0",
+  "version": "4.2.1",
   "private": true,
   "type": "module",
   "exports": {
@@ -14,7 +14,8 @@
   },
   "petalbot": {
     "id": "counter",
-    "apiVersion": 3
+    "apiVersion": 3,
+    "devOnly": true
   },
   "dependencies": {
     "@petalbot/sdk": "workspace:*",

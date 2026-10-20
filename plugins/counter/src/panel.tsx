@@ -205,7 +205,7 @@ export default definePanel(counterContract, {
   widgets: {
     value: {
       title: 'Counter',
-      description: 'One counter with a button that counts',
+      description: 'An example for plugin authors. To count things on stream, use variables.',
       minRole: 'mod',
       component: CounterWidget,
     },

@@ -153,7 +153,12 @@ function PluginsContent() {
               return (
                 <Fragment key={info.id}>
                   <tr>
-                    <td>{info.id}</td>
+                    <td>
+                      <span className={styles.pluginName}>
+                        {info.id}
+                        {info.devOnly ? <Badge>Dev only</Badge> : null}
+                      </span>
+                    </td>
                     <td className={styles.muted}>{info.version}</td>
                     <td>
                       <Badge tone={state.tone}>{state.label}</Badge>

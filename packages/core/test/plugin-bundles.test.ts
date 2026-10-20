@@ -18,7 +18,14 @@ async function pluginWith(
     id: 'quotes',
     version: '1.0.0',
     dir,
-    manifest: { id: 'quotes', apiVersion: 3, dependencies: {}, optionalDependencies: {} },
+    manifest: {
+      id: 'quotes',
+      apiVersion: 3,
+      dependencies: {},
+      optionalDependencies: {},
+      devOnly: false,
+      defaultEnabled: false,
+    },
     entries: {
       server: entries.server ?? 'dist/server/server.js',
       ...(entries.panel === undefined ? {} : { panel: entries.panel }),
