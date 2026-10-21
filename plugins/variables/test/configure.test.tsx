@@ -19,7 +19,7 @@ const variables = [
 async function open(overrides: Record<string, unknown> = {}) {
   const save = vi.fn<(config: unknown) => Promise<void>>(() => Promise.resolve());
   const config = DisplayConfig.parse({ template: '{vars.#H} hydrates', ...overrides });
-  const ui = renderPluginUi(<Configure config={config} save={save} />);
+  const ui = renderPluginUi(<Configure config={config} save={save} instanceId="o1" />);
   await waitFor(() => {
     expect(ui.server.calls('core.variables')).toHaveLength(1);
   });

@@ -69,6 +69,8 @@ export interface OverlayConfigureProps<C extends ContractShape, N extends Overla
   readonly config: OverlayConfig<C, N> | undefined;
   /** Validates against the contract's schema and stores the config; rejects with ApiError. */
   readonly save: (config: z.input<ConfigSchemaOf<C, N>>) => Promise<void>;
+  /** The instance being configured. */
+  readonly instanceId: string;
 }
 
 export interface OverlayOptions<Config> {

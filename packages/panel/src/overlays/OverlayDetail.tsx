@@ -159,7 +159,11 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
     const Configure = custom.configure;
     const parsed = custom.config.safeParse(instance.config);
     configuration = (
-      <Configure config={parsed.success ? parsed.data : undefined} save={saveConfig} />
+      <Configure
+        config={parsed.success ? parsed.data : undefined}
+        save={saveConfig}
+        instanceId={instance.id}
+      />
     );
   } else if (fields.length === 0) {
     configuration = <p className={styles.muted}>This overlay has no settings.</p>;

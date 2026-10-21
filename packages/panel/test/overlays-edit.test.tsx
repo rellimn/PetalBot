@@ -197,10 +197,11 @@ describe("an overlay's own configure form", () => {
     },
   });
   let failed: unknown;
-  function BoxForm({ config, save }: RuntimeOverlayConfigureProps) {
+  function BoxForm({ config, save, instanceId }: RuntimeOverlayConfigureProps) {
     return (
       <div>
         <p>{`custom ${String(config?.durationMs)}`}</p>
+        <p>{`Instance ${instanceId}`}</p>
         <button
           type="button"
           onClick={() => {
@@ -238,6 +239,7 @@ describe("an overlay's own configure form", () => {
       },
     });
     expect(await screen.findByText('custom 3000')).toBeTruthy();
+    expect(screen.getByText('Instance a')).toBeTruthy();
     expect(screen.queryByLabelText('Duration ms')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Bad save' }));
     await waitFor(() => {

@@ -297,7 +297,7 @@ export default definePanel(quotesContract, {
 | `minRole`      | `'owner'` (default) or `'mod'`, for pages and widgets. The server still checks every RPC.                                                                                                                                      |
 | `widgets`      | Keys must equal the contract's widget ids; a mismatch is a compile error and fails at load. The component gets `WidgetProps` (`{ config, instanceId }`); an optional `configure` component replaces the generated config form. |
 | `settings`     | A component with `SettingsFormProps<typeof contract>` (`values`, `schema`, `save(patch)`); `save` rejects with `ApiError` (`issues` for validation).                                                                           |
-| `overlays`     | `{ <overlay>: { configure } }`: an overlay's own configure form in Admin > Overlays (`OverlayConfigureProps`: `config`, `save`), for configs the generated form can't edit (lists of objects). Keys must be declared overlays.     |
+| `overlays`     | `{ <overlay>: { configure } }`: an overlay's own configure form in Admin > Overlays (`OverlayConfigureProps`: `config`, `save`, `instanceId`), for configs the generated form can't edit (lists of objects). Keys must be declared overlays.     |
 
 Pages and widgets render inside an error boundary. While the plugin is stopped, pages show
 "not running" and widgets a placeholder; both come back by themselves. Widget instances, their
@@ -389,7 +389,9 @@ export default defineOverlay(alertsContract, 'box', { component: AlertBox });
   stopped the page is empty; after a reload with new code it reloads itself.
 - **Instances:** owners create instances in Admin > Overlays: each has a name, its own config
   and its own URL `/overlay/<plugin>/<overlay>/<instance>?t=<token>` for OBS. The token is shown
-  once; rotating or revoking it disconnects open pages. The panel shows a live preview.
+  once; rotating or revoking it disconnects open pages. The panel shows a live preview. The
+  create dialog asks only for config fields without a default; the rest is set in the instance's
+  settings afterwards.
 - **Public bundle:** overlay bundles are served without login (OBS has no session); do not put
   secrets into overlay code. Data comes only through the declared events and RPCs.
 

@@ -32,7 +32,7 @@ function Form({
   config,
   save,
   variables,
-}: Props & { readonly variables: readonly KnownVariable[] }) {
+}: Omit<Props, 'instanceId'> & { readonly variables: readonly KnownVariable[] }) {
   const [template, setTemplate] = useState(toNames(config?.template ?? '', variables));
   const [startsShown, setStartsShown] = useState(config?.startsShown ?? false);
   const [looks, setLooks] = useState<readonly Look[]>(config?.looks ?? [DEFAULTS]);

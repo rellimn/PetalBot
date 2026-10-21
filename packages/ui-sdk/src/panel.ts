@@ -103,6 +103,7 @@ export interface RuntimeSettingsProps {
 export interface RuntimeOverlayConfigureProps {
   readonly config: Readonly<Record<string, unknown>> | undefined;
   readonly save: (config: Readonly<Record<string, unknown>>) => Promise<void>;
+  readonly instanceId: string;
 }
 
 /** An overlay's configure form, from the plugin's panel bundle. */
