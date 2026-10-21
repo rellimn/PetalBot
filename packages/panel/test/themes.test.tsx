@@ -180,4 +180,84 @@ describe('stream themes page', () => {
     const sample = screen.getByTestId('theme-sample');
     expect(sample.style.getPropertyValue('--theme-accent')).toBe('gold');
   });
+
+  it('keeps a pending edit when its own token is renamed', async () => {
+    let tokens = [{ name: 'heart', kind: 'color', value: 'pink' }];
+    let theme: typeof halloween & { values: Record<string, string> } = {
+      ...halloween,
+      values: { ...halloween.values, heart: 'pink' },
+    };
+    const harness = await renderApp({
+      path: '/admin/themes',
+      routes: {
+        'GET /api/themes': () => ({ ...list(), themes: [petal, theme], ownTokens: tokens }),
+        'PATCH /api/themes/tokens/heart': () => {
+          tokens = [{ name: 'heart-pink', kind: 'color', value: 'pink' }];
+          const { heart, ...rest } = theme.values;
+          theme = { ...theme, values: { ...rest, 'heart-pink': heart ?? '' } };
+          return undefined;
+        },
+        'PATCH /api/themes/h1': () => theme,
+      },
+    });
+    await openTheme('Halloween');
+    const heart = await screen.findByLabelText<HTMLInputElement>('heart');
+    await userEvent.clear(heart);
+    await userEvent.type(heart, 'red');
+    const accent = screen.getByLabelText<HTMLInputElement>('accent');
+    await userEvent.clear(accent);
+    await userEvent.type(accent, 'gold');
+    await userEvent.click(screen.getByRole('button', { name: 'Rename heart' }));
+    const dialog = await screen.findByRole('dialog');
+    const name = within(dialog).getByLabelText('Name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'heart-pink');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Rename' }));
+    expect((await screen.findByLabelText<HTMLInputElement>('heart-pink')).value).toBe('red');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(
+        harness.requests.find((r) => r.method === 'PATCH' && r.path === '/api/themes/h1')?.body,
+      ).toEqual({ values: { accent: 'gold', 'heart-pink': 'red' } });
+    });
+  });
+
+  it('asks before removing an own token and drops its pending edit', async () => {
+    let tokens = [{ name: 'heart', kind: 'color', value: 'pink' }];
+    const harness = await renderApp({
+      path: '/admin/themes',
+      routes: {
+        'GET /api/themes': () => ({
+          ...list(),
+          themes: [petal, { ...halloween, values: { ...halloween.values, heart: 'pink' } }],
+          ownTokens: tokens,
+        }),
+        'DELETE /api/themes/tokens/heart': () => {
+          tokens = [];
+          return undefined;
+        },
+        'PATCH /api/themes/h1': () => halloween,
+      },
+    });
+    await openTheme('Halloween');
+    const heart = await screen.findByLabelText<HTMLInputElement>('heart');
+    await userEvent.clear(heart);
+    await userEvent.type(heart, 'red');
+    const accent = screen.getByLabelText<HTMLInputElement>('accent');
+    await userEvent.clear(accent);
+    await userEvent.type(accent, 'gold');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove heart' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(harness.requests.some((r) => r.method === 'DELETE')).toBe(false);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => {
+      expect(screen.queryByLabelText('heart')).toBeNull();
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(
+        harness.requests.find((r) => r.method === 'PATCH' && r.path === '/api/themes/h1')?.body,
+      ).toEqual({ values: { accent: 'gold' } });
+    });
+  });
 });

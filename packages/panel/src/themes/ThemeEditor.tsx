@@ -5,6 +5,7 @@ import {
   ApiError,
   Banner,
   Button,
+  ConfirmDialog,
   Field,
   IconButton,
   Input,
@@ -50,8 +51,9 @@ export function ThemeEditor({ theme, fixed, ownTokens }: ThemeEditorProps) {
   const [changed, setChanged] = useState<Readonly<Record<string, string>>>({});
   const [saving, setSaving] = useState(false);
   const [dialog, setDialog] = useState<
-    { readonly kind: 'add' } | { readonly kind: 'rename'; readonly token: string } | null
+    { readonly kind: 'add' } | { readonly kind: 'rename' | 'remove'; readonly token: string } | null
   >(null);
+  const [removing, setRemoving] = useState(false);
   const readOnly = theme.builtIn;
   const values = { ...theme.values, ...changed };
   const dirty = Object.keys(changed).length > 0;
@@ -65,7 +67,11 @@ export function ThemeEditor({ theme, fixed, ownTokens }: ThemeEditorProps) {
   const save = async (): Promise<void> => {
     setSaving(true);
     try {
-      await updateTheme(api, theme.id, { values: changed });
+      // Only tokens the theme still has (a token may have gone since the edit).
+      const known = Object.fromEntries(
+        Object.entries(changed).filter(([name]) => Object.hasOwn(theme.values, name)),
+      );
+      await updateTheme(api, theme.id, { values: known });
       setChanged({});
       toast({ title: 'Saved', tone: 'success' });
       void refresh();
@@ -171,9 +177,7 @@ export function ThemeEditor({ theme, fixed, ownTokens }: ThemeEditorProps) {
                   label={`Remove ${token.name}`}
                   icon={Trash2}
                   onClick={() => {
-                    void tokenAction('Removing the token failed', () =>
-                      removeThemeToken(api, token.name),
-                    );
+                    setDialog({ kind: 'remove', token: token.name });
                   }}
                 />
               </div>
@@ -229,6 +233,8 @@ export function ThemeEditor({ theme, fixed, ownTokens }: ThemeEditorProps) {
           maxLength={30}
           onConfirm={async (name) => {
             await updateThemeToken(api, dialog.token, { name });
+            // A pending edit follows the token to its new name.
+            setChanged((current) => renameKey(current, dialog.token, name));
             setDialog(null);
             void refresh();
           }}
@@ -237,6 +243,43 @@ export function ThemeEditor({ theme, fixed, ownTokens }: ThemeEditorProps) {
           }}
         />
       ) : null}
+      <ConfirmDialog
+        open={dialog?.kind === 'remove'}
+        title={`Remove ${dialog?.kind === 'remove' ? dialog.token : ''}?`}
+        message="It is removed from every theme and from every overlay that overrides it. This cannot be undone."
+        confirmLabel="Remove"
+        tone="danger"
+        busy={removing}
+        onConfirm={() => {
+          if (dialog?.kind !== 'remove') return;
+          const name = dialog.token;
+          setRemoving(true);
+          void tokenAction('Removing the token failed', async () => {
+            await removeThemeToken(api, name);
+            setChanged((current) => renameKey(current, name, undefined));
+          }).finally(() => {
+            setRemoving(false);
+            setDialog(null);
+          });
+        }}
+        onCancel={() => {
+          setDialog(null);
+        }}
+      />
     </div>
   );
+}
+
+/** Moves (`to`) or drops (`to` undefined) one key, keeping the others. */
+function renameKey(
+  record: Readonly<Record<string, string>>,
+  from: string,
+  to: string | undefined,
+): Readonly<Record<string, string>> {
+  const next: Record<string, string> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (key !== from) next[key] = value;
+    else if (to !== undefined) next[to] = value;
+  }
+  return next;
 }
