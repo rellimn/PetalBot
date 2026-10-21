@@ -1,0 +1,183 @@
+// @vitest-environment happy-dom
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { PanelUser } from '@petalbot/sdk';
+import { renderPluginUi } from '@petalbot/testing/ui';
+import panel from '../src/panel.tsx';
+
+const widget = (id: string) =>
+  panel.widgets.find((candidate) => candidate.id === id)?.component ?? (() => null);
+const ValueWidget = widget('value');
+const RunFlowWidget = widget('run-flow');
+
+const mod: PanelUser = { id: 'm', name: 'Mia', role: 'mod' };
+const number = { id: 'H', name: 'hydrate', type: 'number', scope: 'global', modsMayUse: true };
+const text = { id: 'T', name: 'title', type: 'text', scope: 'global', modsMayUse: true };
+
+async function value(
+  config: Record<string, unknown>,
+  options: {
+    variable?: Record<string, unknown>;
+    current?: number | string;
+    modsMayEdit?: boolean;
+    user?: PanelUser;
+  } = {},
+) {
+  const variable = options.variable ?? number;
+  const ui = renderPluginUi(<ValueWidget config={config} instanceId="w1" />, {
+    ...(options.user ? { user: options.user } : {}),
+  });
+  await waitFor(() => {
+    expect(ui.server.calls('core.variables')).toHaveLength(1);
+    expect(ui.server.calls('core.variableValues')).toHaveLength(1);
+    expect(ui.server.calls('core.permissions')).toHaveLength(1);
+  });
+  act(() => {
+    ui.server.answer('core.variables', [variable]);
+    ui.server.answer('core.variableValues', {
+      [variable.id as string]: { name: variable.name, value: options.current ?? 99 },
+    });
+    ui.server.answer('core.permissions', { modsMayEdit: options.modsMayEdit ?? false });
+  });
+  await screen.findByText(String(options.current ?? 99));
+  return ui;
+}
+
+const base = { variable: 'H', plus: true, minus: false, set: false, reset: false, amount: 1 };
+
+describe('Variable widget', () => {
+  it('shows the value and the ticked buttons', async () => {
+    const { server } = await value({ ...base, minus: true, amount: 5 });
+    expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: '+5' }));
+    expect(server.calls('core.addToVariable').at(-1)).toMatchObject({
+      input: { variable: 'H', amount: 5 },
+    });
+    await userEvent.click(screen.getByRole('button', { name: '-5' }));
+    expect(server.calls('core.addToVariable').at(-1)).toMatchObject({
+      input: { variable: 'H', amount: -5 },
+    });
+    act(() => {
+      server.emit('core.variableChanged', {
+        variable: 'H',
+        name: 'hydrate',
+        value: 104,
+        previous: 99,
+      });
+    });
+    expect(await screen.findByText('104')).toBeTruthy();
+  });
+
+  it('offers only Set and Reset for a text variable', async () => {
+    const { server } = await value(
+      { ...base, variable: 'T', minus: true, set: true, reset: true },
+      { variable: text, current: 'Hydrate!' },
+    );
+    expect(screen.queryByRole('button', { name: '+1' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '-1' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Set...' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Set title' });
+    const input = within(dialog).getByLabelText<HTMLInputElement>('Value');
+    expect(input.value).toBe('Hydrate!');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Drink up');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(server.calls('core.setVariable').at(-1)).toMatchObject({
+      input: { variable: 'T', value: 'Drink up' },
+    });
+  });
+
+  it('disables buttons a mod may not use', async () => {
+    await value(
+      { ...base, reset: true },
+      { user: mod, variable: { ...number, modsMayUse: false } },
+    );
+    const plus = screen.getByRole('button', { name: '+1' });
+    expect(plus).toHaveProperty('disabled', true);
+    expect(plus.getAttribute('title')).toBe("The owner hasn't allowed mods to change this");
+    expect(screen.getByRole('button', { name: 'Reset' })).toHaveProperty('disabled', true);
+  });
+
+  it('lets a mod press when mods may edit', async () => {
+    await value(base, { user: mod, variable: { ...number, modsMayUse: false }, modsMayEdit: true });
+    expect(screen.getByRole('button', { name: '+1' })).toHaveProperty('disabled', false);
+  });
+
+  it('toggles the overlay', async () => {
+    const { server } = await value({ ...base, overlay: 'o1' });
+    await waitFor(() => {
+      expect(server.calls('variables.overlayState')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('variables.overlayState', { shown: false, look: null });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Show overlay' }));
+    expect(server.calls('variables.showOverlay').at(-1)).toMatchObject({
+      input: { instance: 'o1' },
+    });
+    act(() => {
+      server.answer('variables.showOverlay', { ok: true });
+      server.emit('variables.overlayChanged', { instance: 'o1', shown: true, look: null });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Hide overlay' }));
+    expect(server.calls('variables.hideOverlay').at(-1)).toMatchObject({
+      input: { instance: 'o1' },
+    });
+  });
+
+  it('says when the variable is gone', async () => {
+    const ui = renderPluginUi(<ValueWidget config={{ ...base, variable: 'X' }} instanceId="w1" />);
+    await waitFor(() => {
+      expect(ui.server.calls('core.variables')).toHaveLength(1);
+    });
+    act(() => {
+      ui.server.answer('core.variables', [number]);
+    });
+    expect(await screen.findByText('This variable no longer exists')).toBeTruthy();
+  });
+});
+
+describe('Run flow widget', () => {
+  async function runFlow(config: Record<string, unknown>) {
+    const ui = renderPluginUi(<RunFlowWidget config={config} instanceId="w2" />);
+    await waitFor(() => {
+      expect(ui.server.calls('core.manualFlows')).toHaveLength(1);
+      expect(ui.server.calls('core.permissions')).toHaveLength(1);
+    });
+    act(() => {
+      ui.server.answer('core.manualFlows', [
+        { id: 'F', name: 'Socials', enabled: true, modsMayUse: false },
+      ]);
+      ui.server.answer('core.permissions', { modsMayEdit: false });
+    });
+    return ui;
+  }
+
+  it('runs a flow', async () => {
+    const { server } = await runFlow({ flow: 'F', label: '', confirm: false });
+    await userEvent.click(await screen.findByRole('button', { name: 'Socials' }));
+    expect(server.calls('core.runFlow').at(-1)).toMatchObject({ input: { flow: 'F' } });
+    act(() => {
+      server.answer('core.runFlow', {
+        ok: false,
+        reason: 'forbidden',
+        error: { code: 'not-allowed' },
+      });
+    });
+    expect(
+      (await screen.findAllByText("The owner hasn't allowed mods to change this")).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('asks before running when configured', async () => {
+    const { server } = await runFlow({ flow: 'F', label: 'Post socials', confirm: true });
+    await userEvent.click(await screen.findByRole('button', { name: 'Post socials' }));
+    expect(server.calls('core.runFlow')).toHaveLength(0);
+    // A second click right away counts as a double click and is ignored.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm run' }));
+    expect(server.calls('core.runFlow')).toHaveLength(1);
+  });
+});

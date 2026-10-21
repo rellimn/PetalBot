@@ -33,3 +33,17 @@
   display: flex;
   gap: var(--pb-space-2);
 }
+
+.widget {
+  display: grid;
+  gap: var(--pb-space-2);
+}
+
+.value {
+  font-size: 1.8em;
+  font-weight: var(--pb-font-weight-bold);
+}
+
+.muted {
+  color: var(--pb-text-muted);
+}

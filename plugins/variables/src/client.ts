@@ -32,4 +32,20 @@ export const api = createPluginClient(variablesContract, {
       },
     },
   },
+  mutations: {
+    // The core's events keep every view live; a press needs no extra refetch.
+    'core.setVariable': { invalidates: [] },
+    'core.addToVariable': { invalidates: [] },
+    'core.resetVariable': { invalidates: [] },
+    'core.runFlow': { invalidates: [] },
+    'variables.showOverlay': { invalidates: [] },
+    'variables.hideOverlay': { invalidates: [] },
+  },
+  failures: {
+    'not-allowed': () => "The owner hasn't allowed mods to change this",
+    'variable-not-found': () => 'This variable no longer exists.',
+    'flow-not-found': () => 'This flow no longer exists.',
+    'flow-not-runnable': (failure) => failure.message,
+    'overlay-not-found': () => 'This overlay no longer exists.',
+  },
 });
