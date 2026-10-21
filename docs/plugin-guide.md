@@ -424,9 +424,12 @@ export default defineOverlay(counterContract, 'display', { component: Display })
 - Overlay bundles are served without a login (OBS has no session). Never put secrets in them.
 - Owners create instances in Admin > Overlays. Each instance has its own config and its own OBS
   URL with a token; the panel shows a live preview (`preview` is true there).
+- The create dialog asks only for config fields without a default; everything else is set in the
+  instance's settings afterwards. Give a default to everything an instance can do without.
 - The component also gets `instanceId`, so state that differs per instance (shown or hidden)
   can live in your plugin. A config the generated form can't edit (a list of looks) gets its own
-  form: `definePanel(contract, { overlays: { <name>: { configure } } })`. The
+  form: `definePanel(contract, { overlays: { <name>: { configure } } })`; it gets `config`, `save`
+  and `instanceId`. The
   [variables plugin](../plugins/variables/README.md) does both.
 
 ## 8. Testing
