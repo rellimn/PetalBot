@@ -6,8 +6,10 @@ import { DependencyActionRequired } from '../../plugin-manager.ts';
 import type { AppDeps } from '../deps.ts';
 import { ApiError } from '../errors.ts';
 import type { OverlayInstance } from '../overlays/instance-store.ts';
+import { InstanceTheme } from '../themes/tokens.ts';
 import { requireRole, type AppEnv } from './middleware.ts';
 import { SECURITY, errors, json } from './responses.ts';
+import { themeApiError } from './theme-routes.ts';
 import {
   deletedDataBody,
   eventPageBody,
@@ -47,7 +49,7 @@ const jsonBody = <S extends z.ZodType>(schema: S, required: boolean) => ({
 });
 
 export function registerAdminRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): void {
-  const { manager, kernel, overlays, eventLog, config } = deps;
+  const { manager, kernel, overlays, themes, eventLog, config } = deps;
 
   const requirePlugin = (id: string): void => {
     if (!manager.list().some((plugin) => plugin.id === id)) {
@@ -112,6 +114,12 @@ export function registerAdminRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
     if (!instance) throw new ApiError(404, 'not_found', `Unknown overlay instance "${id}"`);
     return instance;
   };
+
+  /** The instance as the API shows it: with its theme setting. */
+  const withTheme = (instance: OverlayInstance) => ({
+    ...instance,
+    theme: themes.instance(instance.id),
+  });
 
   const overlayUrl = (instance: OverlayInstance, token: string): string =>
     new URL(
@@ -405,7 +413,10 @@ export function registerAdminRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
     }),
     (c) => {
       requireRole(c, 'owner');
-      return c.json({ instances: overlays.list(), overlays: declaredOverlays() }, 200);
+      return c.json(
+        { instances: overlays.list().map(withTheme), overlays: declaredOverlays() },
+        200,
+      );
     },
   );
 
@@ -438,7 +449,10 @@ export function registerAdminRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       const { pluginId, overlay, name, config: instanceConfig = {} } = c.req.valid('json');
       checkConfig(pluginId, overlay, instanceConfig);
       const { instance, token } = overlays.create(pluginId, overlay, name, instanceConfig);
-      return c.json({ instance, token, url: overlayUrl(instance, token) }, 201);
+      return c.json(
+        { instance: withTheme(instance), token, url: overlayUrl(instance, token) },
+        201,
+      );
     },
   );
 
@@ -447,17 +461,22 @@ export function registerAdminRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       method: 'patch',
       path: '/api/overlays/{id}',
       tags: ['overlays'],
-      summary: 'Rename an overlay instance and/or replace its config',
-      description: `${OWNER} Changing the config needs the plugin running; renaming does not. Open overlays get the new config at once (WebSocket overlay.config).`,
+      summary: 'Rename an overlay instance, replace its config and/or set its theme',
+      description: `${OWNER} Changing the config needs the plugin running; renaming does not. Open overlays get the new config at once (WebSocket overlay.config). theme: follow the active stream theme (pinned null) or pin one, plus token overrides; open overlays get their tokens at once (WebSocket overlay.theme).`,
       security: SECURITY,
       request: {
         params: instanceParams,
         body: jsonBody(
           z
-            .object({ name: instanceName.optional(), config: configSchema.optional() })
+            .object({
+              name: instanceName.optional(),
+              config: configSchema.optional(),
+              theme: InstanceTheme.optional(),
+            })
             .refine(
-              (body) => body.name !== undefined || body.config !== undefined,
-              'Send a name, a config or both',
+              (body) =>
+                body.name !== undefined || body.config !== undefined || body.theme !== undefined,
+              'Send a name, a config, a theme or any of them',
             ),
           true,
         ),
@@ -470,9 +489,19 @@ export function registerAdminRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
     (c) => {
       requireRole(c, 'owner');
       const instance = findInstance(c.req.valid('param').id);
-      const { name, config: instanceConfig } = c.req.valid('json');
+      const { name, config: instanceConfig, theme } = c.req.valid('json');
       if (instanceConfig !== undefined) {
         checkConfig(instance.pluginId, instance.overlay, instanceConfig);
+      }
+      if (theme !== undefined) {
+        try {
+          themes.setInstance(instance.id, theme);
+        } catch (error) {
+          throw themeApiError(error, (id) => overlays.get(id)?.name ?? id);
+        }
+        if (name === undefined && instanceConfig === undefined) {
+          return c.json(withTheme(instance), 200);
+        }
       }
       const updated = overlays.update(instance.id, {
         ...(name === undefined ? {} : { name }),
@@ -481,7 +510,7 @@ export function registerAdminRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       if (!updated) {
         throw new ApiError(404, 'not_found', `Unknown overlay instance "${instance.id}"`);
       }
-      return c.json(updated, 200);
+      return c.json(withTheme(updated), 200);
     },
   );
 
@@ -527,7 +556,7 @@ export function registerAdminRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
         throw new ApiError(404, 'not_found', `Unknown overlay instance "${instance.id}"`);
       }
       const rotated = overlays.get(instance.id) ?? instance;
-      return c.json({ instance: rotated, token, url: overlayUrl(rotated, token) }, 200);
+      return c.json({ instance: withTheme(rotated), token, url: overlayUrl(rotated, token) }, 200);
     },
   );
 

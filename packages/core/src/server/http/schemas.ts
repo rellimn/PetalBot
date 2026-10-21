@@ -92,6 +92,12 @@ export const overlayInstanceBody = z
     config: z.record(z.string(), z.unknown()),
     createdAt: z.number(),
     rotatedAt: z.number(),
+    theme: z
+      .object({
+        pinned: z.string().nullable().describe('A pinned theme id; null follows the active theme'),
+        overrides: z.record(z.string(), z.string()).describe('Token values for this overlay only'),
+      })
+      .describe('Its stream theme setting'),
   })
   .meta({ id: 'OverlayInstance' });
 

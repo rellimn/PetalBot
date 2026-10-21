@@ -8,6 +8,7 @@ import type { SessionStore } from './auth/session-store.ts';
 import type { ResolvedConfig } from './config.ts';
 import type { EventLog } from './event-log.ts';
 import type { OverlayInstanceStore } from './overlays/instance-store.ts';
+import type { ThemeStore } from './themes/theme-store.ts';
 import type { UserStore } from './users/user-store.ts';
 import type { FlowServices } from './services.ts';
 
@@ -19,6 +20,7 @@ export interface AppDeps {
   readonly manager: PluginManager;
   readonly sessions: SessionStore;
   readonly overlays: OverlayInstanceStore;
+  readonly themes: ThemeStore;
   readonly eventLog: EventLog;
   readonly users: UserStore;
   readonly logs: LogRing;

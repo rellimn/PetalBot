@@ -22,6 +22,7 @@ import { EventLog } from './event-log.ts';
 import { ClientGateway } from './gateway/gateway.ts';
 import { CLOSE } from './gateway/protocol.ts';
 import { OverlayInstanceStore } from './overlays/instance-store.ts';
+import { ThemeStore } from './themes/theme-store.ts';
 import { UserStore } from './users/user-store.ts';
 
 export interface ServicesOptions {
@@ -55,6 +56,7 @@ export interface Services {
   readonly manager: PluginManager;
   readonly sessions: SessionStore;
   readonly overlays: OverlayInstanceStore;
+  readonly themes: ThemeStore;
   readonly users: UserStore;
   readonly eventLog: EventLog;
   readonly logs: LogRing;
@@ -116,6 +118,7 @@ export function createServices(options: ServicesOptions): Services {
     runs,
     settings: new CoreSettings(sqlite),
   };
+  const themes = new ThemeStore(sqlite, flows.settings);
   manager.addBuiltin(
     createCorePlugin({
       flows: flowStore,
@@ -155,6 +158,7 @@ export function createServices(options: ServicesOptions): Services {
         CLOSE.overlayRevoked,
         reason === 'revoked' ? 'Overlay revoked' : 'Overlay token rotated',
       );
+      if (reason === 'revoked') themes.forgetInstance(id);
     }),
   ];
   const app = createApp({
@@ -164,6 +168,7 @@ export function createServices(options: ServicesOptions): Services {
     manager,
     sessions,
     overlays,
+    themes,
     users,
     eventLog,
     logs,
@@ -190,6 +195,7 @@ export function createServices(options: ServicesOptions): Services {
     manager,
     sessions,
     overlays,
+    themes,
     users,
     eventLog,
     logs,
