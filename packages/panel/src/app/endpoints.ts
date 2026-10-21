@@ -164,6 +164,13 @@ export interface OverlayInstance {
   readonly config: Readonly<Record<string, unknown>>;
   readonly createdAt: number;
   readonly rotatedAt: number;
+  readonly theme: InstanceTheme;
+}
+
+/** An overlay's stream theme: the active one (`pinned: null`) or a pinned one, plus overrides. */
+export interface InstanceTheme {
+  readonly pinned: string | null;
+  readonly overrides: Readonly<Record<string, string>>;
 }
 
 /** An overlay a running plugin declares (instances can be created for it). */
@@ -197,6 +204,7 @@ export interface NewOverlay {
 export interface OverlayChanges {
   readonly name?: string;
   readonly config?: Readonly<Record<string, unknown>>;
+  readonly theme?: InstanceTheme;
 }
 
 const overlayPath = (id: string, action = ''): string =>
@@ -215,4 +223,75 @@ export const rotateOverlay = async (api: Api, id: string) =>
 
 export const revokeOverlay = async (api: Api, id: string): Promise<void> => {
   await api.delete(overlayPath(id));
+};
+
+export type TokenKind = 'color' | 'size' | 'font' | 'other';
+export type TokenGroup = 'colors' | 'fonts' | 'sizes' | 'spacing' | 'radius';
+
+export interface FixedToken {
+  readonly name: string;
+  readonly group: TokenGroup;
+  readonly kind: TokenKind;
+}
+
+/** `value`: the starting value every theme got, also the built-in theme's. */
+export interface OwnToken {
+  readonly name: string;
+  readonly kind: TokenKind;
+  readonly value: string;
+}
+
+export interface ThemeInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly builtIn: boolean;
+  /** Every fixed and own token. */
+  readonly values: Readonly<Record<string, string>>;
+  /** Overlay instances that pin it. */
+  readonly usedBy: readonly { readonly id: string; readonly name: string }[];
+}
+
+export interface ThemeList {
+  readonly activeId: string;
+  readonly themes: readonly ThemeInfo[];
+  readonly ownTokens: readonly OwnToken[];
+  readonly fixed: readonly FixedToken[];
+}
+
+const themePath = (id: string): string => `/api/themes/${encodeURIComponent(id)}`;
+const tokenPath = (name: string): string => `/api/themes/tokens/${encodeURIComponent(name)}`;
+
+export const loadThemes = async (api: Api) => (await api.get('/api/themes')) as ThemeList;
+
+export const createTheme = async (api: Api, input: { name: string; from?: string }) =>
+  (await api.post('/api/themes', input)) as ThemeInfo;
+
+export const updateTheme = async (
+  api: Api,
+  id: string,
+  changes: { name?: string; values?: Readonly<Record<string, string>> },
+) => (await api.patch(themePath(id), changes)) as ThemeInfo;
+
+export const deleteTheme = async (api: Api, id: string): Promise<void> => {
+  await api.delete(themePath(id));
+};
+
+export const setActiveTheme = async (api: Api, id: string): Promise<void> => {
+  await api.put('/api/themes/active', { id });
+};
+
+export const addThemeToken = async (api: Api, token: OwnToken): Promise<void> => {
+  await api.post('/api/themes/tokens', token);
+};
+
+export const updateThemeToken = async (
+  api: Api,
+  name: string,
+  changes: { name?: string; kind?: TokenKind },
+): Promise<void> => {
+  await api.patch(tokenPath(name), changes);
+};
+
+export const removeThemeToken = async (api: Api, name: string): Promise<void> => {
+  await api.delete(tokenPath(name));
 };

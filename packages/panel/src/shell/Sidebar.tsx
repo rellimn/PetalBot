@@ -3,6 +3,7 @@ import {
   Activity,
   Layers,
   LayoutDashboard,
+  Palette,
   Puzzle,
   ScrollText,
   Variable,
@@ -84,6 +85,10 @@ export function Sidebar({ open }: { readonly open: boolean }) {
           <Link to="/admin/overlays" className={styles.link}>
             <Layers size={16} aria-hidden />
             Overlays
+          </Link>
+          <Link to="/admin/themes" className={styles.link}>
+            <Palette size={16} aria-hidden />
+            Stream themes
           </Link>
           <Link to="/admin/logs" className={styles.link}>
             <ScrollText size={16} aria-hidden />

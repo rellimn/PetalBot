@@ -12,6 +12,7 @@ import { FlowPage } from '../flows/FlowPage.tsx';
 import { FlowsPage } from '../flows/FlowsPage.tsx';
 import { RunsPage } from '../flows/RunsPage.tsx';
 import { OverlaysPage } from '../overlays/OverlaysPage.tsx';
+import { ThemesPage } from '../themes/ThemesPage.tsx';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
 import { PluginPage } from '../plugins/PluginPage.tsx';
 import { SettingsPage } from '../settings/SettingsPage.tsx';
@@ -48,6 +49,12 @@ const adminOverlayRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/admin/overlays/$instanceId',
   component: OverlaysPage,
+});
+
+const adminThemesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/admin/themes',
+  component: ThemesPage,
 });
 
 const adminLogsRoute = createRoute({
@@ -113,6 +120,7 @@ export const routeTree = rootRoute.addChildren([
   adminPluginsRoute,
   adminOverlaysRoute,
   adminOverlayRoute,
+  adminThemesRoute,
   adminLogsRoute,
   adminEventsRoute,
 ]);

@@ -1,0 +1,87 @@
+import { useState } from 'react';
+import { Button, Dialog, Field, Input } from '@petalbot/ui-sdk';
+import { errorText } from '../plugins/actions.tsx';
+import styles from './themes.module.css';
+
+/** Asks for a name; a rejected `onConfirm` shows its reason in the dialog. */
+export function NameDialog({
+  title,
+  confirmLabel,
+  initial = '',
+  maxLength = 40,
+  onConfirm,
+  onCancel,
+}: {
+  readonly title: string;
+  readonly confirmLabel: string;
+  readonly initial?: string;
+  readonly maxLength?: number;
+  readonly onConfirm: (name: string) => Promise<void>;
+  readonly onCancel: () => void;
+}) {
+  const [name, setName] = useState(initial);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+
+  const confirm = async () => {
+    const trimmed = name.trim();
+    if (trimmed === '') {
+      setError('Give it a name.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await onConfirm(trimmed);
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+      title={title}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            loading={busy}
+            onClick={() => {
+              void confirm();
+            }}
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className={styles.form}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void confirm();
+        }}
+      >
+        <Field label="Name" {...(error === undefined ? {} : { error })}>
+          <Input
+            value={name}
+            maxLength={maxLength}
+            onChange={(event) => {
+              setName(event.target.value);
+              setError(undefined);
+            }}
+          />
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
