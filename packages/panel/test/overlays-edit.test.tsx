@@ -19,6 +19,7 @@ const gaming = {
   config: { durationMs: 3000 },
   createdAt: 1,
   rotatedAt: 1,
+  theme: { pinned: null, overrides: {} },
 };
 const running = [pluginInfo('alerts', { panel: undefined })];
 const stopped = [pluginInfo('alerts', { state: 'disabled', enabled: false, panel: undefined })];

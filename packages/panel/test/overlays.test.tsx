@@ -21,6 +21,7 @@ const instance = (id: string, name: string, extra: Record<string, unknown> = {})
   config: {},
   createdAt: 1,
   rotatedAt: 1,
+  theme: { pinned: null, overrides: {} },
   ...extra,
 });
 const plugins = [

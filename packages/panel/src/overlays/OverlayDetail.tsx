@@ -30,6 +30,7 @@ import settingsStyles from '../settings/settings.module.css';
 import { formErrors, NO_ERRORS, type FormErrors } from './form-errors.ts';
 import { overlaysKey } from './keys.ts';
 import { OverlayPreview } from './OverlayPreview.tsx';
+import { OverlayTheme } from './OverlayTheme.tsx';
 import styles from './overlays.module.css';
 
 export interface OverlayDetailProps {
@@ -246,6 +247,7 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
       </form>
       {/* Outside the name form: the plugin's own form has its own Save. */}
       {custom === undefined ? null : configuration}
+      <OverlayTheme key={instance.id} instance={instance} />
       {editable && !declared.hasBundle ? (
         <Banner tone="warning">
           {instance.pluginId} has no built bundle for this overlay, so it shows nothing. Build the
