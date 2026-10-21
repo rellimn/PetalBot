@@ -86,6 +86,7 @@ export function StylesPage() {
           title="Rename style"
           initial={renaming.name}
           confirmLabel="Rename"
+          failureText="Could not rename the style"
           onConfirm={rename}
           onCancel={() => {
             setRenaming(undefined);

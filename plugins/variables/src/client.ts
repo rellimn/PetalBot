@@ -56,5 +56,6 @@ export const api = createPluginClient(variablesContract, {
     'style-not-found': () => 'This style no longer exists.',
     'style-name-taken': () => 'A style with this name exists.',
     'style-in-use': (failure) => failure.message,
+    'too-many-styles': (failure) => failure.message,
   },
 });

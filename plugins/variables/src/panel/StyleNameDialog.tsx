@@ -2,17 +2,23 @@ import { useState } from 'react';
 import { Button, Dialog, Field, Input } from '@petalbot/ui-sdk';
 import styles from '../panel.module.css';
 
-/** Asks for a style name; `onConfirm` answers an error to show, or undefined when done. */
+/**
+ * Asks for a style name; `onConfirm` answers an error to show, or undefined when done. A rejected
+ * `onConfirm` shows `failureText` with the reason.
+ */
 export function StyleNameDialog({
   title,
   initial = '',
   confirmLabel = 'Save',
+  failureText,
   onConfirm,
   onCancel,
 }: {
   readonly title: string;
   readonly initial?: string;
   readonly confirmLabel?: string;
+  /** E.g. "Could not save the style". */
+  readonly failureText: string;
   readonly onConfirm: (name: string) => Promise<string | undefined>;
   readonly onCancel: () => void;
 }) {
@@ -29,6 +35,8 @@ export function StyleNameDialog({
     setBusy(true);
     try {
       setError(await onConfirm(trimmed));
+    } catch (failure) {
+      setError(`${failureText}: ${failure instanceof Error ? failure.message : String(failure)}`);
     } finally {
       setBusy(false);
     }

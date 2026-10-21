@@ -8,11 +8,13 @@ import { coreContract, definePlugin, fail, ok, type CoreOverlayInfo } from '@pet
 import { flowChoices } from './choices.ts';
 import {
   DisplayConfig,
+  MAX_STYLES,
   SavedStyles,
   overlayNotFound,
   styleInUse,
   styleNameTaken,
   styleNotFound,
+  tooManyStyles,
   variablesContract,
   type SavedStyle,
 } from './contract.ts';
@@ -149,6 +151,13 @@ export default definePlugin(variablesContract, {
                 styleNameTaken,
                 { name: style.name },
                 `There is a style "${style.name}" already`,
+              );
+            }
+            if (Object.keys(styles).length >= MAX_STYLES) {
+              return fail(
+                tooManyStyles,
+                {},
+                `There are ${String(MAX_STYLES)} styles already. Delete one first.`,
               );
             }
             styles[id] = style;

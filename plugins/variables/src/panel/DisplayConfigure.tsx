@@ -49,10 +49,11 @@ export function DisplayConfigure({ config, save, instanceId }: Props) {
   );
 }
 
-/** Only `name` may repeat in another case while typing; the server checks again. */
-function duplicateNames(style: Style): boolean {
+/** What's wrong with the looks' names, if anything; the server checks again. */
+function lookNameError(style: Style): string | undefined {
   const names = style.looks.map((look) => look.name.trim());
-  return new Set(names).size !== names.length;
+  if (names.includes('')) return 'Give each look a name';
+  return new Set(names).size === names.length ? undefined : 'Each look needs its own name';
 }
 
 /** Trimmed names and a default look the style has. */
@@ -116,16 +117,22 @@ function Form({
     { value: 'custom', label: 'Custom (this overlay only)' },
   ];
 
-  const submit = async (ref: string = style) => {
+  /** Shows the form's errors; the stored template when there are none. */
+  const check = (editable: Style | undefined): string | undefined => {
     const ids =
       template.trim() === '' ? { ok: true as const, text: '' } : toIds(template, variables);
     setTemplateError(ids.ok ? undefined : ids.error);
     setVariableError(variable === '' ? 'Pick a variable.' : undefined);
+    const names = editable === undefined ? undefined : lookNameError(editable);
+    setLookError(names);
+    return ids.ok && variable !== '' && names === undefined ? ids.text : undefined;
+  };
+
+  const submit = async (ref: string = style) => {
     const editable =
       ref === 'custom' ? own : savedIdOf(ref) === undefined ? undefined : sharedLooks;
-    const duplicate = editable !== undefined && duplicateNames(editable);
-    setLookError(duplicate ? 'Each look needs its own name' : undefined);
-    if (!ids.ok || variable === '' || duplicate) return;
+    const storedTemplate = check(editable);
+    if (storedTemplate === undefined) return;
     setSaving(true);
     try {
       const id = savedIdOf(ref);
@@ -141,7 +148,7 @@ function Form({
         size,
         startsShown,
         style: ref,
-        template: ids.text,
+        template: storedTemplate,
         looks: [...looks.looks],
         defaultLook: looks.defaultLook,
       });
@@ -152,10 +159,16 @@ function Form({
     }
   };
 
+  /** Rejects when the call fails; the dialog says so. */
   const saveAsShared = async (name: string): Promise<string | undefined> => {
+    // The overlay is saved right after, so the whole form must be fine first.
+    if (check(own) === undefined) return 'Fix the errors in the form first.';
     const result = await api.variables.createStyle.call({ name, ...tidy(own) });
-    // The only failure: the name is taken.
-    if (!result.ok) return 'A style with this name exists.';
+    if (!result.ok) {
+      return result.error.code === 'style-name-taken'
+        ? 'A style with this name exists.'
+        : (result.message ?? 'Could not save the style.');
+    }
     setNaming(false);
     setStyle(`style:${result.id}`);
     setEdited({ ...edited, [result.id]: tidy(own) });
@@ -308,6 +321,7 @@ function Form({
       {naming ? (
         <StyleNameDialog
           title="Save as shared style"
+          failureText="Could not save the style"
           onConfirm={saveAsShared}
           onCancel={() => {
             setNaming(false);

@@ -252,6 +252,23 @@ describe('variables plugin', () => {
     await harness.stop();
   });
 
+  it('refuses more than 50 styles', async () => {
+    const harness = await start();
+    const style = { looks: [Normal], defaultLook: 'Normal' };
+    for (let index = 0; index < 50; index += 1) {
+      await harness.call('variables.createStyle', { name: `Style ${String(index)}`, ...style });
+    }
+    await expect(
+      harness.call('variables.createStyle', { name: 'One more', ...style }),
+    ).resolves.toMatchObject({
+      ok: false,
+      reason: 'custom',
+      error: { code: 'too-many-styles' },
+    });
+    await expect(harness.call('variables.styles')).resolves.toHaveLength(50);
+    await harness.stop();
+  });
+
   it('refuses to delete a style in use, naming the overlays', async () => {
     const harness = await start();
     const id = created(

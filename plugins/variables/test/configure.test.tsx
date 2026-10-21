@@ -253,6 +253,50 @@ describe('display configure form', () => {
     expect(saved(save)).toMatchObject({ style: 'style:s9', looks: [{ name: 'Mine' }] });
   });
 
+  it('checks the form before saving a shared style', async () => {
+    const { save, server } = await open(custom([{ name: 'Mine' }]));
+    await fill('Look name', '');
+    await userEvent.click(screen.getByRole('button', { name: 'Save as shared style' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Save as shared style' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Hydrate');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText('Fix the errors in the form first.')).toBeTruthy();
+    expect(screen.getByText('Give each look a name')).toBeTruthy();
+    expect(server.calls('variables.createStyle')).toHaveLength(0);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('says when saving a shared style fails', async () => {
+    const { save, server } = await open(custom([{ name: 'Mine' }]));
+    await userEvent.click(screen.getByRole('button', { name: 'Save as shared style' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Save as shared style' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Hydrate');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('variables.createStyle')).toHaveLength(1);
+    });
+    act(() => {
+      server.fail('variables.createStyle', 'validation', 'Invalid input');
+    });
+    expect(await within(dialog).findByText('Could not save the style: Invalid input')).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('keeps the default look when it is renamed', async () => {
+    const { save } = await open({
+      ...custom([{ name: 'Big' }, { name: 'Normal' }]),
+      defaultLook: 'Normal',
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Normal' }));
+    await fill('Look name', 'Calm');
+    expect(screen.getByLabelText<HTMLSelectElement>('Default look').value).toBe('Calm');
+    await clickSave();
+    await waitFor(() => {
+      expect(save).toHaveBeenCalledTimes(1);
+    });
+    expect(saved(save)).toMatchObject({ defaultLook: 'Calm' });
+  });
+
   it('adds, renames and removes looks', async () => {
     const { save } = await open(custom());
     expect(screen.getByRole('button', { name: 'Remove look' })).toHaveProperty('disabled', true);

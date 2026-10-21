@@ -80,6 +80,20 @@ describe('Overlay styles page', () => {
     });
   });
 
+  it('says when renaming fails', async () => {
+    const { server } = await open();
+    await userEvent.click(within(await row('Plain')).getByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename style' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Rename' }));
+    await waitFor(() => {
+      expect(server.calls('variables.renameStyle')).toHaveLength(1);
+    });
+    act(() => {
+      server.fail('variables.renameStyle', 'timeout', 'No answer');
+    });
+    expect(await within(dialog).findByText('Could not rename the style: No answer')).toBeTruthy();
+  });
+
   it('deletes an unused style after confirmation', async () => {
     const { server } = await open();
     await userEvent.click(within(await row('Plain')).getByRole('button', { name: 'Delete' }));

@@ -27,9 +27,11 @@ export function LookEditor({
   const look = looks[index] ?? looks[0] ?? NEW_LOOK;
 
   const change = (patch: Partial<Look>) => {
+    // Renaming the default look keeps it the default.
+    const renamed = patch.name !== undefined && look.name === defaultLook;
     onChange({
-      ...style,
       looks: looks.map((item, position) => (position === index ? { ...item, ...patch } : item)),
+      defaultLook: renamed ? (patch.name ?? defaultLook) : defaultLook,
     });
   };
 

@@ -30,6 +30,11 @@ export const styleNameTaken = defineFailure({
   reason: 'custom',
   details: z.object({ name: z.string() }),
 });
+export const tooManyStyles = defineFailure({
+  code: 'too-many-styles',
+  reason: 'custom',
+  details: z.object({}),
+});
 /** The message names the overlays that use it. */
 export const styleInUse = defineFailure({
   code: 'style-in-use',
@@ -158,7 +163,7 @@ export const variablesContract = defineContract({
     },
     createStyle: {
       input: SavedStyle,
-      output: Result(StyleId, [styleNameTaken]),
+      output: Result(StyleId, [styleNameTaken, tooManyStyles]),
       expose: { panel: 'owner' },
     },
     /** Changes a saved style's looks for every overlay that uses it. */
