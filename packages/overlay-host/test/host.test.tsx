@@ -11,6 +11,7 @@ import {
   registerConnection,
   type OverlayBundleInfo,
   type OverlayConfig,
+  type OverlayDefinition,
   type OverlayProps,
 } from '@petalbot/ui-sdk';
 import { OverlayHost } from '../src/OverlayHost.tsx';
@@ -51,7 +52,7 @@ const bundle = (hash: string): OverlayBundleInfo => ({
   styles: [],
 });
 
-function setup() {
+function setup(overlay: OverlayDefinition = definition) {
   FakeSocket.reset();
   const connection = new PetalConnection({
     url: 'ws://host.test/ws?t=x',
@@ -65,7 +66,7 @@ function setup() {
     overlay: 'display',
     importModule: (url) => {
       imported.push(url);
-      return Promise.resolve({ default: definition });
+      return Promise.resolve({ default: overlay });
     },
     reload,
   });
@@ -77,7 +78,7 @@ function setup() {
     socket,
     imported,
     reload,
-    hello(config: Record<string, unknown>, initial: OverlayBundleInfo | null) {
+    hello(config: Record<string, unknown>, initial: OverlayBundleInfo | null, preview = false) {
       act(() => {
         socket.receive({
           type: 'hello',
@@ -86,7 +87,7 @@ function setup() {
             instanceId: 'i1',
             pluginId: 'counter',
             overlay: 'display',
-            preview: false,
+            preview,
           },
           overlay: { config, bundle: initial },
         });
@@ -107,6 +108,16 @@ function setup() {
 describe('OverlayHost', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('passes the instance id and preview flag', async () => {
+    const probe = defineOverlay(counter, 'display', {
+      component: ({ instanceId, preview }) => <p>{`${instanceId}:${String(preview)}`}</p>,
+    });
+    const host = setup(probe);
+    host.hello({}, bundle('h1'), true);
+    expect(await screen.findByText('i1:true')).toBeTruthy();
+    host.finish();
   });
 
   it('renders the overlay with its config defaults and live events', async () => {

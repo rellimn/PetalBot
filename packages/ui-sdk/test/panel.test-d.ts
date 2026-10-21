@@ -8,6 +8,7 @@ import {
   type WidgetConfigureProps,
   type WidgetProps,
 } from '../src/panel.ts';
+import type { OverlayConfigureProps } from '../src/overlay.ts';
 
 const quotes = defineContract({
   id: 'quotes',
@@ -80,5 +81,28 @@ describe('definePanel', () => {
       // @ts-expect-error -- not a role
       pages: [{ path: 'list', title: 'Quotes', minRole: 'viewer', component: () => null }],
     });
+  });
+});
+
+const shows = defineContract({
+  id: 'shows',
+  version: '1.0.0',
+  overlays: {
+    display: { config: z.object({ size: z.number().default(1) }), events: [], rpc: [] },
+  },
+});
+function ConfigureDisplay({ config, save }: OverlayConfigureProps<typeof shows, 'display'>) {
+  expectTypeOf(config).toEqualTypeOf<{ size: number } | undefined>();
+  void save({});
+  // @ts-expect-error -- size is a number
+  void save({ size: 'big' });
+  return null;
+}
+
+describe('definePanel overlay forms', () => {
+  it('types configure props by the overlay config', () => {
+    definePanel(shows, { overlays: { display: { configure: ConfigureDisplay } } });
+    // @ts-expect-error -- the contract declares no overlay "nope"
+    definePanel(shows, { overlays: { nope: { configure: ConfigureDisplay } } });
   });
 });

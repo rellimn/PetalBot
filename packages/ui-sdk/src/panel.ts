@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react';
 import type { z } from 'zod';
 import type { ContractShape, NoMembers, Role, SettingsOf } from '@petalbot/sdk';
+import { isComponent } from './component.ts';
 import type { IconComponent } from './components/icon.ts';
+import type { OverlayConfigureProps, OverlayName } from './overlay.ts';
 
 export interface PanelPage {
   /** URL segment(s) under `/p/<pluginId>/`, e.g. `quotes` or `quotes/history`. */
@@ -69,6 +71,12 @@ export interface PanelOptions<C extends ContractShape> {
   readonly widgets?: { readonly [Id in WidgetId<C>]: PanelWidgetOptions<C, Id> };
   /** Replaces the generated settings form. */
   readonly settings?: ComponentType<SettingsFormProps<C>>;
+  /** Overlays with their own configure form in the overlay manager. */
+  readonly overlays?: {
+    readonly [N in OverlayName<C>]?: {
+      readonly configure: ComponentType<OverlayConfigureProps<C, N>>;
+    };
+  };
 }
 
 /** What the panel passes to a widget component at runtime. */
@@ -92,6 +100,19 @@ export interface RuntimeSettingsProps {
   ) => Promise<Readonly<Record<string, unknown>>>;
 }
 
+export interface RuntimeOverlayConfigureProps {
+  readonly config: Readonly<Record<string, unknown>> | undefined;
+  readonly save: (config: Readonly<Record<string, unknown>>) => Promise<void>;
+}
+
+/** An overlay's configure form, from the plugin's panel bundle. */
+export interface PanelOverlay {
+  readonly name: string;
+  /** The contract's config schema of this overlay. */
+  readonly config: z.ZodObject;
+  readonly configure: ComponentType<RuntimeOverlayConfigureProps>;
+}
+
 export interface PanelWidget {
   readonly id: string;
   readonly title: string;
@@ -109,6 +130,8 @@ export interface PanelDefinition {
   readonly pages: readonly PanelPage[];
   readonly widgets: readonly PanelWidget[];
   readonly settings?: ComponentType<RuntimeSettingsProps>;
+  /** Overlay configure forms; absent when the plugin has none. */
+  readonly overlays?: readonly PanelOverlay[];
 }
 
 /** The default export of a plugin's panel bundle. Throws when `widgets` differs from the contract. */
@@ -139,6 +162,22 @@ export function definePanel<const C extends ContractShape>(
       ...(config ? { config } : {}),
     };
   });
+  const declaredOverlays = contract.overlays ?? {};
+  const overlays = Object.entries(
+    (options.overlays ?? {}) as Readonly<Record<string, { readonly configure: unknown }>>,
+  ).map(([name, overlay]): PanelOverlay => {
+    const def = Object.hasOwn(declaredOverlays, name) ? declaredOverlays[name] : undefined;
+    if (!def) {
+      throw new Error(
+        `definePanel has overlay "${name}", which contract "${contract.id}" does not declare`,
+      );
+    }
+    return {
+      name,
+      config: def.config,
+      configure: overlay.configure as ComponentType<RuntimeOverlayConfigureProps>,
+    };
+  });
   return {
     kind: 'petalbot.panel',
     pluginId: contract.id,
@@ -147,15 +186,14 @@ export function definePanel<const C extends ContractShape>(
     ...(options.settings
       ? { settings: options.settings as unknown as ComponentType<RuntimeSettingsProps> }
       : {}),
+    ...(overlays.length > 0 ? { overlays } : {}),
   };
 }
 
 const PAGE_PATH = /^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/;
 const WIDGET_ID = /^[a-z][a-z0-9-]*$/;
 
-export const isComponent = (value: unknown): boolean =>
-  typeof value === 'function' ||
-  (typeof value === 'object' && value !== null && '$$typeof' in value);
+export { isComponent };
 const isRole = (value: unknown): boolean =>
   value === undefined || value === 'owner' || value === 'mod';
 
@@ -198,6 +236,12 @@ export function checkPanelDefinition(value: unknown, pluginId: string): PanelDef
     }
     if (widget.configure !== undefined && !isComponent(widget.configure)) {
       throw new Error(`Widget "${widget.id}" has a configure entry that is not a component`);
+    }
+  }
+  const overlays: readonly PanelOverlay[] = Array.isArray(panel.overlays) ? panel.overlays : [];
+  for (const overlay of overlays) {
+    if (!isComponent(overlay.configure)) {
+      throw new Error(`Overlay "${overlay.name}" has a configure entry that is not a component`);
     }
   }
   if (panel.settings !== undefined && !isComponent(panel.settings)) {

@@ -9,6 +9,13 @@ const contract = defineContract({
   widgets: { w: {}, configured: { config: z.object({ size: z.number().default(1) }) } },
 });
 const Page = () => null;
+const withOverlay = defineContract({
+  id: 'shows',
+  version: '1.0.0',
+  overlays: {
+    display: { config: z.object({ size: z.number().default(1) }), events: [], rpc: [] },
+  },
+});
 
 describe('definePanel', () => {
   it('fills defaults, takes widget configs from the contract and passes checkPanelDefinition', () => {
@@ -120,5 +127,30 @@ describe('definePanel', () => {
     for (const [value, message] of cases) {
       expect(() => checkPanelDefinition(value, 'quotes')).toThrow(message);
     }
+  });
+});
+
+describe('definePanel overlay forms', () => {
+  it('keeps overlay configure forms', () => {
+    const panel = definePanel(withOverlay, { overlays: { display: { configure: Page } } });
+    expect(panel.overlays).toEqual([
+      { name: 'display', config: withOverlay.overlays.display.config, configure: Page },
+    ]);
+    expect(checkPanelDefinition(panel, 'shows')).toBe(panel);
+  });
+
+  it('refuses a configure form for an undeclared overlay', () => {
+    expect(() =>
+      definePanel(withOverlay, {
+        overlays: { nope: { configure: Page } } as never,
+      }),
+    ).toThrow('definePanel has overlay "nope", which contract "shows" does not declare');
+  });
+
+  it('explains a broken overlay form in a bundle', () => {
+    const panel = definePanel(withOverlay, { overlays: { display: { configure: Page } } });
+    expect(() =>
+      checkPanelDefinition({ ...panel, overlays: [{ name: 'display', configure: 42 }] }, 'shows'),
+    ).toThrow('Overlay "display" has a configure entry that is not a component');
   });
 });

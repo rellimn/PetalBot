@@ -13,7 +13,9 @@ const Display = overlay.component;
 
 describe('display overlay', () => {
   it('follows its counter live', async () => {
-    const { server } = renderPluginUi(<Display config={{ counter: 'a', size: 'large' }} />);
+    const { server } = renderPluginUi(
+      <Display config={{ counter: 'a', size: 'large' }} instanceId="o1" preview={false} />,
+    );
     await waitFor(() => {
       expect(server.calls('counter.get')).toHaveLength(1);
     });
@@ -28,7 +30,9 @@ describe('display overlay', () => {
   });
 
   it('hides a deleted counter', async () => {
-    const { server } = renderPluginUi(<Display config={{ counter: 'a', size: 'medium' }} />);
+    const { server } = renderPluginUi(
+      <Display config={{ counter: 'a', size: 'medium' }} instanceId="o1" preview={false} />,
+    );
     await waitFor(() => {
       expect(server.calls('counter.get')).toHaveLength(1);
     });

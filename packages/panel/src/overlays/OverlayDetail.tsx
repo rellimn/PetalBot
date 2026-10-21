@@ -21,7 +21,9 @@ import {
   type DeclaredOverlay,
   type OverlayInstance,
 } from '../app/endpoints.ts';
+import { ValidationError } from '@petalbot/sdk';
 import { errorText } from '../plugins/actions.tsx';
+import { useKnownPanel } from '../plugins/registry.ts';
 import { SchemaForm } from '../settings/SchemaForm.tsx';
 import { patchOf, setPath, settingsFields, type FormValues } from '../settings/schema.ts';
 import settingsStyles from '../settings/settings.module.css';
@@ -49,6 +51,10 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
   const pluginRunning = usePlugin(instance.pluginId)?.state === 'running';
   const editable = pluginRunning && declared !== undefined;
   const fields = settingsFields(declared?.schema ?? null);
+  // The plugin's own configure form, from its panel bundle (replaces the generated fields).
+  const custom = useKnownPanel(instance.pluginId)?.overlays?.find(
+    (overlay) => overlay.name === instance.overlay,
+  );
   const [name, setName] = useState(instance.name);
   const [config, setConfig] = useState<FormValues>(instance.config);
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
@@ -74,7 +80,9 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
       await updateOverlay(api, instance.id, {
         name: trimmed,
         // PATCH replaces the config: keep stored values the form cannot render (e.g. lists).
-        ...(editable ? { config: { ...instance.config, ...patchOf(fields, config) } } : {}),
+        ...(editable && custom === undefined
+          ? { config: { ...instance.config, ...patchOf(fields, config) } }
+          : {}),
       });
       setErrors(NO_ERRORS);
       toast({ title: 'Saved', tone: 'success' });
@@ -85,6 +93,21 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
       else fail('Saving failed', error);
     } finally {
       setSaving(false);
+    }
+  };
+
+  /** What the plugin's configure form saves: validated here, then stored as the whole config. */
+  const saveConfig = async (next: Readonly<Record<string, unknown>>): Promise<void> => {
+    if (custom === undefined) return;
+    const result = custom.config.safeParse(next);
+    if (!result.success) throw new ValidationError('overlay config', result.error.issues);
+    try {
+      await updateOverlay(api, instance.id, { config: next });
+      toast({ title: 'Saved', tone: 'success' });
+      void refresh();
+    } catch (error) {
+      fail('Saving failed', error);
+      throw error;
     }
   };
 
@@ -131,6 +154,12 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
         {instance.pluginId} no longer declares the overlay &quot;{instance.overlay}&quot;. Revoke
         this instance or update the plugin.
       </Banner>
+    );
+  } else if (custom !== undefined) {
+    const Configure = custom.configure;
+    const parsed = custom.config.safeParse(instance.config);
+    configuration = (
+      <Configure config={parsed.success ? parsed.data : undefined} save={saveConfig} />
     );
   } else if (fields.length === 0) {
     configuration = <p className={styles.muted}>This overlay has no settings.</p>;
@@ -204,13 +233,15 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
             }}
           />
         </Field>
-        {configuration}
+        {custom === undefined ? configuration : null}
         <div className={styles.actions}>
           <Button type="submit" variant="primary" loading={saving}>
             Save
           </Button>
         </div>
       </form>
+      {/* Outside the name form: the plugin's own form has its own Save. */}
+      {custom === undefined ? null : configuration}
       {editable && !declared.hasBundle ? (
         <Banner tone="warning">
           {instance.pluginId} has no built bundle for this overlay, so it shows nothing. Build the

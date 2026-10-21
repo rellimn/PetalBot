@@ -26,11 +26,15 @@ export function OverlayHost({ connection, runtime, queryClient }: OverlayHostPro
     return null;
   }
   const Overlay = definition.component;
+  // The hello frame sets the identity before the overlay session, so it is here by now.
+  const identity = connection.identity;
+  const instanceId = identity?.kind === 'overlay' ? identity.instanceId : '';
+  const preview = identity?.kind === 'overlay' && identity.preview;
   return (
     <QueryClientProvider client={queryClient}>
       <ConnectionProvider connection={connection}>
         <OverlayBoundary name={`${definition.pluginId}/${definition.name}`}>
-          <Overlay config={parsed.data} />
+          <Overlay config={parsed.data} instanceId={instanceId} preview={preview} />
         </OverlayBoundary>
       </ConnectionProvider>
     </QueryClientProvider>

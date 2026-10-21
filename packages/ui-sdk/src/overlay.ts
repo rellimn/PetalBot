@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import type { z } from 'zod';
 import type { ContractShape, EventDefsOf, MergeMaps, RpcDefsOf } from '@petalbot/sdk';
-import { isComponent } from './panel.ts';
+import { isComponent } from './component.ts';
 
 type OverlaysOf<C> = C extends { overlays: infer O } ? O : never;
 
@@ -54,6 +54,21 @@ export type OverlayConfig<C extends ContractShape, N extends OverlayName<C>> =
 
 export interface OverlayProps<Config> {
   readonly config: Config;
+  /** The overlay instance this page shows (stable across token rotations). */
+  readonly instanceId: string;
+  /** The panel's preview in the overlay manager, not OBS: show the overlay as it looks shown. */
+  readonly preview: boolean;
+}
+
+type ConfigSchemaOf<C extends ContractShape, N extends OverlayName<C>> =
+  OverlayOf<C, N> extends { config: infer S extends z.ZodType } ? S : never;
+
+/** Props of an overlay's own configure form in the overlay manager (replaces the generated one). */
+export interface OverlayConfigureProps<C extends ContractShape, N extends OverlayName<C>> {
+  /** The stored config, parsed; undefined while it doesn't fit the schema. */
+  readonly config: OverlayConfig<C, N> | undefined;
+  /** Validates against the contract's schema and stores the config; rejects with ApiError. */
+  readonly save: (config: z.input<ConfigSchemaOf<C, N>>) => Promise<void>;
 }
 
 export interface OverlayOptions<Config> {

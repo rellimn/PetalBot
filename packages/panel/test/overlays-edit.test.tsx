@@ -1,7 +1,9 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { ValidationError, defineContract } from '@petalbot/sdk';
+import { definePanel, type RuntimeOverlayConfigureProps } from '@petalbot/ui-sdk';
 import { apiError, pluginInfo, renderApp } from './harness.tsx';
 
 const schema = z.toJSONSchema(z.object({ durationMs: z.number().int().min(100).default(5000) }), {
@@ -179,5 +181,83 @@ describe('editing an overlay instance', () => {
         'alerts has no built bundle for this overlay, so it shows nothing. Build the plugin.',
       ),
     ).toBeTruthy();
+  });
+});
+
+describe("an overlay's own configure form", () => {
+  const alerts = defineContract({
+    id: 'alerts',
+    version: '1.0.0',
+    overlays: {
+      box: {
+        config: z.object({ durationMs: z.number().int().min(100).default(5000) }),
+        events: [],
+        rpc: [],
+      },
+    },
+  });
+  let failed: unknown;
+  function BoxForm({ config, save }: RuntimeOverlayConfigureProps) {
+    return (
+      <div>
+        <p>{`custom ${String(config?.durationMs)}`}</p>
+        <button
+          type="button"
+          onClick={() => {
+            void save({ durationMs: 4000 });
+          }}
+        >
+          Custom save
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            save({ durationMs: 'long' }).catch((error: unknown) => {
+              failed = error;
+            });
+          }}
+        >
+          Bad save
+        </button>
+      </div>
+    );
+  }
+  const panel = definePanel(alerts, {
+    overlays: { box: { configure: BoxForm as never } },
+  });
+
+  it("uses the plugin's configure form", async () => {
+    failed = undefined;
+    const harness = await renderApp({
+      path: '/admin/overlays/a',
+      plugins: [pluginInfo('alerts')],
+      panels: { alerts: panel },
+      routes: {
+        'GET /api/overlays': () => ({ instances: [gaming], overlays: [declared] }),
+        'PATCH /api/overlays/a': ({ body }) => ({ ...gaming, ...(body as object) }),
+      },
+    });
+    expect(await screen.findByText('custom 3000')).toBeTruthy();
+    expect(screen.queryByLabelText('Duration ms')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Bad save' }));
+    await waitFor(() => {
+      expect(failed).toBeInstanceOf(ValidationError);
+    });
+    expect(harness.requests.some((request) => request.method === 'PATCH')).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Custom save' }));
+    expect(await screen.findByText('Saved')).toBeTruthy();
+    expect(harness.requests.find((request) => request.method === 'PATCH')).toMatchObject({
+      path: '/api/overlays/a',
+      body: { config: { durationMs: 4000 } },
+    });
+    const name = screen.getByLabelText<HTMLInputElement>('Name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Renamed');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(harness.requests.filter((request) => request.method === 'PATCH').at(-1)?.body).toEqual(
+        { name: 'Renamed' },
+      );
+    });
   });
 });
