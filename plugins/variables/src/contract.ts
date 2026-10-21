@@ -122,11 +122,11 @@ export const variablesContract = defineContract({
     value: {
       config: z.object({
         variable: choice('variables.variableOptions').describe('Which variable'),
-        plus: z.boolean().default(true).describe('+ button'),
+        plus: z.boolean().default(false).describe('+ button'),
         minus: z.boolean().default(false).describe('- button'),
         set: z.boolean().default(false).describe('Set... button'),
         reset: z.boolean().default(false).describe('Reset button'),
-        amount: z.number().int().min(1).max(1000).default(1).describe('How much + and - change'),
+        amount: z.number().int().min(1).max(1000).default(1).describe('How much + and - change.'),
         overlay: choice('variables.overlayOptions')
           .optional()
           .describe('Show/Hide button for this overlay'),

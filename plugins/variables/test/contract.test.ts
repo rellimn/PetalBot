@@ -34,4 +34,16 @@ describe('variables contract', () => {
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toBe('Each look needs its own name');
   });
+
+  it('starts a new Variable widget without buttons', () => {
+    // The generated form shows an unset checkbox as off, so every button defaults to off.
+    expect(variablesContract.widgets.value.config.parse({ variable: 'v' })).toEqual({
+      variable: 'v',
+      plus: false,
+      minus: false,
+      set: false,
+      reset: false,
+      amount: 1,
+    });
+  });
 });
