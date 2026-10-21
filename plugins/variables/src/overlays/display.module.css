@@ -1,0 +1,29 @@
+.display {
+  display: inline-block;
+  padding: 0.25em 0.6em;
+  font-weight: 800;
+  line-height: 1.15;
+  background-position: center;
+  background-size: cover;
+}
+
+/* Zero specificity: any rule in a look's CSS replaces these defaults. */
+:where(.display[data-state='entering']) {
+  animation: fade-in 300ms ease-out;
+}
+
+:where(.display[data-state='leaving']) {
+  animation: fade-out 300ms ease-in forwards;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
