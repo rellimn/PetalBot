@@ -20,6 +20,8 @@ A plugin is a workspace package. `package.json` names the plugin and its depende
     "apiVersion": 3,
     "dependencies": { "stream": "^1.0.0" }, // ranges match dependency contract versions
     "optionalDependencies": {},
+    "devOnly": false, // true: loaded only when the config's devOnlyPlugins is on (default: in dev)
+    "defaultEnabled": false, // true: enabled when first discovered, also outside dev
   },
 }
 ```
@@ -30,6 +32,29 @@ overlay the contract declares needs a built `src/overlays/<name>.tsx`, or the pl
 start.
 
 The ids listed under `dependencies` and `optionalDependencies` must match the contracts passed to `definePlugin`.
+
+`devOnly` is for examples and test tools (the counter): with `devOnlyPlugins: false` in the
+config the core doesn't even list them. Admin > Plugins marks them "Dev only".
+
+## The core contract: `coreContract`
+
+The core itself provides one contract, `core`, for flows and variables. Depend on it like on
+any plugin: `dependencies: [coreContract]` in `definePlugin` (or `createPluginClient`, or an
+overlay declaration) and `"core": "^1.0.0"` in the manifest. It is always running.
+
+| Member                                              | Who may call it                                    |
+| --------------------------------------------------- | -------------------------------------------------- |
+| `core.variables`, `core.manualFlows`, `core.permissions` | plugins, and the panel (mods)                  |
+| `core.variableValues({ ids })`                      | plugins, the panel and overlays (global variables) |
+| `core.overlays`                                     | plugins: their own overlay instances               |
+| `core.setVariable`, `core.addToVariable`, `core.resetVariable`, `core.runFlow` | **the panel only**: a user's own click |
+| events `core.variableChanged`, `core.listsChanged`  | plugins and the panel (`variableChanged` also overlays) |
+
+The writes and runs are browser-only on purpose: the core accepts them only from a direct panel
+call (`caller === 'client'`), never through `ctx.call`, also not while your plugin handles that
+user's own RPC. So a plugin can't change user variables or start flows by itself. Mods may use
+them when the owner allows it per item ("Mods may use this from widgets") or allows mods to edit
+flows; otherwise they get the `not-allowed` failure.
 
 ## Creating a plugin
 
@@ -272,6 +297,7 @@ export default definePanel(quotesContract, {
 | `minRole`      | `'owner'` (default) or `'mod'`, for pages and widgets. The server still checks every RPC.                                                                                                                                      |
 | `widgets`      | Keys must equal the contract's widget ids; a mismatch is a compile error and fails at load. The component gets `WidgetProps` (`{ config, instanceId }`); an optional `configure` component replaces the generated config form. |
 | `settings`     | A component with `SettingsFormProps<typeof contract>` (`values`, `schema`, `save(patch)`); `save` rejects with `ApiError` (`issues` for validation).                                                                           |
+| `overlays`     | `{ <overlay>: { configure } }`: an overlay's own configure form in Admin > Overlays (`OverlayConfigureProps`: `config`, `save`), for configs the generated form can't edit (lists of objects). Keys must be declared overlays.     |
 
 Pages and widgets render inside an error boundary. While the plugin is stopped, pages show
 "not running" and widgets a placeholder; both come back by themselves. Widget instances, their
@@ -353,6 +379,8 @@ export default defineOverlay(alertsContract, 'box', { component: AlertBox });
   and RPCs the declaration lists (anything else is a compile error), with the same handles as
   the panel client (`box.<id>.<member>.useQuery/useMutation/call/useEvent`). The server enforces
   the same list.
+- **Props:** `config`, `instanceId` (the instance this page shows) and `preview` (true in the
+  overlay manager's preview, where the overlay should look shown).
 - **Config:** the component gets `config`, parsed with the declaration's schema in the browser,
   so defaults are applied. It re-renders when the owner changes the instance's config. A stored
   config that no longer fits the schema renders nothing (and logs to the console).

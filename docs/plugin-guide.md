@@ -423,7 +423,11 @@ export default defineOverlay(counterContract, 'display', { component: Display })
 - Render nothing while loading: the page is transparent, so OBS shows nothing.
 - Overlay bundles are served without a login (OBS has no session). Never put secrets in them.
 - Owners create instances in Admin > Overlays. Each instance has its own config and its own OBS
-  URL with a token; the panel shows a live preview.
+  URL with a token; the panel shows a live preview (`preview` is true there).
+- The component also gets `instanceId`, so state that differs per instance (shown or hidden)
+  can live in your plugin. A config the generated form can't edit (a list of looks) gets its own
+  form: `definePanel(contract, { overlays: { <name>: { configure } } })`. The
+  [variables plugin](../plugins/variables/README.md) does both.
 
 ## 8. Testing
 
@@ -793,6 +797,16 @@ Plugin authors declare nothing extra for the editor; it reads the contract.
 - **Choices.** A `choice()` field shows its choice's label (a counter's name), not the stored id.
 - **Outputs.** The success fields of a step's result are listed as "Later steps can use", as
   `steps.<step name>.<field>`.
+
+### Variables and the core contract
+
+Variables are the user's plain state (counters, flags); flows change them. Plugins read them
+through the core contract (`coreContract` from `@petalbot/sdk`, see
+[plugin-api.md](api/plugin-api.md)) but never write them: a plugin's own state stays in the
+plugin, reaches flows as flow-marked queries and events, and changes through its own atomic
+steps. The core's write and run RPCs are browser-only: a widget button may call them, the core
+checks who pressed. To count things on stream, use variables and the bundled
+[variables plugin](../plugins/variables/README.md), not a plugin of your own.
 
 Which blocks the domains offer: [chat](../plugins/chat/README.md#flow-blocks),
 [stream](../plugins/stream/README.md#flow-blocks), [counter](../plugins/counter/README.md#flow-blocks).
