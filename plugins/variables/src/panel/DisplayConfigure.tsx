@@ -1,8 +1,10 @@
 /**
- * The Variable display's configure form in Admin > Overlays: the template (edited with variable
- * names, stored with ids), whether it starts shown, and its looks as tabs.
+ * The Variable display's configure form in Admin > Overlays. Simple: the variable, its label,
+ * size, whether it starts shown and the style. Advanced: a template that replaces label and
+ * value, and the style's looks (a preset read-only, a saved style shared with other overlays, or
+ * this overlay's own looks).
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Button,
   Checkbox,
@@ -10,58 +12,138 @@ import {
   Input,
   Select,
   Spinner,
-  Textarea,
   type OverlayConfigureProps,
 } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
-import { Look, type variablesContract } from '../contract.ts';
+import { Look, type DisplayConfig, type Style, type variablesContract } from '../contract.ts';
+import { PRESETS, presetOf, savedIdOf } from '../presets.ts';
 import { toIds, toNames, type KnownVariable } from '../template.ts';
 import styles from '../panel.module.css';
+import { LookEditor } from './LookEditor.tsx';
+import { StyleNameDialog } from './StyleNameDialog.tsx';
 
 type Props = OverlayConfigureProps<typeof variablesContract, 'display'>;
+type SavedStyleInfo = NonNullable<ReturnType<typeof api.variables.styles.useQuery>['data']>[number];
 
-const DEFAULTS = Look.parse({ name: 'Normal' });
+const OWN_LOOKS: Style = { looks: [Look.parse({ name: 'Normal' })], defaultLook: 'Normal' };
+const SIZES = [
+  { value: 'small', label: 'Small' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'large', label: 'Large' },
+];
 
-export function DisplayConfigure({ config, save }: Props) {
+export function DisplayConfigure({ config, save, instanceId }: Props) {
   const variables = api.core.variables.useQuery();
-  if (variables.data === undefined) return <Spinner label="Loading variables" />;
-  return <Form config={config} save={save} variables={variables.data} />;
+  const saved = api.variables.styles.useQuery();
+  if (variables.data === undefined || saved.data === undefined) {
+    return <Spinner label="Loading" />;
+  }
+  return (
+    <Form
+      config={config}
+      save={save}
+      instanceId={instanceId}
+      variables={variables.data}
+      saved={saved.data}
+    />
+  );
+}
+
+/** Only `name` may repeat in another case while typing; the server checks again. */
+function duplicateNames(style: Style): boolean {
+  const names = style.looks.map((look) => look.name.trim());
+  return new Set(names).size !== names.length;
+}
+
+/** Trimmed names and a default look the style has. */
+function tidy(style: Style): Style {
+  const looks = style.looks.map((look) => ({ ...look, name: look.name.trim() }));
+  const names = looks.map((look) => look.name);
+  return {
+    looks,
+    defaultLook: names.includes(style.defaultLook) ? style.defaultLook : (names[0] ?? 'Normal'),
+  };
 }
 
 function Form({
   config,
   save,
+  instanceId,
   variables,
-}: Omit<Props, 'instanceId'> & { readonly variables: readonly KnownVariable[] }) {
-  const [template, setTemplate] = useState(toNames(config?.template ?? '', variables));
+  saved,
+}: Props & {
+  readonly variables: readonly KnownVariable[];
+  readonly saved: readonly SavedStyleInfo[];
+}) {
+  const globals = variables.filter((variable) => variable.scope === 'global');
+  const [variable, setVariable] = useState(config?.variable ?? globals[0]?.id ?? '');
+  const [label, setLabel] = useState(config?.label ?? '');
+  const [size, setSize] = useState<DisplayConfig['size']>(config?.size ?? 'medium');
   const [startsShown, setStartsShown] = useState(config?.startsShown ?? false);
-  const [looks, setLooks] = useState<readonly Look[]>(config?.looks ?? [DEFAULTS]);
-  const [defaultLook, setDefaultLook] = useState(config?.defaultLook ?? 'Normal');
-  const [selected, setSelected] = useState(0);
+  const [style, setStyle] = useState(config?.style ?? 'preset:counter');
+  const [template, setTemplate] = useState(toNames(config?.template ?? '', variables));
+  const [own, setOwn] = useState<Style>(
+    config === undefined ? OWN_LOOKS : { looks: config.looks, defaultLook: config.defaultLook },
+  );
+  /** The saved style being edited here, by id; filled when it's picked. */
+  const [edited, setEdited] = useState<Readonly<Record<string, Style>>>({});
+  const [variableError, setVariableError] = useState<string | undefined>(undefined);
   const [templateError, setTemplateError] = useState<string | undefined>(undefined);
   const [lookError, setLookError] = useState<string | undefined>(undefined);
+  const [naming, setNaming] = useState(false);
   const [saving, setSaving] = useState(false);
-  const look = looks[selected] ?? looks[0] ?? DEFAULTS;
+  const updateStyle = api.variables.updateStyle.useMutation({ error: 'Could not save the style' });
 
-  const change = (patch: Partial<Look>) => {
-    setLooks(looks.map((item, index) => (index === selected ? { ...item, ...patch } : item)));
-    setLookError(undefined);
-  };
+  const savedId = savedIdOf(style);
+  const savedStyle = saved.find((item) => item.id === savedId);
+  const preset = presetOf(style);
+  const sharedLooks: Style | undefined =
+    savedId === undefined
+      ? undefined
+      : (edited[savedId] ??
+        (savedStyle === undefined
+          ? undefined
+          : { looks: savedStyle.looks, defaultLook: savedStyle.defaultLook }));
+  const variableName = variables.find((item) => item.id === variable)?.name ?? '';
 
-  const submit = async () => {
-    const ids = toIds(template, variables);
+  const variableOptions = globals.map((item) => ({ value: item.id, label: item.name }));
+  if (variable !== '' && !globals.some((item) => item.id === variable)) {
+    variableOptions.push({ value: variable, label: 'Unknown variable' });
+  }
+  const styleOptions = [
+    ...PRESETS.map((item) => ({ value: `preset:${item.id}`, label: item.name })),
+    ...saved.map((item) => ({ value: `style:${item.id}`, label: item.name })),
+    { value: 'custom', label: 'Custom (this overlay only)' },
+  ];
+
+  const submit = async (ref: string = style) => {
+    const ids =
+      template.trim() === '' ? { ok: true as const, text: '' } : toIds(template, variables);
     setTemplateError(ids.ok ? undefined : ids.error);
-    const names = looks.map((item) => item.name.trim());
-    const duplicate = new Set(names).size !== names.length;
+    setVariableError(variable === '' ? 'Pick a variable.' : undefined);
+    const editable =
+      ref === 'custom' ? own : savedIdOf(ref) === undefined ? undefined : sharedLooks;
+    const duplicate = editable !== undefined && duplicateNames(editable);
     setLookError(duplicate ? 'Each look needs its own name' : undefined);
-    if (!ids.ok || duplicate) return;
+    if (!ids.ok || variable === '' || duplicate) return;
     setSaving(true);
     try {
+      const id = savedIdOf(ref);
+      if (id !== undefined && id === savedId && sharedLooks !== undefined) {
+        const result = await updateStyle.mutateAsync({ id, ...tidy(sharedLooks) });
+        // The mutation's toast says why.
+        if (!result.ok) return;
+      }
+      const looks = tidy(own);
       await save({
-        template: ids.text,
+        variable,
+        label: label.trim(),
+        size,
         startsShown,
-        looks: [...looks],
-        defaultLook: names.includes(defaultLook) ? defaultLook : (names[0] ?? 'Normal'),
+        style: ref,
+        template: ids.text,
+        looks: [...looks.looks],
+        defaultLook: looks.defaultLook,
       });
     } catch {
       // The overlay manager shows the toast.
@@ -70,150 +152,148 @@ function Form({
     }
   };
 
+  const saveAsShared = async (name: string): Promise<string | undefined> => {
+    const result = await api.variables.createStyle.call({ name, ...tidy(own) });
+    // The only failure: the name is taken.
+    if (!result.ok) return 'A style with this name exists.';
+    setNaming(false);
+    setStyle(`style:${result.id}`);
+    setEdited({ ...edited, [result.id]: tidy(own) });
+    await submit(`style:${result.id}`);
+    return undefined;
+  };
+
+  let looks: ReactNode;
+  if (preset !== undefined) {
+    looks = (
+      <>
+        <LookEditor key={style} style={preset.style} readOnly onChange={() => undefined} />
+        <div className={styles.actions}>
+          <Button
+            size="sm"
+            onClick={() => {
+              setOwn(structuredClone(preset.style));
+              setStyle('custom');
+            }}
+          >
+            Make a copy to edit
+          </Button>
+        </div>
+      </>
+    );
+  } else if (savedId !== undefined && sharedLooks !== undefined) {
+    const others = (savedStyle?.usedBy ?? []).filter((overlay) => overlay.id !== instanceId);
+    looks = (
+      <>
+        <p className={styles.usage}>
+          {others.length === 0
+            ? 'Used by: only this overlay'
+            : `Also used by: ${others.map((overlay) => overlay.name).join(', ')}`}
+        </p>
+        <LookEditor
+          key={style}
+          style={sharedLooks}
+          readOnly={false}
+          error={lookError}
+          onChange={(next) => {
+            setEdited({ ...edited, [savedId]: next });
+            setLookError(undefined);
+          }}
+        />
+      </>
+    );
+  } else if (savedId !== undefined) {
+    looks = <p className={styles.usage}>This style no longer exists. Pick another one.</p>;
+  } else {
+    looks = (
+      <>
+        <LookEditor
+          key={style}
+          style={own}
+          readOnly={false}
+          error={lookError}
+          onChange={(next) => {
+            setOwn(next);
+            setLookError(undefined);
+          }}
+        />
+        <div className={styles.actions}>
+          <Button
+            size="sm"
+            onClick={() => {
+              setNaming(true);
+            }}
+          >
+            Save as shared style
+          </Button>
+        </div>
+      </>
+    );
+  }
+
   return (
     <fieldset className={styles.form} disabled={saving}>
       <legend>Configuration</legend>
-      <Field
-        label="Shows"
-        help="Variables as {vars.name}; formats like {vars.hydrate | number} work too."
-        {...(templateError === undefined ? {} : { error: templateError })}
-      >
-        <Input
-          value={template}
-          maxLength={500}
+      <Field label="Variable" {...(variableError === undefined ? {} : { error: variableError })}>
+        <Select
+          options={variableOptions}
+          value={variable}
           onChange={(event) => {
-            setTemplate(event.target.value);
-            setTemplateError(undefined);
+            setVariable(event.target.value);
+            setVariableError(undefined);
+          }}
+        />
+      </Field>
+      <Field label="Label" help="Shown before the value.">
+        <Input
+          value={label}
+          maxLength={40}
+          placeholder={variableName}
+          onChange={(event) => {
+            setLabel(event.target.value);
+          }}
+        />
+      </Field>
+      <Field label="Size">
+        <Select
+          options={SIZES}
+          value={size}
+          onChange={(event) => {
+            setSize(event.target.value as DisplayConfig['size']);
           }}
         />
       </Field>
       <Checkbox label="Starts shown" checked={startsShown} onCheckedChange={setStartsShown} />
-      <div className={styles.tabs}>
-        {looks.map((item, index) => (
-          <Button
-            key={index}
-            size="sm"
-            variant={index === selected ? 'primary' : 'ghost'}
-            aria-pressed={index === selected}
-            onClick={() => {
-              setSelected(index);
-            }}
-          >
-            {item.name === '' ? `Look ${String(index + 1)}` : item.name}
-          </Button>
-        ))}
-        {looks.length < 10 ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setLooks([...looks, { ...DEFAULTS, name: `Look ${String(looks.length + 1)}` }]);
-              setSelected(looks.length);
-            }}
-          >
-            + Add look
-          </Button>
-        ) : null}
-      </div>
-      <div className={styles.look}>
-        <Field label="Look name" {...(lookError === undefined ? {} : { error: lookError })}>
-          <Input
-            value={look.name}
-            maxLength={30}
-            onChange={(event) => {
-              change({ name: event.target.value });
-            }}
-          />
-        </Field>
-        <div className={styles.pair}>
-          <Field label="Font" help="A font installed where OBS runs; empty: the default.">
-            <Input
-              value={look.font}
-              onChange={(event) => {
-                change({ font: event.target.value });
-              }}
-            />
-          </Field>
-          <NumberField
-            key={`size-${String(selected)}-${String(looks.length)}`}
-            label="Size (px)"
-            value={look.size}
-            min={8}
-            max={400}
-            onChange={(size) => {
-              change({ size });
-            }}
-          />
-          <Field label="Color">
-            <Input
-              value={look.color}
-              onChange={(event) => {
-                change({ color: event.target.value });
-              }}
-            />
-          </Field>
-          <Field label="Backdrop" help="A CSS color; empty: none.">
-            <Input
-              value={look.backdrop}
-              onChange={(event) => {
-                change({ backdrop: event.target.value });
-              }}
-            />
-          </Field>
-          <NumberField
-            key={`radius-${String(selected)}-${String(looks.length)}`}
-            label="Corner radius (px)"
-            value={look.radius}
-            min={0}
-            max={200}
-            onChange={(radius) => {
-              change({ radius });
-            }}
-          />
-          <Field label="Backdrop image URL">
-            <Input
-              value={look.image}
-              onChange={(event) => {
-                change({ image: event.target.value });
-              }}
-            />
-          </Field>
-        </div>
-        <Field
-          label="CSS"
-          help="Style it with data-state, data-look, data-changed, --value and --var-<name>."
-        >
-          <Textarea
-            className={styles.css}
-            value={look.css}
-            onChange={(event) => {
-              change({ css: event.target.value });
-            }}
-          />
-        </Field>
-        <div className={styles.actions}>
-          <Button
-            size="sm"
-            variant="danger"
-            disabled={looks.length === 1}
-            onClick={() => {
-              setLooks(looks.filter((_, index) => index !== selected));
-              setSelected(0);
-            }}
-          >
-            Remove look
-          </Button>
-        </div>
-      </div>
-      <Field label="Default look">
+      <Field label="Style">
         <Select
-          options={looks.map((item) => ({ value: item.name, label: item.name }))}
-          value={defaultLook}
+          options={styleOptions}
+          value={style}
           onChange={(event) => {
-            setDefaultLook(event.target.value);
+            setStyle(event.target.value);
+            setLookError(undefined);
           }}
         />
       </Field>
+      <details className={styles.advanced}>
+        <summary>Advanced</summary>
+        <div className={styles.form}>
+          <Field
+            label="Template"
+            help="Empty: the label and the value. Variables as {vars.name}; formats like {vars.hydrate | number} work too."
+            {...(templateError === undefined ? {} : { error: templateError })}
+          >
+            <Input
+              value={template}
+              maxLength={500}
+              onChange={(event) => {
+                setTemplate(event.target.value);
+                setTemplateError(undefined);
+              }}
+            />
+          </Field>
+          {looks}
+        </div>
+      </details>
       <div className={styles.actions}>
         <Button
           variant="primary"
@@ -225,43 +305,15 @@ function Form({
           Save
         </Button>
       </div>
+      {naming ? (
+        <StyleNameDialog
+          title="Save as shared style"
+          onConfirm={saveAsShared}
+          onCancel={() => {
+            setNaming(false);
+          }}
+        />
+      ) : null}
     </fieldset>
-  );
-}
-
-/** A whole number field that may be empty while typing; only valid numbers reach `onChange`. */
-function NumberField({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  readonly label: string;
-  readonly value: number;
-  readonly min: number;
-  readonly max: number;
-  readonly onChange: (value: number) => void;
-}) {
-  const [text, setText] = useState(String(value));
-  return (
-    <Field label={label}>
-      <Input
-        type="number"
-        min={min}
-        max={max}
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
-          const parsed = Number(event.target.value);
-          if (event.target.value.trim() !== '' && Number.isInteger(parsed)) {
-            onChange(Math.min(max, Math.max(min, parsed)));
-          }
-        }}
-        onBlur={() => {
-          setText(String(value));
-        }}
-      />
-    </Field>
   );
 }

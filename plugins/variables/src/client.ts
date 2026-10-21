@@ -23,6 +23,7 @@ export const api = createPluginClient(variablesContract, {
             : data,
       },
     },
+    'variables.styles': { refreshOn: ['variables.stylesChanged', 'core.listsChanged'] },
     'variables.overlayState': {
       update: {
         'variables.overlayChanged': (data, event, input) =>
@@ -40,6 +41,11 @@ export const api = createPluginClient(variablesContract, {
     'core.runFlow': { invalidates: [] },
     'variables.showOverlay': { invalidates: [] },
     'variables.hideOverlay': { invalidates: [] },
+    // stylesChanged refreshes the styles list.
+    'variables.createStyle': { invalidates: [] },
+    'variables.updateStyle': { invalidates: [] },
+    'variables.renameStyle': { invalidates: [] },
+    'variables.deleteStyle': { invalidates: [] },
   },
   failures: {
     'not-allowed': () => "The owner hasn't allowed mods to change this",
@@ -47,5 +53,8 @@ export const api = createPluginClient(variablesContract, {
     'flow-not-found': () => 'This flow no longer exists.',
     'flow-not-runnable': (failure) => failure.message,
     'overlay-not-found': () => 'This overlay no longer exists.',
+    'style-not-found': () => 'This style no longer exists.',
+    'style-name-taken': () => 'A style with this name exists.',
+    'style-in-use': (failure) => failure.message,
   },
 });

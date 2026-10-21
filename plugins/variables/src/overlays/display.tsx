@@ -1,11 +1,12 @@
 /**
- * The Variable display overlay: a template over global variables, in one of its looks, shown and
- * hidden by flows (and the Variable widget).
+ * The Variable display overlay: a variable with its label (or a template over variables), in one
+ * of its style's looks, shown and hidden by flows (and the Variable widget).
  *
  * CSS hooks for a look's own CSS: the root `.pb-display` carries `data-state` (`entering`, `shown`,
- * `leaving`), `data-look` and, for 600 ms after a value changes, `data-changed`; `--value` is the
- * first number variable, `--var-<name>` each number variable; the text is `.pb-value`. Hiding waits
- * for the root's animations (at most 3 s).
+ * `leaving`), `data-look`, `data-size` and, for 600 ms after a value changes, `data-changed`;
+ * `--value` is the first number variable, `--var-<name>` each number variable; the parts are
+ * `.pb-label` (only without a template) and `.pb-value`. Hiding waits for the root's animations
+ * (at most 3 s).
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { parseTemplate, renderTemplate } from '@petalbot/flows';
@@ -15,7 +16,8 @@ import {
   type OverlayConfig,
   type OverlayProps,
 } from '@petalbot/ui-sdk';
-import { Look, variablesContract } from '../contract.ts';
+import { variablesContract, type Look, type Style } from '../contract.ts';
+import { effectiveLook } from '../presets.ts';
 import { variableIdsOf } from '../template.ts';
 import { waitForAnimations } from './animations.ts';
 import styles from './display.module.css';
@@ -33,6 +35,7 @@ const display = createOverlayClient(variablesContract, 'display', {
             : data,
       },
     },
+    'variables.style': { refreshOn: ['variables.stylesChanged'] },
     'variables.overlayState': {
       update: {
         'variables.overlayChanged': (data, event, input) =>
@@ -108,24 +111,12 @@ function useChanged(text: string | undefined): boolean {
   return changed;
 }
 
-/** Only for a config without looks, which the schema refuses. */
-const FALLBACK_LOOK = Look.parse({ name: 'Normal' });
-
-function lookOf(config: Config, name: string): Look {
-  return (
-    config.looks.find((look) => look.name === name) ??
-    config.looks.find((look) => look.name === config.defaultLook) ??
-    config.looks[0] ??
-    FALLBACK_LOOK
-  );
-}
-
+/** Inline styles for the look's filled fields only: empty ones follow the theme and Size. */
 function styleOf(look: Look, numbers: readonly (readonly [string, number])[]): CSSProperties {
-  const style: Record<string, string> = {
-    fontSize: `${String(look.size)}px`,
-    color: look.color,
-    borderRadius: `${String(look.radius)}px`,
-  };
+  const style: Record<string, string> = {};
+  if (look.size !== null) style.fontSize = `${String(look.size)}px`;
+  if (look.radius !== null) style.borderRadius = `${String(look.radius)}px`;
+  if (look.color !== '') style.color = look.color;
   if (look.font !== '') style.fontFamily = look.font;
   if (look.backdrop !== '') style.backgroundColor = look.backdrop;
   if (look.image !== '') style.backgroundImage = `url(${JSON.stringify(look.image)})`;
@@ -136,15 +127,23 @@ function styleOf(look: Look, numbers: readonly (readonly [string, number])[]): C
 }
 
 function Display({ config, instanceId, preview }: OverlayProps<Config>) {
-  const ids = variableIdsOf(config.template);
+  // Without a template: the label and the variable's value, formatted as in templates.
+  const template = config.template === '' ? `{vars.#${config.variable}}` : config.template;
+  const ids = variableIdsOf(template);
   const values = display.core.variableValues.useQuery({ ids });
   const state = display.variables.overlayState.useQuery({ instance: instanceId });
+  // Presets and saved styles come from the server (live); custom looks from the config.
+  const styleQuery = display.variables.style.useQuery({ ref: config.style });
+  const style: Style | undefined =
+    styleQuery.data === undefined
+      ? undefined
+      : (styleQuery.data ?? { looks: config.looks, defaultLook: config.defaultLook });
   const root = useRef<HTMLDivElement>(null);
-  const loaded = values.data !== undefined && state.data !== undefined;
+  const loaded = values.data !== undefined && state.data !== undefined && style !== undefined;
   const wanted = loaded && (preview || (state.data.shown ?? config.startsShown));
   const phase = usePhase(wanted, root);
 
-  const parsed = parseTemplate(config.template);
+  const parsed = parseTemplate(template);
   const known = values.data ?? {};
   const text = parsed.ok
     ? renderTemplate(parsed.template, (expr) => {
@@ -155,12 +154,11 @@ function Display({ config, instanceId, preview }: OverlayProps<Config>) {
       }).text
     : '';
   const changed = useChanged(loaded ? text : undefined);
-  if (phase === 'hidden') return null;
+  if (phase === 'hidden' || style === undefined) return null;
 
-  const look = lookOf(
-    config,
-    preview ? config.defaultLook : (state.data?.look ?? config.defaultLook),
-  );
+  const look = effectiveLook(style, preview ? undefined : (state.data?.look ?? undefined));
+  const label =
+    config.label.trim() === '' ? (known[config.variable]?.name ?? '') : config.label.trim();
   const numbers = ids.flatMap((id) => {
     const entry = known[id];
     return typeof entry?.value === 'number' ? [[entry.name, entry.value] as const] : [];
@@ -173,9 +171,11 @@ function Display({ config, instanceId, preview }: OverlayProps<Config>) {
         className={`pb-display ${styles.display ?? ''}`}
         data-state={phase}
         data-look={look.name}
+        data-size={config.size}
         data-changed={changed ? '' : undefined}
         style={styleOf(look, numbers)}
       >
+        {config.template === '' ? <span className="pb-label">{label}</span> : null}
         <span className="pb-value">{text}</span>
       </div>
     </>

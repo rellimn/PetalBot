@@ -1,13 +1,29 @@
-.display {
-  display: inline-block;
+/* Zero specificity throughout: any rule in a look's CSS replaces these defaults. */
+:where(.display) {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4em;
   padding: 0.25em 0.6em;
-  font-weight: 800;
   line-height: 1.15;
   background-position: center;
   background-size: cover;
 }
 
-/* Zero specificity: any rule in a look's CSS replaces these defaults. */
+/* The Size choice; a look's own font size (inline) wins. */
+:where(.display[data-size='small']) {
+  font-size: var(--pb-font-size);
+}
+
+:where(.display[data-size='medium']) {
+  font-family: var(--pb-font-family-display);
+  font-size: var(--pb-font-size-xl);
+}
+
+:where(.display[data-size='large']) {
+  font-family: var(--pb-font-family-display);
+  font-size: calc(var(--pb-font-size-xl) * 2);
+}
+
 :where(.display[data-state='entering']) {
   animation: fade-in 300ms ease-out;
 }

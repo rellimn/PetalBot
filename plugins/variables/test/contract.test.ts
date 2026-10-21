@@ -10,17 +10,21 @@ describe('variables contract', () => {
   });
 
   it('parses a display config with defaults', () => {
-    expect(DisplayConfig.parse({})).toEqual({
-      template: '',
+    expect(DisplayConfig.parse({ variable: 'v1' })).toEqual({
+      variable: 'v1',
+      label: '',
+      size: 'medium',
       startsShown: false,
+      style: 'preset:counter',
+      template: '',
       looks: [
         {
           name: 'Normal',
           font: '',
-          size: 48,
-          color: '#ffffff',
+          size: null,
+          color: '',
           backdrop: '',
-          radius: 12,
+          radius: null,
           image: '',
           css: '',
         },
@@ -29,8 +33,19 @@ describe('variables contract', () => {
     });
   });
 
+  it('needs a variable and a known kind of style', () => {
+    expect(DisplayConfig.safeParse({}).success).toBe(false);
+    expect(DisplayConfig.safeParse({ variable: 'v1', style: 'nope' }).success).toBe(false);
+    for (const style of ['custom', 'preset:counter', 'style:0b5e-4f']) {
+      expect(DisplayConfig.safeParse({ variable: 'v1', style }).success).toBe(true);
+    }
+  });
+
   it('refuses duplicate look names', () => {
-    const result = DisplayConfig.safeParse({ looks: [{ name: 'A' }, { name: 'A' }] });
+    const result = DisplayConfig.safeParse({
+      variable: 'v1',
+      looks: [{ name: 'A' }, { name: 'A' }],
+    });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.message).toBe('Each look needs its own name');
   });
