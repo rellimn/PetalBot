@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS petalbot_core_settings (
 `;
 
 const MODS_MAY_EDIT = 'flows.modsMayEdit';
+const ACTIVE_THEME = 'themes.active';
 
 /** Instance settings of the core itself (not of a plugin). */
 export class CoreSettings {
@@ -32,5 +33,14 @@ export class CoreSettings {
 
   setFlowsModsMayEdit(value: boolean): void {
     this.#write.run(MODS_MAY_EDIT, String(value));
+  }
+
+  /** The active stream theme's id; undefined until the owner picks one. */
+  activeTheme(): string | undefined {
+    return this.#read.get(ACTIVE_THEME)?.value;
+  }
+
+  setActiveTheme(id: string): void {
+    this.#write.run(ACTIVE_THEME, id);
   }
 }
