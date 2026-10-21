@@ -37,7 +37,10 @@ export function NewOverlayDialog({
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [busy, setBusy] = useState(false);
   const declared = overlays.find((overlay) => keyOf(overlay) === choice);
-  const fields = settingsFields(declared?.schema ?? null);
+  // Only what an instance can't do without; the rest is set in the instance's settings later.
+  const fields = settingsFields(declared?.schema ?? null).filter(
+    (field) => field.required && !field.hasDefault,
+  );
 
   const create = async (): Promise<void> => {
     if (!declared) return;

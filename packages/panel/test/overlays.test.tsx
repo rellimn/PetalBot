@@ -4,10 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { apiError, modUser, pluginInfo, renderApp, reply } from './harness.tsx';
 
-const schema = z.toJSONSchema(z.object({ durationMs: z.number().int().min(100).default(5000) }), {
-  io: 'input',
-  unrepresentable: 'any',
-});
+const jsonSchemaOf = (config: z.ZodObject) =>
+  z.toJSONSchema(config, { io: 'input', unrepresentable: 'any' });
+const schema = jsonSchemaOf(
+  z.object({
+    counter: z.string().describe('Counter to show'),
+    durationMs: z.number().int().min(100).default(5000),
+  }),
+);
 const declared = { pluginId: 'alerts', overlay: 'box', schema, hasBundle: true };
 const instance = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -74,14 +78,20 @@ describe('Admin > Overlays', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'New instance' }));
     const dialog = await screen.findByRole('dialog', { name: 'New overlay instance' });
     expect(within(dialog).getByLabelText<HTMLSelectElement>('Overlay').value).toBe('alerts/box');
-    expect(within(dialog).getByLabelText<HTMLInputElement>('Duration ms').value).toBe('');
+    expect(within(dialog).getByLabelText<HTMLInputElement>('Counter').value).toBe('');
     await userEvent.type(within(dialog).getByLabelText('Name'), 'Just Chatting');
+    await userEvent.type(within(dialog).getByLabelText('Counter'), 'c1');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 
     const shown = await screen.findByRole('dialog', { name: 'Just Chatting is ready' });
     expect(harness.requests.find((request) => request.method === 'POST')).toMatchObject({
       path: '/api/overlays',
-      body: { pluginId: 'alerts', overlay: 'box', name: 'Just Chatting', config: {} },
+      body: {
+        pluginId: 'alerts',
+        overlay: 'box',
+        name: 'Just Chatting',
+        config: { counter: 'c1' },
+      },
     });
     expect(within(shown).getByLabelText<HTMLInputElement>('Browser source URL').value).toBe(URL_A);
     await userEvent.click(within(shown).getByRole('button', { name: 'Copy URL' }));
@@ -103,9 +113,7 @@ describe('Admin > Overlays', () => {
         'GET /api/overlays': () => ({ instances: [], overlays: [declared] }),
         'POST /api/overlays': () =>
           apiError(400, 'validation', 'Invalid config', {
-            issues: [
-              { path: ['config', 'durationMs'], message: 'Too small: expected number to be >=100' },
-            ],
+            issues: [{ path: ['config', 'counter'], message: 'No counter "x"' }],
           }),
       },
     });
@@ -116,13 +124,73 @@ describe('Admin > Overlays', () => {
     expect(harness.requests.some((request) => request.method === 'POST')).toBe(false);
 
     await userEvent.type(within(dialog).getByLabelText('Name'), 'Main');
-    await userEvent.type(within(dialog).getByLabelText('Duration ms'), '5');
+    await userEvent.type(within(dialog).getByLabelText('Counter'), 'x');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
-    expect(await within(dialog).findByText('Too small: expected number to be >=100')).toBeTruthy();
+    expect(await within(dialog).findByText('No counter "x"')).toBeTruthy();
     expect(harness.requests.at(-1)).toMatchObject({
       method: 'POST',
-      body: { name: 'Main', config: { durationMs: 5 } },
+      body: { name: 'Main', config: { counter: 'x' } },
     });
+  });
+
+  it('asks only for required fields without a default', async () => {
+    await renderApp({
+      path: '/admin/overlays',
+      plugins,
+      routes: { 'GET /api/overlays': () => ({ instances: [], overlays: [declared] }) },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'New instance' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New overlay instance' });
+    expect(within(dialog).getByLabelText('Counter')).toBeTruthy();
+    expect(within(dialog).queryByLabelText('Duration ms')).toBeNull();
+  });
+
+  it('shows no configuration when every field has a default', async () => {
+    const defaults = {
+      ...declared,
+      schema: jsonSchemaOf(z.object({ durationMs: z.number().int().min(100).default(5000) })),
+    };
+    const harness = await renderApp({
+      path: '/admin/overlays',
+      plugins,
+      routes: {
+        'GET /api/overlays': () => ({ instances: [], overlays: [defaults] }),
+        'POST /api/overlays': () =>
+          reply(201, { instance: instance('n1', 'Main'), token: 'tok', url: URL_A }),
+      },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'New instance' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New overlay instance' });
+    expect(within(dialog).queryByRole('group', { name: 'Configuration' })).toBeNull();
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Main');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await screen.findByRole('dialog', { name: 'Main is ready' });
+    expect(harness.requests.find((request) => request.method === 'POST')).toMatchObject({
+      body: { name: 'Main', config: {} },
+    });
+  });
+
+  it('shows issues on fields it does not show in the banner', async () => {
+    await renderApp({
+      path: '/admin/overlays',
+      plugins,
+      routes: {
+        'GET /api/overlays': () => ({ instances: [], overlays: [declared] }),
+        'POST /api/overlays': () =>
+          apiError(400, 'validation', 'Invalid config', {
+            issues: [
+              { path: ['config', 'durationMs'], message: 'Too small: expected number to be >=100' },
+            ],
+          }),
+      },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'New instance' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New overlay instance' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Main');
+    await userEvent.type(within(dialog).getByLabelText('Counter'), 'c1');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(await within(dialog).findByText('Too small: expected number to be >=100')).toBeTruthy();
+    expect(within(dialog).queryByLabelText('Duration ms')).toBeNull();
   });
 
   it('rotates the token after confirmation and shows the new URL', async () => {
