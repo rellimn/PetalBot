@@ -1,7 +1,8 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { Component, type ReactNode } from 'react';
+import { Component, useEffect, useRef, type ReactNode } from 'react';
 import { ConnectionProvider, useStore, type PetalConnection } from '@petalbot/ui-sdk';
 import type { OverlayRuntime } from './runtime.ts';
+import { applyTheme } from './theme.ts';
 
 export interface OverlayHostProps {
   readonly connection: PetalConnection;
@@ -15,6 +16,13 @@ export function OverlayHost({ connection, runtime, queryClient }: OverlayHostPro
   const view = useStore(runtime.state, (state) => state.view);
   // 'ended': the token was revoked or rotated. Stale data must not stay on stream.
   const ended = useStore(connection.state, (state) => state.status === 'ended');
+  const theme = session?.theme;
+  const applied = useRef<Readonly<Record<string, string>>>({});
+  useEffect(() => {
+    if (theme === undefined) return;
+    applyTheme(document.documentElement, theme, applied.current);
+    applied.current = theme;
+  }, [theme]);
   if (ended || session === undefined || view.status !== 'ready') return null;
   const { definition } = view;
   const parsed = definition.config.safeParse(session.config);

@@ -78,7 +78,12 @@ function setup(overlay: OverlayDefinition = definition) {
     socket,
     imported,
     reload,
-    hello(config: Record<string, unknown>, initial: OverlayBundleInfo | null, preview = false) {
+    hello(
+      config: Record<string, unknown>,
+      initial: OverlayBundleInfo | null,
+      preview = false,
+      theme: Record<string, string> = {},
+    ) {
       act(() => {
         socket.receive({
           type: 'hello',
@@ -89,8 +94,13 @@ function setup(overlay: OverlayDefinition = definition) {
             overlay: 'display',
             preview,
           },
-          overlay: { config, bundle: initial },
+          overlay: { config, bundle: initial, theme },
         });
+      });
+    },
+    theme(next: Record<string, string>) {
+      act(() => {
+        socket.receive({ type: 'overlay.theme', theme: next });
       });
     },
     state(state: string, next: OverlayBundleInfo | null) {
@@ -108,6 +118,37 @@ function setup(overlay: OverlayDefinition = definition) {
 describe('OverlayHost', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    document.documentElement.removeAttribute('style');
+  });
+
+  const property = (name: string) => document.documentElement.style.getPropertyValue(name);
+
+  it('writes the theme as --theme-* properties on the page', async () => {
+    const host = setup();
+    host.hello({}, bundle('h1'), false, { accent: 'gold', 'heart-pink': '#ff69b4' });
+    expect(await screen.findByText('Count: 0')).toBeTruthy();
+    expect(property('--theme-accent')).toBe('gold');
+    expect(property('--theme-heart-pink')).toBe('#ff69b4');
+    host.finish();
+  });
+
+  it('updates the properties on overlay.theme', async () => {
+    const host = setup();
+    host.hello({}, bundle('h1'), false, { accent: 'gold' });
+    expect(await screen.findByText('Count: 0')).toBeTruthy();
+    host.theme({ accent: 'blue' });
+    expect(property('--theme-accent')).toBe('blue');
+    host.finish();
+  });
+
+  it('removes properties that are gone from the theme', async () => {
+    const host = setup();
+    host.hello({}, bundle('h1'), false, { accent: 'gold', heart: 'pink' });
+    expect(await screen.findByText('Count: 0')).toBeTruthy();
+    host.theme({ accent: 'gold' });
+    expect(property('--theme-heart')).toBe('');
+    expect(property('--theme-accent')).toBe('gold');
+    host.finish();
   });
 
   it('passes the instance id and preview flag', async () => {

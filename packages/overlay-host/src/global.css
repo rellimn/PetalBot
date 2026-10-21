@@ -1,6 +1,6 @@
 /*
  * The page is an OBS browser source or the panel's preview iframe: transparent, no scrollbars.
- * color-scheme: normal (after the theme's `dark`) keeps the iframe transparent: browsers paint an
+ * color-scheme: normal keeps the iframe transparent: browsers paint an
  * opaque canvas when an iframe's color scheme differs from the embedding element's.
  */
 :root {
@@ -19,9 +19,9 @@ body,
 
 body {
   background: transparent;
-  color: var(--pb-text);
-  font-family: var(--pb-font-family);
-  font-size: var(--pb-font-size);
-  line-height: var(--pb-line-height);
+  color: var(--theme-text);
+  font-family: var(--theme-font-body);
+  font-size: var(--theme-size);
+  line-height: var(--theme-line-height);
   -webkit-font-smoothing: antialiased;
 }

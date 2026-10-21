@@ -1,4 +1,4 @@
-import '@petalbot/ui-sdk/theme.css';
+import '@petalbot/ui-sdk/fonts.css';
 import './global.css';
 import { QueryClient } from '@tanstack/react-query';
 import { StrictMode } from 'react';
