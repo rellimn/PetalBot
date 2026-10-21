@@ -89,6 +89,36 @@ describe('Variable widget', () => {
     });
   });
 
+  it('sets a number, also a negative one', async () => {
+    const { server } = await value({ ...base, set: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Set...' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Set hydrate' });
+    const input = within(dialog).getByLabelText<HTMLInputElement>('Value');
+    await userEvent.clear(input);
+    expect(input.value).toBe('');
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    await userEvent.type(input, '-3');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(server.calls('core.setVariable').at(-1)).toMatchObject({
+      input: { variable: 'H', value: -3 },
+    });
+  });
+
+  it('sets a yes/no variable', async () => {
+    const flag = { id: 'Y', name: 'live', type: 'yesno', scope: 'global', modsMayUse: true };
+    const { server } = await value(
+      { ...base, variable: 'Y', set: true },
+      { variable: flag, current: 'no' },
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Set...' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Set live' });
+    await userEvent.click(within(dialog).getByLabelText('Yes'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(server.calls('core.setVariable').at(-1)).toMatchObject({
+      input: { variable: 'Y', value: true },
+    });
+  });
+
   it('disables buttons a mod may not use', async () => {
     await value(
       { ...base, reset: true },

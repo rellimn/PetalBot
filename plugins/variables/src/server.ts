@@ -22,27 +22,36 @@ export default definePlugin(variablesContract, {
     const displays = async () =>
       (await ctx.call('core.overlays')).filter((instance) => instance.overlay === 'display');
 
-    /** Changes one instance, checking that it exists and has the look. */
+    const configOf = (config: unknown) => {
+      const parsed = DisplayConfig.safeParse(config);
+      return parsed.success ? parsed.data : undefined;
+    };
+
+    /**
+     * Changes one instance, checking that it exists and has the look the call names. A look only
+     * kept from before that the owner removed since is dropped (back to the default look), so
+     * Show and Hide keep working.
+     */
     const change = async (
       instance: string,
+      given: string | undefined,
       next: (current: Visibility | undefined) => Visibility,
     ) => {
       const found = (await displays()).find((candidate) => candidate.id === instance);
       if (found === undefined) {
         return fail(overlayNotFound, { instance }, `There is no overlay "${instance}"`);
       }
-      const updated = next(state.get(instance));
-      if (updated.look !== undefined) {
-        const parsed = DisplayConfig.safeParse(found.config);
-        const looks = parsed.success ? parsed.data.looks.map((look) => look.name) : [];
-        if (!looks.includes(updated.look)) {
-          return fail(
-            lookNotFound,
-            { instance, look: updated.look },
-            `"${found.name}" has no look "${updated.look}"`,
-          );
-        }
+      const looks = configOf(found.config)?.looks.map((look) => look.name) ?? [];
+      if (given !== undefined && !looks.includes(given)) {
+        return fail(
+          lookNotFound,
+          { instance, look: given },
+          `"${found.name}" has no look "${given}"`,
+        );
       }
+      const wanted = next(state.get(instance));
+      const updated: Visibility =
+        wanted.look === undefined || looks.includes(wanted.look) ? wanted : { shown: wanted.shown };
       state.set(instance, updated);
       ctx.emit('variables.overlayChanged', {
         instance,
@@ -54,9 +63,13 @@ export default definePlugin(variablesContract, {
 
     return {
       rpc: {
-        overlayState: ({ instance }) => {
+        overlayState: async ({ instance }) => {
           const current = state.get(instance);
-          return { shown: current?.shown ?? null, look: current?.look ?? null };
+          if (current !== undefined) return { shown: current.shown, look: current.look ?? null };
+          // Nothing changed it yet: as configured (null for an unknown instance).
+          const found = (await displays()).find((candidate) => candidate.id === instance);
+          const config = found === undefined ? undefined : configOf(found.config);
+          return { shown: config?.startsShown ?? null, look: null };
         },
 
         variableOptions: async () =>
@@ -77,18 +90,18 @@ export default definePlugin(variablesContract, {
         },
 
         showOverlay: ({ instance, look }) =>
-          change(instance, (current) => {
+          change(instance, look, (current) => {
             const kept = look ?? current?.look;
             return kept === undefined ? { shown: true } : { shown: true, look: kept };
           }),
 
         hideOverlay: ({ instance }) =>
-          change(instance, (current) =>
+          change(instance, undefined, (current) =>
             current?.look === undefined ? { shown: false } : { shown: false, look: current.look },
           ),
 
         switchLook: ({ instance, look }) =>
-          change(instance, (current) => ({ shown: current?.shown ?? false, look })),
+          change(instance, look, (current) => ({ shown: current?.shown ?? false, look })),
       },
     };
   },

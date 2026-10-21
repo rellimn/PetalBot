@@ -123,4 +123,17 @@ describe('display configure form', () => {
       defaultLook: 'Normal',
     });
   });
+
+  it("shows the remaining look's numbers after removing the selected one", async () => {
+    await open({
+      looks: [
+        { name: 'Big', size: 90 },
+        { name: 'Small', size: 20 },
+      ],
+    });
+    expect(screen.getByLabelText<HTMLInputElement>('Size (px)').value).toBe('90');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove look' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Look name').value).toBe('Small');
+    expect(screen.getByLabelText<HTMLInputElement>('Size (px)').value).toBe('20');
+  });
 });

@@ -85,13 +85,16 @@ function usePhase(wanted: boolean, root: React.RefObject<HTMLDivElement | null>)
   return phase;
 }
 
-/** True for a moment after `text` changes (not on the first render). */
-function useChanged(text: string): boolean {
+/**
+ * True for a moment after `text` changes. `undefined` while the values load: the first values
+ * are not a change, so a celebration doesn't play every time OBS loads the source.
+ */
+function useChanged(text: string | undefined): boolean {
   const [shownText, setShownText] = useState(text);
   const [changed, setChanged] = useState(false);
   if (text !== shownText) {
     setShownText(text);
-    setChanged(true);
+    if (shownText !== undefined && text !== undefined) setChanged(true);
   }
   useEffect(() => {
     if (!changed) return undefined;
@@ -151,7 +154,7 @@ function Display({ config, instanceId, preview }: OverlayProps<Config>) {
           : { ok: true, value: entry.value };
       }).text
     : '';
-  const changed = useChanged(text);
+  const changed = useChanged(loaded ? text : undefined);
   if (phase === 'hidden') return null;
 
   const look = lookOf(

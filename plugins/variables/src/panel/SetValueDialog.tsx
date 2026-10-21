@@ -20,7 +20,10 @@ export function SetValueDialog({
   const [value, setValue] = useState<CoreVariableValue>(
     current ?? (variable.type === 'number' ? 0 : variable.type === 'yesno' ? false : ''),
   );
-  const invalid = typeof value === 'number' && !Number.isFinite(value);
+  // Numbers are typed as text: the field may be empty or "-" on the way to a number.
+  const [typed, setTyped] = useState(String(value));
+  const number = Number(typed);
+  const invalid = variable.type === 'number' && (typed.trim() === '' || !Number.isFinite(number));
   return (
     <Dialog
       open
@@ -38,7 +41,7 @@ export function SetValueDialog({
             loading={busy}
             disabled={invalid}
             onClick={() => {
-              onSave(value);
+              onSave(variable.type === 'number' ? number : value);
             }}
           >
             Save
@@ -53,12 +56,11 @@ export function SetValueDialog({
           <Field label="Value" {...(invalid ? { error: 'Enter a number.' } : {})}>
             <Input
               type={variable.type === 'number' ? 'number' : 'text'}
-              value={String(value)}
+              value={variable.type === 'number' ? typed : String(value)}
               maxLength={500}
               onChange={(event) => {
-                setValue(
-                  variable.type === 'number' ? Number(event.target.value) : event.target.value,
-                );
+                if (variable.type === 'number') setTyped(event.target.value);
+                else setValue(event.target.value);
               }}
             />
           </Field>

@@ -82,7 +82,7 @@ export const variablesContract = defineContract({
   },
 
   rpc: {
-    /** null = as configured (nothing changed it since the core started). */
+    /** As configured until a flow or widget changes it; a null look = the default look. */
     overlayState: {
       kind: 'query',
       input: z.object({ instance: z.string() }),

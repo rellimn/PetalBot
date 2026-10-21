@@ -135,7 +135,7 @@ function Form({
             />
           </Field>
           <NumberField
-            key={`size-${String(selected)}`}
+            key={`size-${String(selected)}-${String(looks.length)}`}
             label="Size (px)"
             value={look.size}
             min={8}
@@ -161,7 +161,7 @@ function Form({
             />
           </Field>
           <NumberField
-            key={`radius-${String(selected)}`}
+            key={`radius-${String(selected)}-${String(looks.length)}`}
             label="Corner radius (px)"
             value={look.radius}
             min={0}

@@ -60,6 +60,12 @@ describe('display overlay', () => {
     expect(root()?.hasAttribute('data-changed')).toBe(false);
   });
 
+  it("doesn't mark the first values as changed", async () => {
+    await show();
+    expect(await screen.findByText('99 hydrates')).toBeTruthy();
+    expect(root()?.hasAttribute('data-changed')).toBe(false);
+  });
+
   it('starts hidden and follows show and hide', async () => {
     const { server } = await show(config());
     expect(root()).toBeNull();

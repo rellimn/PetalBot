@@ -12,12 +12,18 @@ const display = (id: string, name: string, looks: string[] = ['Normal', 'Celebra
   config: { looks: looks.map((look) => ({ name: look })) },
 });
 
+let instances = [
+  display('o1', 'Hydrate'),
+  display('o2', 'Deaths', ['Plain']),
+  { ...display('o3', 'Always'), config: { startsShown: true, looks: [{ name: 'Normal' }] } },
+];
+
 const start = () =>
   createTestHarness(variables, {
     fakes: {
       core: {
         rpc: {
-          overlays: () => [display('o1', 'Hydrate'), display('o2', 'Deaths', ['Plain'])],
+          overlays: () => instances,
           variables: () => [
             {
               id: 'v1',
@@ -48,7 +54,7 @@ describe('variables plugin', () => {
   it('shows, hides and switches looks', async () => {
     const harness = await start();
     await expect(harness.call('variables.overlayState', { instance: 'o1' })).resolves.toEqual({
-      shown: null,
+      shown: false,
       look: null,
     });
     await expect(
@@ -117,11 +123,48 @@ describe('variables plugin', () => {
     await expect(harness.call('variables.overlayOptions')).resolves.toEqual([
       { value: 'o1', label: 'Hydrate' },
       { value: 'o2', label: 'Deaths' },
+      { value: 'o3', label: 'Always' },
     ]);
     await expect(harness.call('variables.flowOptions')).resolves.toEqual([
       { value: 'f1', label: 'Socials' },
       { value: 'f2', label: 'Raffle' },
     ]);
+    await harness.stop();
+  });
+
+  it('answers the configured visibility before anything changed it', async () => {
+    const harness = await start();
+    await expect(harness.call('variables.overlayState', { instance: 'o3' })).resolves.toEqual({
+      shown: true,
+      look: null,
+    });
+    await expect(harness.call('variables.overlayState', { instance: 'o1' })).resolves.toEqual({
+      shown: false,
+      look: null,
+    });
+    await expect(harness.call('variables.overlayState', { instance: 'gone' })).resolves.toEqual({
+      shown: null,
+      look: null,
+    });
+    await harness.stop();
+  });
+
+  it('forgets a kept look the owner removed', async () => {
+    const harness = await start();
+    const before = instances;
+    await harness.call('variables.showOverlay', { instance: 'o1', look: 'Celebrate' });
+    instances = [display('o1', 'Hydrate', ['Normal'])];
+    await expect(harness.call('variables.hideOverlay', { instance: 'o1' })).resolves.toEqual({
+      ok: true,
+    });
+    await expect(harness.call('variables.overlayState', { instance: 'o1' })).resolves.toEqual({
+      shown: false,
+      look: null,
+    });
+    await expect(harness.call('variables.showOverlay', { instance: 'o1' })).resolves.toEqual({
+      ok: true,
+    });
+    instances = before;
     await harness.stop();
   });
 });
