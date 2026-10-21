@@ -98,6 +98,7 @@ export function rowOf(stored: Flow, overrides: Partial<FlowRow> = {}): FlowRow {
     name: stored.name,
     enabled: false,
     attention: null,
+    modsMayUse: false,
     triggers: stored.triggers,
     runsToday: 0,
     skippedToday: 0,
@@ -114,6 +115,7 @@ export function detailOf(stored: Flow, overrides: Partial<FlowDetail> = {}): Flo
     flow: stored,
     enabled: false,
     attention: null,
+    modsMayUse: false,
     problems: [],
     updatedAt: 1000,
     ...overrides,
@@ -149,6 +151,7 @@ export function flowRoutes(state: FlowsServer): Record<string, Handler> {
       state.updatedAt[saved.id] = (state.updatedAt[saved.id] ?? 1000) + 1;
       return { flow: saved, problems: [], updatedAt: state.updatedAt[saved.id] };
     };
+    routes[`PUT /api/flows/${stored.id}/mods`] = ({ body }) => body;
     routes[`GET /api/flows/${stored.id}`] = () => {
       const current = state.flows.find((f) => f.id === stored.id) ?? stored;
       return detailOf(current, {

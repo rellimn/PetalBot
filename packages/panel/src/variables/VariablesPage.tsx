@@ -124,6 +124,8 @@ export function VariablesPage() {
               }
             : {
                 variable: editing,
+                modsMayUse:
+                  list.data?.variables.find((v) => v.id === editing.id)?.modsMayUse ?? true,
                 usedBy: flowNames(
                   list.data?.variables.find((v) => v.id === editing.id)?.usedBy ?? [],
                 ),

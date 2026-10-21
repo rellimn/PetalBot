@@ -15,8 +15,8 @@ async function renderVariables(
   const state = server({
     flows: [greeter],
     variables: [
-      { ...raids, usedBy: [FLOW_ID] },
-      { ...hugs, usedBy: [] },
+      { ...raids, usedBy: [FLOW_ID], modsMayUse: true },
+      { ...hugs, usedBy: [], modsMayUse: true },
     ],
   });
   const harness = await renderApp({
@@ -44,7 +44,7 @@ async function renderVariables(
       }),
       'POST /api/flows/variables': ({ body }) => {
         const variable = { ...(body as VariableRow), id: '01JNEWVAR00000000000000000' };
-        state.variables.push({ ...variable, usedBy: [] });
+        state.variables.push({ ...variable, usedBy: [], modsMayUse: true });
         return reply(201, { variable });
       },
       [`DELETE /api/flows/variables/${raids.id}`]: () =>
@@ -281,5 +281,62 @@ describe('Variables page', () => {
     await userEvent.tab();
     expect(harness.requests.some((r) => r.method === 'PUT')).toBe(false);
     expect(input.value).toBe('3');
+  });
+});
+
+describe('Variables page, mods switch', () => {
+  it('edits the mods switch in the variable dialog', async () => {
+    const harness = await renderVariables({
+      routes: {
+        [`PUT /api/flows/variables/${raids.id}`]: ({ body }) => ({
+          variable: { ...(body as object), id: raids.id },
+        }),
+        [`PUT /api/flows/variables/${raids.id}/mods`]: ({ body }) => body,
+      },
+    });
+    const row = await rowOf('vars.raids');
+    await userEvent.click(within(row).getByRole('button', { name: 'Change raids' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change raids' });
+    const box = within(dialog).getByRole<HTMLInputElement>('checkbox', {
+      name: 'Mods may use this from widgets',
+    });
+    expect(box.checked).toBe(true);
+    await userEvent.click(box);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(harness.requests.map((r) => `${r.method} ${r.path}`)).toContain(
+        `PUT /api/flows/variables/${raids.id}/mods`,
+      );
+    });
+    const writes = harness.requests.filter((r) => r.method === 'PUT');
+    expect(writes.map((r) => r.path)).toEqual([
+      `/api/flows/variables/${raids.id}`,
+      `/api/flows/variables/${raids.id}/mods`,
+    ]);
+    expect(writes[1]?.body).toEqual({ modsMayUse: false });
+  });
+
+  it('starts new variables with the mods switch on', async () => {
+    await renderVariables();
+    await userEvent.click(screen.getByRole('button', { name: 'New variable' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New variable' });
+    expect(
+      within(dialog).getByRole<HTMLInputElement>('checkbox', {
+        name: 'Mods may use this from widgets',
+      }).checked,
+    ).toBe(true);
+  });
+
+  it('shows the mods switch disabled to mods', async () => {
+    await renderVariables({
+      user: modUser,
+      routes: { 'GET /api/flows/settings': () => ({ modsMayEdit: true }) },
+    });
+    const row = await rowOf('vars.raids');
+    await userEvent.click(within(row).getByRole('button', { name: 'Change raids' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change raids' });
+    expect(
+      within(dialog).getByRole('checkbox', { name: 'Mods may use this from widgets' }),
+    ).toHaveProperty('disabled', true);
   });
 });

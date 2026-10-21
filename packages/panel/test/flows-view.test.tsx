@@ -261,3 +261,36 @@ describe('Flow page, read-only', () => {
     expect(screen.getByText('Needs attention: chat is gone')).toBeTruthy();
   });
 });
+
+describe('Flow page, mods switch', () => {
+  const manual = flow({ name: 'Socials', triggers: [{ type: 'manual' }] });
+
+  it('shows the mods switch to the owner on manual flows', async () => {
+    const { harness } = await renderFlow(manual);
+    const toggle = screen.getByRole('switch', { name: 'Mods may use this from widgets' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    await userEvent.click(toggle);
+    await waitFor(() => {
+      expect(harness.requests).toContainEqual(
+        expect.objectContaining({
+          method: 'PUT',
+          path: `/api/flows/${FLOW_ID}/mods`,
+          body: { modsMayUse: true },
+        }),
+      );
+    });
+  });
+
+  it('shows the mods switch disabled to mods', async () => {
+    await renderFlow(manual, { user: modUser, state: { modsMayEdit: true } });
+    expect(screen.getByRole('switch', { name: 'Mods may use this from widgets' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+  });
+
+  it('leaves the mods switch out for flows without Manually', async () => {
+    await renderFlow(flow());
+    expect(screen.queryByRole('switch', { name: 'Mods may use this from widgets' })).toBeNull();
+  });
+});

@@ -40,7 +40,9 @@ async function renderList(routes: Record<string, Handler> = {}) {
   const harness = await renderApp({
     path: '/flows',
     routes: {
-      ...flowRoutes(server({ flows: [greeter], variables: [{ ...raids, usedBy: [] }] })),
+      ...flowRoutes(
+        server({ flows: [greeter], variables: [{ ...raids, usedBy: [], modsMayUse: true }] }),
+      ),
       'POST /api/flows/export': () => exported,
       ...routes,
     },

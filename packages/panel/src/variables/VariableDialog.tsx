@@ -12,9 +12,16 @@ import {
   Select,
   useApi,
   useToast,
+  useUser,
 } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
-import { createVariable, flowsKeys, saveVariable, type FlowList } from '../flows/api.ts';
+import {
+  createVariable,
+  flowsKeys,
+  saveVariable,
+  setVariableModsMayUse,
+  type FlowList,
+} from '../flows/api.ts';
 import flowStyles from '../flows/flows.module.css';
 
 const NAME = /^[a-zA-Z][a-zA-Z0-9]*$/;
@@ -31,9 +38,12 @@ export function VariableDialog({
   defaultScope = 'global',
   onCreated,
   usedBy = [],
+  modsMayUse: storedModsMayUse = true,
   onClose,
 }: {
   readonly variable?: Variable;
+  /** The stored mods switch of `variable` (new variables start with it on). */
+  readonly modsMayUse?: boolean;
   /** The scope a new variable starts with. */
   readonly defaultScope?: Variable['scope'];
   /** Called with a new variable once it is created (before `onClose`). */
@@ -50,6 +60,8 @@ export function VariableDialog({
   const [type, setType] = useState<VariableType>(variable?.type ?? 'number');
   const [initial, setInitial] = useState<number | string | boolean>(variable?.default ?? 0);
   const [resetOnLive, setResetOnLive] = useState(variable?.resetOnLive ?? false);
+  const owner = useUser().role === 'owner';
+  const [modsMayUse, setModsMayUse] = useState(storedModsMayUse);
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
 
@@ -64,16 +76,27 @@ export function VariableDialog({
     setBusy(true);
     try {
       const body = { name, scope, type, default: initial, resetOnLive };
-      if (variable) await saveVariable(api, variable.id, body);
-      else {
+      let id: string;
+      if (variable) {
+        await saveVariable(api, variable.id, body);
+        id = variable.id;
+      } else {
         const created = await createVariable(api, body);
+        id = created.id;
         // Known at once, so a flow that uses it right away has no "does not exist" problem.
         queryClient.setQueryData<FlowList>(flowsKeys.list, (list) =>
           list === undefined
             ? list
-            : { ...list, variables: [...list.variables, { ...created, usedBy: [] }] },
+            : {
+                ...list,
+                variables: [...list.variables, { ...created, usedBy: [], modsMayUse: true }],
+              },
         );
         onCreated?.(created);
+      }
+      // The switch is the owner's and stored on its own (not part of the definition).
+      if (owner && modsMayUse !== storedModsMayUse) {
+        await setVariableModsMayUse(api, id, modsMayUse);
       }
       void queryClient.invalidateQueries({ queryKey: flowsKeys.all });
       onClose();
@@ -185,6 +208,12 @@ export function VariableDialog({
           label="Reset when the stream goes live"
           checked={resetOnLive}
           onCheckedChange={setResetOnLive}
+        />
+        <Checkbox
+          label="Mods may use this from widgets"
+          checked={modsMayUse}
+          disabled={!owner}
+          onCheckedChange={setModsMayUse}
         />
       </div>
     </Dialog>

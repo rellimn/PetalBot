@@ -323,8 +323,8 @@ describe('Adding and editing blocks', () => {
     const other = { ...raids, id: '01JEEEEEEEEEEEEEEEEEEEEEEE', name: 'wins' };
     await edit(flow({ triggers: [{ type: 'variable', variable: raids.id, onlyWhen }] }), {
       variables: [
-        { ...raids, usedBy: [] },
-        { ...other, usedBy: [] },
+        { ...raids, usedBy: [], modsMayUse: true },
+        { ...other, usedBy: [], modsMayUse: true },
       ],
     });
     await userEvent.click(within(canvas()).getByRole('button', { name: /^vars.raids changed/ }));
@@ -400,7 +400,7 @@ describe('Variables from the editor', () => {
     const routes = {
       'POST /api/flows/variables': ({ body }: { body: unknown }) => {
         const variable = { ...(body as VariableRow), id: NEW_ID, resetOnLive: false };
-        variables.push({ ...variable, usedBy: [] });
+        variables.push({ ...variable, usedBy: [], modsMayUse: true });
         return { variable };
       },
     };
@@ -439,7 +439,7 @@ describe('Variables from the editor', () => {
       variable: raids.id,
       value: { kind: 'fixed', value: 1 },
     };
-    await edit(flow({ blocks: [set] }), known([{ ...raids, usedBy: [] }]));
+    await edit(flow({ blocks: [set] }), known([{ ...raids, usedBy: [], modsMayUse: true }]));
     await userEvent.click(within(canvas()).getByRole('button', { name: /^Set variable/ }));
     await userEvent.selectOptions(
       within(side()).getByRole('combobox', { name: 'Variable' }),

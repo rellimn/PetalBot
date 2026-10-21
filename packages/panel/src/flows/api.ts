@@ -20,6 +20,8 @@ export interface FlowRow {
   readonly name: string;
   readonly enabled: boolean;
   readonly attention: string | null;
+  /** The owner lets mods run it from dashboard widgets. */
+  readonly modsMayUse: boolean;
   /** What starts the flow (empty for subflows). */
   readonly triggers: readonly Trigger[];
   readonly lastRun?: FlowRunSummary;
@@ -34,7 +36,11 @@ export interface FlowRow {
   readonly problems: readonly Problem[];
 }
 
-export type VariableRow = Variable & { readonly usedBy: readonly string[] };
+export type VariableRow = Variable & {
+  readonly usedBy: readonly string[];
+  /** The owner lets mods change it from dashboard widgets. */
+  readonly modsMayUse: boolean;
+};
 
 export interface FlowList {
   readonly flows: readonly FlowRow[];
@@ -45,6 +51,7 @@ export interface FlowDetail {
   readonly flow: Flow;
   readonly enabled: boolean;
   readonly attention: string | null;
+  readonly modsMayUse: boolean;
   readonly problems: readonly Problem[];
   readonly updatedAt: number;
 }
@@ -170,6 +177,14 @@ export const deleteFlow = async (api: Api, id: string): Promise<void> => {
 
 export const setFlowEnabled = async (api: Api, id: string, enabled: boolean) =>
   (await api.put(flowPath(id, 'enabled'), { enabled })) as FlowDetail;
+
+/** Owner only. */
+export const setFlowModsMayUse = async (api: Api, id: string, modsMayUse: boolean) =>
+  (await api.put(flowPath(id, 'mods'), { modsMayUse })) as { modsMayUse: boolean };
+
+/** Owner only. */
+export const setVariableModsMayUse = async (api: Api, id: string, modsMayUse: boolean) =>
+  (await api.put(variablePath(id, 'mods'), { modsMayUse })) as { modsMayUse: boolean };
 
 export const runFlow = async (api: Api, id: string) =>
   (await api.post(flowPath(id, 'run'))) as { runId: string };

@@ -15,6 +15,7 @@ import {
   Switch,
   useApi,
   useToast,
+  useUser,
 } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import {
@@ -24,6 +25,7 @@ import {
   runFlow,
   saveFlow,
   setFlowEnabled,
+  setFlowModsMayUse,
   type FlowDetail,
   type FlowList,
 } from './api.ts';
@@ -261,6 +263,9 @@ function FlowView({
           <h1>{flow.name}</h1>
         )}
         {actions}
+        {!editing && detail.flow.triggers.some((t) => t.type === 'manual') ? (
+          <ModsSwitch detail={detail} />
+        ) : null}
         {!editing ? (
           <Link to="/flows/$flowId/runs" params={{ flowId: flow.id }} className={styles.open}>
             Runs
@@ -470,6 +475,39 @@ interface Accepted {
 interface Confirm {
   readonly kind: 'conflict' | 'errors';
   readonly accepted: Accepted;
+}
+
+/** Owner only: lets mods run this flow from Run flow widgets. */
+function ModsSwitch({ detail }: { readonly detail: FlowDetail }) {
+  const api = useApi();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const owner = useUser().role === 'owner';
+  const toggle = useMutation({
+    mutationFn: (modsMayUse: boolean) => setFlowModsMayUse(api, detail.flow.id, modsMayUse),
+    onSuccess: ({ modsMayUse }) => {
+      queryClient.setQueryData<FlowDetail>(flowsKeys.flow(detail.flow.id), (current) =>
+        current === undefined ? current : { ...current, modsMayUse },
+      );
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: flowsKeys.list }),
+    onError: (error) => {
+      toast({ title: 'Changing the switch failed', description: errorText(error), tone: 'danger' });
+    },
+  });
+  return (
+    <span className={styles.setting} title={owner ? undefined : 'Only the owner changes this'}>
+      <Switch
+        label="Mods may use this from widgets"
+        checked={toggle.isPending ? toggle.variables : detail.modsMayUse}
+        disabled={!owner || toggle.isPending}
+        onCheckedChange={(next) => {
+          toggle.mutate(next);
+        }}
+      />
+      <span aria-hidden>Mods may use this from widgets</span>
+    </span>
+  );
 }
 
 function EnabledSwitch({ detail }: { readonly detail: FlowDetail }) {
