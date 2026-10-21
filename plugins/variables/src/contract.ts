@@ -123,7 +123,7 @@ const StyleId = z.object({ id: z.string() });
 export const variablesContract = defineContract({
   id: 'variables',
   // Must equal the package.json version.
-  version: '2.0.0',
+  version: '2.0.1',
 
   events: {
     /** A flow or a widget showed, hid or restyled an overlay instance. */

@@ -133,10 +133,12 @@ Every button dips slightly while pressed. Use `feedback="bounce"` only where a c
 
 ## Tokens
 
-Plugins style with these CSS variables only; every color scheme and both densities define them.
+Panel code styles with these CSS variables only; every color scheme and both densities define them.
+Overlays use the stream theme's tokens instead (below).
 
 The shared theme also loads Nunito Sans with optical baseline correction for all text in the panel
-and overlay host, preserving line spacing. Use `--pb-font-family` for regular UI text (about 1 px
+and overlay host (the overlay host loads only the fonts, `@petalbot/ui-sdk/fonts.css`), preserving
+line spacing. Use `--pb-font-family` for regular UI text (about 1 px
 correction at 15 px) and `--pb-font-family-display` with `--pb-font-size-xl` or larger text for a gentler
 correction (about 0.5 px at 27 px and 1 px at 54 px).
 
@@ -153,6 +155,21 @@ correction (about 0.5 px at 27 px and 1 px at 54 px).
 
 Schemes: dark Rose (default), Lavender, Spring Leaf, Peach Blossom, Dark Gray; light Light (default),
 Cream. Densities: Comfortable (default), Compact. Each user picks them in the user menu.
+
+### Overlay tokens (stream theme)
+
+Overlays don't get the `--pb-*` tokens, nor the styling of UI SDK components. The overlay host sets
+the stream theme's tokens on the page instead: the owner defines themes in Admin > Stream themes
+(one is active; an overlay can pin another and override single tokens). Every theme has this fixed
+set; owners may add their own tokens (`--theme-<name>`), which built-in overlays never rely on.
+
+- Colors: `--theme-text`, `--theme-text-muted`, `--theme-surface`, `--theme-accent`,
+  `--theme-on-accent` (text on the accent), `--theme-success`, `--theme-warning`, `--theme-danger`
+- Fonts: `--theme-font-body`, `--theme-font-display` (font families), `--theme-weight-regular|medium|bold`,
+  `--theme-line-height`
+- Sizes: `--theme-size-sm`, `--theme-size`, `--theme-size-lg`, `--theme-size-xl`
+- Spacing: `--theme-space-1` ... `--theme-space-5`
+- Radius: `--theme-radius-sm`, `--theme-radius`, `--theme-radius-lg`
 
 ## Failure presentation
 

@@ -421,6 +421,10 @@ export default defineOverlay(counterContract, 'display', { component: Display })
 - The overlay client has exactly the events and RPCs the contract's overlay declaration lists;
   the server enforces the same list.
 - Render nothing while loading: the page is transparent, so OBS shows nothing.
+- Style with CSS Modules and the stream theme's `--theme-*` tokens (`--theme-surface`,
+  `--theme-text`, `--theme-space-4`, ...; the list is in [docs/api/ui-sdk.md](api/ui-sdk.md)),
+  not the panel's `--pb-*`. Owners define themes in Admin > Stream themes and may pin a theme or
+  override single tokens per instance, so your overlay follows their branding without code.
 - Overlay bundles are served without a login (OBS has no session). Never put secrets in them.
 - Owners create instances in Admin > Overlays. Each instance has its own config and its own OBS
   URL with a token; the panel shows a live preview (`preview` is true there).
@@ -510,8 +514,8 @@ expect(await screen.findByText('3')).toBeTruthy();
   ESLint enforces it.
 - **A reload resets UI state.** Each rebuild remounts the plugin's components and stores.
 - **Overlay bundles are public.** Anyone with the URL path can download them.
-- **No Tailwind: use ui-sdk components, CSS Modules and `--pb-*` tokens.** Class names from a
-  runtime-loaded bundle are missing from the panel's CSS.
+- **No Tailwind: use ui-sdk components, CSS Modules and `--pb-*` tokens** (`--theme-*` in
+  overlays). Class names from a runtime-loaded bundle are missing from the panel's CSS.
 - **Settings need defaults.** A fresh install starts without stored settings.
 - **Contract changes follow semver.** Dependents declare version ranges; a breaking change
   without a major bump breaks them at runtime.

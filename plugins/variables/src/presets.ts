@@ -11,22 +11,22 @@ export interface Preset {
   readonly style: Style;
 }
 
-/** The counter overlay's card with low-key animations; uses the overlay host's `--pb-*` tokens. */
+/** The counter overlay's card with low-key animations; uses the stream theme's `--theme-*` tokens. */
 export const COUNTER_CSS = `.pb-display {
-  margin: var(--pb-space-4);
-  padding: var(--pb-space-3) var(--pb-space-4);
-  border-radius: var(--pb-radius-lg);
-  background: var(--pb-surface-2);
-  color: var(--pb-text);
+  margin: var(--theme-space-4);
+  padding: var(--theme-space-3) var(--theme-space-4);
+  border-radius: var(--theme-radius-lg);
+  background: var(--theme-surface);
+  color: var(--theme-text);
   font-variant-numeric: tabular-nums;
 }
 .pb-label {
-  color: var(--pb-text-muted);
-  font-weight: var(--pb-font-weight-medium);
+  color: var(--theme-text-muted);
+  font-weight: var(--theme-weight-medium);
 }
 .pb-value {
   display: inline-block;
-  font-weight: var(--pb-font-weight-bold);
+  font-weight: var(--theme-weight-bold);
 }
 .pb-display[data-state='entering'] {
   animation: pb-enter 250ms ease-out;

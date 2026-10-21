@@ -33,7 +33,7 @@ Under **Advanced**:
   template syntax and formats, global variables only). It is stored with variable ids, so renaming
   a variable keeps it working.
 - The style's **looks**: name, font, size, color, backdrop color, corner radius, backdrop image
-  and CSS, one tab per look, and the default look. Empty fields follow the theme ("Theme"), and an
+  and CSS, one tab per look, and the default look. Empty fields follow the stream theme ("Theme"), and an
   empty size follows the Size choice ("From Size").
   - A preset is read-only: **Make a copy to edit** turns it into this overlay's own looks, which
     look exactly the same until you change something.
@@ -66,6 +66,9 @@ Animations are CSS. Each look's CSS is active while that look is.
 | `[data-size="medium"]`    | The Size choice                                               |
 | `[data-changed]`          | Set for 600 ms after a shown value changed                    |
 | `--value`, `--var-<name>` | The first number variable, and each number variable by name   |
+
+A look's CSS can use the stream theme's `--theme-*` tokens (`--theme-surface`, `--theme-accent`,
+your own `--theme-<name>` ...), so it follows the theme the overlay uses.
 
 Without CSS it fades in and out. The Counter preset's CSS shows a complete example after **Make
 a copy to edit**. A small one:

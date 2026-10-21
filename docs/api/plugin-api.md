@@ -385,8 +385,11 @@ export default defineOverlay(alertsContract, 'box', { component: AlertBox });
   so defaults are applied. It re-renders when the owner changes the instance's config. A stored
   config that no longer fits the schema renders nothing (and logs to the console).
 - **Page:** the overlay is mounted on a transparent full-viewport page. Draw your own
-  background, if any; use `--pb-*` tokens and CSS Modules as in the panel. While the plugin is
+  background, if any; use CSS Modules with the stream theme's `--theme-*` tokens (the fixed set
+  in `docs/api/ui-sdk.md`; the panel's `--pb-*` tokens don't exist there). While the plugin is
   stopped the page is empty; after a reload with new code it reloads itself.
+- **Theme:** owners pick the stream theme per instance (the active one, or a pinned one, plus
+  token overrides). Changes reach open pages at once; the overlay needs no code for it.
 - **Instances:** owners create instances in Admin > Overlays: each has a name, its own config
   and its own URL `/overlay/<plugin>/<overlay>/<instance>?t=<token>` for OBS. The token is shown
   once; rotating or revoking it disconnects open pages. The panel shows a live preview. The

@@ -1,6 +1,14 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Look, type Style } from '../src/contract.ts';
-import { PRESETS, effectiveLook, presetOf, resolveStyle, savedIdOf } from '../src/presets.ts';
+import {
+  COUNTER_CSS,
+  PRESETS,
+  effectiveLook,
+  presetOf,
+  resolveStyle,
+  savedIdOf,
+} from '../src/presets.ts';
 
 const look = (name: string) => Look.parse({ name });
 const counter = PRESETS[0]?.style;
@@ -48,5 +56,16 @@ describe('presets', () => {
     expect(effectiveLook(style, 'X').name).toBe('B');
     expect(effectiveLook(style, undefined).name).toBe('B');
     expect(effectiveLook({ ...style, defaultLook: 'Z' }, undefined).name).toBe('A');
+  });
+
+  it('styles the Counter preset and the display with stream theme tokens only', () => {
+    expect(COUNTER_CSS).not.toMatch(/--pb-/);
+    expect(COUNTER_CSS).toContain('var(--theme-surface)');
+    const base = readFileSync(
+      new URL('../src/overlays/display.module.css', import.meta.url),
+      'utf8',
+    );
+    expect(base).not.toMatch(/--pb-/);
+    expect(base).toContain('var(--theme-size-xl)');
   });
 });

@@ -41,7 +41,7 @@ export const counterNotFound = defineFailure({
 export const counterContract = defineContract({
   id: 'counter',
   // Must equal the package.json version. A breaking change to this contract is a major bump.
-  version: '4.2.1',
+  version: '4.2.2',
 
   // Settings live in the contract, so the panel and the tests see their type. Give every field
   // a default: a fresh install starts without any stored settings.

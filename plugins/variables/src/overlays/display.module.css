@@ -11,17 +11,17 @@
 
 /* The Size choice; a look's own font size (inline) wins. */
 :where(.display[data-size='small']) {
-  font-size: var(--pb-font-size);
+  font-size: var(--theme-size);
 }
 
 :where(.display[data-size='medium']) {
-  font-family: var(--pb-font-family-display);
-  font-size: var(--pb-font-size-xl);
+  font-family: var(--theme-font-display);
+  font-size: var(--theme-size-xl);
 }
 
 :where(.display[data-size='large']) {
-  font-family: var(--pb-font-family-display);
-  font-size: calc(var(--pb-font-size-xl) * 2);
+  font-family: var(--theme-font-display);
+  font-size: calc(var(--theme-size-xl) * 2);
 }
 
 :where(.display[data-state='entering']) {
