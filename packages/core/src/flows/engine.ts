@@ -232,10 +232,7 @@ export class FlowEngine {
   async refresh(): Promise<void> {
     const { sources, unloadable } = await this.#manager.contracts();
     this.#catalog = buildCatalog(sources);
-    const presence = {
-      discovered: new Set(this.#manager.list().map((info) => info.id)),
-      unloadable: new Set(unloadable),
-    };
+    const presence = { discovered: this.#present(), unloadable: new Set(unloadable) };
     for (const stored of this.#flows.list()) {
       if (!stored.enabled) continue;
       const reason = attentionOf(stored.flow, this.#catalog, presence);
@@ -253,9 +250,14 @@ export class FlowEngine {
   /** Why a flow would be switched off now, if it would. */
   attention(flow: Flow): string | undefined {
     return attentionOf(flow, this.#catalog, {
-      discovered: new Set(this.#manager.list().map((info) => info.id)),
+      discovered: this.#present(),
       unloadable: new Set(),
     });
+  }
+
+  /** Discovered plugins plus the built-in ones (the core's own steps). */
+  #present(): Set<string> {
+    return new Set([...this.#manager.list().map((info) => info.id), ...this.#manager.builtinIds()]);
   }
 
   onRun(listener: (run: RunSummary) => void): () => void {

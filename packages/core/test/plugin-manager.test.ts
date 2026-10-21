@@ -625,11 +625,16 @@ describe('PluginManager built-in plugins', () => {
     expect(stops).toEqual(['user', 'base']);
   });
 
-  it('keeps built-in contracts out of contracts()', async () => {
+  it('lists built-in contracts first in contracts(), for the flow catalog', async () => {
     const { manager } = await withBuiltin();
     await manager.start();
     const { sources } = await manager.contracts();
-    expect(sources.map((source) => source.contract.id)).toEqual(['user']);
+    expect(sources.map((source) => [source.contract.id, source.running])).toEqual([
+      ['base', true],
+      ['user', true],
+    ]);
+    expect(manager.builtinIds()).toEqual(['base']);
+    expect(manager.list().map((info) => info.id)).toEqual(['user']);
   });
 
   it('takes built-in plugins only before start', async () => {

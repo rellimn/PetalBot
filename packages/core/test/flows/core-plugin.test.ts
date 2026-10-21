@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Flow, Variable } from '@petalbot/flows';
 import {
   AccessError,
@@ -262,6 +262,40 @@ describe('core plugin', () => {
     server.services.themes.create('Halloween');
     await server.services.kernel.idle();
     expect(events).toHaveLength(1);
+    await server.close();
+  });
+
+  it('offers Switch stream theme to flows and runs it', async () => {
+    const server = await setup();
+    const { themes } = server.services;
+    const { engine, flows } = server.services.flows;
+    const theme = themes.create('Halloween');
+    await engine.refresh();
+    expect(engine.catalog().steps).toContainEqual(
+      expect.objectContaining({ id: 'core.switchTheme', label: 'Switch stream theme' }),
+    );
+    const switching: Flow = {
+      ...flow(FLOW_ID, [{ type: 'manual' }]),
+      blocks: [
+        {
+          id: 'b0001',
+          name: 'Switch stream theme',
+          type: 'step',
+          call: { plugin: 'core', member: 'switchTheme', major: 1 },
+          settings: { theme: { kind: 'fixed', value: theme.id } },
+          onFailure: { mode: 'stop' },
+        },
+      ],
+    };
+    flows.save(switching);
+    flows.setEnabled(FLOW_ID, true, null);
+    expect(engine.attention(switching)).toBeUndefined();
+    await expect(call(server, 'core.runFlow', { flow: FLOW_ID })).resolves.toMatchObject({
+      ok: true,
+    });
+    await vi.waitFor(() => {
+      expect(themes.activeId()).toBe(theme.id);
+    });
     await server.close();
   });
 });

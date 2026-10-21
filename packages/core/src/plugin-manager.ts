@@ -239,9 +239,15 @@ export class PluginManager {
     return this.#definitions.get(pluginId)?.contract;
   }
 
+  /** Ids of the built-in plugins (the core's own); they are never discovered or listed. */
+  builtinIds(): string[] {
+    return [...this.#builtins.keys()];
+  }
+
   /**
-   * The contracts of every discovered plugin, running or not (flows know a stopped plugin's
-   * blocks); loads definitions as `settings` does. Plugins whose code fails to load are named.
+   * The contracts of the built-in and every discovered plugin, running or not (flows know a
+   * stopped plugin's blocks); loads definitions as `settings` does. Plugins whose code fails to
+   * load are named.
    */
   contracts(): Promise<{
     readonly sources: { readonly contract: ContractShape; readonly running: boolean }[];
@@ -250,6 +256,9 @@ export class PluginManager {
     return this.#serialize(async () => {
       const sources: { contract: ContractShape; running: boolean }[] = [];
       const unloadable: string[] = [];
+      for (const [pluginId, definition] of this.#builtins) {
+        sources.push({ contract: definition.contract, running: this.#kernel.isRunning(pluginId) });
+      }
       for (const [pluginId, plugin] of [...this.#plugins].sort(([a], [b]) => a.localeCompare(b))) {
         try {
           const definition = await this.#definition(pluginId, plugin);
