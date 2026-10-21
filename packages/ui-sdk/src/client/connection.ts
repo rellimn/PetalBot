@@ -379,7 +379,12 @@ export class PetalConnection {
       case 'hello':
         this.#identity = message.identity as Identity;
         if (this.#identity.kind === 'overlay' && isRecord(message.overlay)) {
-          this.#setOverlay(message.overlay as unknown as OverlaySession);
+          const session = message.overlay as unknown as Partial<OverlaySession>;
+          this.#setOverlay({
+            config: session.config ?? {},
+            bundle: session.bundle ?? null,
+            theme: isRecord(session.theme) ? session.theme : {},
+          });
         }
         this.#greeted();
         break;
@@ -415,6 +420,11 @@ export class PetalConnection {
       case 'overlay.config':
         if (this.overlay && isRecord(message.config)) {
           this.#setOverlay({ ...this.overlay, config: message.config });
+        }
+        break;
+      case 'overlay.theme':
+        if (this.overlay && isRecord(message.theme)) {
+          this.#setOverlay({ ...this.overlay, theme: message.theme as Record<string, string> });
         }
         break;
       case 'plugin.removed':

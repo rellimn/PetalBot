@@ -78,6 +78,10 @@ const overlayConfig = z
   .record(z.string(), z.unknown())
   .describe("The instance config as stored; the overlay applies its schema's defaults");
 
+const themeTokens = z
+  .record(z.string(), z.string())
+  .describe('Stream theme tokens by name; the overlay host sets them as --theme-<name>');
+
 export const helloMessage = z.object({
   type: z.literal('hello'),
   identity: z.discriminatedUnion('kind', [
@@ -98,6 +102,7 @@ export const helloMessage = z.object({
       bundle: overlayBundleSchema
         .nullable()
         .describe('Null while the plugin is not running or has no bundle for this overlay'),
+      theme: themeTokens,
     })
     .optional()
     .describe('Overlays only'),
@@ -126,6 +131,10 @@ export const overlayConfigMessage = z.object({
   type: z.literal('overlay.config'),
   config: overlayConfig,
 });
+export const overlayThemeMessage = z.object({
+  type: z.literal('overlay.theme'),
+  theme: themeTokens,
+});
 export const logEntryMessage = z.object({ type: z.literal('log.entry'), entry: logEntrySchema });
 export const pluginRemovedMessage = z.object({ type: z.literal('plugin.removed'), id: z.string() });
 export const flowsRunMessage = z.object({
@@ -152,5 +161,6 @@ export type ServerMessage =
   | z.input<typeof pluginStateMessage>
   | z.input<typeof pluginRemovedMessage>
   | z.input<typeof overlayConfigMessage>
+  | z.input<typeof overlayThemeMessage>
   | z.input<typeof flowsRunMessage>
   | z.input<typeof flowsChangedMessage>;

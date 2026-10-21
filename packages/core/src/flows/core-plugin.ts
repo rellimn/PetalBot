@@ -9,6 +9,7 @@ import {
   flowNotRunnable,
   notAllowed,
   ok,
+  themeNotFound,
   variableNotFound,
   type AnyPluginDefinition,
   type CoreVariableValue,
@@ -16,6 +17,7 @@ import {
   type RpcMeta,
 } from '@petalbot/sdk';
 import type { OverlayInstanceStore } from '../server/overlays/instance-store.ts';
+import type { ThemeStore } from '../server/themes/theme-store.ts';
 import type { CoreSettings } from './core-settings.ts';
 import { FlowRunError, type FlowEngine } from './engine.ts';
 import type { FlowStore } from './flow-store.ts';
@@ -28,6 +30,7 @@ export interface CorePluginDeps {
   readonly engine: FlowEngine;
   readonly settings: CoreSettings;
   readonly overlays: OverlayInstanceStore;
+  readonly themes: ThemeStore;
 }
 
 const JS_TYPE: Readonly<Record<Variable['type'], string>> = {
@@ -50,7 +53,7 @@ function invalid(what: string, message: string, input: unknown): ValidationError
 
 /** The built-in plugin behind `coreContract`. */
 export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
-  const { flows, variables, engine, settings, overlays } = deps;
+  const { flows, variables, engine, settings, overlays, themes } = deps;
   const context = (): FlowContext => ({
     catalog: engine.catalog(),
     flows: flows.list().map((stored) => stored.flow),
@@ -93,7 +96,9 @@ export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
       const stopEngine = engine.onChange(listsChanged);
       const stopUpdates = overlays.onUpdate(listsChanged);
       const stopRevokes = overlays.onRevoke(listsChanged);
+      const stopThemes = themes.onChange(listsChanged);
       ctx.onDispose(() => {
+        stopThemes();
         stopVariables();
         stopEngine();
         stopUpdates();
@@ -144,6 +149,17 @@ export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
                 overlay: instance.overlay,
                 config: { ...instance.config },
               })),
+
+          themeOptions: () =>
+            themes.list().map((theme) => ({ value: theme.id, label: theme.name })),
+
+          switchTheme: ({ theme: id }) => {
+            if (themes.get(id) === undefined) {
+              return fail(themeNotFound, { theme: id }, `Unknown stream theme "${id}"`);
+            }
+            themes.setActive(id);
+            return ok({});
+          },
 
           setVariable: ({ variable: id, value }, meta) => {
             const found = writable('setVariable', id, meta);

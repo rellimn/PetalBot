@@ -686,11 +686,22 @@
                     }
                   ],
                   "description": "Null while the plugin is not running or has no bundle for this overlay"
+                },
+                "theme": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Stream theme tokens by name; the overlay host sets them as --theme-<name>"
                 }
               },
               "required": [
                 "config",
-                "bundle"
+                "bundle",
+                "theme"
               ]
             }
           },

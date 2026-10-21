@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Choices, choice } from './choice.ts';
 import { defineContract } from './contract.ts';
 import { Result, defineFailure } from './result.ts';
 
@@ -48,6 +49,11 @@ export const flowNotRunnable = defineFailure({
   reason: 'custom',
   details: z.object({ flow: z.string() }),
 });
+export const themeNotFound = defineFailure({
+  code: 'theme-not-found',
+  reason: 'not-found',
+  details: z.object({ theme: z.string() }),
+});
 export const notAllowed = defineFailure({
   code: 'not-allowed',
   reason: 'forbidden',
@@ -66,7 +72,7 @@ const VariableRef = z.object({ variable: z.string() });
  */
 export const coreContract = defineContract({
   id: 'core',
-  version: '1.0.0',
+  version: '1.1.0',
   events: {
     /** A global variable's value changed (per-viewer values are not announced). */
     variableChanged: {
@@ -116,6 +122,17 @@ export const coreContract = defineContract({
       input: VariableRef,
       output: Result(z.object({ value: CoreVariableValue }), [variableNotFound, notAllowed]),
       expose: { panel: 'mod' },
+    },
+    /** Stream themes, for pickers: the built-in theme first. */
+    themeOptions: { kind: 'query', output: Choices, expose: { panel: 'mod' } },
+    /** Makes a stream theme active for every overlay that follows the active theme. */
+    switchTheme: {
+      input: z.object({ theme: choice('core.themeOptions').describe('Which theme') }),
+      output: Result(z.object({}), [themeNotFound]),
+      flow: {
+        label: 'Switch stream theme',
+        description: 'Makes a stream theme active for every overlay that follows it',
+      },
     },
     /** Browser-only; flows with a "Manually" trigger. The presser is the run's actor. */
     runFlow: {

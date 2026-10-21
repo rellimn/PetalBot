@@ -7,6 +7,7 @@ import {
   ClientGateway,
   type ClientTransport,
   type GatewayOverlays,
+  type GatewayThemes,
   type GatewayPlugins,
 } from '../../src/server/gateway/gateway.ts';
 
@@ -53,6 +54,26 @@ const otherOverlay: ClientIdentity = {
   overlay: 'box',
 };
 
+function fakeThemes(tokens: Record<string, Record<string, string>>) {
+  const listeners = new Set<() => void>();
+  const source: GatewayThemes = {
+    tokensFor: (id) => tokens[id] ?? {},
+    onChange: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+  return {
+    source,
+    set: (id: string, next: Record<string, string>) => {
+      tokens[id] = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
 function fakeOverlays(configs: Record<string, Record<string, unknown>>) {
   const listeners = new Set<(instance: { id: string; config: Record<string, unknown> }) => void>();
   const source: GatewayOverlays = {
@@ -87,6 +108,7 @@ async function setup(
     maxConcurrentRpcs?: number;
     slow?: Promise<void>;
     overlays?: GatewayOverlays;
+    themes?: GatewayThemes;
     bundles?: Record<string, OverlayBundleInfo>;
     logger?: Logger;
   } = {},
@@ -125,6 +147,7 @@ async function setup(
     plugins,
     logger: options.logger ?? createMemoryLogger(),
     ...(options.overlays ? { overlays: options.overlays } : {}),
+    ...(options.themes ? { themes: options.themes } : {}),
     ...(options.maxConcurrentRpcs === undefined
       ? {}
       : { maxConcurrentRpcs: options.maxConcurrentRpcs }),
@@ -179,7 +202,7 @@ describe('ClientGateway', () => {
         overlay: 'box',
         preview: false,
       },
-      overlay: { config: {}, bundle: null },
+      overlay: { config: {}, bundle: null, theme: {} },
     });
     expect(connect({ ...asOverlay, sessionId: 's1' }).transport.messages[0]).toMatchObject({
       identity: { kind: 'overlay', preview: true },
@@ -204,6 +227,31 @@ describe('ClientGateway', () => {
     ]);
     expect(other.transport.ofType('overlay.config')).toEqual([]);
     expect(panel.transport.ofType('overlay.config')).toEqual([]);
+  });
+
+  it('sends the overlay its theme in hello', async () => {
+    const themes = fakeThemes({ i1: { accent: 'gold' } });
+    const { connect } = await setup({ themes: themes.source });
+    expect(connect(asOverlay).transport.messages[0]).toMatchObject({
+      overlay: { theme: { accent: 'gold' } },
+    });
+    expect(connect(asOwner).transport.messages[0]).not.toHaveProperty('overlay');
+  });
+
+  it('pushes overlay.theme when themes change', async () => {
+    const themes = fakeThemes({ i1: { accent: 'gold' }, i2: { accent: 'red' } });
+    const { connect } = await setup({ themes: themes.source });
+    const overlay = connect(asOverlay);
+    const other = connect({ ...asOverlay, instanceId: 'i2' });
+    const panel = connect(asOwner);
+    themes.set('i1', { accent: 'blue' });
+    expect(overlay.transport.ofType('overlay.theme')).toEqual([
+      { type: 'overlay.theme', theme: { accent: 'blue' } },
+    ]);
+    expect(other.transport.ofType('overlay.theme')).toEqual([
+      { type: 'overlay.theme', theme: { accent: 'red' } },
+    ]);
+    expect(panel.transport.ofType('overlay.theme')).toEqual([]);
   });
 
   it('delivers subscribed events that are exposed to the panel', async () => {

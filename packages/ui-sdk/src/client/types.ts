@@ -77,6 +77,8 @@ export interface OverlaySession {
   readonly config: Readonly<Record<string, unknown>>;
   /** Null while the plugin is not running or has no bundle for this overlay. */
   readonly bundle: OverlayBundleInfo | null;
+  /** Stream theme tokens by name (without the `--theme-` prefix); the overlay host applies them. */
+  readonly theme: Readonly<Record<string, string>>;
 }
 
 export type Identity =

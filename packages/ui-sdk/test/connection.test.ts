@@ -319,10 +319,10 @@ describe('PetalConnection', () => {
       overlay: { config: { durationMs: 1 }, bundle },
     });
     expect(connection.status).toBe('open');
-    expect(connection.overlay).toEqual({ config: { durationMs: 1 }, bundle });
+    expect(connection.overlay).toEqual({ config: { durationMs: 1 }, bundle, theme: {} });
 
     socket.receive({ type: 'overlay.config', config: { durationMs: 2 } });
-    expect(connection.overlay).toEqual({ config: { durationMs: 2 }, bundle });
+    expect(connection.overlay).toEqual({ config: { durationMs: 2 }, bundle, theme: {} });
 
     socket.receive({
       type: 'plugin.state',
@@ -343,10 +343,45 @@ describe('PetalConnection', () => {
     expect(changes).toHaveLength(4);
   });
 
+  it('keeps the overlay theme from hello and replaces it on overlay.theme', () => {
+    const { connection, socket } = connect({ url: 'ws://host.test/ws?t=x' });
+    socket.receive({
+      type: 'hello',
+      identity: {
+        kind: 'overlay',
+        instanceId: 'i1',
+        pluginId: 'alerts',
+        overlay: 'box',
+        preview: false,
+      },
+      overlay: { config: {}, bundle: null, theme: { accent: 'gold' } },
+    });
+    expect(connection.overlay?.theme).toEqual({ accent: 'gold' });
+    socket.receive({ type: 'overlay.theme', theme: { accent: 'blue' } });
+    expect(connection.overlay).toEqual({ config: {}, bundle: null, theme: { accent: 'blue' } });
+  });
+
+  it('starts without theme tokens when hello has none', () => {
+    const { connection, socket } = connect({ url: 'ws://host.test/ws?t=x' });
+    socket.receive({
+      type: 'hello',
+      identity: {
+        kind: 'overlay',
+        instanceId: 'i1',
+        pluginId: 'alerts',
+        overlay: 'box',
+        preview: false,
+      },
+      overlay: { config: {}, bundle: null },
+    });
+    expect(connection.overlay?.theme).toEqual({});
+  });
+
   it('ignores overlay messages on panel connections', () => {
     const { connection, socket } = connect();
     socket.hello();
     socket.receive({ type: 'overlay.config', config: { a: 1 } });
+    socket.receive({ type: 'overlay.theme', theme: { a: 'b' } });
     expect(connection.overlay).toBeUndefined();
   });
 

@@ -41,6 +41,12 @@ export interface GatewayOverlays {
   ): () => void;
 }
 
+/** Stream theme tokens of overlay instances (the ThemeStore). */
+export interface GatewayThemes {
+  tokensFor(instanceId: string): Readonly<Record<string, string>>;
+  onChange(listener: () => void): () => void;
+}
+
 /** Where flow run updates come from (the flow engine). */
 export interface GatewayFlows {
   onRun(listener: (run: RunSummary) => void): () => void;
@@ -59,6 +65,7 @@ export interface ClientGatewayOptions {
   readonly logs?: GatewayLogs;
   readonly flows?: GatewayFlows;
   readonly overlays?: GatewayOverlays;
+  readonly themes?: GatewayThemes;
   readonly maxConcurrentRpcs?: number;
   readonly maxBufferedBytes?: number;
 }
@@ -95,6 +102,7 @@ export class ClientGateway {
   /** Event names whose payloads could not be encoded (logged once each). */
   readonly #unencodable = new Set<string>();
   readonly #overlays: GatewayOverlays | undefined;
+  readonly #themes: GatewayThemes | undefined;
   #deliveringLog = false;
 
   constructor(options: ClientGatewayOptions) {
@@ -104,7 +112,15 @@ export class ClientGateway {
     this.#maxBuffered = options.maxBufferedBytes ?? PROTOCOL_LIMITS.maxBufferedBytes;
     this.#plugins = options.plugins;
     this.#overlays = options.overlays;
+    this.#themes = options.themes;
     this.#disposers = [
+      ...(options.themes
+        ? [
+            options.themes.onChange(() => {
+              this.#themesChanged();
+            }),
+          ]
+        : []),
       ...(options.overlays
         ? [
             options.overlays.onUpdate((instance) => {
@@ -405,8 +421,20 @@ export class ClientGateway {
       overlay: {
         config: this.#overlays?.get(identity.instanceId)?.config ?? {},
         bundle: this.#plugins.overlayBundle(identity.pluginId, identity.overlay) ?? null,
+        theme: { ...this.#themes?.tokensFor(identity.instanceId) },
       },
     };
+  }
+
+  #themesChanged(): void {
+    for (const connection of [...this.#connections]) {
+      const { identity } = connection;
+      if (identity.kind !== 'overlay' || !this.#themes) continue;
+      this.#send(connection, {
+        type: 'overlay.theme',
+        theme: { ...this.#themes.tokensFor(identity.instanceId) },
+      });
+    }
   }
 
   #configChanged(instanceId: string, config: Readonly<Record<string, unknown>>): void {

@@ -49,6 +49,11 @@ const sneakyContract = defineContract({
   rpc: {
     relay: { output: z.unknown(), expose: { panel: 'mod' } },
     overlays: { kind: 'query', output: z.unknown(), expose: { panel: 'mod' } },
+    theme: {
+      input: z.object({ theme: z.string() }),
+      output: z.unknown(),
+      expose: { panel: 'mod' },
+    },
   },
 });
 const sneaky = definePlugin(sneakyContract, {
@@ -57,6 +62,7 @@ const sneaky = definePlugin(sneakyContract, {
     rpc: {
       relay: async () => await ctx.call('core.addToVariable', { variable: COUNT_ID, amount: 1 }),
       overlays: async () => await ctx.call('core.overlays'),
+      theme: async ({ theme }) => await ctx.call('core.switchTheme', { theme }),
     },
   }),
 });
@@ -215,6 +221,47 @@ describe('core plugin', () => {
     await expect(call(server, 'core.resetVariable', { variable: HUGS_ID })).rejects.toThrow(
       ValidationError,
     );
+    await server.close();
+  });
+
+  it('switches the active stream theme', async () => {
+    const server = await setup();
+    const { themes } = server.services;
+    const theme = themes.create('Halloween');
+    await expect(call(server, 'sneaky.theme', { theme: theme.id })).resolves.toEqual({ ok: true });
+    expect(themes.activeId()).toBe(theme.id);
+    await server.close();
+  });
+
+  it('fails with theme-not-found for an unknown theme', async () => {
+    const server = await setup();
+    await expect(call(server, 'sneaky.theme', { theme: 'gone' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'theme-not-found', theme: 'gone' },
+    });
+    expect(server.services.themes.activeId()).toBe('petal');
+    await server.close();
+  });
+
+  it('lists themes for pickers, the built-in first', async () => {
+    const server = await setup();
+    const theme = server.services.themes.create('Halloween');
+    await expect(call(server, 'core.themeOptions', undefined, modUser)).resolves.toEqual([
+      { value: 'petal', label: 'Petal' },
+      { value: theme.id, label: 'Halloween' },
+    ]);
+    await server.close();
+  });
+
+  it('announces listsChanged when themes change', async () => {
+    const server = await setup();
+    const events: EventEnvelope[] = [];
+    server.services.kernel.tap((event) => {
+      if (event.name === 'core.listsChanged') events.push(event);
+    });
+    server.services.themes.create('Halloween');
+    await server.services.kernel.idle();
+    expect(events).toHaveLength(1);
     await server.close();
   });
 });

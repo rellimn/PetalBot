@@ -126,12 +126,14 @@ export function createServices(options: ServicesOptions): Services {
       engine: flows.engine,
       settings: flows.settings,
       overlays,
+      themes,
     }),
   );
   const gateway = new ClientGateway({
     kernel,
     plugins: manager,
     overlays,
+    themes,
     logger,
     logs,
     flows: flows.engine,

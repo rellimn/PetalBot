@@ -1,12 +1,13 @@
 {
   "name": "@petalbot/ui-sdk",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
     "./host": "./src/host.ts",
-    "./theme.css": "./src/theme/theme.css"
+    "./theme.css": "./src/theme/theme.css",
+    "./fonts.css": "./src/theme/fonts.css"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

@@ -205,7 +205,11 @@ describe('WebSocket server', () => {
           overlay: 'box',
           preview: true,
         },
-        overlay: { config: { durationMs: 7 }, bundle: null },
+        overlay: {
+          config: { durationMs: 7 },
+          bundle: null,
+          theme: expect.objectContaining({ surface: '#251d29' }) as unknown,
+        },
       });
     });
     expect(await refusal(url)).toBe(401);
