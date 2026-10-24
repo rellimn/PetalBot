@@ -68,6 +68,15 @@ describe('component editor', () => {
     expect(markup().value).toBe('<b>{current} : {target}</b>');
   });
 
+  it('discard also resets a renamed slot name', async () => {
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Slots & modes' }));
+    await type(screen.getByLabelText('Slot 1 name'), 'subs');
+    await userEvent.tab();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Slot 1 name').value).toBe('current');
+  });
+
   it('previews modes by condition, or a forced mode', async () => {
     await open({ ...subGoal, name: 'Sub goal' });
     await waitFor(() => {

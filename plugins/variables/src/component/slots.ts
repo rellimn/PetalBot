@@ -56,6 +56,12 @@ export function renameSlot(body: ComponentBody, id: string, name: string): Compo
   };
 }
 
+/** A slot's value from text (a sample or fixed text): numeric text is a number in a number slot. */
+export function valueOfText(slot: Pick<Slot, 'type'>, text: string): string | number {
+  const number = Number(text);
+  return slot.type === 'number' && text.trim() !== '' && Number.isFinite(number) ? number : text;
+}
+
 /** `--<name>` values of the number slots: the number, or '0' for anything else. */
 export function numberProperties(
   slots: readonly Slot[],

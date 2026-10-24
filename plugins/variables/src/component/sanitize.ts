@@ -35,8 +35,12 @@ const ANIMATABLE = new Set([
   'offset',
   'stop-color',
 ]);
-const URL_ATTRIBUTES = new Set(['href', 'xlink:href', 'src']);
+const URL_ATTRIBUTES = new Set(['href', 'xlink:href', 'src', 'srcset', 'poster', 'background']);
 const SAFE_URL = /^(https:|data:image\/|#)/i;
+
+/** `srcset` lists several URLs; every one must be safe. */
+const safeUrls = (name: string, value: string) =>
+  (name === 'srcset' ? value.split(',') : [value]).every((url) => SAFE_URL.test(url.trim()));
 
 const FORBIDDEN = [
   'script',
@@ -73,7 +77,7 @@ function instanceFor(window: PurifyWindow): Instance {
     if (SMIL.has(tag) && data.attrName === 'attributename') {
       if (!ANIMATABLE.has(data.attrValue.trim().toLowerCase())) badAnimations.add(node);
     }
-    if (URL_ATTRIBUTES.has(data.attrName) && !SAFE_URL.test(data.attrValue.trim())) {
+    if (URL_ATTRIBUTES.has(data.attrName) && !safeUrls(data.attrName, data.attrValue)) {
       data.keepAttr = false;
       dropped.push(`${data.attrName} on <${tag}>`);
     }

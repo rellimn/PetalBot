@@ -68,7 +68,7 @@ allow-list: no `<script>`, `<style>` (use the CSS field), `<iframe>`, `<object>`
 `<form>`, `<a>`, `<link>`, `<meta>`, `<base>` or `<foreignObject>`, no `on...` attributes, and
 only `https:`, `data:image/...` and `#` URLs. SVG animations (`<animate>`, `<set>`) may only
 animate presentation attributes such as `opacity`, `fill` or `transform`. Slot values are always
-inserted as text, and never into `href` or `src`. The editor lists what would be removed. The
+inserted as text, and never into a URL attribute (`href`, `src`, `srcset`, ...). The editor lists what would be removed. The
 overlay page also blocks inline scripts and `eval`. Each display renders inside its own shadow
 root, so a component's CSS can't reach the page or other overlays.
 

@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import type { CoreVariableValue } from '@petalbot/sdk';
 import type { ComponentBody, SlotValues } from './component/schema.ts';
+import { valueOfText } from './component/slots.ts';
 
 export const Binding = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('variable'), variable: z.string() }),
@@ -54,7 +55,7 @@ export function slotValues(
   for (const slot of component.slots) {
     const binding = bindingOf(config, slot.id);
     if (binding?.kind === 'fixed') {
-      values[slot.name] = binding.value;
+      values[slot.name] = valueOfText(slot, binding.value);
       continue;
     }
     const entry = known[binding?.variable ?? config.variable];

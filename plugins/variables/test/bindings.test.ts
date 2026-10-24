@@ -43,6 +43,18 @@ describe('bindings', () => {
     expect(variableIdsOf(named, subGoal)).toEqual(['v1', 'v2']);
   });
 
+  it('gives a number slot bound to fixed numeric text a number', () => {
+    const config = DisplayConfig.parse({
+      variable: 'v1',
+      bindings: { g: { kind: 'fixed', value: ' 10 ' }, h: { kind: 'fixed', value: '10' } },
+    });
+    const values = slotValues(config, subGoal, { v1: { name: 'a', value: 7 } });
+    expect(values.goal).toBe(10);
+    expect(values.hint).toBe('10');
+    const words = { ...config, bindings: { g: { kind: 'fixed', value: 'ten' } } };
+    expect(slotValues(words, subGoal, {}).goal).toBe('ten');
+  });
+
   it('leaves a slot bound to a missing variable unset', () => {
     const config = DisplayConfig.parse({
       variable: 'v1',

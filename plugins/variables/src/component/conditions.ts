@@ -67,8 +67,8 @@ export function evaluateCheck(check: Check, slots: readonly Slot[], values: Slot
 }
 
 /**
- * The mode that applies: a held mode the component has, else the first mode (in order) whose
- * checks all hold, else the default mode.
+ * The mode that applies: a held mode the component has (names match without case), else the
+ * first mode (in order) whose checks all hold, else the default mode.
  */
 export function activeMode(
   component: ComponentBody,
@@ -76,7 +76,8 @@ export function activeMode(
   held: string | null,
 ): string {
   const { modes, slots } = component;
-  const heldMode = held === null ? undefined : modes.find((mode) => mode.name === held);
+  const wanted = held?.toLowerCase();
+  const heldMode = modes.find((mode) => mode.name.toLowerCase() === wanted);
   if (heldMode !== undefined) return heldMode.name;
   const matching = modes.find(
     (mode) =>

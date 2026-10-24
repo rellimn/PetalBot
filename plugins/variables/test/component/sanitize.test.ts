@@ -48,6 +48,14 @@ describe('sanitizeMarkup', () => {
     expect(result.removed).toContain('onerror');
   });
 
+  it('checks every URL attribute, not only href and src', () => {
+    const result = html(
+      '<img srcset="http://x.example/a.png 1x"><video poster="http://x.example/p.png"></video>' +
+        '<table background="http://x.example/b.png"></table>',
+    );
+    expect(result.html).not.toContain('http://');
+  });
+
   it('keeps data:image sources and refuses other data URLs', () => {
     expect(html('<img src="data:image/png;base64,AAA">').html).toContain(
       'src="data:image/png;base64,AAA"',

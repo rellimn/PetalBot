@@ -54,6 +54,13 @@ function SlotRow({
 }) {
   const [name, setName] = useState(slot.name);
   const [error, setError] = useState<string | undefined>(undefined);
+  // Discard or a rename elsewhere changes the slot: the field follows.
+  const [known, setKnown] = useState(slot.name);
+  if (slot.name !== known) {
+    setKnown(slot.name);
+    setName(slot.name);
+    setError(undefined);
+  }
   const label = `Slot ${String(position + 1)}`;
   const commit = () => {
     if (name === slot.name) return;

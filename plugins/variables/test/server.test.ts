@@ -248,6 +248,34 @@ describe('overlay modes', () => {
     await harness.stop();
   });
 
+  it('show and hide keep a timed hold running', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const harness = await start();
+    await withGoal(harness);
+    await harness.call('variables.switchMode', { instance: 'o1', mode: 'hype', seconds: 5 });
+    await harness.call('variables.showOverlay', { instance: 'o1' });
+    await harness.call('variables.hideOverlay', { instance: 'o1' });
+    await vi.advanceTimersByTimeAsync(5500);
+    await expect(harness.call('variables.overlayState', { instance: 'o1' })).resolves.toEqual({
+      shown: false,
+      mode: null,
+    });
+    await harness.stop();
+  });
+
+  it("matches mode names without case and holds the component's spelling", async () => {
+    const harness = await start();
+    await withGoal(harness);
+    await expect(
+      harness.call('variables.switchMode', { instance: 'o1', mode: 'HYPE' }),
+    ).resolves.toEqual({ ok: true, mode: 'hype' });
+    await expect(harness.call('variables.overlayState', { instance: 'o1' })).resolves.toEqual({
+      shown: false,
+      mode: 'hype',
+    });
+    await harness.stop();
+  });
+
   it('a held mode the component lost counts as automatic', async () => {
     const harness = await start();
     const ref = await withGoal(harness);

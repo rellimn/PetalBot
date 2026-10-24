@@ -51,6 +51,15 @@ describe('ComponentView', () => {
     expect(view.root.hasAttribute('data-changed')).toBe(false);
   });
 
+  it('never fills srcset, poster or background from a slot', () => {
+    const { view, shadow } = mount(
+      '<img srcset="https://{hint} 1x"><video poster="https://{hint}"></video>',
+    );
+    view.setValues({ hint: 'evil.example/a.png' });
+    expect(shadow.querySelector('img')?.getAttribute('srcset') ?? '').not.toContain('evil');
+    expect(shadow.querySelector('video')?.getAttribute('poster') ?? '').not.toContain('evil');
+  });
+
   it('never fills href or src from a slot', () => {
     const { view, shadow } = mount('<img class="a" src="{hint}"><svg><image href="{hint}"/></svg>');
     view.setValues({ hint: 'https://example.com/a.png' });

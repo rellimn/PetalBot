@@ -104,10 +104,14 @@ export default definePlugin(variablesContract, {
         `There are ${String(MAX_COMPONENTS)} components already. Delete one first.`,
       );
 
-    /** Changes one instance and answers the mode that applies now. */
+    /**
+     * Changes one instance and answers the mode that applies now. Only a change of the hold
+     * (`holdChanged`) ends a running hold timer; showing and hiding leave it running.
+     */
     const change = async (
       instance: string,
       next: (current: OverlayState) => OverlayState,
+      holdChanged: boolean,
       seconds?: number,
     ) => {
       const found = (await displays()).find((candidate) => candidate.id === instance);
@@ -117,18 +121,20 @@ export default definePlugin(variablesContract, {
       const config = configOf(found.config);
       const component = await componentOf(config?.component ?? '');
       const current = state.get(instance) ?? {};
-      current.stop?.();
       const wanted = next(current);
-      // A mode the component lacks (also one held from before it was removed) is automatic.
-      const held =
-        wanted.held !== undefined && component.modes.some((mode) => mode.name === wanted.held)
-          ? wanted.held
-          : undefined;
+      // A mode the component lacks (also one held from before it was removed) is automatic;
+      // names match without case and hold the component's own spelling.
+      const held = component.modes.find(
+        (mode) => mode.name.toLowerCase() === wanted.held?.toLowerCase(),
+      )?.name;
       const shown = wanted.shown ?? config?.startsShown ?? false;
-      const stop =
-        held !== undefined && seconds !== undefined
+      const keepTimer = !holdChanged && held !== undefined && held === current.held;
+      if (!keepTimer) current.stop?.();
+      const stop = keepTimer
+        ? current.stop
+        : held !== undefined && seconds !== undefined
           ? ctx.schedule.after(seconds * 1000, () => {
-              void change(instance, (latest) => ({ shown: latest.shown ?? shown }));
+              void change(instance, (latest) => ({ shown: latest.shown ?? shown }), true);
             })
           : undefined;
       state.set(instance, {
@@ -283,10 +289,11 @@ export default definePlugin(variablesContract, {
           return flowChoices(flows, permissions.modsMayEdit, role);
         },
 
-        showOverlay: ({ instance }) => change(instance, (current) => ({ ...current, shown: true })),
+        showOverlay: ({ instance }) =>
+          change(instance, (current) => ({ ...current, shown: true }), false),
 
         hideOverlay: ({ instance }) =>
-          change(instance, (current) => ({ ...current, shown: false })),
+          change(instance, (current) => ({ ...current, shown: false }), false),
 
         switchMode: ({ instance, mode, seconds }) =>
           change(
@@ -295,6 +302,7 @@ export default definePlugin(variablesContract, {
               mode.toLowerCase() === AUTOMATIC
                 ? { ...(current.shown === undefined ? {} : { shown: current.shown }) }
                 : { ...current, held: mode },
+            true,
             seconds,
           ),
       },

@@ -20,7 +20,7 @@ type Binding =
   | { readonly element: Element; readonly name: string; readonly template: Template };
 
 /** Slot values never become URLs. */
-const NOT_BOUND = new Set(['href', 'src', 'xlink:href']);
+const NOT_BOUND = new Set(['href', 'src', 'xlink:href', 'srcset', 'poster', 'background']);
 
 function templateOf(text: string): Template | undefined {
   if (!text.includes('{') && !text.includes('}')) return undefined;

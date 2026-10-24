@@ -9,6 +9,7 @@ import { api } from '../client.ts';
 import {
   ComponentFrame,
   activeMode,
+  valueOfText,
   type ComponentBody,
   type SlotValues,
 } from '../component/index.ts';
@@ -21,16 +22,10 @@ const BACKGROUNDS = [
   { value: 'light', label: 'Light' },
 ];
 
-/** Number slots as numbers when the sample is one; everything else as text. */
+/** The samples as the overlay would get them as fixed text. */
 function sampleValues(draft: ComponentBody): SlotValues {
   const values: Record<string, string | number> = {};
-  for (const slot of draft.slots) {
-    const number = Number(slot.sample);
-    values[slot.name] =
-      slot.type === 'number' && slot.sample.trim() !== '' && !Number.isNaN(number)
-        ? number
-        : slot.sample;
-  }
+  for (const slot of draft.slots) values[slot.name] = valueOfText(slot, slot.sample);
   return values;
 }
 

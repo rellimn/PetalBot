@@ -24,6 +24,7 @@ describe('mode conditions', () => {
   it('a held mode wins, unknown held names count as automatic', () => {
     expect(activeMode(subGoal, { current: 10, goal: 10 }, 'hype')).toBe('hype');
     expect(activeMode(subGoal, { current: 10, goal: 10 }, 'gone')).toBe('reached');
+    expect(activeMode(subGoal, { current: 10, goal: 10 }, 'HYPE')).toBe('hype');
   });
 
   it('compares fixed values and texts like flows', () => {
