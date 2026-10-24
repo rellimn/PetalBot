@@ -123,13 +123,11 @@ function SlotRow({
 
 function CheckRow({
   check,
-  label,
   slots,
   onChange,
   onRemove,
 }: {
   readonly check: Check;
-  readonly label: string;
   readonly slots: readonly Slot[];
   readonly onChange: (next: Check) => void;
   readonly onRemove: () => void;
@@ -142,7 +140,7 @@ function CheckRow({
   const side = right !== undefined && 'slot' in right ? 'slot' : 'value';
   return (
     <div className={styles.pair}>
-      <Field label={`${label} slot`}>
+      <Field label={`Slot`}>
         <Select
           options={slotOptions}
           value={check.slot}
@@ -151,7 +149,7 @@ function CheckRow({
           }}
         />
       </Field>
-      <Field label={`${label} comparison`}>
+      <Field label={`Comparison`}>
         <Select
           options={OPERATOR_OPTIONS}
           value={check.op}
@@ -167,7 +165,7 @@ function CheckRow({
       </Field>
       {check.op === 'isSet' ? null : (
         <>
-          <Field label={`${label} compared with`}>
+          <Field label={`Compared with`}>
             <Select
               options={[
                 { value: 'slot', label: 'a slot' },
@@ -186,7 +184,7 @@ function CheckRow({
             />
           </Field>
           {right !== undefined && 'slot' in right ? (
-            <Field label={`${label} other slot`}>
+            <Field label={`Other slot`}>
               <Select
                 options={slotOptions}
                 value={right.slot}
@@ -196,7 +194,7 @@ function CheckRow({
               />
             </Field>
           ) : (
-            <Field label={`${label} value`}>
+            <Field label={`Value`}>
               <Input
                 value={right?.value ?? ''}
                 maxLength={LIMITS.value}
@@ -228,7 +226,6 @@ function ModeRow({
   readonly draft: ComponentBody;
   readonly onChange: (next: ComponentBody) => void;
 }) {
-  const label = `Mode ${String(position + 1)}`;
   const setModes = (modes: readonly Mode[], defaultMode = draft.defaultMode) => {
     onChange({ ...draft, modes: [...modes], defaultMode });
   };
@@ -250,8 +247,8 @@ function ModeRow({
   const firstSlot = draft.slots[0]?.id;
   return (
     <fieldset className={styles.look}>
-      <legend>{mode.name === '' ? label : mode.name}</legend>
-      <Field label={`${label} name`}>
+      <legend>{mode.name === '' ? `Mode ${String(position + 1)}` : mode.name}</legend>
+      <Field label={`Name`}>
         <Input
           value={mode.name}
           maxLength={30}
@@ -269,7 +266,6 @@ function ModeRow({
           <CheckRow
             key={index}
             check={check}
-            label={`${label} condition ${String(index + 1)}`}
             slots={draft.slots}
             onChange={(next) => {
               replace({ ...mode, when: mode.when.map((c, i) => (i === index ? next : c)) });

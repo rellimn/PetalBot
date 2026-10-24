@@ -27,6 +27,7 @@
 .actions {
   display: flex;
   gap: var(--pb-space-2);
+  align-self: end;
 }
 
 .widget {
