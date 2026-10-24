@@ -203,7 +203,9 @@ describe('core plugin', () => {
     const a = overlays.create('sneaky', 'box', 'Main', { size: 1 }).instance;
     const b = overlays.create('sneaky', 'box', 'Side', {}).instance;
     overlays.create('other', 'box', 'Theirs', {});
-    await expect(call(server, 'sneaky.overlays', undefined)).resolves.toEqual([
+    // Ids made in the same millisecond sort either way: compare without order.
+    const listed = (await call(server, 'sneaky.overlays', undefined)) as { name: string }[];
+    expect([...listed].sort((x, y) => x.name.localeCompare(y.name))).toEqual([
       { id: a.id, name: 'Main', overlay: 'box', config: { size: 1 } },
       { id: b.id, name: 'Side', overlay: 'box', config: {} },
     ]);
