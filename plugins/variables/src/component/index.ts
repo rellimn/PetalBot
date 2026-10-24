@@ -6,3 +6,6 @@
 export * from './schema.ts';
 export * from './conditions.ts';
 export * from './slots.ts';
+export * from './sanitize.ts';
+export * from './renderer.ts';
+export * from './ComponentFrame.tsx';
