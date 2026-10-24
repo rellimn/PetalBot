@@ -514,6 +514,8 @@ expect(await screen.findByText('3')).toBeTruthy();
   ESLint enforces it.
 - **A reload resets UI state.** Each rebuild remounts the plugin's components and stores.
 - **Overlay bundles are public.** Anyone with the URL path can download them.
+- **Overlay pages block inline scripts and `eval`.** Their CSP allows only scripts from the
+  bundles, so inline handlers, `javascript:` URLs and `new Function` fail outside `pnpm dev`.
 - **No Tailwind: use ui-sdk components, CSS Modules and `--pb-*` tokens** (`--theme-*` in
   overlays). Class names from a runtime-loaded bundle are missing from the panel's CSS.
 - **Settings need defaults.** A fresh install starts without stored settings.

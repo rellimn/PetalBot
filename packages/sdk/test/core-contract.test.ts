@@ -7,7 +7,8 @@ describe('coreContract', () => {
       checkContract(coreContract);
     }).not.toThrow();
     expect(coreContract.id).toBe('core');
-    expect(coreContract.version).toBe('1.1.0');
+    expect(coreContract.version).toBe('1.2.0');
+    expect(coreContract.rpc.themeTokens.expose).toEqual({ panel: 'mod' });
     expect(coreContract.rpc.setVariable.expose).toEqual({ panel: 'mod' });
     expect(coreContract.rpc.variableValues.expose).toEqual({ panel: 'mod', overlay: true });
     expect('expose' in coreContract.rpc.overlays).toBe(false);

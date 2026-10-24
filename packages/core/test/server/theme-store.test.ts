@@ -107,6 +107,17 @@ describe('ThemeStore', () => {
     expect(store.tokensFor('i1').surface).toBe('#251d29');
   });
 
+  it("answers a theme's tokens, the active theme's for a missing or unknown id", () => {
+    const { store } = setup();
+    const theme = store.create('Halloween');
+    store.update(theme.id, { values: { accent: 'orange' } });
+    expect(store.tokensOf(theme.id).accent).toBe('orange');
+    expect(store.tokensOf()).toEqual(store.get('petal')?.values);
+    store.setActive(theme.id);
+    expect(store.tokensOf()).toEqual(store.tokensOf(theme.id));
+    expect(store.tokensOf('gone')).toEqual(store.tokensOf(theme.id));
+  });
+
   it('gives every theme a new own token with its starting value', () => {
     const { store } = setup();
     const a = store.create('A');

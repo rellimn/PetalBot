@@ -253,6 +253,21 @@ describe('core plugin', () => {
     await server.close();
   });
 
+  it("answers a theme's tokens, the active theme's for a missing or unknown id", async () => {
+    const server = await setup();
+    const { themes } = server.services;
+    const theme = themes.create('Halloween');
+    const petal = await call(server, 'core.themeTokens', {}, modUser);
+    expect(petal).toEqual(themes.get('petal')?.values);
+    await expect(call(server, 'core.themeTokens', { theme: theme.id }, modUser)).resolves.toEqual(
+      theme.values,
+    );
+    await expect(call(server, 'core.themeTokens', { theme: 'gone' }, modUser)).resolves.toEqual(
+      petal,
+    );
+    await server.close();
+  });
+
   it('announces listsChanged when themes change', async () => {
     const server = await setup();
     const events: EventEnvelope[] = [];

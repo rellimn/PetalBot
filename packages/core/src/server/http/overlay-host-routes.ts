@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { OpenAPIHono } from '@hono/zod-openapi';
 import type { AppDeps } from '../deps.ts';
 import { ApiError } from '../errors.ts';
@@ -6,6 +7,19 @@ import type { AppEnv } from './middleware.ts';
 
 const NAME = /^[a-z][a-z0-9-]*$/;
 const IMMUTABLE = 'public, max-age=31536000, immutable';
+const IMPORT_MAP = /<script type="importmap">([\s\S]*?)<\/script>/;
+
+/**
+ * The overlay page's CSP: scripts only from this origin, plus the inline import map by its hash
+ * (no 'unsafe-inline', no eval), so markup that reaches an overlay can't run code. Only the
+ * panel's preview may frame the page.
+ */
+export function overlayPageCsp(indexHtml: string): string {
+  const map = IMPORT_MAP.exec(indexHtml)?.[1];
+  const hash =
+    map === undefined ? '' : ` 'sha256-${createHash('sha256').update(map).digest('base64')}'`;
+  return `script-src 'self'${hash}; object-src 'none'; base-uri 'none'; frame-ancestors 'self'`;
+}
 
 /**
  * The built overlay host (not in openapi.json):
@@ -51,7 +65,7 @@ export function registerOverlayHostRoutes(app: OpenAPIHono<AppEnv>, deps: AppDep
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'no-cache',
         // OBS loads it directly; only the panel's preview may frame it.
-        'content-security-policy': "frame-ancestors 'self'",
+        'content-security-policy': overlayPageCsp(new TextDecoder().decode(index)),
         // The URL carries the token: never send it on.
         'referrer-policy': 'no-referrer',
         'x-content-type-options': 'nosniff',

@@ -1,13 +1,17 @@
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createTestServer } from './helpers.ts';
 
-async function builtHost(): Promise<string> {
+const MAP = '{"imports":{"react":"/overlay/_/assets/react.js"}}';
+const HOST_PAGE = `<!doctype html><title>PetalBot overlay</title><script type="importmap">${MAP}</script>`;
+
+async function builtHost(page = HOST_PAGE): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'petalbot-overlay-host-'));
   await mkdir(join(dir, 'assets'));
-  await writeFile(join(dir, 'index.html'), '<!doctype html><title>PetalBot overlay</title>');
+  await writeFile(join(dir, 'index.html'), page);
   await writeFile(join(dir, 'assets', 'host-1.js'), 'console.log(1)');
   await writeFile(join(dir, 'favicon.svg'), '<svg/>');
   return dir;
@@ -24,11 +28,25 @@ describe('serving the overlay host', () => {
       expect(response.status, path).toBe(200);
       expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
       expect(response.headers.get('cache-control')).toBe('no-cache');
-      expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'self'");
+      const hash = createHash('sha256').update(MAP).digest('base64');
+      expect(response.headers.get('content-security-policy')).toBe(
+        `script-src 'self' 'sha256-${hash}'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'`,
+      );
       expect(response.headers.get('referrer-policy')).toBe('no-referrer');
       expect(response.headers.get('x-frame-options')).toBeNull();
       expect(await response.text()).toContain('<title>PetalBot overlay</title>');
     }
+    await server.close();
+  });
+
+  it('omits the hash when the page has no import map', async () => {
+    const server = await createTestServer({
+      config: { overlayDir: await builtHost('<!doctype html><title>PetalBot overlay</title>') },
+    });
+    const response = await server.request('/overlay/alerts/box/x?preview', { as: 'anonymous' });
+    expect(response.headers.get('content-security-policy')).toBe(
+      "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'",
+    );
     await server.close();
   });
 

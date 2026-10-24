@@ -153,6 +153,8 @@ export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
           themeOptions: () =>
             themes.list().map((theme) => ({ value: theme.id, label: theme.name })),
 
+          themeTokens: ({ theme }) => themes.tokensOf(theme),
+
           switchTheme: ({ theme: id }) => {
             if (themes.get(id) === undefined) {
               return fail(themeNotFound, { theme: id }, `Unknown stream theme "${id}"`);

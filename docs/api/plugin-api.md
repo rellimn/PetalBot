@@ -47,6 +47,8 @@ overlay declaration) and `"core": "^1.0.0"` in the manifest. It is always runnin
 | `core.variables`, `core.manualFlows`, `core.permissions` | plugins, and the panel (mods)                  |
 | `core.variableValues({ ids })`                      | plugins, the panel and overlays (global variables) |
 | `core.overlays`                                     | plugins: their own overlay instances               |
+| `core.themeOptions`, `core.themeTokens({ theme? })` | plugins, and the panel (mods): stream themes for pickers, and one theme's tokens (names without `--theme-`; the active theme when missing or unknown) for previews |
+| `core.switchTheme({ theme })`                       | plugins and flows                                  |
 | `core.setVariable`, `core.addToVariable`, `core.resetVariable`, `core.runFlow` | **the panel only**: a user's own click |
 | events `core.variableChanged`, `core.listsChanged`  | plugins and the panel (`variableChanged` also overlays) |
 
@@ -397,6 +399,13 @@ export default defineOverlay(alertsContract, 'box', { component: AlertBox });
   settings afterwards.
 - **Public bundle:** overlay bundles are served without login (OBS has no session); do not put
   secrets into overlay code. Data comes only through the declared events and RPCs.
+
+### Overlay page security
+
+Overlay pages (outside `pnpm dev`) send `script-src 'self'` plus the hash of the host's import
+map, with no `'unsafe-inline'` and no `'unsafe-eval'`. Overlay code runs from its bundle as
+usual, but inline `<script>`, inline event handlers (`onclick="..."`), `javascript:` URLs,
+`eval` and `new Function` are blocked. Render user-supplied markup as data, never as code.
 
 ## Data that reaches the browser
 

@@ -277,6 +277,13 @@ export class ThemeStore {
       .map((row) => row.instance_id);
   }
 
+  /** A theme's tokens; the active theme's when `themeId` is missing or unknown. */
+  tokensOf(themeId?: string): Record<string, string> {
+    const theme =
+      (themeId === undefined ? undefined : this.get(themeId)) ?? this.#require(this.activeId());
+    return { ...theme.values };
+  }
+
   /** The instance's tokens: its theme (pinned, else active; a gone pin: active) plus overrides. */
   tokensFor(instanceId: string): Record<string, string> {
     const setting = this.instance(instanceId);
