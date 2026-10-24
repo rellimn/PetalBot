@@ -1,6 +1,6 @@
 {
   "name": "@petalbot-plugin/variables",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -16,7 +16,7 @@
     "apiVersion": 3,
     "defaultEnabled": true,
     "dependencies": {
-      "core": "^1.0.0"
+      "core": "^1.2.0"
     }
   },
   "dependencies": {

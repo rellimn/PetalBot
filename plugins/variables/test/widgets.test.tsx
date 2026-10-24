@@ -141,7 +141,7 @@ describe('Variable widget', () => {
       expect(server.calls('variables.overlayState')).toHaveLength(1);
     });
     act(() => {
-      server.answer('variables.overlayState', { shown: false, look: null });
+      server.answer('variables.overlayState', { shown: false, mode: null });
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Show overlay' }));
     expect(server.calls('variables.showOverlay').at(-1)).toMatchObject({
@@ -149,7 +149,7 @@ describe('Variable widget', () => {
     });
     act(() => {
       server.answer('variables.showOverlay', { ok: true });
-      server.emit('variables.overlayChanged', { instance: 'o1', shown: true, look: null });
+      server.emit('variables.overlayChanged', { instance: 'o1', shown: true, mode: null });
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Hide overlay' }));
     expect(server.calls('variables.hideOverlay').at(-1)).toMatchObject({

@@ -23,12 +23,15 @@ export const api = createPluginClient(variablesContract, {
             : data,
       },
     },
-    'variables.styles': { refreshOn: ['variables.stylesChanged', 'core.listsChanged'] },
+    'core.themeOptions': { refreshOn: ['core.listsChanged'] },
+    'core.themeTokens': { refreshOn: ['core.listsChanged'] },
+    'variables.components': { refreshOn: ['variables.componentsChanged', 'core.listsChanged'] },
+    'variables.component': { refreshOn: ['variables.componentsChanged'] },
     'variables.overlayState': {
       update: {
         'variables.overlayChanged': (data, event, input) =>
           event.payload.instance === input.instance
-            ? { shown: event.payload.shown, look: event.payload.look }
+            ? { shown: event.payload.shown, mode: event.payload.mode }
             : data,
       },
     },
@@ -41,11 +44,12 @@ export const api = createPluginClient(variablesContract, {
     'core.runFlow': { invalidates: [] },
     'variables.showOverlay': { invalidates: [] },
     'variables.hideOverlay': { invalidates: [] },
-    // stylesChanged refreshes the styles list.
-    'variables.createStyle': { invalidates: [] },
-    'variables.updateStyle': { invalidates: [] },
-    'variables.renameStyle': { invalidates: [] },
-    'variables.deleteStyle': { invalidates: [] },
+    // componentsChanged refreshes the components.
+    'variables.createComponent': { invalidates: [] },
+    'variables.importComponent': { invalidates: [] },
+    'variables.updateComponent': { invalidates: [] },
+    'variables.renameComponent': { invalidates: [] },
+    'variables.deleteComponent': { invalidates: [] },
   },
   failures: {
     'not-allowed': () => "The owner hasn't allowed mods to change this",
@@ -53,9 +57,10 @@ export const api = createPluginClient(variablesContract, {
     'flow-not-found': () => 'This flow no longer exists.',
     'flow-not-runnable': (failure) => failure.message,
     'overlay-not-found': () => 'This overlay no longer exists.',
-    'style-not-found': () => 'This style no longer exists.',
-    'style-name-taken': () => 'A style with this name exists.',
-    'style-in-use': (failure) => failure.message,
-    'too-many-styles': (failure) => failure.message,
+    'component-not-found': () => 'This component no longer exists.',
+    'component-name-taken': () => 'A component with this name exists.',
+    'component-in-use': (failure) => failure.message,
+    'too-many-components': (failure) => failure.message,
+    'builtin-read-only': () => "Built-in components can't be changed. Make a copy to edit.",
   },
 });

@@ -1,6 +1,7 @@
 /**
- * The variables plugin: shows the core's variables on stream (the Variable display overlay) and on
- * the dashboard (Variable and Run flow widgets), and gives flows steps to show and hide overlays.
+ * The variables plugin: shows the core's variables on stream (the Variable display overlay, drawn
+ * by a component) and on the dashboard (Variable and Run flow widgets), and gives flows steps to
+ * show, hide and switch the mode of display overlays.
  *
  * It never changes variables on its own: the widgets call the core's browser-only RPCs directly,
  * and the core checks who pressed (see `coreContract`).
@@ -14,173 +15,139 @@ import {
   defineContract,
   defineFailure,
 } from '@petalbot/sdk';
+import {
+  ComponentFields,
+  ComponentName,
+  SavedComponent,
+  refineComponent,
+} from './component/schema.ts';
 
 export const overlayNotFound = defineFailure({
   code: 'overlay-not-found',
   reason: 'not-found',
   details: z.object({ instance: z.string() }),
 });
-export const styleNotFound = defineFailure({
-  code: 'style-not-found',
+export const componentNotFound = defineFailure({
+  code: 'component-not-found',
   reason: 'not-found',
-  details: z.object({ style: z.string() }),
+  details: z.object({ component: z.string() }),
 });
-export const styleNameTaken = defineFailure({
-  code: 'style-name-taken',
+export const componentNameTaken = defineFailure({
+  code: 'component-name-taken',
   reason: 'custom',
   details: z.object({ name: z.string() }),
 });
-export const tooManyStyles = defineFailure({
-  code: 'too-many-styles',
+export const tooManyComponents = defineFailure({
+  code: 'too-many-components',
   reason: 'custom',
   details: z.object({}),
 });
 /** The message names the overlays that use it. */
-export const styleInUse = defineFailure({
-  code: 'style-in-use',
+export const componentInUse = defineFailure({
+  code: 'component-in-use',
   reason: 'custom',
-  details: z.object({ style: z.string(), overlays: z.array(z.string()) }),
+  details: z.object({ component: z.string(), overlays: z.array(z.string()) }),
+});
+export const builtinReadOnly = defineFailure({
+  code: 'builtin-read-only',
+  reason: 'custom',
+  details: z.object({}),
 });
 
-const LookName = z.string().trim().min(1).max(30);
+/** A built-in component (`builtin:counter`) or a saved one (`component:<id>`). */
+export const ComponentRef = z.string().regex(/^(builtin:[a-z0-9-]+|component:[A-Za-z0-9-]+)$/);
 
-/**
- * One way the display can look; flows switch between them by name. Empty fields set no inline
- * style: the overlay host's theme, the Size choice and the look's CSS apply.
- */
-export const Look = z.object({
-  name: LookName,
-  /** CSS font-family; empty = the theme's. */
-  font: z.string().max(100).default(''),
-  /** Font size in px; null = from the Size choice. */
-  size: z.number().int().min(8).max(400).nullable().default(null),
-  /** CSS color of the text; empty = the theme's. */
-  color: z.string().max(40).default(''),
-  /** CSS color behind the text; empty = the theme's (or the look's CSS). */
-  backdrop: z.string().max(40).default(''),
-  /** Corner radius of the backdrop in px; null = the theme's. */
-  radius: z.number().int().min(0).max(200).nullable().default(null),
-  /** Backdrop image URL; empty = none. */
-  image: z.union([z.url(), z.literal('')]).default(''),
-  /** Extra CSS, active while this look is. */
-  css: z.string().max(20_000).default(''),
-});
-export type Look = z.output<typeof Look>;
-export type LookInput = z.input<typeof Look>;
-
-export const Looks = z
-  .array(Look)
-  .min(1)
-  .max(10)
-  .refine((looks) => new Set(looks.map((look) => look.name)).size === looks.length, {
-    message: 'Each look needs its own name',
+export const MAX_COMPONENTS = 50;
+/** Saved components by id. */
+export const SavedComponents = z
+  .record(z.string(), SavedComponent)
+  .refine((components) => Object.keys(components).length <= MAX_COMPONENTS, {
+    message: `At most ${String(MAX_COMPONENTS)} components`,
   });
-
-/** A set of named looks with a default look; overlays share whole styles. */
-export const Style = z.object({ looks: Looks, defaultLook: LookName });
-export type Style = z.output<typeof Style>;
-
-export const StyleName = z.string().trim().min(1).max(40);
-
-/** Which style an overlay uses: a built-in preset, a saved style, or its own looks. */
-export const StyleRef = z.string().regex(/^(custom|preset:[a-z0-9-]+|style:[A-Za-z0-9-]+)$/);
-
-/** A style saved to share between overlays. */
-export const SavedStyle = z.object({ name: StyleName, looks: Looks, defaultLook: LookName });
-export type SavedStyle = z.output<typeof SavedStyle>;
-
-export const MAX_STYLES = 50;
-/** Saved styles by id. */
-export const SavedStyles = z
-  .record(z.string(), SavedStyle)
-  .refine((styles) => Object.keys(styles).length <= MAX_STYLES, {
-    message: `At most ${String(MAX_STYLES)} styles`,
-  });
-
-export const DisplaySize = z.enum(['small', 'medium', 'large']);
 
 export const DisplayConfig = z.object({
   variable: choice('variables.variableOptions').describe('The variable to show'),
-  /** Shown before the value; empty = the variable's name. */
-  label: z.string().max(40).default(''),
-  size: DisplaySize.default('medium'),
+  component: ComponentRef.default('builtin:counter'),
+  /** By slot id; each entry is a `Binding` (bindings.ts), parsed when used. */
+  bindings: z.record(z.string(), z.unknown()).default({}),
   startsShown: z.boolean().default(false),
-  style: StyleRef.default('preset:counter'),
-  /** Replaces label and value: a template over variables, stored with ids (`{vars.#<id>}`). */
-  template: z.string().max(500).default(''),
-  /** The overlay's own looks, used when `style` is `custom`. */
-  looks: Looks.prefault([{ name: 'Normal' }]),
-  /** The look shown unless a flow switches it; falls back to the first look. */
-  defaultLook: LookName.default('Normal'),
 });
 export type DisplayConfig = z.output<typeof DisplayConfig>;
 
 const OverlayRef = { instance: choice('variables.overlayOptions').describe('Which overlay') };
-/** `look`: the look the overlay is in now (a look its style lacks falls back to the default). */
-const OverlayStepResult = Result(z.object({ look: z.string() }), [overlayNotFound]);
-const StyleId = z.object({ id: z.string() });
+/** `mode`: the mode the overlay is in now. */
+const OverlayStepResult = Result(z.object({ mode: z.string() }), [overlayNotFound]);
+const RefInput = z.object({ ref: ComponentRef });
 
 export const variablesContract = defineContract({
   id: 'variables',
   // Must equal the package.json version.
-  version: '2.0.1',
+  version: '3.0.0',
 
   events: {
-    /** A flow or a widget showed, hid or restyled an overlay instance. */
+    /** A flow or a widget showed, hid or held a mode of an overlay; `mode` is the held mode. */
     overlayChanged: {
-      schema: z.object({ instance: z.string(), shown: z.boolean(), look: z.string().nullable() }),
+      schema: z.object({ instance: z.string(), shown: z.boolean(), mode: z.string().nullable() }),
       expose: ['panel', 'overlay'],
     },
-    /** A saved style was created, changed, renamed or deleted. */
-    stylesChanged: { schema: z.object({}), expose: ['panel', 'overlay'] },
+    /** A component was created, changed, renamed or deleted. */
+    componentsChanged: { schema: z.object({}), expose: ['panel', 'overlay'] },
   },
 
   rpc: {
-    /** As configured until a flow or widget changes it; a null look = the default look. */
+    /** As configured until a flow or widget changes it; `mode` is the held mode (null: none). */
     overlayState: {
       kind: 'query',
       input: z.object({ instance: z.string() }),
-      output: z.object({ shown: z.boolean().nullable(), look: z.string().nullable() }),
+      output: z.object({ shown: z.boolean().nullable(), mode: z.string().nullable() }),
       expose: { panel: 'mod', overlay: true },
     },
-    /** The looks of a preset or saved style (a missing one: the Counter preset); null for custom. */
-    style: {
+    /** A built-in or saved component; a missing one answers the Counter. */
+    component: {
       kind: 'query',
-      input: z.object({ ref: StyleRef }),
-      output: Style.nullable(),
+      input: RefInput,
+      output: SavedComponent,
       expose: { panel: 'owner', overlay: true },
     },
-    /** Saved styles by name, with the overlays that use them. */
-    styles: {
+    /** Built-ins first, then saved components by name, with the overlays that use them. */
+    components: {
       kind: 'query',
       output: z.array(
-        SavedStyle.extend({
-          id: z.string(),
+        ComponentFields.extend({
+          name: ComponentName,
+          ref: z.string(),
+          builtin: z.boolean(),
           usedBy: z.array(z.object({ id: z.string(), name: z.string() })),
         }),
       ),
       expose: { panel: 'owner' },
     },
-    createStyle: {
-      input: SavedStyle,
-      output: Result(StyleId, [styleNameTaken, tooManyStyles]),
+    createComponent: {
+      input: SavedComponent,
+      output: Result(z.object({ ref: z.string() }), [componentNameTaken, tooManyComponents]),
       expose: { panel: 'owner' },
     },
-    /** Changes a saved style's looks for every overlay that uses it. */
-    updateStyle: {
-      input: StyleId.extend({ looks: Looks, defaultLook: LookName }),
-      output: Result(z.object({}), [styleNotFound]),
+    /** Like create, but a taken name gets " (2)", " (3)", ... */
+    importComponent: {
+      input: SavedComponent,
+      output: Result(z.object({ ref: z.string(), name: z.string() }), [tooManyComponents]),
       expose: { panel: 'owner' },
     },
-    renameStyle: {
-      input: StyleId.extend({ name: StyleName }),
-      output: Result(z.object({}), [styleNotFound, styleNameTaken]),
+    /** Changes a component for every overlay that uses it. */
+    updateComponent: {
+      input: refineComponent(ComponentFields.extend({ ref: ComponentRef })),
+      output: Result(z.object({}), [componentNotFound, builtinReadOnly]),
+      expose: { panel: 'owner' },
+    },
+    renameComponent: {
+      input: RefInput.extend({ name: ComponentName }),
+      output: Result(z.object({}), [componentNotFound, componentNameTaken, builtinReadOnly]),
       expose: { panel: 'owner' },
     },
     /** Refused while an overlay uses it. */
-    deleteStyle: {
-      input: StyleId,
-      output: Result(z.object({}), [styleNotFound, styleInUse]),
+    deleteComponent: {
+      input: RefInput,
+      output: Result(z.object({}), [componentNotFound, componentInUse, builtinReadOnly]),
       expose: { panel: 'owner' },
     },
     /** Global variables, for pickers. */
@@ -190,10 +157,7 @@ export const variablesContract = defineContract({
     /** Manual flows the caller may run, for pickers. */
     flowOptions: { kind: 'query', output: Choices, expose: { panel: 'mod' } },
     showOverlay: {
-      input: z.object({
-        ...OverlayRef,
-        look: z.string().max(30).optional().describe('Look to show it in (optional)'),
-      }),
+      input: z.object(OverlayRef),
       output: OverlayStepResult,
       expose: { panel: 'mod' },
       flow: { label: 'Show overlay', description: 'Shows a Variable display overlay' },
@@ -204,11 +168,24 @@ export const variablesContract = defineContract({
       expose: { panel: 'mod' },
       flow: { label: 'Hide overlay', description: 'Hides a Variable display overlay' },
     },
-    switchLook: {
-      input: z.object({ ...OverlayRef, look: z.string().max(30).describe('Look name') }),
+    switchMode: {
+      input: z.object({
+        ...OverlayRef,
+        mode: z.string().trim().min(1).max(30).describe('Mode name, or "automatic"'),
+        seconds: z
+          .number()
+          .int()
+          .min(1)
+          .max(3600)
+          .optional()
+          .describe('For this many seconds, then automatic (optional)'),
+      }),
       output: OverlayStepResult,
       expose: { panel: 'mod' },
-      flow: { label: 'Switch overlay look' },
+      flow: {
+        label: 'Switch overlay mode',
+        description: 'Holds a mode of a Variable display, or lets its conditions decide again',
+      },
     },
   },
 
@@ -239,8 +216,8 @@ export const variablesContract = defineContract({
     display: {
       dependencies: [coreContract],
       config: DisplayConfig,
-      events: ['variables.overlayChanged', 'variables.stylesChanged', 'core.variableChanged'],
-      rpc: ['variables.overlayState', 'variables.style', 'core.variableValues'],
+      events: ['variables.overlayChanged', 'variables.componentsChanged', 'core.variableChanged'],
+      rpc: ['variables.overlayState', 'variables.component', 'core.variableValues'],
     },
   },
 });
