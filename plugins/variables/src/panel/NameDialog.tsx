@@ -3,10 +3,10 @@ import { Button, Dialog, Field, Input } from '@petalbot/ui-sdk';
 import styles from '../panel.module.css';
 
 /**
- * Asks for a style name; `onConfirm` answers an error to show, or undefined when done. A rejected
+ * Asks for a name; `onConfirm` answers an error to show, or undefined when done. A rejected
  * `onConfirm` shows `failureText` with the reason.
  */
-export function StyleNameDialog({
+export function NameDialog({
   title,
   initial = '',
   confirmLabel = 'Save',
@@ -17,7 +17,7 @@ export function StyleNameDialog({
   readonly title: string;
   readonly initial?: string;
   readonly confirmLabel?: string;
-  /** E.g. "Could not save the style". */
+  /** E.g. "Could not rename the component". */
   readonly failureText: string;
   readonly onConfirm: (name: string) => Promise<string | undefined>;
   readonly onCancel: () => void;
@@ -29,7 +29,7 @@ export function StyleNameDialog({
   const confirm = async () => {
     const trimmed = name.trim();
     if (trimmed === '') {
-      setError('Give the style a name.');
+      setError('Give it a name.');
       return;
     }
     setBusy(true);

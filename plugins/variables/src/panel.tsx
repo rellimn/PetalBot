@@ -1,17 +1,17 @@
 /**
- * The variables plugin's panel: the display overlay's configure form, the Overlay styles page and
- * the dashboard widgets.
+ * The variables plugin's panel: the display overlay's configure form, the Components page and the
+ * dashboard widgets.
  */
-import { Palette } from 'lucide-react';
+import { Puzzle } from 'lucide-react';
 import { definePanel } from '@petalbot/ui-sdk';
 import { variablesContract } from './contract.ts';
+import { ComponentsPage } from './panel/ComponentsPage.tsx';
 import { DisplayConfigure } from './panel/DisplayConfigure.tsx';
 import { RunFlowWidget } from './panel/RunFlowWidget.tsx';
-import { StylesPage } from './panel/StylesPage.tsx';
 import { ValueWidget } from './panel/ValueWidget.tsx';
 
 export default definePanel(variablesContract, {
-  pages: [{ path: 'styles', title: 'Overlay styles', icon: Palette, component: StylesPage }],
+  pages: [{ path: 'components', title: 'Components', icon: Puzzle, component: ComponentsPage }],
   widgets: {
     value: {
       title: 'Variable',
