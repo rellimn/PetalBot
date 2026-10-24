@@ -15,7 +15,7 @@ import {
   type Mode,
   type ModeOperator,
   type Slot,
-} from '../component/index.ts';
+} from '../component';
 import styles from '../panel.module.css';
 
 const OPERATOR_LABELS: Readonly<Record<ModeOperator, string>> = {
