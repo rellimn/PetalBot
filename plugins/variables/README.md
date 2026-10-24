@@ -2,12 +2,13 @@
 
 Shows the core's variables on stream and on the dashboard. Bundled and enabled by default.
 
-- **Variable display** overlay: a global variable with its label, in a preset or a style of
-  your own; flows show, hide and restyle it.
+- **Variable display** overlay: global variables drawn by a **component** (HTML/SVG + CSS with
+  slots and modes); flows show, hide and switch its mode.
 - **Variable** widget: one global variable with the buttons you pick (`+N`, `-N`, Set...,
   Reset, Show/Hide overlay). With none ticked it only shows the value.
 - **Run flow** widget: a button that runs a manual flow, optionally after a second click.
-- Flow steps **Show overlay**, **Hide overlay** and **Switch overlay look**.
+- Flow steps **Show overlay**, **Hide overlay** and **Switch overlay mode**.
+- **Components** page: write and preview components, and share them as files.
 
 It never changes variables on its own: the widgets call the core's browser-only RPCs, and the core
 checks who pressed. Mods may press when the owner allows it on the flow or variable ("Mods may use
@@ -16,71 +17,136 @@ this from widgets"), or allows mods to edit flows.
 ## The display overlay
 
 Create one in Admin > Overlays: it asks only for the variable. A new display shows the label and
-the value ("hydrate 12") in the **Counter** style, like the counter overlay, with low-key
-animations: a short fade and slide on show, a fade on hide, a small bump when the value changes.
+the value ("hydrate 12") with the built-in **Counter** component, like the counter overlay, with
+low-key animations: a short fade and slide on show, a fade on hide, a small bump when the value
+changes.
 
 Its settings:
 
-- **Variable**, **Label** (empty: the variable's name), **Size** (small, medium, large) and
-  **Starts shown** (whether it is visible until a flow hides it; flows' changes live in memory,
-  so after a restart every overlay starts as configured).
-- **Style**: the built-in **Counter** preset, one of your saved styles, or **Custom (this overlay
-  only)**.
+- **Variable**: the overlay's variable. Slots without a binding follow it.
+- **Component**: the built-in Counter or one of yours.
+- **Slots**: one row per slot of the component. Bind it to **Overlay's variable** (default: a
+  number slot shows its value, a text slot its name), a **Variable**, a **Variable name** (text
+  slots) or **Fixed** text, e.g. "Daily subs (eating a chili)". Bindings are kept by slot, so
+  renaming a slot in the component keeps them.
+- **Starts shown**: whether it is visible until a flow hides it. Flows' changes live in memory,
+  so after a restart every overlay starts as configured.
+- **Theme** (Admin > Overlays): the stream theme it follows, plus its own token overrides.
 
-Under **Advanced**:
+## Components
 
-- **Template**: replaces label and value, e.g. `{vars.hydrate} / {vars.goal} hydrates` (flow
-  template syntax and formats, global variables only). It is stored with variable ids, so renaming
-  a variable keeps it working.
-- The style's **looks**: name, font, size, color, backdrop color, corner radius, backdrop image
-  and CSS, one tab per look, and the default look. Empty fields follow the stream theme ("Theme"), and an
-  empty size follows the Size choice ("From Size").
-  - A preset is read-only: **Make a copy to edit** turns it into this overlay's own looks, which
-    look exactly the same until you change something.
-  - A saved style is shared: editing it here changes it for every overlay that uses it ("Also
-    used by" names them), and they update live.
-  - Custom looks belong to this overlay; **Save as shared style** saves them under a name for
-    other overlays to use.
+A component is markup (HTML and inline SVG) and CSS with declared **slots** and **modes**. You
+write them on the **Components** page: code on the left (Markup, CSS, Slots & modes), a live
+preview on the right with sample values, a mode control (Automatic or one mode), the stream
+theme and a background. Every overlay that uses a component changes when you save it.
 
-The **Overlay styles** page lists the saved styles with the overlays that use them, and renames
-or deletes them. A style in use can't be deleted.
+- **Slots** have a name, a type (number or text) and a sample value. In the markup they use the
+  flow template syntax and formats: `{current}`, `{n | plural 'sub' 'subs'}`. Only slot names
+  can be used there.
+- **Modes**: one is the default. A mode may have conditions on the slots (`current` is at least
+  `goal`, `hint` contains "chili", ...), all of which must hold. While no flow holds a mode, the
+  first mode in the list whose conditions hold applies, else the default mode. A mode without
+  conditions only applies when it is the default or a flow switches to it.
+- Built-in components are read-only; **Make a copy to edit** starts your own from one.
+- **Export** saves a component as a `.petalbot-component.json` file; **Import** adds one (a
+  taken name gets " (2)"). Files hold no bindings.
 
-Flows switch looks by name. A look the style lacks (renamed in a shared style, say) is no error:
-Show overlay and Switch overlay look use the style's default look and name the look they used.
+### Flows
+
+- **Show overlay** and **Hide overlay** never change the mode.
+- **Switch overlay mode** holds a mode until a flow ends it: another mode, or `automatic` to let
+  the conditions decide again. With **seconds** it goes back to automatic by itself ("hype for
+  30 s"). A mode the component doesn't have counts as automatic. The step answers the mode the
+  overlay is in now.
 
 "Show for 5 s" is three steps: Show overlay -> Wait 5 s -> Hide overlay.
 
+### What markup may contain
+
+Components are data, never code. Before anything is shown, the markup goes through an
+allow-list: no `<script>`, `<style>` (use the CSS field), `<iframe>`, `<object>`, `<embed>`,
+`<form>`, `<a>`, `<link>`, `<meta>`, `<base>` or `<foreignObject>`, no `on...` attributes, and
+only `https:`, `data:image/...` and `#` URLs. SVG animations (`<animate>`, `<set>`) may only
+animate presentation attributes such as `opacity`, `fill` or `transform`. Slot values are always
+inserted as text, and never into `href` or `src`. The editor lists what would be removed. The
+overlay page also blocks inline scripts and `eval`. Each display renders inside its own shadow
+root, so a component's CSS can't reach the page or other overlays.
+
 ### CSS hooks
 
-Animations are CSS. Each look's CSS is active while that look is.
+| Hook                        | What it is                                                    |
+| --------------------------- | ------------------------------------------------------------- |
+| `.pb-root`                  | The root around your markup                                   |
+| `[data-mode="reached"]`     | The active mode                                               |
+| `[data-state="entering"]`   | Being shown; animate the entrance here                        |
+| `[data-state="shown"]`      | Shown                                                         |
+| `[data-state="leaving"]`    | Being hidden; it disappears when its animations end (max 3 s) |
+| `[data-changed~="current"]` | For 600 ms after that slot's value changed                    |
+| `--current`                 | Each number slot as a number (`0` when its value isn't one)   |
 
-| Hook                      | What it is                                                    |
-| ------------------------- | ------------------------------------------------------------- |
-| `.pb-display`             | The root: font, color and backdrop from the look              |
-| `.pb-label`               | The label; only without a template                            |
-| `.pb-value`               | The value, or the whole text of a template                    |
-| `[data-state="entering"]` | Being shown; animate the entrance here                        |
-| `[data-state="shown"]`    | Shown                                                         |
-| `[data-state="leaving"]`  | Being hidden; it disappears when its animations end (max 3 s) |
-| `[data-look="Celebrate"]` | The active look                                               |
-| `[data-size="medium"]`    | The Size choice                                               |
-| `[data-changed]`          | Set for 600 ms after a shown value changed                    |
-| `--value`, `--var-<name>` | The first number variable, and each number variable by name   |
+The stream theme's `--theme-*` tokens (`--theme-surface`, `--theme-accent`, your own
+`--theme-<name>` ...) reach inside, so components follow the theme the overlay uses.
 
-A look's CSS can use the stream theme's `--theme-*` tokens (`--theme-surface`, `--theme-accent`,
-your own `--theme-<name>` ...), so it follows the theme the overlay uses.
+### Example: a daily sub goal heart
 
-Without CSS it fades in and out. The Counter preset's CSS shows a complete example after **Make
-a copy to edit**. A small one:
+Slots `current` (number), `goal` (number) and `hint` (text); modes `normal` (default) and
+`reached` with the condition `current` is at least `goal`. Bind `current` to the overlay's
+variable (`subsToday`), `goal` to `subGoal` and `hint` to fixed text.
+
+```html
+<svg class="heart" viewBox="0 0 100 90">
+  <defs>
+    <clipPath id="shape">
+      <path d="M50 85 L10 45 A22 22 0 0 1 50 15 A22 22 0 0 1 90 45 Z" />
+    </clipPath>
+  </defs>
+  <rect class="fill" clip-path="url(#shape)" x="0" y="0" width="100" height="90" />
+  <path class="frame" d="M50 85 L10 45 A22 22 0 0 1 50 15 A22 22 0 0 1 90 45 Z" />
+</svg>
+<span class="count">{current} : {goal}</span>
+<p class="hint">{hint}</p>
+```
 
 ```css
-.pb-display[data-state='entering'] {
-  animation: pop 400ms ease-out;
+.pb-root {
+  position: relative;
+  width: 220px;
+  text-align: center;
+  color: var(--theme-text);
+  font-family: var(--theme-font-display);
 }
-@keyframes pop {
-  from {
-    transform: scale(0.5);
-    opacity: 0;
+.frame {
+  fill: none;
+  stroke: var(--theme-text);
+  stroke-width: 3;
+}
+.fill {
+  fill: var(--theme-accent);
+  transform-origin: bottom;
+  transform: scaleY(min(calc(var(--current) / max(var(--goal), 1)), 1));
+  transition: transform 600ms ease-out;
+}
+.count {
+  position: absolute;
+  inset: 34% 0 auto;
+  font-size: 2em;
+  font-weight: var(--theme-weight-bold);
+}
+.pb-root[data-changed~='current'] .heart {
+  animation: beat 400ms ease-out;
+}
+.pb-root[data-mode='reached'] .heart {
+  animation: beat 1s ease-in-out infinite;
+}
+@keyframes beat {
+  50% {
+    transform: scale(1.08);
   }
 }
 ```
+
+## What changed in 3.0.0
+
+Looks, saved styles, Size, Label and Template are gone: components replace them, and old display
+configs show nothing until you save them again. Flows with **Switch overlay look** or **Show
+overlay** with a look are marked as problems; use **Switch overlay mode** instead.
