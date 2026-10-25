@@ -51,6 +51,13 @@ export {
 export { Menu, type MenuItem, type MenuProps } from './components/Menu.tsx';
 export { Numeric } from './components/Numeric.tsx';
 export { Popover, type PopoverProps } from './components/Popover.tsx';
+export {
+  SelectionList,
+  type SelectionGroup,
+  type SelectionItem,
+  type SelectionLinkProps,
+  type SelectionListProps,
+} from './components/SelectionList.tsx';
 export { Spinner, type SpinnerProps } from './components/Spinner.tsx';
 export { StatusDot, type StatusDotProps } from './components/StatusDot.tsx';
 export { Switch, type SwitchProps } from './components/Switch.tsx';

@@ -22,41 +22,6 @@
   align-items: start;
 }
 
-.items {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pb-row-gap);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--pb-space-2);
-  width: 100%;
-  padding: var(--pb-row-pad-y) var(--pb-row-pad-x);
-  border: 0;
-  border-radius: var(--pb-radius-md);
-  background: var(--pb-surface-2);
-  color: var(--pb-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.item:hover,
-.item[aria-current='page'] {
-  background: var(--pb-surface-3);
-}
-
-.item[aria-current='page'] {
-  box-shadow: inset 3px 0 0 var(--pb-accent);
-  font-weight: var(--pb-font-weight-bold);
-}
-
 .editor {
   display: flex;
   flex-direction: column;

@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 
 const openTheme = async (name: string) => {
-  const themes = await screen.findByRole('list', { name: 'Themes' });
+  const themes = await screen.findByRole('navigation', { name: 'Themes' });
   await userEvent.click(within(themes).getByRole('button', { name: new RegExp(name) }));
 };
 
@@ -56,12 +56,20 @@ describe('stream themes page', () => {
 
   it('lists themes with the active one marked', async () => {
     await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list('h1') } });
-    const themes = await screen.findByRole('list', { name: 'Themes' });
+    const themes = await screen.findByRole('navigation', { name: 'Themes' });
     const active = within(themes).getByRole('button', { name: /Halloween/ });
     expect(within(active).getByText('Active')).toBeTruthy();
     expect(within(themes).getByRole('button', { name: /Petal/ }).textContent).not.toContain(
       'Active',
     );
+  });
+
+  it('filters the themes', async () => {
+    await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list() } });
+    const themes = await screen.findByRole('navigation', { name: 'Themes' });
+    await userEvent.type(within(themes).getByRole('textbox', { name: 'Filter themes' }), 'hallo');
+    expect(within(themes).getByRole('button', { name: /Halloween/ })).toBeTruthy();
+    expect(within(themes).queryByRole('button', { name: /Petal/ })).toBeNull();
   });
 
   it('shows the built-in theme read-only with Duplicate', async () => {

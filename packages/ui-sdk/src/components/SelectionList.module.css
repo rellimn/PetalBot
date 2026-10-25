@@ -1,0 +1,118 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-3);
+  min-width: 0;
+}
+
+.filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.filterIcon {
+  position: absolute;
+  left: var(--pb-space-2);
+  color: var(--pb-text-muted);
+  pointer-events: none;
+}
+
+.filterInput {
+  padding-left: calc(var(--pb-space-2) * 2 + 16px);
+}
+
+/* Room for the clear button. */
+.filter:has(.clear) .filterInput {
+  padding-right: var(--pb-control-height);
+}
+
+.clear {
+  position: absolute;
+  right: var(--pb-space-1);
+}
+
+.empty {
+  margin: 0;
+  color: var(--pb-text-muted);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-row-gap);
+}
+
+.groupLabel {
+  margin: 0;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+  font-weight: var(--pb-font-weight-medium);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-row-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pb-space-2);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--pb-row-pad-y) var(--pb-row-pad-x);
+  border: 0;
+  border-radius: var(--pb-radius-md);
+  background: var(--pb-surface-2);
+  color: var(--pb-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.item:hover,
+.item[aria-current='page'] {
+  background: var(--pb-surface-3);
+}
+
+.item[aria-current='page'] {
+  box-shadow: inset 3px 0 0 var(--pb-accent);
+  font-weight: var(--pb-font-weight-bold);
+}
+
+.item:focus-visible {
+  outline: 2px solid var(--pb-focus-ring);
+  outline-offset: 2px;
+}
+
+.item[data-disabled] {
+  opacity: 0.55;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--pb-space-2);
+}
+
+.hint {
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+  font-weight: var(--pb-font-weight-regular);
+}

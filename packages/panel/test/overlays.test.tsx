@@ -62,6 +62,23 @@ describe('Admin > Overlays', () => {
     expect(screen.getByText('Select an instance')).toBeTruthy();
   });
 
+  it('filters the instances', async () => {
+    await renderApp({
+      path: '/admin/overlays',
+      plugins,
+      routes: {
+        'GET /api/overlays': () => ({
+          instances: [instance('a', 'Gaming'), instance('b', 'Chatting')],
+          overlays: [declared],
+        }),
+      },
+    });
+    const list = await screen.findByRole('navigation', { name: 'Overlay instances' });
+    await userEvent.type(within(list).getByRole('textbox', { name: 'Filter overlays' }), 'Gam');
+    expect(within(list).getByRole('link', { name: /Gaming/ })).toBeTruthy();
+    expect(within(list).queryByRole('link', { name: /Chatting/ })).toBeNull();
+  });
+
   it('creates an instance and shows its URL once', async () => {
     let instances = [instance('a', 'Gaming')];
     const harness = await renderApp({

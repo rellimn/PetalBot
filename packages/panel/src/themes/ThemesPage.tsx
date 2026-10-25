@@ -8,6 +8,7 @@ import {
   Card,
   ConfirmDialog,
   EmptyState,
+  SelectionList,
   Spinner,
   useApi,
   useToast,
@@ -92,23 +93,21 @@ function ThemesContent() {
 
     content = (
       <div className={styles.layout}>
-        <ul className={styles.items} aria-label="Themes">
-          {themes.map((theme) => (
-            <li key={theme.id}>
-              <button
-                type="button"
-                className={styles.item}
-                aria-current={theme.id === selected?.id ? 'page' : undefined}
-                onClick={() => {
-                  setSelectedId(theme.id);
-                }}
-              >
-                <span>{theme.name}</span>
-                {theme.id === activeId ? <Badge tone="accent">Active</Badge> : null}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <SelectionList
+          label="Themes"
+          filterLabel="Filter themes"
+          groups={[
+            {
+              items: themes.map((theme) => ({
+                id: theme.id,
+                label: theme.name,
+                ...(theme.id === activeId ? { badge: <Badge tone="accent">Active</Badge> } : {}),
+              })),
+            },
+          ]}
+          selected={selected?.id}
+          onSelect={setSelectedId}
+        />
         {selected === undefined ? null : (
           <Card
             title={selected.name}

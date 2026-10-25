@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router';
-import { StatusDot, usePlugins } from '@petalbot/ui-sdk';
+import { SelectionList, usePlugins, type SelectionGroup } from '@petalbot/ui-sdk';
 import type { OverlayInstance } from '../app/endpoints.ts';
-import styles from './overlays.module.css';
 
 /** Instances grouped by `plugin > overlay`, in creation order within a group. */
 function groupsOf(instances: readonly OverlayInstance[]): [string, OverlayInstance[]][] {
@@ -21,38 +20,31 @@ export function OverlayList({
   readonly selected: string | undefined;
 }) {
   const plugins = usePlugins();
+  const groups: SelectionGroup[] = groupsOf(instances).map(([label, items]) => ({
+    label,
+    items: items.map((instance) => {
+      const running = plugins.get(instance.pluginId)?.state === 'running';
+      return {
+        id: instance.id,
+        label: instance.name,
+        status: {
+          tone: running ? 'ok' : 'idle',
+          label: running
+            ? `${instance.pluginId} is running`
+            : `${instance.pluginId} is not running`,
+        },
+      };
+    }),
+  }));
   return (
-    <nav aria-label="Overlay instances" className={styles.list}>
-      {groupsOf(instances).map(([label, items]) => (
-        <section key={label} aria-label={label} className={styles.group}>
-          <h2 className={styles.groupLabel}>{label}</h2>
-          <ul className={styles.items}>
-            {items.map((instance) => {
-              const running = plugins.get(instance.pluginId)?.state === 'running';
-              return (
-                <li key={instance.id}>
-                  <Link
-                    to="/admin/overlays/$instanceId"
-                    params={{ instanceId: instance.id }}
-                    className={styles.item}
-                    aria-current={instance.id === selected ? 'page' : undefined}
-                  >
-                    <span>{instance.name}</span>
-                    <StatusDot
-                      tone={running ? 'ok' : 'idle'}
-                      label={
-                        running
-                          ? `${instance.pluginId} is running`
-                          : `${instance.pluginId} is not running`
-                      }
-                    />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </nav>
+    <SelectionList
+      label="Overlay instances"
+      filterLabel="Filter overlays"
+      groups={groups}
+      selected={selected}
+      renderLink={(item, props) => (
+        <Link to="/admin/overlays/$instanceId" params={{ instanceId: item.id }} {...props} />
+      )}
+    />
   );
 }
