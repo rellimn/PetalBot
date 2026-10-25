@@ -24,6 +24,7 @@ import {
   IconButton,
   Input,
   Select,
+  typeLabel,
 } from '@petalbot/ui-sdk';
 import { useChoices } from '@petalbot/ui-sdk/host';
 import {
@@ -39,7 +40,7 @@ import { ConditionEditor } from './ConditionEditor.tsx';
 import { triggerChoice, triggerOf, triggerOptions } from './NewFlowDialog.tsx';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
 import { SettingField } from './SettingField.tsx';
-import { foldsAway, triggerLabel, triggerValueTree, typeLabel } from './values.ts';
+import { foldsAway, triggerLabel, triggerValueTree } from './values.ts';
 import styles from './flows.module.css';
 
 export interface InspectorProps {

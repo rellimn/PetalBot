@@ -10,11 +10,10 @@ import {
   type Operator,
   type Setting,
 } from '@petalbot/flows';
-import { Button, IconButton, Input, Select } from '@petalbot/ui-sdk';
+import { Button, IconButton, Input, Select, ValuePicker, type ValueGroup } from '@petalbot/ui-sdk';
 import { OPERATOR_LABELS } from './Canvas.tsx';
 import { SettingField } from './SettingField.tsx';
-import { ValuePicker } from './ValuePicker.tsx';
-import { displayExpr, settingType, shortcutFor, valueTree, type ValueGroup } from './values.ts';
+import { displayExpr, settingType, shortcutFor, valueTree } from './values.ts';
 import styles from './flows.module.css';
 
 interface EditorProps {

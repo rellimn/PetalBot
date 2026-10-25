@@ -1,0 +1,74 @@
+/**
+ * The value tree a picker offers: groups of typed values, each with the fields inside it.
+ * Pages build the groups (the flow editor from a flow, the markup editor from slots).
+ */
+import { assignable, type FlowType } from '@petalbot/flows';
+
+/** A value a field can use, with the fields inside it. */
+export interface ValueNode {
+  /** The stored expression (`steps.#<id>.x`, `vars.#<id>`). */
+  readonly expr: string;
+  /** The last segment, as the tree shows it. */
+  readonly key: string;
+  readonly type: FlowType;
+  /** This value may be missing (the field itself, not its parents). */
+  readonly optional: boolean;
+  readonly children: readonly ValueNode[];
+  /** Shown instead of the type label (a trigger's root shows the trigger). */
+  readonly typeName?: string;
+  /** Shown after the type, e.g. "shortcut for message.user". */
+  readonly note?: string;
+}
+
+export interface ValueGroup {
+  readonly label: string;
+  readonly nodes: readonly ValueNode[];
+  readonly note?: string;
+}
+
+/** Whether a value of `type` fits: a type to assign to, or a test. */
+export type Fits = FlowType | ((type: FlowType) => boolean);
+
+export const fitsType = (type: FlowType, fits: Fits): boolean =>
+  typeof fits === 'function' ? fits(type) : assignable(type, fits);
+
+/** Only values that fit, with the parents that lead to them. */
+export function filterTree(groups: readonly ValueGroup[], fits: Fits): ValueGroup[] {
+  const keep = (nodes: readonly ValueNode[]): ValueNode[] =>
+    nodes.flatMap((node) => {
+      const children = keep(node.children);
+      if (children.length === 0 && !fitsType(node.type, fits)) return [];
+      return [{ ...node, children }];
+    });
+  return groups.flatMap((group) => {
+    const nodes = keep(group.nodes);
+    return nodes.length === 0 ? [] : [{ ...group, nodes }];
+  });
+}
+
+/** How a type reads in the picker and the side panel. */
+export function typeLabel(type: FlowType, optional = false): string {
+  const label = ((): string => {
+    switch (type.kind) {
+      case 'text':
+        return 'text';
+      case 'number':
+        return type.integer ? 'whole number' : 'number';
+      case 'yesno':
+        return 'yes/no';
+      case 'viewer':
+        return 'viewer';
+      case 'connection':
+        return 'connection';
+      case 'target':
+        return 'channel';
+      case 'list':
+        return `list of ${typeLabel(type.of)}`;
+      case 'object':
+        return 'object';
+      case 'unsupported':
+        return 'unsupported';
+    }
+  })();
+  return optional ? `${label}, optional` : label;
+}

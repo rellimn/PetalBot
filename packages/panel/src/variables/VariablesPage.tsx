@@ -11,6 +11,7 @@ import {
   Input,
   Select,
   Spinner,
+  typeLabel,
   useApi,
   useToast,
 } from '@petalbot/ui-sdk';
@@ -27,7 +28,6 @@ import {
 import { useFlowsData } from '../flows/FlowsPage.tsx';
 import { useFlowsLive } from '../flows/live.ts';
 import { useCanEditFlows } from '../flows/rights.ts';
-import { typeLabel } from '../flows/values.ts';
 import flowStyles from '../flows/flows.module.css';
 import { InUseDialog } from '../flows/InUseDialog.tsx';
 import { SetValueDialog } from './SetValueDialog.tsx';

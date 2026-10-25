@@ -10,20 +10,27 @@ import {
   type FlowType,
   type Setting,
 } from '@petalbot/flows';
-import { Button, IconButton, Input, Select, Textarea, useApi } from '@petalbot/ui-sdk';
+import {
+  Button,
+  IconButton,
+  Input,
+  Select,
+  Textarea,
+  typeLabel,
+  useApi,
+  ValuePicker,
+  type Fits,
+  type ValueGroup,
+} from '@petalbot/ui-sdk';
 import { useChoices } from '@petalbot/ui-sdk/host';
 import { previewTemplate } from './api.ts';
-import { ValuePicker } from './ValuePicker.tsx';
 import {
   displayExpr,
   editableTemplate,
   sampleOf,
   samplesFor,
   shortcutFor,
-  typeLabel,
   valueTree,
-  type Fits,
-  type ValueGroup,
 } from './values.ts';
 import styles from './flows.module.css';
 

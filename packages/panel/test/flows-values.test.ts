@@ -3,17 +3,14 @@ import { rootsOf, type Block, type Flow, type FlowContext, type FlowField } from
 import {
   displayExpr,
   editableTemplate,
-  filterTree,
   isFolded,
   shortcutFor,
   templateParts,
   triggerValueTree,
   triggersLabel,
-  typeLabel,
   valueTree,
-  type ValueGroup,
-  type ValueNode,
 } from '../src/flows/values.ts';
+import { filterTree, typeLabel, type ValueGroup, type ValueNode } from '@petalbot/ui-sdk';
 import { initialSetting } from '../src/flows/blocks.ts';
 import { catalog, fixed, flow, hugs, raids, step, subflow, text, value } from './flows-fixtures.ts';
 

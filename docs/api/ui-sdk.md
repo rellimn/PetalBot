@@ -129,6 +129,7 @@ reload starts with fresh stores.
 | `EmptyState`        | `title`, `action`                                                                                   |
 | `Numeric`           | tabular figures for numbers and timers                                                              |
 | `SelectionList`     | `label`, `filterLabel`, `groups: { label?, items: { id, label, keywords?, hint?, badge?, status?, disabled? }[] }[]`, `selected`, `onSelect` or `renderLink`: the "pick on the left, edit on the right" list with a filter bar (matches labels, keywords and group labels; Escape clears) |
+| `ValuePicker`       | `groups: ValueGroup[]`, `type` (a `FlowType` to assign to, or a test), `display`, `onPick(expr, format?)`, `trigger`, `formats`: the searchable typed value tree; with `formats`, rows whose type has formats get a Format button (`plural` asks for its two words). `filterTree`, `fitsType`, `typeLabel` come with it |
 
 Every button dips slightly while pressed. Use `feedback="bounce"` only where a click's result isn't visible at once (it plays in full on every click); a spinner (`loading`, with `loadingDelay` for usually-fast actions) shows progress. No motion under reduced-motion settings.
 

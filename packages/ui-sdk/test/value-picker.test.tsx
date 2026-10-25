@@ -1,0 +1,96 @@
+import { render, screen, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { Button, ValuePicker, type ValueGroup, type ValuePickerProps } from '../src/index.ts';
+
+const leaf = (expr: string, type: ValueGroup['nodes'][number]['type']) => ({
+  expr,
+  key: expr.split('.').at(-1) ?? expr,
+  type,
+  optional: false,
+  children: [],
+});
+
+const groups: ValueGroup[] = [
+  {
+    label: 'Trigger',
+    nodes: [
+      leaf('count', { kind: 'number', integer: true }),
+      leaf('name', { kind: 'text' }),
+      {
+        ...leaf('who', { kind: 'viewer' }),
+        children: [leaf('who.displayName', { kind: 'text' })],
+      },
+      leaf('live', { kind: 'yesno' }),
+    ],
+  },
+];
+
+async function open(props: Partial<ValuePickerProps> = {}) {
+  const onPick = vi.fn();
+  render(
+    <ValuePicker
+      groups={groups}
+      type={() => true}
+      display={(expr) => expr}
+      onPick={onPick}
+      trigger={<Button>Insert value</Button>}
+      {...props}
+    />,
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
+  return { onPick, picker: await screen.findByRole('dialog', { name: 'Values' }) };
+}
+
+describe('ValuePicker', () => {
+  it('inserts a value with one click', async () => {
+    const { onPick, picker } = await open({ formats: true });
+    await userEvent.click(within(picker).getByRole('button', { name: /^count/ }));
+    expect(onPick).toHaveBeenCalledWith('count', undefined);
+    expect(screen.queryByRole('dialog', { name: 'Values' })).toBeNull();
+  });
+
+  it('offers formats that fit the value', async () => {
+    const { picker } = await open({ formats: true });
+    expect(within(picker).getByRole('button', { name: 'Format count' })).toBeTruthy();
+    expect(within(picker).getByRole('button', { name: 'Format name' })).toBeTruthy();
+    expect(within(picker).getByRole('button', { name: 'Format who' })).toBeTruthy();
+    expect(within(picker).queryByRole('button', { name: 'Format live' })).toBeNull();
+  });
+
+  it('offers no formats unless asked', async () => {
+    const { picker } = await open();
+    expect(within(picker).queryByRole('button', { name: /^Format / })).toBeNull();
+  });
+
+  it('inserts a value with a format', async () => {
+    const { onPick, picker } = await open({ formats: true });
+    await userEvent.click(within(picker).getByRole('button', { name: 'Format count' }));
+    expect(within(picker).getByRole('heading', { name: 'Format count' })).toBeTruthy();
+    expect(within(picker).getByRole('button', { name: /^number 1,234/ })).toBeTruthy();
+    expect(within(picker).getByRole('button', { name: /^plural 1 sub \/ 2 subs/ })).toBeTruthy();
+    await userEvent.click(within(picker).getByRole('button', { name: /^duration 2m 5s/ }));
+    expect(onPick).toHaveBeenCalledWith('count', { name: 'duration', args: [] });
+  });
+
+  it('asks for the two plural words', async () => {
+    const { onPick, picker } = await open({ formats: true });
+    await userEvent.click(within(picker).getByRole('button', { name: 'Format count' }));
+    await userEvent.click(within(picker).getByRole('button', { name: /^plural/ }));
+    const insert = within(picker).getByRole('button', { name: 'Insert' });
+    expect(insert.hasAttribute('disabled')).toBe(true);
+    await userEvent.type(within(picker).getByRole('textbox', { name: 'One' }), 'sub');
+    expect(insert.hasAttribute('disabled')).toBe(true);
+    await userEvent.type(within(picker).getByRole('textbox', { name: 'Other' }), 'subs');
+    await userEvent.click(insert);
+    expect(onPick).toHaveBeenCalledWith('count', { name: 'plural', args: ['sub', 'subs'] });
+  });
+
+  it('goes back from the format list', async () => {
+    const { onPick, picker } = await open({ formats: true });
+    await userEvent.click(within(picker).getByRole('button', { name: 'Format name' }));
+    await userEvent.click(within(picker).getByRole('button', { name: 'Back' }));
+    expect(within(picker).getByRole('button', { name: /^count/ })).toBeTruthy();
+    expect(onPick).not.toHaveBeenCalled();
+  });
+});

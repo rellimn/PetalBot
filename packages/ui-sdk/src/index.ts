@@ -59,6 +59,19 @@ export {
   type SelectionListProps,
 } from './components/SelectionList.tsx';
 export { Spinner, type SpinnerProps } from './components/Spinner.tsx';
+export {
+  ValuePicker,
+  type PickedFormat,
+  type ValuePickerProps,
+} from './components/ValuePicker.tsx';
+export {
+  filterTree,
+  fitsType,
+  typeLabel,
+  type Fits,
+  type ValueGroup,
+  type ValueNode,
+} from './values/values.ts';
 export { StatusDot, type StatusDotProps } from './components/StatusDot.tsx';
 export { Switch, type SwitchProps } from './components/Switch.tsx';
 export { Toaster, toast, useToast, type ToastInput } from './components/Toaster.tsx';
