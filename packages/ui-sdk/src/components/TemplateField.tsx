@@ -50,6 +50,8 @@ export function TemplateField({
 }: TemplateFieldProps) {
   const api = useApi();
   const box = useRef<HTMLTextAreaElement>(null);
+  // A box never focused reports its cursor at 0: insert at the end then.
+  const focused = useRef(false);
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -69,6 +71,9 @@ export function TemplateField({
     <div className={styles.templateEditor}>
       <Textarea
         ref={box}
+        onFocus={() => {
+          focused.current = true;
+        }}
         aria-label={label}
         rows={rows}
         value={value}
@@ -86,7 +91,7 @@ export function TemplateField({
             const shown = (insertAs ?? display)(expr);
             const inserted =
               format === undefined ? shown : appendFormat(shown, format.name, format.args);
-            const at = box.current?.selectionStart ?? value.length;
+            const at = (focused.current ? box.current?.selectionStart : undefined) ?? value.length;
             onChange(`${value.slice(0, at)}{${inserted}}${value.slice(at)}`);
           }}
           trigger={

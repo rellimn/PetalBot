@@ -42,7 +42,7 @@ theme and a background. Every overlay that uses a component changes when you sav
 
 - **Slots** have a name, a type (number or text) and a sample value. In the markup they use the
   flow template syntax and formats: `{current}`, `{n | plural 'sub' 'subs'}`. Only slot names
-  can be used there.
+  can be used there. "Insert slot" puts a slot at the cursor, optionally with a format.
 - **Modes**: one is the default. A mode may have conditions on the slots (`current` is at least
   `goal`, `hint` contains "chili", ...), all of which must hold. While no flow holds a mode, the
   first mode in the list whose conditions hold applies, else the default mode. A mode without

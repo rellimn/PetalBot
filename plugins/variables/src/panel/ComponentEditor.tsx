@@ -3,8 +3,10 @@
  * right. Problems with the slot templates or the component block saving; markup the sanitizer
  * would drop is listed, because the overlay never shows it.
  */
-import { useState } from 'react';
-import { Button, Field, Textarea } from '@petalbot/ui-sdk';
+import { Plus } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { appendFormat } from '@petalbot/flows';
+import { Button, Field, Textarea, ValuePicker, type ValueGroup } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import {
   ComponentBody,
@@ -43,6 +45,21 @@ export function ComponentEditor({
 }) {
   const [draft, setDraft] = useState<ComponentBody>(() => bodyOf(component));
   const [tab, setTab] = useState<Tab>('markup');
+  const markupBox = useRef<HTMLTextAreaElement>(null);
+  // A box never focused reports its cursor at 0: insert at the end then.
+  const markupFocused = useRef(false);
+  const slotGroups: ValueGroup[] = [
+    {
+      label: 'Slots',
+      nodes: draft.slots.map((slot) => ({
+        expr: slot.name,
+        key: slot.name,
+        type: slot.type === 'number' ? { kind: 'number', integer: false } : { kind: 'text' },
+        optional: false,
+        children: [],
+      })),
+    },
+  ];
   const update = api.variables.updateComponent.useMutation({
     error: 'Could not save the component',
     success: 'Saved',
@@ -100,16 +117,46 @@ export function ComponentEditor({
             ))}
           </div>
           {tab === 'markup' ? (
-            <Field label="Markup" help="HTML and SVG; slots as {name}, e.g. {current} : {goal}.">
-              <Textarea
-                className={styles.code}
-                spellCheck={false}
-                value={draft.markup}
-                onChange={(event) => {
-                  setDraft({ ...draft, markup: event.target.value });
-                }}
-              />
-            </Field>
+            <>
+              <Field label="Markup" help="HTML and SVG; slots as {name}, e.g. {current} : {goal}.">
+                <Textarea
+                  ref={markupBox}
+                  onFocus={() => {
+                    markupFocused.current = true;
+                  }}
+                  className={styles.code}
+                  spellCheck={false}
+                  value={draft.markup}
+                  onChange={(event) => {
+                    setDraft({ ...draft, markup: event.target.value });
+                  }}
+                />
+              </Field>
+              <div className={styles.toolbar}>
+                <ValuePicker
+                  groups={slotGroups}
+                  type={() => true}
+                  display={(expr) => expr}
+                  formats
+                  onPick={(name, format) => {
+                    const inserted =
+                      format === undefined ? name : appendFormat(name, format.name, format.args);
+                    const at =
+                      (markupFocused.current ? markupBox.current?.selectionStart : undefined) ??
+                      draft.markup.length;
+                    setDraft({
+                      ...draft,
+                      markup: `${draft.markup.slice(0, at)}{${inserted}}${draft.markup.slice(at)}`,
+                    });
+                  }}
+                  trigger={
+                    <Button size="sm" variant="ghost" icon={Plus}>
+                      Insert slot
+                    </Button>
+                  }
+                />
+              </div>
+            </>
           ) : tab === 'css' ? (
             <Field label="CSS" help="Number slots are --<name> on .pb-root; tokens are --theme-*.">
               <Textarea

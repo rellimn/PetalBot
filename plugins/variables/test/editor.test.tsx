@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderPluginUi } from '@petalbot/testing/ui';
@@ -49,6 +49,36 @@ describe('component editor', () => {
     await type(markup(), '<b>{current} : {goal}</b>');
     expect(screen.getByText('Unknown slot "goal"')).toBeTruthy();
     expect(save().disabled).toBe(true);
+  });
+
+  it('inserts a slot at the cursor, or at the end', async () => {
+    const { unmount } = await open({ ...stored, markup: '<b></b>' });
+    markup().focus();
+    markup().setSelectionRange(3, 3);
+    fireEvent.select(markup());
+    await userEvent.click(screen.getByRole('button', { name: 'Insert slot' }));
+    let picker = await screen.findByRole('dialog', { name: 'Values' });
+    await userEvent.click(within(picker).getByRole('button', { name: /^current/ }));
+    expect(markup().value).toBe('<b>{current}</b>');
+    unmount();
+    await open({ ...stored, markup: 'x' });
+    await userEvent.click(screen.getByRole('button', { name: 'Insert slot' }));
+    picker = await screen.findByRole('dialog', { name: 'Values' });
+    await userEvent.click(within(picker).getByRole('button', { name: /^current/ }));
+    expect(markup().value).toBe('x{current}');
+  });
+
+  it('inserts a slot with a format', async () => {
+    await open({ ...stored, markup: '' });
+    await userEvent.click(screen.getByRole('button', { name: 'Insert slot' }));
+    const picker = await screen.findByRole('dialog', { name: 'Values' });
+    await userEvent.click(within(picker).getByRole('button', { name: 'Format current' }));
+    await userEvent.click(within(picker).getByRole('button', { name: /^plural/ }));
+    await userEvent.type(within(picker).getByRole('textbox', { name: 'One' }), 'sub');
+    await userEvent.type(within(picker).getByRole('textbox', { name: 'Other' }), 'subs');
+    await userEvent.click(within(picker).getByRole('button', { name: 'Insert' }));
+    expect(markup().value).toBe("{current | plural 'sub' 'subs'}");
+    expect(screen.queryByRole('list', { name: 'Problems' })).toBeNull();
   });
 
   it('adds and renames a slot, rewriting the markup', async () => {
