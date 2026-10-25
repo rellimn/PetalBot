@@ -1,0 +1,113 @@
+import { useQuery } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { appendFormat } from '@petalbot/flows';
+import { useApi } from '../client/context.tsx';
+import type { ValueGroup } from '../values/values.ts';
+import { Button } from './Button.tsx';
+import { Textarea } from './Input.tsx';
+import { ValuePicker } from './ValuePicker.tsx';
+import styles from './TemplateField.module.css';
+
+/** What `POST /api/flows/preview` answers. */
+export interface TemplatePreview {
+  readonly text: string;
+  readonly warnings: readonly string[];
+  readonly errors: readonly {
+    readonly message: string;
+    readonly start: number;
+    readonly end: number;
+  }[];
+}
+
+export interface TemplateFieldProps {
+  /** Accessible name of the text box. */
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (text: string) => void;
+  readonly groups: readonly ValueGroup[];
+  /** How an expression reads in the picker and in the box (ids -> names). Default: as is. */
+  readonly display?: (expr: string) => string;
+  /** What a picked expression becomes in the box (shortcuts). Default: `display(expr)`. */
+  readonly insertAs?: (expr: string) => string;
+  /** Root values the preview renders with. */
+  readonly samples: Readonly<Record<string, unknown>>;
+  readonly rows?: number;
+}
+
+const asIs = (expr: string) => expr;
+
+/** A template text box with "Insert value" (with formats) and a live preview from the server. */
+export function TemplateField({
+  label,
+  value,
+  onChange,
+  groups,
+  display = asIs,
+  insertAs,
+  samples,
+  rows = 2,
+}: TemplateFieldProps) {
+  const api = useApi();
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebounced(value);
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [value]);
+  const preview = useQuery({
+    queryKey: ['templates', 'preview', debounced, samples],
+    queryFn: async () =>
+      (await api.post('/api/flows/preview', { template: debounced, samples })) as TemplatePreview,
+    enabled: debounced.includes('{'),
+  });
+  return (
+    <div className={styles.templateEditor}>
+      <Textarea
+        ref={box}
+        aria-label={label}
+        rows={rows}
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      />
+      <div className={styles.inline}>
+        <ValuePicker
+          groups={groups}
+          type={{ kind: 'text' }}
+          display={display}
+          formats
+          onPick={(expr, format) => {
+            const shown = (insertAs ?? display)(expr);
+            const inserted =
+              format === undefined ? shown : appendFormat(shown, format.name, format.args);
+            const at = box.current?.selectionStart ?? value.length;
+            onChange(`${value.slice(0, at)}{${inserted}}${value.slice(at)}`);
+          }}
+          trigger={
+            <Button size="sm" variant="ghost" icon={Plus}>
+              Insert value
+            </Button>
+          }
+        />
+      </div>
+      {debounced.includes('{') && preview.data ? (
+        <p className={styles.preview}>
+          {preview.data.errors.length > 0
+            ? preview.data.errors.map((error) => error.message).join('; ')
+            : `Preview: ${preview.data.text}`}
+        </p>
+      ) : null}
+      {preview.data?.warnings.map((warning) => (
+        <p key={warning} className={styles.muted}>
+          {warning}
+        </p>
+      ))}
+    </div>
+  );
+}

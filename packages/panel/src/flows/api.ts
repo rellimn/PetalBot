@@ -101,16 +101,6 @@ export interface RecentEvent {
   readonly payload: unknown;
 }
 
-export interface Preview {
-  readonly text: string;
-  readonly warnings: readonly string[];
-  readonly errors: readonly {
-    readonly message: string;
-    readonly start: number;
-    readonly end: number;
-  }[];
-}
-
 export interface ViewerValue {
   readonly platform: string;
   readonly userId: string;
@@ -208,12 +198,6 @@ export const loadRun = async (api: Api, runId: string) =>
 
 export const loadRecentEvents = async (api: Api, trigger: Trigger) =>
   ((await api.post('/api/flows/recent-events', { trigger })) as { events: RecentEvent[] }).events;
-
-export const previewTemplate = async (
-  api: Api,
-  template: string,
-  samples: Readonly<Record<string, unknown>>,
-) => (await api.post('/api/flows/preview', { template, samples })) as Preview;
 
 export const loadFlowSettings = async (api: Api) =>
   (await api.get('/api/flows/settings')) as { modsMayEdit: boolean };

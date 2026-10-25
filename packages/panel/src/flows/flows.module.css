@@ -543,8 +543,7 @@
   margin-left: auto;
 }
 
-.valueEditor,
-.templateEditor {
+.valueEditor {
   display: flex;
   flex-direction: column;
   gap: var(--pb-space-1);
@@ -569,13 +568,6 @@
   align-items: center;
   gap: var(--pb-space-2);
   font-size: var(--pb-font-size-sm);
-}
-
-.preview {
-  margin: 0;
-  color: var(--pb-text-muted);
-  font-size: var(--pb-font-size-sm);
-  overflow-wrap: anywhere;
 }
 
 .picker {

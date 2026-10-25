@@ -60,6 +60,11 @@ export {
 } from './components/SelectionList.tsx';
 export { Spinner, type SpinnerProps } from './components/Spinner.tsx';
 export {
+  TemplateField,
+  type TemplateFieldProps,
+  type TemplatePreview,
+} from './components/TemplateField.tsx';
+export {
   ValuePicker,
   type PickedFormat,
   type ValuePickerProps,

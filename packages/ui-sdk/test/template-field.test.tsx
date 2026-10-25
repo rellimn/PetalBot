@@ -1,0 +1,116 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { TemplateField, type Api, type TemplatePreview, type ValueGroup } from '../src/index.ts';
+import { renderWithPetal } from './render.tsx';
+import { ownerUser } from './fake-socket.ts';
+
+const groups: ValueGroup[] = [
+  {
+    label: 'Trigger',
+    nodes: [
+      { expr: 'user', key: 'user', type: { kind: 'viewer' }, optional: false, children: [] },
+      { expr: 'name', key: 'name', type: { kind: 'text' }, optional: false, children: [] },
+    ],
+  },
+];
+
+function apiReturning(preview: TemplatePreview) {
+  const posts: { path: string; body: unknown }[] = [];
+  const reject = () => Promise.reject(new Error('not in this test'));
+  const api: Api = {
+    get: reject,
+    put: reject,
+    patch: reject,
+    delete: reject,
+    post: (path, body) => {
+      posts.push({ path, body });
+      return Promise.resolve(preview);
+    },
+  };
+  return { api, posts };
+}
+
+const ok: TemplatePreview = { text: 'Hi TestViewer!', warnings: [], errors: [] };
+
+function Harness({ initial, onChange }: { initial: string; onChange: (text: string) => void }) {
+  const [value, setValue] = useState(initial);
+  return (
+    <TemplateField
+      label="Reply"
+      value={value}
+      onChange={(text) => {
+        setValue(text);
+        onChange(text);
+      }}
+      groups={groups}
+      samples={{ user: { displayName: 'TestViewer' } }}
+    />
+  );
+}
+
+function renderField(initial: string, preview: TemplatePreview = ok) {
+  const onChange = vi.fn();
+  const { api, posts } = apiReturning(preview);
+  renderWithPetal(<Harness initial={initial} onChange={onChange} />, ownerUser, {}, api);
+  return {
+    onChange,
+    posts,
+    box: screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply' }),
+  };
+}
+
+const pick = async (name: RegExp) => {
+  await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
+  const picker = await screen.findByRole('dialog', { name: 'Values' });
+  await userEvent.click(within(picker).getByRole('button', { name }));
+};
+
+describe('TemplateField', () => {
+  it('inserts a picked value at the cursor', async () => {
+    const { onChange, box } = renderField('Hi !');
+    box.focus();
+    box.setSelectionRange(3, 3);
+    fireEvent.select(box);
+    await pick(/^name/);
+    expect(onChange).toHaveBeenLastCalledWith('Hi {name}!');
+  });
+
+  it('inserts at the end when the box was never focused', async () => {
+    const { onChange } = renderField('Hi ');
+    await pick(/^name/);
+    expect(onChange).toHaveBeenLastCalledWith('Hi {name}');
+  });
+
+  it('inserts a value with a format', async () => {
+    const { onChange } = renderField('');
+    await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
+    const picker = await screen.findByRole('dialog', { name: 'Values' });
+    await userEvent.click(within(picker).getByRole('button', { name: 'Format name' }));
+    await userEvent.click(within(picker).getByRole('button', { name: /^upper/ }));
+    expect(onChange).toHaveBeenLastCalledWith('{name | upper}');
+  });
+
+  it('previews the template', async () => {
+    const { posts } = renderField('Hi {user.displayName}!');
+    expect(await screen.findByText('Preview: Hi TestViewer!', {}, { timeout: 2000 })).toBeTruthy();
+    expect(posts[0]).toEqual({
+      path: '/api/flows/preview',
+      body: {
+        template: 'Hi {user.displayName}!',
+        samples: { user: { displayName: 'TestViewer' } },
+      },
+    });
+  });
+
+  it('shows template errors instead of the preview', async () => {
+    renderField('{oops', {
+      text: '',
+      warnings: [],
+      errors: [{ message: 'Unclosed {', start: 0, end: 1 }],
+    });
+    expect(await screen.findByText('Unclosed {', {}, { timeout: 2000 })).toBeTruthy();
+    expect(screen.queryByText(/^Preview:/)).toBeNull();
+  });
+});

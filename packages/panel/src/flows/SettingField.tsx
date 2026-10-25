@@ -1,6 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { Braces, Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Braces } from 'lucide-react';
+import { useState } from 'react';
 import {
   defaultExpr,
   rootsOf,
@@ -11,19 +10,16 @@ import {
   type Setting,
 } from '@petalbot/flows';
 import {
-  Button,
   IconButton,
   Input,
   Select,
-  Textarea,
+  TemplateField,
   typeLabel,
-  useApi,
   ValuePicker,
   type Fits,
   type ValueGroup,
 } from '@petalbot/ui-sdk';
 import { useChoices } from '@petalbot/ui-sdk/host';
-import { previewTemplate } from './api.ts';
 import {
   displayExpr,
   editableTemplate,
@@ -193,7 +189,6 @@ function TemplateEditor({
   blockId,
   tree,
 }: SettingFieldProps) {
-  const api = useApi();
   const stored = setting?.kind === 'text' ? setting.template : '';
   // Typed text stays as typed (the checker reformats it); a change from elsewhere replaces it.
   const [text, setText] = useState(() => editableTemplate(stored, flow, context));
@@ -203,67 +198,19 @@ function TemplateEditor({
     const outside = editableTemplate(stored, flow, context);
     if (outside !== editableTemplate(text, flow, context)) setText(outside);
   }
-  const [debounced, setDebounced] = useState(text);
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebounced(text);
-    }, 300);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [text]);
-  const samples = samplesFor(flow, context, PREVIEW_CONNECTION);
-  const preview = useQuery({
-    queryKey: ['flows', 'preview', debounced, samples],
-    queryFn: () => previewTemplate(api, debounced, samples),
-    enabled: debounced.includes('{'),
-  });
-  const write = (next: string) => {
-    setText(next);
-    onChange({ kind: 'text', template: next });
-  };
   return (
-    <div className={styles.templateEditor}>
-      <Textarea
-        ref={box}
-        aria-label={name}
-        rows={2}
-        value={text}
-        onChange={(event) => {
-          write(event.target.value);
-        }}
-      />
-      <div className={styles.inline}>
-        <ValuePicker
-          groups={tree ?? valueTree(flow, context, blockId)}
-          type={{ kind: 'text' }}
-          display={(expr) => displayExpr(expr, flow, context)}
-          onPick={(expr) => {
-            const shown = displayExpr(shortcutFor(expr, flow, context), flow, context);
-            const at = box.current?.selectionStart ?? text.length;
-            write(`${text.slice(0, at)}{${shown}}${text.slice(at)}`);
-          }}
-          trigger={
-            <Button size="sm" variant="ghost" icon={Plus}>
-              Insert value
-            </Button>
-          }
-        />
-      </div>
-      {debounced.includes('{') && preview.data ? (
-        <p className={styles.preview}>
-          {preview.data.errors.length > 0
-            ? preview.data.errors.map((error) => error.message).join('; ')
-            : `Preview: ${preview.data.text}`}
-        </p>
-      ) : null}
-      {preview.data?.warnings.map((warning) => (
-        <p key={warning} className={styles.muted}>
-          {warning}
-        </p>
-      ))}
-    </div>
+    <TemplateField
+      label={name}
+      value={text}
+      onChange={(next) => {
+        setText(next);
+        onChange({ kind: 'text', template: next });
+      }}
+      groups={tree ?? valueTree(flow, context, blockId)}
+      display={(expr) => displayExpr(expr, flow, context)}
+      insertAs={(expr) => displayExpr(shortcutFor(expr, flow, context), flow, context)}
+      samples={samplesFor(flow, context, PREVIEW_CONNECTION)}
+    />
   );
 }
 
