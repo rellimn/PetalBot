@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Block, Flow } from '@petalbot/flows';
@@ -150,6 +150,20 @@ describe('Flow value fields', () => {
     };
     expect(posted.template).toBe('Hi {user.displayName}!');
     expect(posted.samples.user.displayName).toBe('TestViewer');
+  });
+
+  it('refreshes the preview when flows or variables change', async () => {
+    const reply = step('rep1', 'chat.reply', { text: text('Hi {user.displayName}!') });
+    const { harness } = await editBlock(flow({ blocks: [reply] }), 'Reply in chat');
+    await screen.findByText('Preview: Hi TestViewer!', {}, { timeout: 2000 });
+    const previews = () => harness.requests.filter((r) => r.path === '/api/flows/preview').length;
+    const before = previews();
+    act(() => {
+      harness.socket.receive({ type: 'flows.changed' });
+    });
+    await waitFor(() => {
+      expect(previews()).toBeGreaterThan(before);
+    });
   });
 
   it('folds niche inputs under More options', async () => {

@@ -110,6 +110,8 @@ export function ComponentEditor({
                 aria-pressed={item.id === tab}
                 onClick={() => {
                   setTab(item.id);
+                  // The Markup box is remounted, never focused.
+                  markupFocused.current = false;
                 }}
               >
                 {item.label}

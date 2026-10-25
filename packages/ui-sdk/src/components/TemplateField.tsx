@@ -37,6 +37,9 @@ export interface TemplateFieldProps {
 
 const asIs = (expr: string) => expr;
 
+/** The query key every template preview lives under: invalidate it when values may have changed. */
+export const TEMPLATE_PREVIEWS = ['templates', 'preview'] as const;
+
 /** A template text box with "Insert value" (with formats) and a live preview from the server. */
 export function TemplateField({
   label,
@@ -62,7 +65,7 @@ export function TemplateField({
     };
   }, [value]);
   const preview = useQuery({
-    queryKey: ['templates', 'preview', debounced, samples],
+    queryKey: [...TEMPLATE_PREVIEWS, debounced, samples],
     queryFn: async () =>
       (await api.post('/api/flows/preview', { template: debounced, samples })) as TemplatePreview,
     enabled: debounced.includes('{'),

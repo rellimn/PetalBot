@@ -93,4 +93,25 @@ describe('ValuePicker', () => {
     expect(within(picker).getByRole('button', { name: /^count/ })).toBeTruthy();
     expect(onPick).not.toHaveBeenCalled();
   });
+
+  it('moves focus into the format step and back to its button', async () => {
+    const { picker } = await open({ formats: true });
+    const button = within(picker).getByRole('button', { name: 'Format count' });
+    await userEvent.click(button);
+    expect(document.activeElement).toBe(
+      within(picker).getByRole('heading', { name: 'Format count' }),
+    );
+    await userEvent.click(within(picker).getByRole('button', { name: 'Back' }));
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('focuses One for plural, and Enter inserts', async () => {
+    const { onPick, picker } = await open({ formats: true });
+    await userEvent.click(within(picker).getByRole('button', { name: 'Format count' }));
+    await userEvent.click(within(picker).getByRole('button', { name: /^plural/ }));
+    expect(document.activeElement).toBe(within(picker).getByRole('textbox', { name: 'One' }));
+    await userEvent.keyboard('sub');
+    await userEvent.type(within(picker).getByRole('textbox', { name: 'Other' }), 'subs{Enter}');
+    expect(onPick).toHaveBeenCalledWith('count', { name: 'plural', args: ['sub', 'subs'] });
+  });
 });

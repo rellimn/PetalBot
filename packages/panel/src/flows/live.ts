@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { useConnection, type FlowRunSummary } from '@petalbot/ui-sdk';
+import { TEMPLATE_PREVIEWS, useConnection, type FlowRunSummary } from '@petalbot/ui-sdk';
 import { flowsKeys } from './api.ts';
 
 /**
@@ -15,6 +15,8 @@ export function useFlowsLive(): void {
       connection.streamFlows((message) => {
         if (message.type === 'flows.changed') {
           void queryClient.invalidateQueries({ queryKey: flowsKeys.all });
+          // Previews read variables and flows too (a renamed variable changes their warnings).
+          void queryClient.invalidateQueries({ queryKey: TEMPLATE_PREVIEWS });
           return;
         }
         const { run } = message;

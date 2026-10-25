@@ -68,6 +68,17 @@ describe('component editor', () => {
     expect(markup().value).toBe('x{current}');
   });
 
+  it('inserts at the end after switching tabs', async () => {
+    await open({ ...stored, markup: 'x' });
+    await userEvent.click(markup());
+    await userEvent.click(screen.getByRole('button', { name: 'CSS' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Markup' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Insert slot' }));
+    const picker = await screen.findByRole('dialog', { name: 'Values' });
+    await userEvent.click(within(picker).getByRole('button', { name: /^current/ }));
+    expect(markup().value).toBe('x{current}');
+  });
+
   it('inserts a slot with a format', async () => {
     await open({ ...stored, markup: '' });
     await userEvent.click(screen.getByRole('button', { name: 'Insert slot' }));

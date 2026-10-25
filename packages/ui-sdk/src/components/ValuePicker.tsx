@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronDown, ChevronRight, Wand } from 'lucide-react';
-import { useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { FORMAT_ARITY, formatsFor, type FormatName } from '@petalbot/flows';
 import {
   filterTree,
@@ -58,6 +58,14 @@ export function ValuePicker({
   const [open, setOpen] = useState(defaultOpen);
   const [search, setSearch] = useState('');
   const [formatting, setFormatting] = useState<ValueNode | undefined>(undefined);
+  // The Format button that opened the format step gets focus back on Back.
+  const opener = useRef<HTMLElement | null>(null);
+  const returning = useRef(false);
+  useEffect(() => {
+    if (formatting !== undefined || !returning.current) return;
+    returning.current = false;
+    opener.current?.focus();
+  }, [formatting]);
   const fitting = filterTree(groups, type);
   const close = () => {
     setOpen(false);
@@ -68,7 +76,12 @@ export function ValuePicker({
     close();
     onPick(expr, format);
   };
-  const onFormat = formats ? setFormatting : undefined;
+  const onFormat = formats
+    ? (node: ValueNode, button: HTMLElement) => {
+        opener.current = button;
+        setFormatting(node);
+      }
+    : undefined;
   const query = search.trim().toLowerCase();
   return (
     <Popover
@@ -86,6 +99,7 @@ export function ValuePicker({
           node={formatting}
           shown={display(formatting.expr)}
           onBack={() => {
+            returning.current = true;
             setFormatting(undefined);
           }}
           onPick={(format) => {
@@ -189,7 +203,7 @@ function FormatButton({
 }: {
   readonly node: ValueNode;
   readonly label: string;
-  readonly onFormat: ((node: ValueNode) => void) | undefined;
+  readonly onFormat: ((node: ValueNode, button: HTMLElement) => void) | undefined;
 }) {
   if (onFormat === undefined || formatsFor(node.type).length === 0) return null;
   return (
@@ -198,8 +212,8 @@ function FormatButton({
       icon={Wand}
       size="sm"
       variant="ghost"
-      onClick={() => {
-        onFormat(node);
+      onClick={(event) => {
+        onFormat(node, event.currentTarget);
       }}
     />
   );
@@ -220,11 +234,21 @@ function FormatStep({
   const [asking, setAsking] = useState<FormatName | undefined>(undefined);
   const [one, setOne] = useState('');
   const [other, setOther] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (asking !== undefined) first.current?.focus();
+  }, [asking]);
   return (
     <div className={styles.picker}>
       <div className={styles.formatHead}>
         <IconButton label="Back" icon={ArrowLeft} size="sm" variant="ghost" onClick={onBack} />
-        <h4>Format {shown}</h4>
+        <h4 ref={heading} tabIndex={-1}>
+          Format {shown}
+        </h4>
       </div>
       <ul className={styles.tree}>
         {formatsFor(node.type).map((name) => (
@@ -245,8 +269,17 @@ function FormatStep({
         ))}
       </ul>
       {asking === undefined ? null : (
-        <div className={styles.formatArgs}>
+        <form
+          className={styles.formatArgs}
+          onSubmit={(event) => {
+            event.preventDefault();
+            // React events cross the popover's portal: keep this from submitting an outer form.
+            event.stopPropagation();
+            if (one !== '' && other !== '') onPick({ name: asking, args: [one, other] });
+          }}
+        >
           <Input
+            ref={first}
             aria-label="One"
             placeholder="One"
             value={one}
@@ -262,17 +295,10 @@ function FormatStep({
               setOther(event.target.value);
             }}
           />
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={one === '' || other === ''}
-            onClick={() => {
-              onPick({ name: asking, args: [one, other] });
-            }}
-          >
+          <Button type="submit" size="sm" variant="primary" disabled={one === '' || other === ''}>
             Insert
           </Button>
-        </div>
+        </form>
       )}
     </div>
   );
@@ -288,7 +314,7 @@ function TreeNode({
   readonly node: ValueNode;
   readonly type: Fits;
   readonly onPick: (expr: string, format?: PickedFormat) => void;
-  readonly onFormat: ((node: ValueNode) => void) | undefined;
+  readonly onFormat: ((node: ValueNode, button: HTMLElement) => void) | undefined;
   readonly display: (expr: string) => string;
 }) {
   const [expanded, setExpanded] = useState(false);
