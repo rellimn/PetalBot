@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { formatsFor } from '../src/formats.ts';
 import {
+  appendFormat,
   expressionsOf,
   parseExpr,
   parseTemplate,
@@ -209,5 +211,32 @@ describe('renderTemplate', () => {
     expect(render('{message.text}', { 'message.text': '{random 1 100} {user.login}' }).text).toBe(
       '{random 1 100} {user.login}',
     );
+  });
+});
+
+describe('formats for the picker', () => {
+  it('lists the formats that fit a type', () => {
+    expect(formatsFor({ kind: 'number', integer: true })).toEqual(['number', 'duration', 'plural']);
+    expect(formatsFor({ kind: 'text' })).toEqual(['upper', 'lower']);
+    expect(formatsFor({ kind: 'viewer' })).toEqual(['upper', 'lower']);
+    expect(formatsFor({ kind: 'yesno' })).toEqual([]);
+    expect(formatsFor({ kind: 'list', of: { kind: 'text' } })).toEqual([]);
+    expect(formatsFor({ kind: 'object', fields: {} })).toEqual([]);
+  });
+
+  it('appends a format to an expression', () => {
+    expect(appendFormat('count', 'duration')).toBe('count | duration');
+    expect(appendFormat('count | number', 'plural', ['sub', 'subs'])).toBe(
+      "count | number | plural 'sub' 'subs'",
+    );
+    expect(appendFormat('not {valid', 'upper')).toBe('not {valid');
+  });
+
+  it('keeps quotes in format arguments', () => {
+    const expr = appendFormat('n', 'plural', ["don't", '"x"']);
+    const result = parseTemplate(`{${expr}}`);
+    if (!result.ok) throw new Error('did not parse');
+    expect(renderTemplate(result.template, () => ({ ok: true, value: 1 })).text).toBe("don't");
+    expect(renderTemplate(result.template, () => ({ ok: true, value: 2 })).text).toBe('"x"');
   });
 });

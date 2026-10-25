@@ -36,6 +36,9 @@ Templates only produce text; inserted values are never parsed again.
 A missing value renders its fallback or empty text with a warning; a failing plugin value without
 `??` fails the step that uses it.
 
+`formatsFor(type)` lists the formats that fit a value's type (what the value picker offers), and
+`appendFormat(expr, name, args)` adds one to an expression with its arguments quoted.
+
 ## Triggers
 
 A flow has one or more `triggers` (schema version 2; `upgradeFlow` reads version 1 rows, run

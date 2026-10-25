@@ -344,6 +344,18 @@ export function printExpr(expr: Expr): string {
   return expr.path.join('.') + args.join('') + fallback + printFormats(expr.formats);
 }
 
+/** `expr` with one more format (`count` -> `count | plural 'a' 'b'`); unchanged if it doesn't parse. */
+export function appendFormat(
+  expr: string,
+  name: FormatName,
+  args: readonly (string | number)[] = [],
+): string {
+  const parsed = parseExpr(expr);
+  if (!parsed.ok) return expr;
+  const format: Format = { name, args: args.map((value) => ({ kind: 'literal', value })) };
+  return printExpr({ ...parsed.expr, formats: [...parsed.expr.formats, format] });
+}
+
 export function printTemplate(template: Template): string {
   return template.parts
     .map((part) =>

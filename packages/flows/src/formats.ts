@@ -1,5 +1,6 @@
 /** How values become text, and the template formats (`| duration`, `| plural 'a' 'b'`). */
 import type { Format } from './template.ts';
+import type { FlowType } from './types.ts';
 
 export type FormatName = 'duration' | 'number' | 'upper' | 'lower' | 'plural';
 
@@ -14,6 +15,19 @@ export const FORMAT_ARITY: Readonly<Record<FormatName, number>> = {
 
 export function isFormatName(name: string): name is FormatName {
   return Object.hasOwn(FORMAT_ARITY, name);
+}
+
+/** The formats that make sense for a value of `type`, as the value picker offers them. */
+export function formatsFor(type: FlowType): readonly FormatName[] {
+  switch (type.kind) {
+    case 'number':
+      return ['number', 'duration', 'plural'];
+    case 'text':
+    case 'viewer':
+      return ['upper', 'lower'];
+    default:
+      return [];
+  }
 }
 
 const numbers = new Intl.NumberFormat('en');
