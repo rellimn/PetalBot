@@ -32,6 +32,15 @@ describe('Admin > Settings', () => {
     expect((await screen.findAllByText('Settings saved')).length).toBeGreaterThan(0);
   });
 
+  it('lists the stored zone even when the browser does not know it', async () => {
+    await renderApp({
+      path: '/admin/settings',
+      routes: { 'GET /api/admin/settings': () => ({ timeZone: 'Somewhere/Unlisted' }) },
+    });
+    const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Time zone' });
+    expect(select.value).toBe('Somewhere/Unlisted');
+  });
+
   it('is for owners only', async () => {
     await renderApp({ path: '/', user: modUser });
     const nav = await screen.findByRole('navigation', { name: 'Main' });

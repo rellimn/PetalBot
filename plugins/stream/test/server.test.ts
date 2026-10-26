@@ -188,7 +188,7 @@ describe('the show', () => {
     vi.setSystemTime(1_000_000);
   });
 
-  const shows = (harness: Awaited<ReturnType<typeof connected>>) =>
+  const shows = (harness: { events: readonly { name: string; payload: unknown }[] }) =>
     harness.events
       .filter((event) => event.name === 'stream.showStarted' || event.name === 'stream.showEnded')
       .map((event) => [event.name, event.payload]);
@@ -269,6 +269,34 @@ describe('the show', () => {
     expect(shows(harness).map(([name]) => name)).toEqual(['stream.showStarted']);
     expect(((await harness.call('stream.show')) as { id: string }).id).toBe(id);
     await vi.advanceTimersByTimeAsync(5 * MIN);
+    await harness.idle();
+    expect(shows(harness).map(([name]) => name)).toEqual([
+      'stream.showStarted',
+      'stream.showEnded',
+    ]);
+    await harness.stop();
+  });
+
+  it('a core restart keeps the show while platforms register again', async () => {
+    const harness = await createTestHarness(stream, { settings: { graceMinutes: 0 } });
+    const provided = harness.addProvider('stream.platform', 'twitch:robin', {
+      info: { ...twitch, live: true, since: 1_000_000 },
+    });
+    await harness.idle();
+    const { id } = (await harness.call('stream.show')) as { id: string };
+    // The core stops: stream and the platform go away together.
+    await harness.kernel.stop('stream');
+    provided.dispose();
+    await harness.kernel.start(stream);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const again = harness.addProvider('stream.platform', 'twitch:robin', {
+      info: { ...twitch, live: true, since: 1_000_000 },
+    });
+    await harness.idle();
+    expect(shows(harness).map(([name]) => name)).toEqual(['stream.showStarted']);
+    expect(((await harness.call('stream.show')) as { id: string }).id).toBe(id);
+    again.update({ ...twitch, live: false });
+    await vi.advanceTimersByTimeAsync(0);
     await harness.idle();
     expect(shows(harness).map(([name]) => name)).toEqual([
       'stream.showStarted',

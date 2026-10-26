@@ -264,6 +264,7 @@ export default definePlugin(chatContract, {
           if (!connection.provider.has('findUser'))
             return unsupported(connection, 'findUser', 'look up viewers by name');
           const login = name.trim().replace(/^@/, '').toLowerCase();
+          if (login === '') return fail(viewerNotFound, { name }, 'No name given');
           const found = await attempt(connection, 'findUser', () =>
             connection.provider.call('findUser', { login }),
           );

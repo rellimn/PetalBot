@@ -336,4 +336,14 @@ describe('finding users', () => {
     expect(lookups(fake)).toHaveLength(2);
     await harness.stop();
   });
+
+  it('answers not found for names that cannot be Twitch logins, without asking', async () => {
+    const { fake, handle, harness } = await startChat();
+    fake.last().findUser = () => Promise.reject(new TwitchRequestError(400, 'Invalid login names'));
+    for (const login of ['robin.', 'ロビン', 'a'.repeat(26)]) {
+      expect(await handle.call('findUser', { login })).toEqual({ ok: true, user: null });
+    }
+    expect(lookups(fake)).toEqual([]);
+    await harness.stop();
+  });
 });

@@ -137,6 +137,8 @@ export class FlowEngine {
   readonly #timeZone: (() => string) | undefined;
   readonly #ulid = monotonicFactory();
   #catalog: Catalog = buildCatalog([]);
+  /** Counts refreshes, so a slow one can't replace the catalog of a later one. */
+  #generation = 0;
   /** Enabled flows (subflows excluded), re-read when the store changes. */
   #enabled: readonly StoredFlow[] = [];
   readonly #active = new Map<string, number>();
@@ -236,8 +238,12 @@ export class FlowEngine {
 
   /** Re-reads the contracts and switches off flows that no longer fit. */
   async refresh(): Promise<void> {
+    const generation = ++this.#generation;
     const { sources, unloadable } = await this.#manager.contracts();
-    this.#catalog = await this.#withFields(buildCatalog(sources));
+    const built = await this.#withFields(buildCatalog(sources));
+    // A later refresh started meanwhile: its catalog is newer.
+    if (generation !== this.#generation) return;
+    this.#catalog = built;
     const presence = { discovered: this.#present(), unloadable: new Set(unloadable) };
     for (const stored of this.#flows.list()) {
       if (!stored.enabled) continue;
@@ -258,24 +264,28 @@ export class FlowEngine {
     let next = catalog;
     for (const trigger of catalog.triggers) {
       if (trigger.fieldsFrom === undefined) continue;
-      next = await this.#readFields(next, trigger.id, trigger.fieldsFrom.rpc);
+      next = withTriggerFields(
+        next,
+        trigger.id,
+        await this.#readFields(trigger.id, trigger.fieldsFrom.rpc),
+      );
     }
     return next;
   }
 
-  async #readFields(catalog: Catalog, triggerId: string, rpc: string): Promise<Catalog> {
+  /** What a trigger's fields query answers; undefined (no typed fields) when it fails. */
+  async #readFields(triggerId: string, rpc: string): Promise<unknown> {
     try {
-      const raw = await this.#kernel.callAsCore(rpc, undefined, {
+      return await this.#kernel.callAsCore(rpc, undefined, {
         actor: { kind: 'plugin', pluginId: 'core' },
         via: { kind: 'flow', flowId: 'catalog', name: 'Catalog', runId: 'catalog' },
       });
-      return withTriggerFields(catalog, triggerId, raw);
     } catch (error) {
       this.#logger.warn('Reading typed trigger values failed', {
         trigger: triggerId,
         error: errorMessage(error),
       });
-      return withTriggerFields(catalog, triggerId, undefined);
+      return undefined;
     }
   }
 
@@ -286,10 +296,14 @@ export class FlowEngine {
     void (async () => {
       for (const trigger of following) {
         if (trigger.fieldsFrom === undefined) continue;
-        this.#catalog = await this.#readFields(this.#catalog, trigger.id, trigger.fieldsFrom.rpc);
+        const raw = await this.#readFields(trigger.id, trigger.fieldsFrom.rpc);
+        // Applied to the catalog as it is now: a refresh may have replaced it meanwhile.
+        this.#catalog = withTriggerFields(this.#catalog, trigger.id, raw);
       }
       this.#changed();
-    })();
+    })().catch((error: unknown) => {
+      this.#logger.error('Re-reading typed trigger values failed', { error: errorMessage(error) });
+    });
   }
 
   /** Why a flow would be switched off now, if it would. */

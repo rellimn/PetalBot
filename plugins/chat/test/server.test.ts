@@ -587,4 +587,14 @@ describe('finding viewers', () => {
     ).resolves.toMatchObject({ ok: false, error: { code: 'unsupported-capability' } });
     await harness.stop();
   });
+
+  it('answers viewer-not-found for a lone @', async () => {
+    const findUser = vi.fn(() => Promise.resolve({ ok: true as const, user: robin }));
+    const harness = await connected({ findUser });
+    await expect(
+      harness.call('chat.findViewer', { connection: 'twitch:robin', name: '@' }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'viewer-not-found' } });
+    expect(findUser).not.toHaveBeenCalled();
+    await harness.stop();
+  });
 });

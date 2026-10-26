@@ -11,9 +11,10 @@ import { OwnerOnly } from '../app/OwnerOnly.tsx';
 import { errorText } from '../plugins/actions.tsx';
 import styles from './admin.module.css';
 
-const zones = (): string[] => {
+/** The browser's zones, plus UTC and the stored one (its list may name a zone differently). */
+const zones = (current: string): string[] => {
   const known = Intl.supportedValuesOf('timeZone');
-  return known.includes('UTC') ? known : ['UTC', ...known];
+  return [...new Set([current, 'UTC', ...known])].toSorted();
 };
 
 /** Admin > Settings: instance-wide settings, owners only. */
@@ -60,7 +61,7 @@ function TimeZoneCard({ current }: { readonly current: string }) {
     <Card title="Time">
       <Field label="Time zone" help="Used to read and show times in flows and commands.">
         <Select
-          options={zones().map((name) => ({
+          options={zones(current).map((name) => ({
             value: name,
             label: name === localTimeZone() ? `${name} (this server)` : name,
           }))}

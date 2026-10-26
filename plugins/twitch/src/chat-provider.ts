@@ -73,6 +73,8 @@ function classify(error: unknown, key: string, capability: Capability, log: Logg
 /** How long a looked-up account (or the lack of one) is trusted. */
 const FOUND_MS = 10 * 60_000;
 const MISSING_MS = 60_000;
+/** What a Twitch login can look like. */
+const LOGIN = /^[a-z0-9_]{1,25}$/;
 
 export function createChatMethods(input: ChatMethodsInput): ProviderImpl<ChatPlatformSlot> {
   const { key, log, client, broadcasterId, botId, limiter } = input;
@@ -165,6 +167,8 @@ export function createChatMethods(input: ChatMethodsInput): ProviderImpl<ChatPla
     },
 
     async findUser({ login }) {
+      // Twitch answers 400 for these; it can't have such an account.
+      if (!LOGIN.test(login)) return ok({ user: null });
       const cached = users.get(login);
       if (cached !== undefined && cached.until > Date.now()) return ok({ user: cached.user });
       try {

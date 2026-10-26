@@ -931,4 +931,38 @@ describe('typed trigger fields', () => {
     expect(trigger?.fields).toBeUndefined();
     await server.close();
   });
+
+  it('applies a late re-read to the current catalog', async () => {
+    const yContract = defineContract({
+      id: 'y',
+      version: '1.0.0',
+      events: { ping: { schema: z.object({}), flow: { label: 'Ping' } } },
+    });
+    const y = definePlugin(yContract, { setup: () => ({}) });
+    let release: (value: unknown) => void = () => undefined;
+    answer = () => ({ c1: {} });
+    const server = await createTestServer({ definitions: { x, y }, startNewPlugins: true });
+    const engine = server.services.flows.engine;
+    await engine.start();
+    await engine.refresh();
+    answer = () =>
+      new Promise((resolve) => {
+        release = resolve;
+      });
+    xCtx?.emit('x.changed', {});
+    await vi.waitFor(() => {
+      expect(release).not.toBe(undefined);
+    });
+    answer = () => ({ c3: {} });
+    await server.services.manager.disable('y');
+    await engine.refresh();
+    const yRunning = () => engine.catalog().plugins.find((p) => p.id === 'y')?.running;
+    expect(yRunning()).toBe(false);
+    release({ c2: {} });
+    await vi.waitFor(() => {
+      expect(Object.keys(typed(server)?.values ?? {})).toEqual(['c2']);
+    });
+    expect(yRunning()).toBe(false);
+    await server.close();
+  });
 });

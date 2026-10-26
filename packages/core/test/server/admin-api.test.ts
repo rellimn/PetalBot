@@ -40,6 +40,13 @@ describe('plugin API', () => {
       body: { timeZone: 'Mars/Base' },
     });
     expect(unknown.status).toBe(400);
+    for (const zone of ['Europe/Kyiv', 'Asia/Kolkata']) {
+      const renamed = await server.request('/api/admin/settings', {
+        method: 'PUT',
+        body: { timeZone: zone },
+      });
+      expect(renamed.status).toBe(200);
+    }
     const asMod = await server.request('/api/admin/settings', {
       method: 'PUT',
       body: { timeZone: 'UTC' },

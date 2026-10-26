@@ -12,9 +12,17 @@ const MODS_MAY_EDIT = 'flows.modsMayEdit';
 const ACTIVE_THEME = 'themes.active';
 const TIME_ZONE = 'instance.timeZone';
 
-/** An IANA zone name Intl knows (or `UTC`). */
+/**
+ * A zone name Intl accepts. Not checked against `Intl.supportedValuesOf`: that list holds one
+ * name per zone (`Europe/Kiev`), and browsers may offer the other (`Europe/Kyiv`).
+ */
 export function isTimeZone(zone: string): boolean {
-  return zone === 'UTC' || Intl.supportedValuesOf('timeZone').includes(zone);
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Instance settings of the core itself (not of a plugin). */

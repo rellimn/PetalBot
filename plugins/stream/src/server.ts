@@ -22,10 +22,17 @@ const StoredShow = z.object({
   id: z.string(),
   startedAt: z.number().int(),
   endingAt: z.number().int().optional(),
+  /** When the last connection went offline (the show's end, if it ends). */
+  offlineSince: z.number().int().optional(),
 });
 type StoredShow = z.output<typeof StoredShow>;
 
 const MINUTE = 60_000;
+/**
+ * After a restart platforms register again only after their own startup (Twitch asks Helix
+ * first): a stored show waits at least this long before it starts to end.
+ */
+const STARTUP_MS = 2 * MINUTE;
 
 export default definePlugin(streamContract, {
   kv: { show: StoredShow },
@@ -60,7 +67,7 @@ export default definePlugin(streamContract, {
       ctx.emit('stream.showEnded', {
         id: show.id,
         startedAt: show.startedAt,
-        endedAt: (show.endingAt ?? Date.now()) - graceMs(),
+        endedAt: show.offlineSince ?? Date.now(),
       });
     };
     const armEnd = (show: StoredShow & { endingAt: number }) => {
@@ -76,7 +83,7 @@ export default definePlugin(streamContract, {
     };
 
     /** Starts, keeps or winds down the show from the connections' live status. */
-    const updateShow = () => {
+    const updateShow = (startup = false) => {
       const live = liveNow();
       const stored = current;
       if (live.length > 0) {
@@ -97,7 +104,8 @@ export default definePlugin(streamContract, {
       }
       if (stored === undefined) return;
       if (stored.endingAt === undefined) {
-        const ending = { ...stored, endingAt: Date.now() + graceMs() };
+        const wait = startup ? Math.max(graceMs(), STARTUP_MS) : graceMs();
+        const ending = { ...stored, endingAt: Date.now() + wait, offlineSince: Date.now() };
         store(ending);
         armEnd(ending);
       } else if (stopEnding === undefined) {
@@ -109,7 +117,7 @@ export default definePlugin(streamContract, {
       ctx.emit('stream.connectionsChanged', {});
       updateShow();
     });
-    updateShow();
+    updateShow(true);
 
     /** Emits the event under its own name; the event's schema strips `type`. */
     const announce = (event: StreamEvent): void => {
