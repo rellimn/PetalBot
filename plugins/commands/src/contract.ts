@@ -1,0 +1,199 @@
+/**
+ * The commands contract: chat commands (`!discord`, `!so @user`) with arguments, limits and
+ * replies, plus the slots other plugins ship their own commands and argument types through.
+ *
+ * Runs everywhere (the server, the panel and other plugins), so it imports only zod,
+ * @petalbot/sdk and other contracts, never server code.
+ */
+import { z } from 'zod';
+import {
+  Choices,
+  ConnectionId,
+  Result,
+  Source,
+  TriggerFields,
+  Viewer,
+  choice,
+  defineContract,
+  defineFailure,
+  notAllowed,
+} from '@petalbot/sdk';
+import { ChatUser } from '@petalbot-plugin/chat/contract';
+import {
+  ArgumentTypeInfo,
+  CommandView,
+  OwnCommand,
+  Overrides,
+  ParseResult,
+  PluginCommandInfo,
+  RunResult,
+} from './model.ts';
+
+export const commandNotFound = defineFailure({
+  code: 'command-not-found',
+  reason: 'not-found',
+  details: z.object({ command: z.string() }),
+});
+export const commandNameTaken = defineFailure({
+  code: 'command-name-taken',
+  reason: 'custom',
+  details: z.object({ name: z.string() }),
+});
+export const tooManyCommands = defineFailure({
+  code: 'too-many-commands',
+  reason: 'custom',
+  details: z.object({}),
+});
+
+/** A provider key: `<plugin>:<name>`, e.g. `currency:points`. */
+const ProviderKey = z.string().regex(/^[a-z][a-z0-9-]*:[a-z0-9_]+$/);
+
+export const commandsContract = defineContract({
+  id: 'commands',
+  version: '1.0.0',
+
+  settings: z.object({
+    usageViewerSeconds: z
+      .number()
+      .int()
+      .min(0)
+      .max(3600)
+      .default(30)
+      .describe('Usage reply: per viewer (seconds)'),
+    usageCommandSeconds: z
+      .number()
+      .int()
+      .min(0)
+      .max(600)
+      .default(5)
+      .describe('Usage reply: per command (seconds)'),
+  }),
+
+  events: {
+    /**
+     * A command passed its rules and was used (for plugin commands: after the plugin did its
+     * work). Carries the chat message's own fields, so "Reply in chat" answers it.
+     */
+    command: {
+      schema: z.object({
+        commandId: choice('commands.entryChoices', {
+          create: 'commands.createForFlows',
+          createLabel: 'command',
+        }).describe('Command'),
+        /** As typed, without `!`. */
+        name: z.string(),
+        /** Typed per command: see `argTypes`. */
+        args: z.record(z.string(), z.unknown()),
+        id: z.string(),
+        source: Source,
+        user: ChatUser,
+        text: z.string(),
+      }),
+      expose: ['panel'],
+      flow: {
+        label: 'Command used',
+        filter: ['commandId'],
+        fields: {
+          by: 'commandId',
+          at: 'args',
+          rpc: 'commands.argTypes',
+          refreshOn: 'commands.changed',
+        },
+      },
+    },
+    /** Commands or argument types changed: refetch. */
+    changed: { schema: z.object({}), expose: ['panel'] },
+  },
+
+  rpc: {
+    /** Every command: yours, the built-in one and the ones plugins ship. */
+    commands: { kind: 'query', output: z.array(CommandView), expose: { panel: 'mod' } },
+    /** Commands and plugin subcommands, as flows filter on them (`!points add`). */
+    entryChoices: { kind: 'query', output: Choices, expose: { panel: 'mod' } },
+    /** Commands only (what can be turned on and off). */
+    commandList: { kind: 'query', output: Choices, expose: { panel: 'mod' } },
+    /** The typed arguments of each entry, for flows. */
+    argTypes: { kind: 'query', output: TriggerFields, expose: { panel: 'mod' } },
+    /** Argument types plugins ship, for the type dropdown. */
+    argumentTypes: {
+      kind: 'query',
+      output: z.array(z.object({ id: z.string(), label: z.string(), placeholder: z.string() })),
+      expose: { panel: 'mod' },
+    },
+    create: {
+      input: OwnCommand.omit({ id: true }),
+      output: Result(z.object({ id: z.string() }), [commandNameTaken, tooManyCommands, notAllowed]),
+      expose: { panel: 'mod' },
+    },
+    update: {
+      input: OwnCommand,
+      output: Result(z.object({}), [commandNotFound, commandNameTaken, notAllowed]),
+      expose: { panel: 'mod' },
+    },
+    remove: {
+      input: z.object({ id: z.string() }),
+      output: Result(z.object({}), [commandNotFound, notAllowed]),
+      expose: { panel: 'mod' },
+    },
+    /** Changes a plugin command's name, rules and texts (never what it does). */
+    updatePlugin: {
+      input: z.object({ key: z.string(), overrides: Overrides }),
+      output: Result(z.object({}), [commandNotFound, commandNameTaken, notAllowed]),
+      expose: { panel: 'mod' },
+    },
+    setEnabled: {
+      input: z.object({
+        command: choice('commands.commandList').describe('Command'),
+        enabled: z.boolean().describe('On'),
+      }),
+      output: Result(z.object({}), [commandNotFound, notAllowed]),
+      expose: { panel: 'mod' },
+      flow: { label: 'Turn command on/off' },
+    },
+    /** "+ New command..." in the flow editor: a command handled by flows. */
+    createForFlows: {
+      input: z.object({ name: z.string() }),
+      output: Result(z.object({ value: z.string() }), [
+        commandNameTaken,
+        tooManyCommands,
+        notAllowed,
+      ]),
+      expose: { panel: 'mod' },
+    },
+  },
+
+  providers: {
+    /**
+     * A command another plugin ships, keyed `<plugin>:<name>`. `info` describes it; `run` does
+     * the work and names the reply text to send. The user may rename it and change its rules
+     * and texts, not what it does.
+     */
+    pluginCommand: {
+      key: ProviderKey,
+      info: PluginCommandInfo,
+      methods: {
+        run: {
+          input: z.object({
+            sub: z.string().nullable(),
+            args: z.record(z.string(), z.unknown()),
+            user: Viewer.extend({ badges: ChatUser.shape.badges }),
+            message: z.object({ id: z.string(), text: z.string() }),
+          }),
+          output: RunResult,
+          timeoutMs: 10_000,
+        },
+      },
+    },
+    /** An argument type another plugin ships, keyed `<plugin>:<type>`. */
+    argumentType: {
+      key: ProviderKey,
+      info: ArgumentTypeInfo,
+      methods: {
+        parse: {
+          input: z.object({ text: z.string(), user: Viewer, connection: ConnectionId }),
+          output: ParseResult,
+        },
+      },
+    },
+  },
+});
