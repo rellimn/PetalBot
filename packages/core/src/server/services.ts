@@ -103,6 +103,7 @@ export function createServices(options: ServicesOptions): Services {
   const flowStore = new FlowStore(sqlite, clock);
   const variables = new VariableStore(sqlite);
   const runs = new RunStore(sqlite, clock);
+  const settings = new CoreSettings(sqlite);
   const flows: FlowServices = {
     engine: new FlowEngine({
       kernel,
@@ -112,11 +113,12 @@ export function createServices(options: ServicesOptions): Services {
       runs,
       logger,
       ...clock,
+      timeZone: () => settings.timeZone(),
     }),
     flows: flowStore,
     variables,
     runs,
-    settings: new CoreSettings(sqlite),
+    settings,
   };
   const themes = new ThemeStore(sqlite, flows.settings);
   manager.addBuiltin(

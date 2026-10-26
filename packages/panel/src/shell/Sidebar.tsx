@@ -6,6 +6,7 @@ import {
   Palette,
   Puzzle,
   ScrollText,
+  SlidersHorizontal,
   Variable,
   Workflow,
 } from 'lucide-react';
@@ -97,6 +98,10 @@ export function Sidebar({ open }: { readonly open: boolean }) {
           <Link to="/admin/events" className={styles.link}>
             <Activity size={16} aria-hidden />
             Events
+          </Link>
+          <Link to="/admin/settings" className={styles.link}>
+            <SlidersHorizontal size={16} aria-hidden />
+            Settings
           </Link>
         </>
       ) : null}

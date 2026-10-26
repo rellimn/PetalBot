@@ -21,6 +21,34 @@ const body = async (response: Response): Promise<Record<string, unknown>> =>
   (await response.json()) as Record<string, unknown>;
 
 describe('plugin API', () => {
+  it('stores the time zone', async () => {
+    const server = await createTestServer();
+    const read = async (as?: typeof modUser) =>
+      (await (await server.request('/api/admin/settings', as ? { as } : {})).json()) as {
+        timeZone: string;
+      };
+    expect((await read()).timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const saved = await server.request('/api/admin/settings', {
+      method: 'PUT',
+      body: { timeZone: 'Europe/Berlin' },
+    });
+    expect(saved.status).toBe(200);
+    expect((await read()).timeZone).toBe('Europe/Berlin');
+    expect((await read(modUser)).timeZone).toBe('Europe/Berlin');
+    const unknown = await server.request('/api/admin/settings', {
+      method: 'PUT',
+      body: { timeZone: 'Mars/Base' },
+    });
+    expect(unknown.status).toBe(400);
+    const asMod = await server.request('/api/admin/settings', {
+      method: 'PUT',
+      body: { timeZone: 'UTC' },
+      as: modUser,
+    });
+    expect(asMod.status).toBe(403);
+    await server.close();
+  });
+
   it('lists plugins for mods and requires a login', async () => {
     const { server } = await setup();
     const list = await server.request('/api/plugins', { as: modUser });

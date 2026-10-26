@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { appendFormat } from '@petalbot/flows';
+import { appendFormat, assignable, type FlowType } from '@petalbot/flows';
 import { useApi } from '../client/context.tsx';
 import type { ValueGroup } from '../values/values.ts';
 import { Button } from './Button.tsx';
@@ -32,10 +32,15 @@ export interface TemplateFieldProps {
   readonly insertAs?: (expr: string) => string;
   /** Root values the preview renders with. */
   readonly samples: Readonly<Record<string, unknown>>;
+  /** Their flow types, so the preview shows times as times. */
+  readonly types?: Readonly<Record<string, FlowType>>;
   readonly rows?: number;
 }
 
 const asIs = (expr: string) => expr;
+
+/** What a template can show: anything text takes, and times. */
+const fitsTemplate = (type: FlowType) => type.kind === 'time' || assignable(type, { kind: 'text' });
 
 /** The query key every template preview lives under: invalidate it when values may have changed. */
 export const TEMPLATE_PREVIEWS = ['templates', 'preview'] as const;
@@ -49,6 +54,7 @@ export function TemplateField({
   display = asIs,
   insertAs,
   samples,
+  types,
   rows = 2,
 }: TemplateFieldProps) {
   const api = useApi();
@@ -65,9 +71,13 @@ export function TemplateField({
     };
   }, [value]);
   const preview = useQuery({
-    queryKey: [...TEMPLATE_PREVIEWS, debounced, samples],
+    queryKey: [...TEMPLATE_PREVIEWS, debounced, samples, types],
     queryFn: async () =>
-      (await api.post('/api/flows/preview', { template: debounced, samples })) as TemplatePreview,
+      (await api.post('/api/flows/preview', {
+        template: debounced,
+        samples,
+        ...(types === undefined ? {} : { types }),
+      })) as TemplatePreview,
     enabled: debounced.includes('{'),
   });
   return (
@@ -87,7 +97,7 @@ export function TemplateField({
       <div className={styles.inline}>
         <ValuePicker
           groups={groups}
-          type={{ kind: 'text' }}
+          type={fitsTemplate}
           display={display}
           formats
           onPick={(expr, format) => {

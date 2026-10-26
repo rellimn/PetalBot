@@ -155,6 +155,40 @@ describe('resolveSetting', () => {
     });
   });
 
+  it('renders times in the instance time zone and follows a change', async () => {
+    const variables = new VariableStore(openDatabase(':memory:'));
+    const at = Date.UTC(2026, 9, 25, 19, 30);
+    const zoned = (timeZone: string): RunScope =>
+      createScope({
+        catalog,
+        variables,
+        call: () => Promise.resolve(null),
+        roots: new Map([['stream', { since: at }]]),
+        rootTypes: {
+          types: new Map([
+            [
+              'stream',
+              {
+                kind: 'object',
+                fields: { since: { type: { kind: 'time' }, optional: false, label: 'Since' } },
+              },
+            ],
+          ]),
+          optional: new Set(),
+        },
+        timeZone,
+      });
+    const live = text('Live since {stream.since}');
+    expect(await resolveSetting(live, undefined, zoned('Europe/Berlin'), fresh())).toMatchObject({
+      ok: true,
+      value: 'Live since 20:30',
+    });
+    expect(await resolveSetting(live, undefined, zoned('UTC'), fresh())).toMatchObject({
+      ok: true,
+      value: 'Live since 19:30',
+    });
+  });
+
   it('fails the setting when a value fails, unless ?? catches it', async () => {
     const call = vi.fn(() => Promise.reject(new Error('Plugin counter is not running')));
     const { scope: s } = scope(call);

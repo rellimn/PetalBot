@@ -43,22 +43,24 @@ const inputOf = (call: string, key: string): FlowField => {
 };
 
 describe('value tree', () => {
-  it('groups shortcuts, trigger, steps, plugins, variables', () => {
+  it('groups shortcuts, trigger, steps, plugins, time, variables', () => {
     const groups = valueTree(greeter, context, 'rep1');
     expect(groups.map((g) => g.label)).toEqual([
       'Shortcuts',
       'Trigger: Chat message',
       'Steps',
       'stream',
+      'Time',
       'Variables',
     ]);
+    expect(find(groups, 'now')?.type).toEqual({ kind: 'time' });
     expect(groups[0]?.nodes.map((n) => [n.expr, n.note])).toEqual([
       ['user', 'shortcut for message.user'],
       ['connection', 'shortcut for message.source.connection'],
     ]);
     expect(groups[1]?.nodes.map((n) => [n.key, n.typeName])).toEqual([['message', 'Chat message']]);
     expect(find(groups, 'stream.isLive')?.type).toEqual({ kind: 'yesno' });
-    expect(groups[4]?.nodes.map((n) => n.expr)).toEqual([`vars.#${hugs.id}`, `vars.#${raids.id}`]);
+    expect(groups[5]?.nodes.map((n) => n.expr)).toEqual([`vars.#${hugs.id}`, `vars.#${raids.id}`]);
   });
 
   it('shows only earlier steps', () => {

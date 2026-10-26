@@ -1,3 +1,4 @@
+import { localTimeZone } from '@petalbot/flows';
 import type { Sqlite } from '../storage/database.ts';
 
 const SCHEMA = `
@@ -9,6 +10,12 @@ CREATE TABLE IF NOT EXISTS petalbot_core_settings (
 
 const MODS_MAY_EDIT = 'flows.modsMayEdit';
 const ACTIVE_THEME = 'themes.active';
+const TIME_ZONE = 'instance.timeZone';
+
+/** An IANA zone name Intl knows (or `UTC`). */
+export function isTimeZone(zone: string): boolean {
+  return zone === 'UTC' || Intl.supportedValuesOf('timeZone').includes(zone);
+}
 
 /** Instance settings of the core itself (not of a plugin). */
 export class CoreSettings {
@@ -42,5 +49,15 @@ export class CoreSettings {
 
   setActiveTheme(id: string): void {
     this.#write.run(ACTIVE_THEME, id);
+  }
+
+  /** The zone times are read and shown in: the stored one, else the server's own. */
+  timeZone(): string {
+    const stored = this.#read.get(TIME_ZONE)?.value;
+    return stored !== undefined && isTimeZone(stored) ? stored : localTimeZone();
+  }
+
+  setTimeZone(zone: string): void {
+    this.#write.run(TIME_ZONE, zone);
   }
 }

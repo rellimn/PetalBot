@@ -5,6 +5,7 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { EventsPage } from '../admin/EventsPage.tsx';
+import { InstanceSettingsPage } from '../admin/InstanceSettingsPage.tsx';
 import { LogsPage } from '../admin/LogsPage.tsx';
 import { PluginsPage } from '../admin/PluginsPage.tsx';
 import { DashboardPage } from '../dashboard/DashboardPage.tsx';
@@ -69,6 +70,12 @@ const adminEventsRoute = createRoute({
   component: EventsPage,
 });
 
+const adminSettingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/admin/settings',
+  component: InstanceSettingsPage,
+});
+
 const flowsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/flows',
@@ -123,6 +130,7 @@ export const routeTree = rootRoute.addChildren([
   adminThemesRoute,
   adminLogsRoute,
   adminEventsRoute,
+  adminSettingsRoute,
 ]);
 
 export function createAppRouter(history?: RouterHistory) {

@@ -5,6 +5,7 @@
 import {
   callValue,
   defaultExpr,
+  fieldsOfType,
   formatValue,
   parseExpr,
   parseTemplate,
@@ -32,6 +33,23 @@ const MISSING: Resolved = { ok: false, missing: true };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
+
+/** The type at `path` inside `type`, as far as it is known. */
+function typeAt(type: FlowType | undefined, path: readonly string[]): FlowType | undefined {
+  let current = type;
+  for (const key of path) {
+    if (current === undefined) return undefined;
+    current = Object.hasOwn(fieldsOfType(current), key)
+      ? fieldsOfType(current)[key]?.type
+      : undefined;
+  }
+  return current;
+}
+
+/** A walked value with its type attached, when the type is known. */
+function typed(resolved: Resolved, type: FlowType | undefined): Resolved {
+  return resolved.ok && type !== undefined ? { ...resolved, type } : resolved;
+}
 
 function walk(value: unknown, path: readonly string[]): Resolved {
   let current = value;
@@ -85,7 +103,8 @@ export async function resolvePath(
   }
   // A root another trigger of the flow gives is missing in this run, not unknown.
   if (scope.roots.has(root) || scope.rootTypes.types.has(root)) {
-    return walk(scope.roots.get(root), second === undefined ? [] : [second, ...rest]);
+    const path = second === undefined ? [] : [second, ...rest];
+    return typed(walk(scope.roots.get(root), path), typeAt(scope.rootTypes.types.get(root), path));
   }
   const value = scope.catalog.values.find((v) => v.plugin === root && v.member === second);
   if (value === undefined) return { ok: false, error: `Unknown value "${expr.path.join('.')}"` };
@@ -113,8 +132,14 @@ export async function resolvePath(
     cache.set(key, pending);
   }
   const output = await pending;
-  return output.ok ? walk(output.value, rest) : output;
+  return output.ok ? typed(walk(output.value, rest), typeAt(value.output, rest)) : output;
 }
+
+/** How rendering shows times: in the scope's zone, at this moment. */
+export const renderOptions = (scope: RunScope) => ({
+  ...(scope.timeZone === undefined ? {} : { timeZone: scope.timeZone }),
+  now: Date.now(),
+});
 
 function defaultArg(field: FlowField, scope: RunScope): PathExpr | undefined {
   const root = defaultExpr(field.type, scope.rootTypes);
@@ -137,13 +162,24 @@ export async function resolveSetting(
       const expr = parsed.expr;
       if (expr.kind === 'call') {
         // Typed like the checker types it: random is a number unless formatted.
+        const options = renderOptions(scope);
         const raw =
-          expr.formats.length > 0 ? formatValue(callValue(expr), expr.formats) : callValue(expr);
+          expr.formats.length > 0
+            ? formatValue(callValue(expr, options.now), expr.formats, {
+                ...options,
+                ...(expr.fn === 'now' ? { type: { kind: 'time' } as const } : {}),
+              })
+            : callValue(expr, options.now);
         return { ok: true, value: coerce(raw, field?.type), warnings: [] };
       }
       const resolved = await resolvePath(expr, scope, cache);
       const formatted = (value: unknown) =>
-        expr.formats.length > 0 ? formatValue(value, expr.formats) : value;
+        expr.formats.length > 0
+          ? formatValue(value, expr.formats, {
+              ...renderOptions(scope),
+              ...(resolved.ok && resolved.type !== undefined ? { type: resolved.type } : {}),
+            })
+          : value;
       if (resolved.ok)
         return { ok: true, value: coerce(formatted(resolved.value), field?.type), warnings: [] };
       if (expr.fallback)
@@ -164,7 +200,11 @@ export async function resolveSetting(
         if (typeof part !== 'string' && part.kind === 'path')
           values.set(part, await resolvePath(part, scope, cache));
       }
-      const rendered = renderTemplate(parsed.template, (expr) => values.get(expr) ?? MISSING);
+      const rendered = renderTemplate(
+        parsed.template,
+        (expr) => values.get(expr) ?? MISSING,
+        renderOptions(scope),
+      );
       if (rendered.failed !== undefined) return { ok: false, error: rendered.failed };
       return { ok: true, value: rendered.text, warnings: rendered.warnings };
     }

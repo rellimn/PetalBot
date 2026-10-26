@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Block, Flow } from '@petalbot/flows';
@@ -98,6 +98,45 @@ describe('Adding and editing blocks', () => {
     expect(within(side()).getByRole<HTMLInputElement>('textbox', { name: 'Step name' }).value).toBe(
       'Send chat message',
     );
+  });
+
+  it('compares times in the instance zone', async () => {
+    const timed: Block = {
+      ...ifBlock,
+      condition: {
+        match: 'all',
+        not: false,
+        items: [
+          {
+            left: value('now'),
+            op: 'lessThan',
+            right: fixed(Date.UTC(2026, 9, 30, 17, 0)),
+            not: false,
+          },
+        ],
+      },
+    };
+    await edit(flow({ blocks: [timed] }), {
+      routes: { 'GET /api/admin/settings': () => ({ timeZone: 'Europe/Berlin' }) },
+    });
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^If/ }));
+    const check = within(side()).getByRole('group', { name: 'Check 1' });
+    const operator = within(check).getByRole<HTMLSelectElement>('combobox', { name: 'Operator' });
+    expect([...operator.options].map((option) => option.text)).toContain('is before');
+    expect([...operator.options].map((option) => option.text)).toContain('is after');
+    const input = await waitFor(() => {
+      const found = check.querySelector<HTMLInputElement>('input[type="datetime-local"]');
+      if (found === null) throw new Error('no time input');
+      return found;
+    });
+    await waitFor(() => {
+      expect(input.value).toBe('2026-10-30T18:00');
+    });
+    fireEvent.change(input, { target: { value: '2026-10-31T09:15' } });
+    await waitFor(() => {
+      const condition = (draftBlocks()[0] as Extract<Block, { type: 'if' }>).condition;
+      expect(condition.items[0]).toMatchObject({ right: fixed(Date.UTC(2026, 9, 31, 8, 15)) });
+    });
   });
 
   it('edits If checks', async () => {

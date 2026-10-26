@@ -19,12 +19,15 @@ export interface RunScope {
   /** Calls a flow-marked query (plugin values). */
   readonly call: (name: string, input: unknown) => Promise<unknown>;
   readonly variables: VariableStore;
+  /** The instance's time zone for showing times; the server's when missing. */
+  readonly timeZone?: string;
 }
 
 interface ScopeBase {
   readonly catalog: Catalog;
   readonly call: (name: string, input: unknown) => Promise<unknown>;
   readonly variables: VariableStore;
+  readonly timeZone?: string;
 }
 
 export type ScopeOptions = ScopeBase &
@@ -97,6 +100,7 @@ export function createScope(options: ScopeOptions): RunScope {
     steps: new Map(),
     call: options.call,
     variables: options.variables,
+    ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }),
   };
 }
 

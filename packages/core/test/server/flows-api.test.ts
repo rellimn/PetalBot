@@ -688,6 +688,21 @@ describe('flows API', () => {
     await server.close();
   });
 
+  it('previews times with their types', async () => {
+    const server = await setup();
+    server.services.flows.settings.setTimeZone('Europe/Berlin');
+    const response = await server.request('/api/flows/preview', {
+      method: 'POST',
+      body: {
+        template: 'At {t}',
+        samples: { t: Date.UTC(2026, 9, 25, 19, 30) },
+        types: { t: { kind: 'time' } },
+      },
+    });
+    expect(await json(response)).toEqual({ text: 'At 20:30', warnings: [], errors: [] });
+    await server.close();
+  });
+
   it('applies the origin check', async () => {
     const server = await setup();
     const response = await server.request('/api/flows', {

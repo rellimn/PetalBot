@@ -72,6 +72,8 @@ export interface FlowEngineOptions {
   readonly limits?: Partial<EngineLimits>;
   /** Waits (Wait blocks, retries). Default: a timer that stops on abort. */
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** The instance's time zone, read per run. Default: the server's. */
+  readonly timeZone?: () => string;
 }
 
 /** Thrown for requests the engine can't run (wrong trigger kind, unknown flow). */
@@ -130,6 +132,7 @@ export class FlowEngine {
   readonly #now: () => number;
   readonly #limits: EngineLimits;
   readonly #sleep: (ms: number, signal: AbortSignal) => Promise<void>;
+  readonly #timeZone: (() => string) | undefined;
   readonly #ulid = monotonicFactory();
   #catalog: Catalog = buildCatalog([]);
   /** Enabled flows (subflows excluded), re-read when the store changes. */
@@ -164,6 +167,7 @@ export class FlowEngine {
     this.#now = options.now ?? Date.now;
     this.#limits = { ...DEFAULT_ENGINE_LIMITS, ...options.limits };
     this.#sleep = options.sleep ?? abortableSleep;
+    this.#timeZone = options.timeZone;
   }
 
   /** Marks runs of the previous process interrupted, reads the plugins and starts listening. */
@@ -683,6 +687,7 @@ export class FlowEngine {
         rootTypes,
         variables: this.#variables,
         call: (name, callInput) => this.#kernel.callAsCore(name, callInput, { actor, via }),
+        ...(this.#timeZone === undefined ? {} : { timeZone: this.#timeZone() }),
       });
       const execute = () =>
         executeFlow(flow, scope, {

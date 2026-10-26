@@ -197,6 +197,8 @@ export function settingType(
     return undefined;
   }
   const parsed = parseExpr(setting.expr);
+  if (parsed.ok && parsed.expr.kind === 'call' && parsed.expr.fn === 'now')
+    return parsed.expr.formats.length > 0 ? { kind: 'text' } : { kind: 'time' };
   if (!parsed.ok || parsed.expr.kind !== 'path') return undefined;
   const path = parsed.expr.path.join('.');
   return findNode(tree ?? valueTree(flow, context, blockId), path)?.type;
@@ -320,6 +322,8 @@ export function valueTree(
     byPlugin.set(value.plugin, [...(byPlugin.get(value.plugin) ?? []), node]);
   }
   for (const [plugin, nodes] of byPlugin) groups.push({ label: plugin, nodes });
+
+  groups.push({ label: 'Time', nodes: [nodeOf('now', 'now', { kind: 'time' }, false)] });
 
   const variables = context.variables.filter(
     (variable) => variable.scope === 'global' || roots.types.has('user'),
@@ -525,6 +529,8 @@ export function sampleOf(type: FlowType, key: string, connection: string): unkno
           .filter(([, field]) => !field.optional)
           .map(([name, field]) => [name, sampleOf(field.type, name, connection)]),
       );
+    case 'time':
+      return Math.floor(Date.now() / 60_000) * 60_000;
     case 'unsupported':
       return undefined;
   }

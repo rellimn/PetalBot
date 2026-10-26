@@ -39,11 +39,19 @@ function rightType(op: Operator, left: FlowType | undefined): FlowType {
 
 const needsRight = (op: Operator) => op !== 'isSet' && op !== 'isTrue';
 
+/** Times read "is before" / "is after"; everything else as the operator says. */
+function operatorLabel(op: Operator, left: FlowType | undefined): string {
+  if (left?.kind === 'time' && op === 'lessThan') return 'is before';
+  if (left?.kind === 'time' && op === 'greaterThan') return 'is after';
+  return OPERATOR_LABELS[op];
+}
+
 function rightDefault(op: Operator, left: FlowType | undefined): Setting {
   if (op === 'matches') return { kind: 'fixed', value: '' };
   const type = rightType(op, left);
   if (type.kind === 'number') return { kind: 'fixed', value: 0 };
   if (type.kind === 'yesno') return { kind: 'fixed', value: true };
+  if (type.kind === 'time') return { kind: 'value', expr: 'now', ifMissing: 'stop' };
   return { kind: 'text', template: '' };
 }
 
@@ -208,8 +216,8 @@ function CheckEditor({
         <Select
           aria-label="Operator"
           options={operators.flatMap((op) => [
-            { value: op, label: OPERATOR_LABELS[op] },
-            { value: `not:${op}`, label: `not ${OPERATOR_LABELS[op]}` },
+            { value: op, label: operatorLabel(op, left) },
+            { value: `not:${op}`, label: `not ${operatorLabel(op, left)}` },
           ])}
           value={check.not ? `not:${check.op}` : check.op}
           onChange={(event) => {

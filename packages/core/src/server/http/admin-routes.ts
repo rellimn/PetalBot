@@ -2,6 +2,7 @@ import { createRoute, type OpenAPIHono } from '@hono/zod-openapi';
 import { z } from 'zod';
 import { PetalBotError, ValidationError, type OverlayDef } from '@petalbot/sdk';
 import { errorMessage } from '../../names.ts';
+import { isTimeZone } from '../../flows/core-settings.ts';
 import { DependencyActionRequired } from '../../plugin-manager.ts';
 import type { AppDeps } from '../deps.ts';
 import { ApiError } from '../errors.ts';
@@ -50,6 +51,60 @@ const jsonBody = <S extends z.ZodType>(schema: S, required: boolean) => ({
 
 export function registerAdminRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): void {
   const { manager, kernel, overlays, themes, eventLog, config } = deps;
+
+  const instanceSettings = z.object({
+    timeZone: z
+      .string()
+      .describe('IANA time zone times are read and shown in, e.g. "Europe/Berlin"'),
+  });
+
+  app.openapi(
+    createRoute({
+      method: 'get',
+      path: '/api/admin/settings',
+      tags: ['settings'],
+      summary: 'Instance-wide settings',
+      description: `${MOD} Mods read them too: the flow editor shows times in this zone.`,
+      security: SECURITY,
+      responses: { 200: json(instanceSettings, 'The settings'), ...errors(401, 403) },
+    }),
+    (c) => {
+      requireRole(c, 'mod');
+      return c.json({ timeZone: deps.flows.settings.timeZone() }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'put',
+      path: '/api/admin/settings',
+      tags: ['settings'],
+      summary: 'Change instance-wide settings',
+      description: `${OWNER} An unknown time zone is refused.`,
+      security: SECURITY,
+      request: { body: jsonBody(instanceSettings, true) },
+      responses: {
+        200: json(instanceSettings, 'The settings after the write'),
+        ...errors(400, 401, 403),
+      },
+    }),
+    (c) => {
+      requireRole(c, 'owner');
+      const { timeZone } = c.req.valid('json');
+      if (!isTimeZone(timeZone)) {
+        throw new ValidationError('settings', [
+          {
+            code: 'custom',
+            path: ['timeZone'],
+            message: `Unknown time zone "${timeZone}"`,
+            input: timeZone,
+          },
+        ]);
+      }
+      deps.flows.settings.setTimeZone(timeZone);
+      return c.json({ timeZone: deps.flows.settings.timeZone() }, 200);
+    },
+  );
 
   const requirePlugin = (id: string): void => {
     if (!manager.list().some((plugin) => plugin.id === id)) {

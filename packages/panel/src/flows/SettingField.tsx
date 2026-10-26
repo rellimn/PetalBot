@@ -8,6 +8,8 @@ import {
   type FlowField,
   type FlowType,
   type Setting,
+  formatStamp,
+  parseTimeInput,
 } from '@petalbot/flows';
 import {
   IconButton,
@@ -28,6 +30,7 @@ import {
   shortcutFor,
   valueTree,
 } from './values.ts';
+import { useTimeZone } from '../app/instance-settings.ts';
 import styles from './flows.module.css';
 
 /** Previews render with this made-up connection; nothing is sent. */
@@ -52,7 +55,7 @@ function editorOf(type: FlowType): 'template' | 'fixed' | 'value' {
   if (type.kind === 'text') {
     return type.choice === undefined && type.values === undefined ? 'template' : 'fixed';
   }
-  if (['number', 'yesno', 'connection', 'target'].includes(type.kind)) return 'fixed';
+  if (['number', 'yesno', 'connection', 'target', 'time'].includes(type.kind)) return 'fixed';
   return 'value';
 }
 
@@ -210,6 +213,31 @@ function TemplateEditor({
       display={(expr) => displayExpr(expr, flow, context)}
       insertAs={(expr) => displayExpr(shortcutFor(expr, flow, context), flow, context)}
       samples={samplesFor(flow, context, PREVIEW_CONNECTION)}
+      types={Object.fromEntries(rootsOf(flow, context).types)}
+    />
+  );
+}
+
+/** A fixed time, typed as wall time in the instance's zone. */
+function TimeInput({
+  name,
+  value,
+  onSet,
+}: {
+  readonly name: string;
+  readonly value: number | undefined;
+  readonly onSet: (value: number) => void;
+}) {
+  const timeZone = useTimeZone();
+  return (
+    <Input
+      aria-label={name}
+      type="datetime-local"
+      value={value === undefined ? '' : formatStamp(value, timeZone).replace(' ', 'T')}
+      onChange={(event) => {
+        const parsed = parseTimeInput(event.target.value, Date.now(), timeZone);
+        if (parsed !== undefined) onSet(parsed);
+      }}
     />
   );
 }
@@ -220,6 +248,11 @@ function FixedEditor({ name, field, setting, onChange }: SettingFieldProps) {
   const set = (next: unknown) => {
     onChange({ kind: 'fixed', value: next });
   };
+  if (type.kind === 'time') {
+    return (
+      <TimeInput name={name} value={typeof value === 'number' ? value : undefined} onSet={set} />
+    );
+  }
   if (type.kind === 'number') {
     return (
       <Input

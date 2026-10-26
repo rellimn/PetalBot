@@ -22,7 +22,11 @@ describe('shell navigation', () => {
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Dashboard' })).toBeTruthy();
     expect(await within(nav).findByRole('link', { name: 'Queue history' })).toBeTruthy();
-    expect(within(nav).getByRole('link', { name: 'Settings' })).toBeTruthy();
+    expect(
+      within(nav)
+        .getAllByRole('link', { name: 'Settings' })
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/settings/queue', '/admin/settings']);
     for (const name of ['Plugins', 'Logs', 'Events']) {
       expect(within(nav).getByRole('link', { name })).toBeTruthy();
     }

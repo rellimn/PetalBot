@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -102,6 +102,34 @@ describe('TemplateField', () => {
         samples: { user: { displayName: 'TestViewer' } },
       },
     });
+  });
+
+  it('sends the value types with the preview', async () => {
+    const onChange = vi.fn();
+    const { api, posts } = apiReturning(ok);
+    renderWithPetal(
+      <TemplateField
+        label="Reply"
+        value="At {t}"
+        onChange={onChange}
+        groups={groups}
+        samples={{ t: 1 }}
+        types={{ t: { kind: 'time' } }}
+      />,
+      ownerUser,
+      {},
+      api,
+    );
+    await waitFor(
+      () => {
+        expect(posts[0]?.body).toEqual({
+          template: 'At {t}',
+          samples: { t: 1 },
+          types: { t: { kind: 'time' } },
+        });
+      },
+      { timeout: 2000 },
+    );
   });
 
   it('shows template errors instead of the preview', async () => {

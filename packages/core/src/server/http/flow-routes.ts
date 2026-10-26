@@ -20,12 +20,13 @@ import {
   type Problem,
   type Reference,
   type Resolved,
+  type FlowType,
 } from '@petalbot/flows';
 import { ValidationError, type Actor } from '@petalbot/sdk';
 import { FlowRunError } from '../../flows/engine.ts';
 import { firstFlowError } from '../../flows/run-checks.ts';
 import { matchesFilter } from '../../flows/triggers.ts';
-import { resolvePath } from '../../flows/resolve.ts';
+import { renderOptions, resolvePath } from '../../flows/resolve.ts';
 import type { VariableValue } from '../../flows/variable-store.ts';
 import type { AppDeps } from '../deps.ts';
 import { ApiError } from '../errors.ts';
@@ -571,6 +572,12 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
             samples: z
               .record(z.string(), z.unknown())
               .describe('Root values, e.g. { user: {...}, raid: {...} }'),
+            types: z
+              .record(z.string(), z.looseObject({ kind: z.string() }))
+              .optional()
+              .describe(
+                'Flow types of the roots, e.g. { t: { kind: "time" } }: times show as times',
+              ),
           }),
         ),
       },
@@ -589,7 +596,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
     async (c) => {
       const session = requireRole(c, 'mod');
       const body = c.req.valid('json');
-      const { samples } = body;
+      const { samples, types = {} } = body;
       // The editor sends what people typed: variables by name.
       const template = templateWithIds(body.template, variables.list());
       const parsed = parseTemplate(template);
@@ -601,10 +608,15 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       const scope = {
         catalog,
         roots,
-        rootTypes: { types: new Map(), optional: new Set<string>() },
+        // Loosely checked: the types only decide how values show.
+        rootTypes: {
+          types: new Map(Object.entries(types) as [string, FlowType][]),
+          optional: new Set<string>(),
+        },
         steps: new Map<string, Record<string, unknown>>(),
         variables,
         call: (name: string, input: unknown) => deps.kernel.callAsCore(name, input, { actor, via }),
+        timeZone: settings.timeZone(),
       };
       const cache = new Map<string, Promise<Resolved>>();
       const values = new Map<PathExpr, Resolved>();
@@ -626,6 +638,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       const rendered = renderTemplate(
         parsed.template,
         (expr) => values.get(expr) ?? { ok: false, missing: true },
+        renderOptions(scope),
       );
       const warnings =
         rendered.failed === undefined ? rendered.warnings : [...rendered.warnings, rendered.failed];
