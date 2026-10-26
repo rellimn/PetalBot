@@ -19,7 +19,7 @@ import {
 } from '@petalbot/sdk';
 import { chatContract, type ChatMessage } from '@petalbot-plugin/chat/contract';
 import { streamContract } from '@petalbot-plugin/stream/contract';
-import { parseArgs, subcommandProblem, usageLine, type ArgDeps } from './args.ts';
+import { parseArgs, shortened, subcommandProblem, usageLine, type ArgDeps } from './args.ts';
 import { BUILTIN_KEY, createBuiltIn } from './builtin.ts';
 import { capBlocked, countUse, showBucket } from './caps.ts';
 import {
@@ -57,6 +57,13 @@ const MAX_COMMANDS = 200;
 const ROLES: readonly Role[] = ['everyone', 'subscriber', 'vip', 'mod', 'broadcaster'];
 
 const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+/**
+ * Without the invisible characters chat clients add (Chatterino and 7TV append U+E0000 to a
+ * repeated message so the platform takes it).
+ */
+const cleaned = (text: string): string =>
+  text.replace(/\u{E0000}/gu, '').replace(/[\s\u034F\u200B-\u200D\u2060\uFEFF]+$/u, '');
+
 const firstWord = (text: string): string | undefined => {
   const word = text.split(/\s/)[0];
   return word === '' ? undefined : word;
@@ -244,12 +251,25 @@ export default definePlugin(commandsContract, {
       return names;
     };
 
-    /** The first of `names` that is taken by another command, or a duplicate among them. */
+    /** The names a command holds now (a command keeps them even when another claims them). */
+    const heldNames = (key: string | undefined): readonly string[] => {
+      if (key === undefined) return [];
+      const own = store.get(key);
+      if (own !== undefined) return [own.name, ...own.aliases];
+      const shipped = pluginCommand(key);
+      return shipped === undefined ? [] : [shipped.name, ...shipped.aliases];
+    };
+
+    /**
+     * The first of `names` that is a duplicate among them, or new to the command and taken by
+     * another one.
+     */
     const takenName = (names: readonly string[], exceptKey: string | undefined) => {
       const inUse = namesInUse(exceptKey);
+      const held = heldNames(exceptKey);
       const seen = new Set<string>();
       for (const name of names) {
-        if (inUse.has(name) || seen.has(name)) return name;
+        if (seen.has(name) || (inUse.has(name) && !held.includes(name))) return name;
         seen.add(name);
       }
       return undefined;
@@ -466,7 +486,7 @@ export default definePlugin(commandsContract, {
               };
             }
             return found.error.code === 'viewer-not-found'
-              ? { ok: false, problem: `I can't find @${login} on ${platform}.` }
+              ? { ok: false, problem: `I can't find @${shortened(login)} on ${platform}.` }
               : { ok: false, problem: unreachable };
           } catch {
             return { ok: false, problem: unreachable };
@@ -475,7 +495,7 @@ export default definePlugin(commandsContract, {
         pluginType: async (type, word) => {
           const parser = registry.type(type);
           if (parser === undefined)
-            return { ok: false, problem: `I can't read "${word}" right now.` };
+            return { ok: false, problem: `I can't read "${shortened(word)}" right now.` };
           try {
             const { id, login, displayName } = message.user;
             const { platform: platformId, connection } = message.source;
@@ -486,7 +506,7 @@ export default definePlugin(commandsContract, {
             });
           } catch (error) {
             ctx.log.warn('An argument type failed', { type, error });
-            return { ok: false, problem: `I can't read "${word}" right now.` };
+            return { ok: false, problem: `I can't read "${shortened(word)}" right now.` };
           }
         },
       };
@@ -547,7 +567,7 @@ export default definePlugin(commandsContract, {
 
     const handle = async (message: ChatMessage) => {
       if (message.fromBot) return;
-      const match = matchMessage(message.text, index);
+      const match = matchMessage(cleaned(message.text), index);
       if (match === undefined) return;
       const target = targetOf(match.key, match.sub, match.argsText);
       if (target === undefined) return;

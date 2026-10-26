@@ -11,9 +11,8 @@
   gap: var(--pb-space-3);
 }
 
-.header h1 {
-  flex: 1;
-  margin: 0;
+.header {
+  justify-content: flex-end;
 }
 
 .layout {
@@ -80,6 +79,12 @@
   white-space: pre-wrap;
 }
 
+.scroller {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -97,6 +102,14 @@
   padding: var(--pb-space-1) var(--pb-space-2);
   border-top: 1px solid var(--pb-border);
   vertical-align: middle;
+}
+
+.table select {
+  min-width: 9rem;
+}
+
+.table td > input:not([type='checkbox']) {
+  min-width: 6rem;
 }
 
 .selectedRow td {

@@ -57,6 +57,22 @@ describe('!commands', () => {
     await harness.stop();
   });
 
+  it('shortens a long list to fit one chat message', async () => {
+    const w = world();
+    const harness = await start(w);
+    for (let n = 0; n < 60; n += 1) {
+      await panel(harness, 'commands.create', {
+        name: `command_number_${String(n).padStart(2, '0')}`,
+        response: { kind: 'text', template: 'x' },
+      });
+    }
+    await say(harness, '!commands');
+    const text = w.replies.at(-1)?.text ?? '';
+    expect(text.length).toBeLessThanOrEqual(450);
+    expect(text).toMatch(/^Commands: !command_number_00, !command_number_01, .* and \d+ more$/);
+    await harness.stop();
+  });
+
   it('answers There is no !x', async () => {
     const w = world();
     const harness = await start(w);

@@ -21,6 +21,10 @@ export type Parsed =
 type One = { ok: true; value: unknown } | { ok: false; problem: string };
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
+
+/** Viewer text in replies stays short: the bot never repeats a whole typed sentence. */
+export const shortened = (text: string): string =>
+  text.length > 25 ? `${text.slice(0, 25)}...` : text;
 const DURATION = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/i;
 
 /** `90s`, `5m`, `1h30m`, `2h` in seconds: units h, m, s in that order, each once. */
@@ -33,21 +37,22 @@ export function parseDuration(text: string): number | undefined {
 
 async function parseOne(arg: ArgSpec, word: string, deps: ArgDeps): Promise<One> {
   const fail = (problem: string): One => ({ ok: false, problem });
+  const quoted = `"${shortened(word)}"`;
   switch (arg.type) {
     case 'word':
     case 'rest':
       return { ok: true, value: word };
     case 'number': {
-      if (!NUMBER.test(word)) return fail(`"${word}" isn't a number.`);
+      if (!NUMBER.test(word)) return fail(`${quoted} isn't a number.`);
       const value = Number(word);
       if (arg.integer === true && !Number.isInteger(value)) {
-        return fail(`"${word}" isn't a whole number.`);
+        return fail(`${quoted} isn't a whole number.`);
       }
       if (arg.min !== undefined && value < arg.min) {
-        return fail(`"${word}" is less than ${String(arg.min)}.`);
+        return fail(`${quoted} is less than ${String(arg.min)}.`);
       }
       if (arg.max !== undefined && value > arg.max) {
-        return fail(`"${word}" is more than ${String(arg.max)}.`);
+        return fail(`${quoted} is more than ${String(arg.max)}.`);
       }
       return { ok: true, value };
     }
@@ -56,7 +61,7 @@ async function parseOne(arg: ArgSpec, word: string, deps: ArgDeps): Promise<One>
       const lower = word.toLowerCase();
       return values.includes(lower)
         ? { ok: true, value: lower }
-        : fail(`"${word}" isn't one of ${values.join(', ')}.`);
+        : fail(`${quoted} isn't one of ${values.join(', ')}.`);
     }
     case 'viewer': {
       const found = await deps.findViewer(word);
@@ -64,12 +69,12 @@ async function parseOne(arg: ArgSpec, word: string, deps: ArgDeps): Promise<One>
     }
     case 'time': {
       const at = parseTimeInput(word, deps.now, deps.timeZone);
-      return at === undefined ? fail(`"${word}" isn't a time.`) : { ok: true, value: at };
+      return at === undefined ? fail(`${quoted} isn't a time.`) : { ok: true, value: at };
     }
     case 'duration': {
       const seconds = parseDuration(word);
       return seconds === undefined
-        ? fail(`"${word}" isn't a duration.`)
+        ? fail(`${quoted} isn't a duration.`)
         : { ok: true, value: seconds };
     }
     default:

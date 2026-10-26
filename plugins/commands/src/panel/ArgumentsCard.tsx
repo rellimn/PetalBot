@@ -136,111 +136,115 @@ export function ArgumentsCard({
         {args.length === 0 ? (
           <p className={styles.muted}>No arguments: anything after the name is ignored.</p>
         ) : (
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Type</th>
-                <th>Required</th>
-                <th>Default</th>
-                <th>Options</th>
-                <th>
-                  <span className={styles.srOnly}>Remove</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {args.map((arg, index) => {
-                const label = `Argument ${String(index + 1)}`;
-                return (
-                  <tr key={index}>
-                    <td>
-                      <Input
-                        aria-label={`${label} name`}
-                        disabled={disabled}
-                        value={arg.name}
-                        onChange={(event) => {
-                          change(index, { ...arg, name: event.target.value.trim() });
-                        }}
-                      />
-                    </td>
-                    <td>
-                      <Select
-                        aria-label={`${label} type`}
-                        disabled={disabled}
-                        value={arg.type}
-                        options={options}
-                        onChange={(event) => {
-                          const type = event.target.value;
-                          change(index, {
-                            name: arg.name,
-                            type,
-                            required: arg.required,
-                            ...(arg.default === undefined ? {} : { default: arg.default }),
-                            ...(type === 'choice' ? { values: arg.values ?? ['on', 'off'] } : {}),
-                          });
-                        }}
-                      />
-                    </td>
-                    <td>
-                      <Checkbox
-                        label={<span className={styles.srOnly}>{`${label} required`}</span>}
-                        checked={arg.required}
-                        disabled={disabled}
-                        onCheckedChange={(required) => {
-                          change(
-                            index,
-                            required ? { ...omit(arg, 'default'), required } : { ...arg, required },
-                          );
-                        }}
-                      />
-                    </td>
-                    <td>
-                      {arg.required ? null : (
+          <div className={styles.scroller}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Type</th>
+                  <th>Required</th>
+                  <th>Default</th>
+                  <th>Options</th>
+                  <th>
+                    <span className={styles.srOnly}>Remove</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {args.map((arg, index) => {
+                  const label = `Argument ${String(index + 1)}`;
+                  return (
+                    <tr key={index}>
+                      <td>
                         <Input
-                          aria-label={`${label} default`}
-                          className={styles.narrow}
+                          aria-label={`${label} name`}
                           disabled={disabled}
-                          value={arg.default ?? ''}
+                          value={arg.name}
                           onChange={(event) => {
+                            change(index, { ...arg, name: event.target.value.trim() });
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <Select
+                          aria-label={`${label} type`}
+                          disabled={disabled}
+                          value={arg.type}
+                          options={options}
+                          onChange={(event) => {
+                            const type = event.target.value;
+                            change(index, {
+                              name: arg.name,
+                              type,
+                              required: arg.required,
+                              ...(arg.default === undefined ? {} : { default: arg.default }),
+                              ...(type === 'choice' ? { values: arg.values ?? ['on', 'off'] } : {}),
+                            });
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <Checkbox
+                          label={<span className={styles.srOnly}>{`${label} required`}</span>}
+                          checked={arg.required}
+                          disabled={disabled}
+                          onCheckedChange={(required) => {
                             change(
                               index,
-                              event.target.value === ''
-                                ? omit(arg, 'default')
-                                : { ...arg, default: event.target.value },
+                              required
+                                ? { ...omit(arg, 'default'), required }
+                                : { ...arg, required },
                             );
                           }}
                         />
-                      )}
-                    </td>
-                    <td>
-                      <ArgumentOptions
-                        arg={arg}
-                        label={label}
-                        disabled={disabled}
-                        onChange={(next) => {
-                          change(index, next);
-                        }}
-                      />
-                    </td>
-                    <td>
-                      {disabled ? null : (
-                        <IconButton
-                          size="sm"
-                          variant="ghost"
-                          icon={X}
-                          label={`Remove argument ${String(index + 1)}`}
-                          onClick={() => {
-                            onChange(args.filter((_, i) => i !== index));
+                      </td>
+                      <td>
+                        {arg.required ? null : (
+                          <Input
+                            aria-label={`${label} default`}
+                            className={styles.narrow}
+                            disabled={disabled}
+                            value={arg.default ?? ''}
+                            onChange={(event) => {
+                              change(
+                                index,
+                                event.target.value === ''
+                                  ? omit(arg, 'default')
+                                  : { ...arg, default: event.target.value },
+                              );
+                            }}
+                          />
+                        )}
+                      </td>
+                      <td>
+                        <ArgumentOptions
+                          arg={arg}
+                          label={label}
+                          disabled={disabled}
+                          onChange={(next) => {
+                            change(index, next);
                           }}
                         />
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </td>
+                      <td>
+                        {disabled ? null : (
+                          <IconButton
+                            size="sm"
+                            variant="ghost"
+                            icon={X}
+                            label={`Remove argument ${String(index + 1)}`}
+                            onClick={() => {
+                              onChange(args.filter((_, i) => i !== index));
+                            }}
+                          />
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
         {disabled ? null : (
           <div className={styles.inline}>

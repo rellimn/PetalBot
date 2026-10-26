@@ -217,6 +217,39 @@ describe('plugin commands', () => {
     await harness.stop();
   });
 
+  it('saves the command that keeps a name', async () => {
+    const w = world();
+    const harness = await start(w);
+    const created = (await panel(harness, 'commands.create', {
+      name: 'points',
+      response: { kind: 'text', template: 'own' },
+    })) as { id: string };
+    providePoints(harness, () => ({ outcome: 'done' }));
+    await harness.idle();
+    await expect(
+      panel(harness, 'commands.update', {
+        id: created.id,
+        name: 'points',
+        response: { kind: 'text', template: 'changed' },
+      }),
+    ).resolves.toMatchObject({ ok: true });
+    await expect(
+      panel(harness, 'commands.updatePlugin', {
+        key: 'currency:points',
+        overrides: { entries: { '': { role: 'vip' } } },
+      }),
+    ).resolves.toMatchObject({ ok: true });
+    await expect(
+      panel(harness, 'commands.update', {
+        id: created.id,
+        name: 'points',
+        aliases: ['pts'],
+        response: { kind: 'text', template: 'changed' },
+      }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'command-name-taken', name: 'pts' } });
+    await harness.stop();
+  });
+
   it('turns plugin commands off and lists their entries for flows', async () => {
     const w = world();
     const harness = await start(w);

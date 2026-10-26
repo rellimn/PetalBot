@@ -148,7 +148,7 @@ async function open(options: Options = {}) {
       { id: 'currency:amount', label: 'Amount', placeholder: '<amount>' },
     ]);
   });
-  await screen.findByRole('heading', { level: 1, name: 'Commands' });
+  await screen.findByRole('navigation', { name: 'Commands' });
   return { ...ui, requests };
 }
 
@@ -167,6 +167,8 @@ const lastInput = (calls: readonly Readonly<Record<string, unknown>>[]) => calls
 describe('Commands page', () => {
   it('lists commands grouped with a filter', async () => {
     await open();
+    // The panel shows the page title.
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
     expect(screen.getByText('Your commands')).toBeTruthy();
     expect(list().getByRole('button', { name: /^!discord/ })).toBeTruthy();
     expect(list().getByRole('button', { name: /^!so/ })).toBeTruthy();
@@ -311,6 +313,38 @@ describe('Commands page', () => {
     };
     expect(reset.overrides.entries.add?.replies).toBeUndefined();
     expect(reset.overrides.entries.add?.usage).toBeUndefined();
+  });
+
+  it('keeps a draft when the list refreshes', async () => {
+    const { server } = await open();
+    await select('!discord');
+    const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Text' });
+    await userEvent.type(text, ' now');
+    act(() => {
+      server.emit('commands.changed', {});
+    });
+    await waitFor(() => {
+      expect(server.calls('commands.commands')).toHaveLength(2);
+    });
+    act(() => {
+      server.answer('commands.commands', [
+        own({
+          id: 'c-discord',
+          name: 'discord',
+          enabled: false,
+          response: { kind: 'text', template: 'Join {vars.deaths}' },
+        }),
+        ...LIST.slice(1),
+      ]);
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByRole<HTMLInputElement>('switch', { name: 'On' }).getAttribute('aria-checked'),
+      ).toBe('false');
+    });
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Text' }).value).toBe(
+      'Join {vars.deaths} now',
+    );
   });
 
   it('is read-only for mods without edit rights', async () => {

@@ -228,6 +228,38 @@ describe('own commands', () => {
     await harness.stop();
   });
 
+  it('ignores the invisible suffix chat clients add to repeated messages', async () => {
+    const w = world();
+    const harness = await start(w);
+    await create(harness, textCommand('discord', 'Join'));
+    await create(
+      harness,
+      textCommand('say', '{command.args.text}', {
+        args: [{ name: 'text', type: 'rest', required: true }],
+      }),
+    );
+    await say(harness, '!discord \u{E0000}');
+    await say(harness, '!say hi there \u{E0000}');
+    expect(w.replies.map((r) => r.text)).toEqual(['Join', 'hi there']);
+    await harness.stop();
+  });
+
+  it('keeps echoed viewer text short in usage replies', async () => {
+    const w = world();
+    const harness = await start(w);
+    await create(
+      harness,
+      textCommand('n', 'x', {
+        args: [{ name: 'n', type: 'number', required: true }],
+      }),
+    );
+    await say(harness, '!n "say something very long and rude here please"');
+    expect(w.replies.at(-1)?.text).toBe(
+      '"say something very long a..." isn\'t a number. Usage: !n <n>',
+    );
+    await harness.stop();
+  });
+
   it('ignores the bot and messages that are not commands', async () => {
     const w = world();
     const harness = await start(w);

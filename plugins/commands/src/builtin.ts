@@ -1,4 +1,5 @@
 import { NO_LIMITS, PluginCommandInfo, type Role } from './model.ts';
+import { shortened } from './args.ts';
 import type { BuiltIn } from './registry.ts';
 import { roleOf } from './roles.ts';
 
@@ -15,6 +16,23 @@ export interface BuiltInDeps {
   /** A command by name or alias (lowercase, without `!`). */
   find(name: string): string | undefined;
   nameOf(key: string): string;
+}
+
+/** The list part of `!commands`, short enough for one chat message with its template. */
+const LIST_LENGTH = 400;
+
+/** `!a, !b, !c`, or `!a, !b and 12 more` when they don't all fit. */
+export function listText(names: readonly string[]): string {
+  const shown: string[] = [];
+  for (const name of names) {
+    const left = names.length - shown.length - 1;
+    const tail = left > 0 ? ` and ${String(left)} more` : '';
+    if ([...shown, name].join(', ').length + tail.length > LIST_LENGTH) {
+      return `${shown.join(', ')} and ${String(names.length - shown.length)} more`;
+    }
+    shown.push(name);
+  }
+  return shown.join(', ');
 }
 
 const text = (label: string, template: string, values: string[] = ['name']) => ({
@@ -89,7 +107,7 @@ export function createBuiltIn(deps: BuiltInDeps): BuiltIn {
             return {
               outcome: 'done',
               reply: 'list',
-              values: { list: deps.listFor(roleOf(user.badges)).join(', ') },
+              values: { list: listText(deps.listFor(roleOf(user.badges))) },
             };
           case 'add': {
             const name = word(args.name).replace(/^!/, '').toLowerCase();
@@ -134,7 +152,7 @@ export function createBuiltIn(deps: BuiltInDeps): BuiltIn {
         const key = deps.find(name);
         return Promise.resolve(
           key === undefined
-            ? { ok: false as const, problem: `There's no !${name}.` }
+            ? { ok: false as const, problem: `There's no !${shortened(name)}.` }
             : { ok: true as const, value: key },
         );
       },

@@ -137,7 +137,7 @@ export function CommandsPage() {
   } else if (current.own !== null) {
     detail = (
       <OwnCommandEditor
-        key={`${current.key} ${JSON.stringify(current.own)}`}
+        key={current.key}
         view={current}
         command={current.own}
         canEdit={canEdit}
@@ -152,7 +152,7 @@ export function CommandsPage() {
   } else if (current.plugin !== null) {
     detail = (
       <PluginCommandEditor
-        key={`${current.key} ${JSON.stringify(current.overrides)}`}
+        key={current.key}
         view={current}
         info={current.plugin}
         canEdit={canEdit}
@@ -166,7 +166,6 @@ export function CommandsPage() {
   return (
     <div className={styles.page}>
       <div className={styles.header}>
-        <h1>Commands</h1>
         {canEdit ? (
           <Button
             variant="primary"
