@@ -41,6 +41,7 @@ export interface FakeClient extends TwitchClient {
   send: (text: string) => Promise<SendOutcome>;
   delete: () => Promise<void>;
   timeout: () => Promise<void>;
+  findUser: (login: string) => Promise<TwitchAccount | null>;
   revokeImpl: () => Promise<void>;
 }
 
@@ -80,6 +81,7 @@ export function createFakeClient(defaults: FakeDefaults = {}) {
       send: defaults.send ?? (() => Promise.resolve({ sent: true, messageId: 'm1' })),
       delete: () => Promise.resolve(),
       timeout: () => Promise.resolve(),
+      findUser: () => Promise.resolve(null),
       revokeImpl: defaults.revoke ?? (() => Promise.resolve()),
       exchangeCode(code, redirectUri) {
         record('exchangeCode', { code, redirectUri });
@@ -121,6 +123,10 @@ export function createFakeClient(defaults: FakeDefaults = {}) {
       timeoutUser(input) {
         record('timeoutUser', input);
         return client.timeout();
+      },
+      getUserByLogin(login) {
+        record('getUserByLogin', login);
+        return client.findUser(login);
       },
       listen(users, next) {
         record('listen', users);

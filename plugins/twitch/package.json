@@ -15,7 +15,7 @@
     "id": "twitch",
     "apiVersion": 3,
     "dependencies": {
-      "chat": "^4.0.0",
+      "chat": "^4.1.0",
       "stream": "^2.0.0"
     }
   },

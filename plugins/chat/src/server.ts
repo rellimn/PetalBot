@@ -28,6 +28,7 @@ import {
   unsupportedCapability,
   sendVetoed,
   providerError,
+  viewerNotFound,
   type BroadcastItemResult,
   type ConnectionInfo,
   type RecentMessage,
@@ -255,6 +256,31 @@ export default definePlugin(chatContract, {
               ...(reason === undefined ? {} : { reason }),
             }),
           );
+        },
+
+        findViewer: async ({ connection: id, name }) => {
+          const connection = resolveConnection(id);
+          if (!('provider' in connection)) return connection;
+          if (!connection.provider.has('findUser'))
+            return unsupported(connection, 'findUser', 'look up viewers by name');
+          const login = name.trim().replace(/^@/, '').toLowerCase();
+          const found = await attempt(connection, 'findUser', () =>
+            connection.provider.call('findUser', { login }),
+          );
+          if (!found.ok) return found;
+          if (found.user === null) {
+            return fail(
+              viewerNotFound,
+              { name: login },
+              `There is no "${login}" on ${connection.info.platform}`,
+            );
+          }
+          return {
+            ok: true as const,
+            ...found.user,
+            platform: connection.info.platform,
+            connection: connection.info.id,
+          };
         },
 
         connections: () =>

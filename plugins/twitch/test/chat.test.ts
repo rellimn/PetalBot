@@ -25,7 +25,7 @@ describe('chat provider', () => {
   it('registers the channel as the default connection with every capability', async () => {
     const { handle, harness } = await startChat();
     expect(handle.info).toEqual({ channel: 'robin', displayName: 'Robin', isDefault: true });
-    expect([...handle.methods].sort()).toEqual(['delete', 'reply', 'send', 'timeout']);
+    expect([...handle.methods].sort()).toEqual(['delete', 'findUser', 'reply', 'send', 'timeout']);
     await harness.stop();
   });
 
@@ -284,6 +284,56 @@ describe('chat provider', () => {
       },
       { name: 'messageDeleted', payload: { messageId: 'b' } },
     ]);
+    await harness.stop();
+  });
+});
+
+describe('finding users', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const lookups = (fake: Awaited<ReturnType<typeof startChat>>['fake']) =>
+    fake.last().calls.filter((call) => call.method === 'getUserByLogin');
+
+  it('looks users up by login', async () => {
+    const { fake, handle, harness } = await startChat();
+    fake.last().findUser = () => Promise.resolve(viewer);
+    expect(await handle.call('findUser', { login: 'viewer' })).toEqual({ ok: true, user: viewer });
+    expect(lookups(fake)).toEqual([{ method: 'getUserByLogin', input: 'viewer' }]);
+    await harness.stop();
+  });
+
+  it('caches hits and misses', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
+    const { fake, handle, harness } = await startChat();
+    fake.last().findUser = (login) => Promise.resolve(login === 'viewer' ? viewer : null);
+    await handle.call('findUser', { login: 'viewer' });
+    await handle.call('findUser', { login: 'viewer' });
+    expect(await handle.call('findUser', { login: 'nobody' })).toEqual({ ok: true, user: null });
+    await handle.call('findUser', { login: 'nobody' });
+    expect(lookups(fake)).toHaveLength(2);
+    vi.setSystemTime(1_000_000 + 61_000);
+    await handle.call('findUser', { login: 'nobody' });
+    await handle.call('findUser', { login: 'viewer' });
+    expect(lookups(fake)).toHaveLength(3);
+    vi.setSystemTime(1_000_000 + 11 * 60_000);
+    await handle.call('findUser', { login: 'viewer' });
+    expect(lookups(fake)).toHaveLength(4);
+    await harness.stop();
+  });
+
+  it('does not cache failures', async () => {
+    const { fake, handle, harness } = await startChat();
+    const client = fake.last();
+    client.findUser = () => Promise.reject(new TwitchRequestError(500, 'Twitch says no'));
+    expect(await handle.call('findUser', { login: 'viewer' })).toMatchObject({
+      error: { code: 'provider-error', capability: 'findUser' },
+    });
+    client.findUser = () => Promise.resolve(viewer);
+    expect(await handle.call('findUser', { login: 'viewer' })).toEqual({ ok: true, user: viewer });
+    expect(lookups(fake)).toHaveLength(2);
     await harness.stop();
   });
 });

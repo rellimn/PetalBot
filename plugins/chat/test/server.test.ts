@@ -545,3 +545,46 @@ describe('chat inbound', () => {
     await harness.stop();
   });
 });
+
+describe('finding viewers', () => {
+  const robin = { id: 'u7', login: 'robin', displayName: 'Robin' };
+
+  it('finds a viewer by name', async () => {
+    const findUser = vi.fn(() => Promise.resolve({ ok: true as const, user: robin }));
+    const harness = await connected({ findUser });
+    await expect(
+      harness.call('chat.findViewer', { connection: 'twitch:robin', name: 'robin' }),
+    ).resolves.toEqual({ ok: true, ...robin, platform: 'twitch', connection: 'twitch:robin' });
+    await harness.stop();
+  });
+
+  it('strips @ and ignores case', async () => {
+    const findUser = vi.fn(() => Promise.resolve({ ok: true as const, user: robin }));
+    const harness = await connected({ findUser });
+    await harness.call('chat.findViewer', { connection: 'twitch:robin', name: ' @Robin ' });
+    expect(findUser).toHaveBeenCalledWith({ login: 'robin' });
+    await harness.stop();
+  });
+
+  it('answers viewer-not-found', async () => {
+    const harness = await connected({
+      findUser: () => Promise.resolve({ ok: true as const, user: null }),
+    });
+    await expect(
+      harness.call('chat.findViewer', { connection: 'twitch:robin', name: 'typo' }),
+    ).resolves.toMatchObject({
+      ok: false,
+      reason: 'not-found',
+      error: { code: 'viewer-not-found', name: 'typo' },
+    });
+    await harness.stop();
+  });
+
+  it('answers unsupported-capability without findUser', async () => {
+    const harness = await connected({});
+    await expect(
+      harness.call('chat.findViewer', { connection: 'twitch:robin', name: 'robin' }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'unsupported-capability' } });
+    await harness.stop();
+  });
+});

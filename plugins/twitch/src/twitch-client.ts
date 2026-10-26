@@ -120,6 +120,8 @@ export interface TwitchClient {
     seconds: number;
     reason?: string | undefined;
   }): Promise<void>;
+  /** An account by login (with the app token); null when Twitch has none. */
+  getUserByLogin(login: string): Promise<TwitchAccount | null>;
   /** Subscribes the broadcaster's events, and the chat when `botId` is set, then connects. */
   listen(
     users: { broadcasterId: string; botId?: string | undefined },
@@ -224,6 +226,10 @@ export const createTwurpleClient: TwitchClientFactory = (options) => {
   return {
     async exchangeCode(code, redirectUri) {
       return tokenOf(await helix(() => exchangeCode(clientId, clientSecret, code, redirectUri)));
+    },
+    async getUserByLogin(login) {
+      const user = await helix(() => api.users.getUserByName(login));
+      return user === null ? null : account(user.id, user.name, user.displayName);
     },
     async tokenUser(token) {
       const info = await helix(() => getTokenInfo(token.accessToken, clientId));

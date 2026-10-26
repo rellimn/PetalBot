@@ -10,19 +10,20 @@ Depend on it with `"chat": "^2.0.0"` in `petalbot.dependencies` and
 
 ## For consumers
 
-| Member                                               | What it does                                                                                                                                                |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| event `chat.message`                                 | A `ChatMessage`: `id`, `source`, `user` (with `badges`), `text`, `replyTo?` (`{ id, text, user }`), `timestamp`, `fromBot`.                                 |
-| event `chat.messageDeleted`                          | `{ source, messageId }`: a moderator or the platform removed a message.                                                                                     |
-| event `chat.connectionsChanged`                      | A connection came, changed or went.                                                                                                                         |
-| hook `chat.beforeSend`                               | `{ connection, text, replyTo?, actor }` before every send and reply; rewrite `text` or veto (`forbidden`).                                                  |
-| `chat.send({ target, text })`                        | `SendResult`. Exposed to the panel (`mod`).                                                                                                                 |
-| `chat.reply({ to, text })`                           | `ReplyResult` (success includes `messageId` and `delivery: 'native' \| 'mention'`); `to` is the message (a whole `ChatMessage` fits).                       |
-| `chat.broadcast({ text, platforms?, connections? })` | One `BroadcastItemResult` per connection, sent in parallel. Without filters: every connection; a requested connection that isn't there answers `not-found`. |
-| `chat.delete({ target, messageId })`                 | `Result`. Skips the hook.                                                                                                                                   |
-| `chat.timeout({ viewer, seconds, reason? })`         | `Result`, on `viewer.connection`. Skips the hook.                                                                                                           |
-| `chat.connections()`                                 | `ConnectionInfo[]`: `id`, `platform`, `channel`, `displayName`, `isDefault`, `capabilities`. Query, `mod`.                                                  |
-| `chat.recent()`                                      | The last 50 messages since chat started, oldest first, `deleted` marked. Query, `mod`.                                                                      |
+| Member                                               | What it does                                                                                                                                                           |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| event `chat.message`                                 | A `ChatMessage`: `id`, `source`, `user` (with `badges`), `text`, `replyTo?` (`{ id, text, user }`), `timestamp`, `fromBot`.                                            |
+| event `chat.messageDeleted`                          | `{ source, messageId }`: a moderator or the platform removed a message.                                                                                                |
+| event `chat.connectionsChanged`                      | A connection came, changed or went.                                                                                                                                    |
+| hook `chat.beforeSend`                               | `{ connection, text, replyTo?, actor }` before every send and reply; rewrite `text` or veto (`forbidden`).                                                             |
+| `chat.send({ target, text })`                        | `SendResult`. Exposed to the panel (`mod`).                                                                                                                            |
+| `chat.reply({ to, text })`                           | `ReplyResult` (success includes `messageId` and `delivery: 'native' \| 'mention'`); `to` is the message (a whole `ChatMessage` fits).                                  |
+| `chat.broadcast({ text, platforms?, connections? })` | One `BroadcastItemResult` per connection, sent in parallel. Without filters: every connection; a requested connection that isn't there answers `not-found`.            |
+| `chat.delete({ target, messageId })`                 | `Result`. Skips the hook.                                                                                                                                              |
+| `chat.timeout({ viewer, seconds, reason? })`         | `Result`, on `viewer.connection`. Skips the hook.                                                                                                                      |
+| `chat.findViewer({ connection, name })`              | `Result` with a `Viewer`: looks the name up on the platform (one leading `@` and case ignored), also viewers who never chatted; `viewer-not-found` when there is none. |
+| `chat.connections()`                                 | `ConnectionInfo[]`: `id`, `platform`, `channel`, `displayName`, `isDefault`, `capabilities`. Query, `mod`.                                                             |
+| `chat.recent()`                                      | The last 50 messages since chat started, oldest first, `deleted` marked. Query, `mod`.                                                                                 |
 
 A target is `{ connection: 'twitch:robin' }` or `{ platform: 'twitch' }` (that platform's
 default connection, or its only one; no connection is `platform-not-connected`, ambiguity is `ambiguous-target`). Text is trimmed and must not be
@@ -32,7 +33,8 @@ empty. Skip messages with `fromBot`: they come from the bot's own account.
 
 1. `const conn = ctx.provide('chat.platform', '<platform>:<channel>', { info, methods })`. The key is
    the connection id (its platform comes from the key); `info` is `{ channel, displayName,
-isDefault }`. `methods` are `send`, `reply`, `delete` and `timeout`, all optional, each answering
+isDefault }`. `methods` are `send`, `reply`, `delete`, `timeout` and `findUser` (by login, `user: null` when
+   there is none), all optional, each answering
    a `Result`. A missing method makes the domain answer `unsupported`; a throwing one, or one that
    takes longer than its timeout (12 s for `send`/`reply`, 5 s otherwise), `platform-error`.
 2. `conn.push('message', message)` (a `ChatMessage` without `source`; chat adds it from the key) and
@@ -109,5 +111,6 @@ Chat is contract/package `3.0.0`, targeting `petalbot.apiVersion: 3`.
 | Reply in chat (`chat.reply`)        | step    | `to` defaults to the trigger's message.                                                                                        |
 | Delete chat message (`chat.delete`) | step    | Bind `messageId` to `message.id`.                                                                                              |
 | Time out viewer (`chat.timeout`)    | step    | `viewer` defaults to the trigger's `user`.                                                                                     |
+| Find viewer (`chat.findViewer`)     | value   | A viewer by name, e.g. for a shoutout by name.                                                                                 |
 
 `broadcast`, `connections` and `recent` are not flow blocks (their outputs don't fit flows).

@@ -20,6 +20,7 @@ import {
   type Capability,
   type chatContract,
 } from '@petalbot-plugin/chat/contract';
+import type { TwitchAccount } from './contract.ts';
 import { RATE_LIMIT_PAUSE_MS } from './scopes.ts';
 import {
   AppCredentialsError,
@@ -69,8 +70,13 @@ function classify(error: unknown, key: string, capability: Capability, log: Logg
   return fail(providerError, { connection: key, capability }, error.message);
 }
 
+/** How long a looked-up account (or the lack of one) is trusted. */
+const FOUND_MS = 10 * 60_000;
+const MISSING_MS = 60_000;
+
 export function createChatMethods(input: ChatMethodsInput): ProviderImpl<ChatPlatformSlot> {
   const { key, log, client, broadcasterId, botId, limiter } = input;
+  const users = new Map<string, { readonly user: TwitchAccount | null; readonly until: number }>();
   const failed = (error: unknown, capability: Capability) => classify(error, key, capability, log);
 
   /** Sends through the limiter; `rate-limited` means Twitch never saw the message. */
@@ -155,6 +161,18 @@ export function createChatMethods(input: ChatMethodsInput): ProviderImpl<ChatPla
           return fail(userNotFound, { userId }, error.message);
         }
         return failed(error, 'timeout');
+      }
+    },
+
+    async findUser({ login }) {
+      const cached = users.get(login);
+      if (cached !== undefined && cached.until > Date.now()) return ok({ user: cached.user });
+      try {
+        const user = await client.getUserByLogin(login);
+        users.set(login, { user, until: Date.now() + (user === null ? MISSING_MS : FOUND_MS) });
+        return ok({ user });
+      } catch (error) {
+        return failed(error, 'findUser');
       }
     },
   };

@@ -61,7 +61,7 @@ export const RecentMessage = ChatMessage.extend({ deleted: z.boolean() });
 export type RecentMessage = z.output<typeof RecentMessage>;
 
 /** The methods a connection's provider implements; `capabilities` lists them. */
-export const Capability = z.enum(['send', 'reply', 'delete', 'timeout']);
+export const Capability = z.enum(['send', 'reply', 'delete', 'timeout', 'findUser']);
 export type Capability = z.output<typeof Capability>;
 
 /** What a platform registers its connection with (the `info` of `chat.platform`). */
@@ -137,6 +137,12 @@ export const userNotFound = defineFailure({
   details: z.object({ userId: z.string().min(1) }),
 });
 
+export const viewerNotFound = defineFailure({
+  code: 'viewer-not-found',
+  reason: 'not-found',
+  details: z.object({ name: z.string() }),
+});
+
 const resolutionFailures = [connectionNotFound, platformNotConnected, ambiguousTarget] as const;
 const sendingFailures = [
   permissionDenied,
@@ -154,6 +160,18 @@ export const ProviderSendResult = Result(Sent, sendingFailures);
 export const ProviderReplyResult = Result(Replied, replyingFailures);
 export const ProviderDeleteResult = Result(z.object({}), deletingFailures);
 export const ProviderTimeoutResult = Result(z.object({}), timeoutFailures);
+/** `user: null`: the platform has no account with that login. */
+export const ProviderFindUserResult = Result(z.object({ user: PlatformUser.nullable() }), [
+  permissionDenied,
+  providerError,
+]);
+export const FindViewerResult = Result(Viewer, [
+  connectionNotFound,
+  unsupportedCapability,
+  viewerNotFound,
+  permissionDenied,
+  providerError,
+]);
 export const SendResult = Result(Sent, [
   ...resolutionFailures,
   unsupportedCapability,
@@ -190,7 +208,7 @@ const ReplyTarget = z.object({ id: z.string().min(1), source: Source, user: Chat
 
 export const chatContract = defineContract({
   id: 'chat',
-  version: '4.0.0',
+  version: '4.1.0',
 
   events: {
     message: { schema: ChatMessage, expose: ['panel'], flow: { label: 'Chat message' } },
@@ -261,6 +279,14 @@ export const chatContract = defineContract({
       output: TimeoutResult,
       flow: { label: 'Time out viewer' },
     },
+    /** A viewer by name on a connection's platform, also one who never chatted (`@` optional). */
+    findViewer: {
+      kind: 'query',
+      input: z.object({ connection: ConnectionId, name: z.string().trim().min(1).max(60) }),
+      output: FindViewerResult,
+      expose: { panel: 'mod' },
+      flow: { label: 'Find viewer' },
+    },
     connections: { kind: 'query', output: z.array(ConnectionInfo), expose: { panel: 'mod' } },
     /** The last 50 messages since chat started, oldest first. */
     recent: { kind: 'query', output: z.array(RecentMessage), expose: { panel: 'mod' } },
@@ -294,6 +320,11 @@ export const chatContract = defineContract({
             reason: z.string().optional(),
           }),
           output: ProviderTimeoutResult,
+        },
+        /** Looks an account up by login (lowercase, without `@`). */
+        findUser: {
+          input: z.object({ login: z.string().min(1) }),
+          output: ProviderFindUserResult,
         },
       },
       inbound: {
