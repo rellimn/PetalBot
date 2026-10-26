@@ -1,0 +1,90 @@
+/**
+ * The built-in !commands: list, add, edit and remove text commands from chat.
+ */
+import { describe, expect, it } from 'vitest';
+import { panel, say, start, world } from './helpers.ts';
+
+const mod = { badges: { moderator: true } } as const;
+
+describe('!commands', () => {
+  it('lists, adds, edits and removes text commands from chat', async () => {
+    const w = world();
+    const harness = await start(w);
+    await panel(harness, 'commands.create', {
+      name: 'vip',
+      role: 'vip',
+      response: { kind: 'flows' },
+    });
+    await say(harness, '!commands add !hydrate Drink water, {user.displayName}!', mod);
+    expect(w.replies.at(-1)?.text).toBe('Added !hydrate.');
+    await say(harness, '!hydrate');
+    expect(w.replies.at(-1)?.text).toBe('Drink water, Ann!');
+    await say(harness, '!commands');
+    expect(w.replies.at(-1)?.text).toBe('Commands: !commands, !hydrate');
+    await say(harness, '!commands edit hydrate Drink more', mod);
+    expect(w.replies.at(-1)?.text).toBe('Changed !hydrate.');
+    await say(harness, '!hydrate', { user: { id: 'u5' } });
+    expect(w.replies.at(-1)?.text).toBe('Drink more');
+    await say(harness, '!commands remove !hydrate', mod);
+    expect(w.replies.at(-1)?.text).toBe('Removed !hydrate.');
+    const before = w.replies.length;
+    await say(harness, '!hydrate', { user: { id: 'u6' } });
+    expect(w.replies).toHaveLength(before);
+    await harness.stop();
+  });
+
+  it('refuses names that exist and viewers without rights', async () => {
+    const w = world();
+    const harness = await start(w);
+    await say(harness, '!commands add commands hi', mod);
+    expect(w.replies.at(-1)?.text).toBe('!commands already exists.');
+    const before = w.replies.length;
+    await say(harness, '!commands add x hi');
+    expect(w.replies).toHaveLength(before);
+    await harness.stop();
+  });
+
+  it('refuses to edit plugin and flows commands', async () => {
+    const w = world();
+    const harness = await start(w);
+    await panel(harness, 'commands.create', { name: 'squeak', response: { kind: 'flows' } });
+    await say(harness, '!commands edit squeak hi', mod);
+    expect(w.replies.at(-1)?.text).toBe("!squeak doesn't reply with text.");
+    await say(harness, '!commands remove commands', mod);
+    expect(w.replies.at(-1)?.text).toBe("!commands can't be removed here.");
+    await say(harness, '!commands remove squeak', mod);
+    expect(w.replies.at(-1)?.text).toBe("!squeak can't be removed here.");
+    await harness.stop();
+  });
+
+  it('answers There is no !x', async () => {
+    const w = world();
+    const harness = await start(w);
+    await say(harness, '!commands remove nope', mod);
+    expect(w.replies.at(-1)?.text).toBe("There's no !nope. Usage: !commands remove <command>");
+    await harness.stop();
+  });
+
+  it('takes the name !commands and lists its entries', async () => {
+    const w = world();
+    const harness = await start(w);
+    await expect(
+      panel(harness, 'commands.create', { name: 'commands', response: { kind: 'flows' } }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'command-name-taken' } });
+    expect(await panel(harness, 'commands.entryChoices', undefined)).toEqual(
+      expect.arrayContaining([
+        { value: 'commands:commands', label: '!commands' },
+        { value: 'commands:commands add', label: '!commands add' },
+      ]),
+    );
+    const list = (await panel(harness, 'commands.commands', undefined)) as {
+      key: string;
+      source: string;
+      running: boolean;
+    }[];
+    expect(list).toContainEqual(
+      expect.objectContaining({ key: 'commands:commands', source: 'builtin', running: true }),
+    );
+    await harness.stop();
+  });
+});

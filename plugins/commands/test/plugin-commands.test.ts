@@ -1,0 +1,286 @@
+/**
+ * Commands and argument types other plugins ship through the provider slots.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import type { PluginCommandInfo, RunResult } from '../src/model.ts';
+import { commandEvents, panel, robin, say, start, world, type Harness } from './helpers.ts';
+
+const POINTS: PluginCommandInfo = {
+  label: 'Points',
+  name: 'points',
+  aliases: ['pts'],
+  entries: [
+    {
+      sub: null,
+      args: [],
+      role: 'everyone',
+      limits: {
+        cooldownSeconds: 0,
+        viewerCooldownSeconds: 0,
+        perShow: 0,
+        perViewerPerShow: 0,
+        countAcross: 'all',
+      },
+      replies: {
+        balance: { label: 'Balance', template: 'You have {points} points.', values: ['points'] },
+      },
+    },
+    {
+      sub: 'add',
+      args: [
+        { name: 'user', type: 'viewer', required: true },
+        { name: 'amount', type: 'number', required: true },
+      ],
+      role: 'mod',
+      limits: {
+        cooldownSeconds: 0,
+        viewerCooldownSeconds: 0,
+        perShow: 1,
+        perViewerPerShow: 0,
+        countAcross: 'all',
+      },
+      replies: {
+        added: {
+          label: 'Added',
+          template: 'Gave {amount} to {target}.',
+          values: ['amount', 'target'],
+        },
+        notEnough: { label: 'Not enough', template: 'Not enough.', values: [] },
+      },
+    },
+  ],
+};
+
+type Run = (input: {
+  sub: string | null;
+  args: Record<string, unknown>;
+}) => RunResult | Promise<RunResult>;
+
+const providePoints = (harness: Harness, run: Run, info: PluginCommandInfo = POINTS) =>
+  harness.addProvider('commands.pluginCommand', 'currency:points', {
+    info,
+    methods: { run: async (input) => await run(input) },
+  });
+
+const mod = { badges: { moderator: true } } as const;
+
+describe('plugin commands', () => {
+  it('runs a plugin command and replies with its reply text', async () => {
+    const w = world();
+    const harness = await start(w);
+    const run = vi.fn<Run>(({ args }) => ({
+      outcome: 'done',
+      reply: 'added',
+      values: { amount: args.amount, target: 'Robin' },
+    }));
+    providePoints(harness, run);
+    await harness.idle();
+    await say(harness, '!points add @robin 5', mod);
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({ sub: 'add', args: { user: robin, amount: 5 } }),
+    );
+    expect(w.replies.at(-1)?.text).toBe('Gave 5 to Robin.');
+    await expect(
+      panel(harness, 'commands.updatePlugin', {
+        key: 'currency:points',
+        overrides: { entries: { add: { replies: { added: '+{amount} for {target}' } } } },
+      }),
+    ).resolves.toMatchObject({ ok: true });
+    await say(harness, '!pts add robin 7', { badges: { broadcaster: true } });
+    expect(w.replies.at(-1)?.text).toBe('+7 for Robin');
+    await harness.stop();
+  });
+
+  it('answers a missing argument with the subcommand usage', async () => {
+    const w = world();
+    const harness = await start(w);
+    providePoints(harness, () => ({ outcome: 'done' }));
+    await harness.idle();
+    await say(harness, '!points add @robin', mod);
+    expect(w.replies.at(-1)?.text).toBe('Missing <amount>. Usage: !points add @user <amount>');
+    await harness.stop();
+  });
+
+  it('emits the event only after done', async () => {
+    const w = world();
+    const harness = await start(w);
+    let outcome: RunResult['outcome'] = 'refused';
+    providePoints(harness, () => ({
+      outcome,
+      reply: outcome === 'done' ? 'added' : 'notEnough',
+      values: { amount: 1, target: 'x' },
+    }));
+    await harness.idle();
+    await say(harness, '!points add @robin 5', mod);
+    expect(w.replies.at(-1)?.text).toBe('Not enough.');
+    expect(commandEvents(harness)).toEqual([]);
+    outcome = 'done';
+    await say(harness, '!points add @robin 5', mod);
+    expect(commandEvents(harness)).toEqual([
+      expect.objectContaining({
+        commandId: 'currency:points add',
+        args: { user: robin, amount: 5 },
+      }),
+    ]);
+    await harness.stop();
+  });
+
+  it('counts caps only after done', async () => {
+    const w = world();
+    const harness = await start(w);
+    let outcome: RunResult['outcome'] = 'refused';
+    const run = vi.fn<Run>(() => ({ outcome }));
+    providePoints(harness, run, {
+      ...POINTS,
+      entries: POINTS.entries.map((entry) => ({ ...entry, role: 'everyone' as const })),
+    });
+    await harness.idle();
+    await say(harness, '!points add @robin 5');
+    outcome = 'done';
+    await say(harness, '!points add @robin 5');
+    await say(harness, '!points add @robin 5');
+    expect(run).toHaveBeenCalledTimes(2);
+    await harness.stop();
+  });
+
+  it('counts nothing when run fails', async () => {
+    const w = world();
+    const harness = await start(w);
+    const run = vi.fn<Run>(() => {
+      throw new Error('broken');
+    });
+    providePoints(harness, run, {
+      ...POINTS,
+      entries: POINTS.entries.map((entry) => ({ ...entry, role: 'everyone' as const })),
+    });
+    await harness.idle();
+    await say(harness, '!points add @robin 5');
+    await say(harness, '!points add @robin 5');
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(w.replies).toEqual([]);
+    expect(commandEvents(harness)).toEqual([]);
+    await harness.stop();
+  });
+
+  it('drops a use when the plugin command is gone', async () => {
+    const w = world();
+    const harness = await start(w);
+    const run = vi.fn<Run>(() => ({ outcome: 'done', reply: 'balance', values: { points: 3 } }));
+    const provided = providePoints(harness, run);
+    await harness.idle();
+    await say(harness, '!points');
+    expect(w.replies.at(-1)?.text).toBe('You have 3 points.');
+    provided.dispose();
+    await harness.idle();
+    await say(harness, '!points');
+    expect(run).toHaveBeenCalledTimes(1);
+    const list = (await panel(harness, 'commands.commands', undefined)) as {
+      key: string;
+      running: boolean;
+      name: string;
+    }[];
+    expect(list.find((c) => c.key === 'currency:points')).toMatchObject({
+      running: false,
+      name: 'points',
+    });
+    await harness.stop();
+  });
+
+  it('a plugin command colliding with an own name stays unmatched', async () => {
+    const w = world();
+    const harness = await start(w);
+    await panel(harness, 'commands.create', {
+      name: 'points',
+      response: { kind: 'text', template: 'own' },
+    });
+    const run = vi.fn<Run>(() => ({ outcome: 'done' }));
+    providePoints(harness, run);
+    await harness.idle();
+    await say(harness, '!points');
+    expect(w.replies.at(-1)?.text).toBe('own');
+    expect(run).not.toHaveBeenCalled();
+    const list = (await panel(harness, 'commands.commands', undefined)) as {
+      key: string;
+      conflict: string | null;
+    }[];
+    expect(list.find((c) => c.key === 'currency:points')?.conflict).toBe(
+      '!points is taken by !points',
+    );
+    await expect(
+      panel(harness, 'commands.updatePlugin', {
+        key: 'currency:points',
+        overrides: { name: 'coins' },
+      }),
+    ).resolves.toMatchObject({ ok: true });
+    await say(harness, '!coins');
+    expect(run).toHaveBeenCalledTimes(1);
+    await harness.stop();
+  });
+
+  it('turns plugin commands off and lists their entries for flows', async () => {
+    const w = world();
+    const harness = await start(w);
+    const run = vi.fn<Run>(() => ({ outcome: 'done' }));
+    providePoints(harness, run);
+    await harness.idle();
+    expect(await panel(harness, 'commands.entryChoices', undefined)).toEqual(
+      expect.arrayContaining([
+        { value: 'currency:points', label: '!points' },
+        { value: 'currency:points add', label: '!points add' },
+      ]),
+    );
+    const types = (await panel(harness, 'commands.argTypes', undefined)) as Record<string, unknown>;
+    expect(types['currency:points add']).toEqual({
+      user: { label: 'user', optional: false, type: { kind: 'viewer' } },
+      amount: { label: 'amount', optional: false, type: { kind: 'number', integer: false } },
+    });
+    await panel(harness, 'commands.setEnabled', { command: 'currency:points', enabled: false });
+    await say(harness, '!points');
+    expect(run).not.toHaveBeenCalled();
+    await harness.stop();
+  });
+});
+
+describe('plugin argument types', () => {
+  it('uses a plugin argument type', async () => {
+    const w = world();
+    const harness = await start(w);
+    harness.addProvider('commands.argumentType', 'currency:amount', {
+      info: {
+        label: 'Amount',
+        placeholder: '<amount>',
+        valueType: { kind: 'number', integer: true },
+      },
+      methods: {
+        parse: ({ text }) =>
+          Promise.resolve(
+            text === 'all'
+              ? { ok: true as const, value: 40 }
+              : { ok: false as const, problem: 'you only have 40 points' },
+          ),
+      },
+    });
+    await harness.idle();
+    expect(await panel(harness, 'commands.argumentTypes', undefined)).toContainEqual({
+      id: 'currency:amount',
+      label: 'Amount',
+      placeholder: '<amount>',
+    });
+    const id = (
+      (await panel(harness, 'commands.create', {
+        name: 'bet',
+        args: [{ name: 'amount', type: 'currency:amount', required: true }],
+        response: { kind: 'text', template: 'Bet {command.args.amount}' },
+      })) as { id: string }
+    ).id;
+    await say(harness, '!bet all');
+    expect(w.replies.at(-1)?.text).toBe('Bet 40');
+    await say(harness, '!bet 99', { user: { id: 'u2' } });
+    expect(w.replies.at(-1)?.text).toBe('you only have 40 points Usage: !bet <amount>');
+    const types = (await panel(harness, 'commands.argTypes', undefined)) as Record<string, unknown>;
+    expect(types[id]).toEqual({
+      amount: { label: 'amount', optional: false, type: { kind: 'number', integer: true } },
+    });
+    await harness.stop();
+  });
+});

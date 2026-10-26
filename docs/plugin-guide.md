@@ -840,6 +840,62 @@ Which blocks the domains offer: [chat](../plugins/chat/README.md#flow-blocks),
 [stream](../plugins/stream/README.md#flow-blocks), [counter](../plugins/counter/README.md#flow-blocks).
 Templates and the type language: [packages/flows](../packages/flows/README.md).
 
+### Shipping commands
+
+A plugin can ship chat commands (`!points add @user 5`) and argument types through the
+[commands plugin](../plugins/commands/README.md)'s two provider slots. List `commands` as an
+optional dependency (`"commands": "^1.0.0"` in `petalbot.optionalDependencies`,
+`optionalDependencies: [commandsContract]` in `definePlugin`) and register in `setup`:
+
+```ts
+ctx.provide('commands.pluginCommand', 'currency:points', {
+  info: {
+    label: 'Points',
+    name: 'points', // the default name; the user may rename it
+    aliases: [],
+    entries: [
+      {
+        sub: 'add', // `null` for the command without a subcommand
+        args: [
+          { name: 'user', type: 'viewer', required: true },
+          { name: 'amount', type: 'currency:amount', required: true },
+        ],
+        role: 'mod', // the default "who can use it"
+        limits: { cooldownSeconds: 0, viewerCooldownSeconds: 0, perShow: 0, perViewerPerShow: 0, countAcross: 'all' },
+        replies: {
+          added: { label: 'Added', template: 'Gave {amount} to {target}.', values: ['amount', 'target'] },
+          notEnough: { label: 'Not enough', template: 'You only have {balance}.', values: ['balance'] },
+        },
+      },
+    ],
+  },
+  methods: {
+    run: async ({ sub, args, user, message }) => {
+      // Do the work, then name the reply text to send and its values.
+      return { outcome: 'done', reply: 'added', values: { amount: args.amount, target: 'Robin' } };
+    },
+  },
+});
+```
+
+- **The commands plugin runs the rules**: on/off, who can use it, cooldowns, caps and argument
+  parsing (with usage replies) all happen before `run`. `args` are parsed values: a `viewer` is a
+  `Viewer`, a `number` a number, a `time` milliseconds, a `duration` seconds.
+- **Outcomes.** `done` means it worked: the use counts toward the caps and the flow trigger
+  "Command used" fires (only now, so a flow never runs ahead of your work). `refused` means
+  nothing happened ("not enough points"): the reply goes out, cooldowns start, caps don't count,
+  no trigger. A throw or a timeout (10 s) sends nothing and counts nothing.
+- **Never hardcode chat text.** Return a reply key; its template renders through `core.render`
+  with your `values` plus `user` and `command`. The user can change every text on the Commands
+  page, plus the name, aliases, who can use it and the limits, never what `run` does.
+- **Argument types.** `ctx.provide('commands.argumentType', 'currency:amount', { info: { label:
+  'Amount', placeholder: '<amount>', valueType: { kind: 'number', integer: true } }, methods: {
+  parse: ({ text, user, connection }) => ... } })` answers `{ ok: true, value }` or `{ ok: false,
+  problem: 'you only have 40 points' }`; the problem becomes the usage reply. Your own commands
+  and the user's can use the type.
+- When your plugin stops, its commands stop matching and show greyed on the Commands page; the
+  user's changes are kept.
+
 ## 14. Glossary
 
 - **Actor:** who caused a call or an event: a panel user, an overlay, a plugin, a chat viewer or a

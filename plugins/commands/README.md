@@ -19,3 +19,59 @@ Depend on it with `"commands": "^1.0.0"` in `petalbot.optionalDependencies` and
 | `commands.create`, `update`, `remove`, `updatePlugin`, `setEnabled` | Changes, for the panel (`setEnabled` is the flow step "Turn command on/off") |
 | slot `commands.pluginCommand`                                       | A command another plugin ships                                               |
 | slot `commands.argumentType`                                        | An argument type another plugin ships                                        |
+
+## How a command runs
+
+A message counts only when it starts with `!name` or `!alias` (any case) followed by a space or
+the end; messages from the bot never do. The checks run in this order:
+
+1. **On** - an off command behaves as if it didn't exist.
+2. **Who can use it** - Everyone < Subscribers < VIPs < Mods < Broadcaster, from the chat badges.
+3. **Limits** - cooldown, cooldown per viewer, uses per stream, uses per viewer per stream,
+   counted over all chats together or each chat separately. The broadcaster and mods skip them.
+4. **Arguments** - see below.
+
+The first three fail silently, so spamming a command never makes the bot spam. Wrong arguments
+get a usage reply (`Missing <user>. Usage: !so @user`), at most one per viewer per command every
+30 s and one per command every 5 s (settings); a usage reply doesn't touch the limits.
+
+Caps count per show (`stream.show`); without a running show, toward the last one. Cooldowns live
+in memory.
+
+## Arguments
+
+| Type     | Accepts                                                  | Value   |
+| -------- | -------------------------------------------------------- | ------- |
+| word     | one word                                                 | text    |
+| number   | `5`, `-2`, `1.5` (options: whole numbers only, min, max) | number  |
+| choice   | one of fixed words, any case                             | text    |
+| viewer   | `@name` or `name`, looked up on the chat's platform      | viewer  |
+| time     | `21:30` (the next one), `"2026-10-25 21:30"`, ISO 8601   | time    |
+| duration | `90s`, `5m`, `1h30m`                                     | seconds |
+| rest     | everything left, as typed (last argument only)           | text    |
+
+`"two words"` is one argument (`\"` is a quote inside quotes). Optional arguments come last and
+may have a default, written as a viewer would type it.
+
+## Responses and flows
+
+A text response renders like a flow template, with `user`, `command.name`, `command.args.<name>`
+and variables (`Deaths so far: {vars.deaths}`), and goes out as a native reply. "Handled by
+flows" sends nothing. Either way the flow trigger **Command used** fires, with the arguments
+typed per command; the step **Turn command on/off** switches one.
+
+## The built-in !commands
+
+| Usage                                | Who      | What                                  |
+| ------------------------------------ | -------- | ------------------------------------- |
+| `!commands`                          | Everyone | Lists the commands the viewer may use |
+| `!commands add <name> <text...>`     | Mods     | Creates a text command                |
+| `!commands edit <command> <text...>` | Mods     | Changes a text command's reply        |
+| `!commands remove <command>`         | Mods     | Deletes one of your text commands     |
+
+## Commands from other plugins
+
+Plugins ship commands and argument types through the slots `commands.pluginCommand` and
+`commands.argumentType`: [docs/plugin-guide.md, Shipping commands](../../docs/plugin-guide.md#shipping-commands).
+The user may rename them and change who can use them, their limits and reply texts, never what
+they do.

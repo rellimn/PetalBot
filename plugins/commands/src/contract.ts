@@ -137,7 +137,7 @@ export const commandsContract = defineContract({
     },
     /** Changes a plugin command's name, rules and texts (never what it does). */
     updatePlugin: {
-      input: z.object({ key: z.string(), overrides: Overrides }),
+      input: z.object({ key: z.string(), overrides: Overrides.omit({ info: true }) }),
       output: Result(z.object({}), [commandNotFound, commandNameTaken, notAllowed]),
       expose: { panel: 'mod' },
     },
