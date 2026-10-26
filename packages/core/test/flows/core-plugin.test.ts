@@ -316,3 +316,100 @@ describe('core plugin', () => {
     await server.close();
   });
 });
+
+describe('core.render', () => {
+  const valuerContract = defineContract({
+    id: 'valuer',
+    version: '1.0.0',
+    rpc: {
+      get: {
+        kind: 'query',
+        output: z.object({ value: z.number() }),
+        flow: { label: 'Get the value' },
+      },
+      say: {
+        input: z.object({
+          template: z.string(),
+          values: z.record(z.string(), z.unknown()),
+          types: z.record(z.string(), z.unknown()).optional(),
+        }),
+        output: z.unknown(),
+      },
+    },
+  });
+  const getCalls: unknown[] = [];
+  const valuer = definePlugin(valuerContract, {
+    dependencies: [coreContract],
+    setup: (ctx) => ({
+      rpc: {
+        get: (_input, meta) => {
+          getCalls.push(meta.actor);
+          return { value: 7 };
+        },
+        say: async (input) => await ctx.call('core.render', input),
+      },
+    }),
+  });
+  const robin = {
+    id: 'u1',
+    login: 'robin',
+    displayName: 'Robin',
+    platform: 'twitch',
+    connection: 'twitch:robin',
+  };
+
+  async function rendering() {
+    const server = await createTestServer({ definitions: { valuer }, startNewPlugins: true });
+    const { variables } = server.services.flows;
+    variables.save(count);
+    variables.save(hugs);
+    variables.write(COUNT_ID, 3);
+    variables.write(HUGS_ID, 2, { platform: 'twitch', id: 'u1' });
+    await server.services.flows.engine.refresh();
+    const say = (input: unknown) =>
+      server.services.kernel.callFromClient('valuer.say', input, panel(ownerUser));
+    return { server, say };
+  }
+
+  it('renders with values, variables and plugin values', async () => {
+    const { server, say } = await rendering();
+    await expect(
+      say({
+        template: '{user.displayName}: {vars.count}, {vars.hugs}, {valuer.get.value}',
+        values: { user: robin },
+        types: { user: { kind: 'viewer' } },
+      }),
+    ).resolves.toEqual({ ok: true, text: 'Robin: 3, 2, 7', warnings: [] });
+    expect(getCalls.at(-1)).toEqual({ kind: 'plugin', pluginId: 'valuer' });
+    await server.close();
+  });
+
+  it('reports parse errors and failing values', async () => {
+    const { server, say } = await rendering();
+    await expect(say({ template: 'Hi {user', values: {} })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'template-failed', message: 'Unclosed {' },
+    });
+    await expect(say({ template: '{nope.thing}', values: {} })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'template-failed' },
+    });
+    await expect(say({ template: 'Hi {user.nickname}', values: { user: robin } })).resolves.toEqual(
+      { ok: true, text: 'Hi ', warnings: ['user.nickname is missing'] },
+    );
+    await server.close();
+  });
+
+  it('renders times with the instance zone', async () => {
+    const { server, say } = await rendering();
+    server.services.flows.settings.setTimeZone('Europe/Berlin');
+    await expect(
+      say({
+        template: 'Since {since}',
+        values: { since: Date.UTC(2026, 9, 25, 19, 30) },
+        types: { since: { kind: 'time' } },
+      }),
+    ).resolves.toEqual({ ok: true, text: 'Since 20:30', warnings: [] });
+    await server.close();
+  });
+});

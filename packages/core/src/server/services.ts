@@ -129,6 +129,7 @@ export function createServices(options: ServicesOptions): Services {
       settings: flows.settings,
       overlays,
       themes,
+      call: (name, input, callOptions) => kernel.callAsCore(name, input, callOptions),
     }),
   );
   const gateway = new ClientGateway({

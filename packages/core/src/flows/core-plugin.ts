@@ -1,4 +1,4 @@
-import type { FlowContext, Variable } from '@petalbot/flows';
+import { templateWithIds, type FlowContext, type FlowType, type Variable } from '@petalbot/flows';
 import {
   AccessError,
   ValidationError,
@@ -9,18 +9,22 @@ import {
   flowNotRunnable,
   notAllowed,
   ok,
+  templateFailed,
   themeNotFound,
   variableNotFound,
+  type Actor,
   type AnyPluginDefinition,
   type CoreVariableValue,
   type PanelUser,
   type RpcMeta,
+  type Via,
 } from '@petalbot/sdk';
 import type { OverlayInstanceStore } from '../server/overlays/instance-store.ts';
 import type { ThemeStore } from '../server/themes/theme-store.ts';
 import type { CoreSettings } from './core-settings.ts';
 import { FlowRunError, type FlowEngine } from './engine.ts';
 import type { FlowStore } from './flow-store.ts';
+import { renderText } from './resolve.ts';
 import { firstFlowError } from './run-checks.ts';
 import type { VariableStore } from './variable-store.ts';
 
@@ -31,7 +35,18 @@ export interface CorePluginDeps {
   readonly settings: CoreSettings;
   readonly overlays: OverlayInstanceStore;
   readonly themes: ThemeStore;
+  /** Calls an RPC as the core on someone's behalf (plugin values in `render`). */
+  readonly call: (
+    name: string,
+    input: unknown,
+    options: { readonly actor: Actor; readonly via: Via },
+  ) => Promise<unknown>;
 }
+
+const isFlowType = (value: unknown): value is FlowType =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as { kind?: unknown }).kind === 'string';
 
 const JS_TYPE: Readonly<Record<Variable['type'], string>> = {
   number: 'number',
@@ -53,7 +68,7 @@ function invalid(what: string, message: string, input: unknown): ValidationError
 
 /** The built-in plugin behind `coreContract`. */
 export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
-  const { flows, variables, engine, settings, overlays, themes } = deps;
+  const { flows, variables, engine, settings, overlays, themes, call } = deps;
   const context = (): FlowContext => ({
     catalog: engine.catalog(),
     flows: flows.list().map((stored) => stored.flow),
@@ -128,6 +143,31 @@ export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
               })),
 
           permissions: () => ({ modsMayEdit: settings.flowsModsMayEdit() }),
+
+          render: async ({ template, values, types = {} }, meta) => {
+            const actor: Actor = { kind: 'plugin', pluginId: meta.caller };
+            const via: Via = { kind: 'flow', flowId: 'render', name: 'Render', runId: 'render' };
+            const rendered = await renderText(templateWithIds(template, variables.list()), {
+              catalog: engine.catalog(),
+              roots: new Map(Object.entries(values)),
+              // Plugins are trusted code: the types only decide defaults and how values show.
+              rootTypes: {
+                types: new Map(
+                  Object.entries(types).filter((entry): entry is [string, FlowType] =>
+                    isFlowType(entry[1]),
+                  ),
+                ),
+                optional: new Set(),
+              },
+              steps: new Map(),
+              variables,
+              call: (name, input) => call(name, input, { actor, via }),
+              timeZone: settings.timeZone(),
+            });
+            return rendered.ok
+              ? { ok: true as const, text: rendered.text, warnings: [...rendered.warnings] }
+              : fail(templateFailed, { message: rendered.error }, rendered.error);
+          },
 
           variableValues: ({ ids }) => {
             const values: Record<string, { name: string; value: CoreVariableValue }> = {};

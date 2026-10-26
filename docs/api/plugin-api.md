@@ -47,6 +47,7 @@ overlay declaration) and `"core": "^1.0.0"` in the manifest. It is always runnin
 | `core.variables`, `core.manualFlows`, `core.permissions` | plugins, and the panel (mods)                  |
 | `core.variableValues({ ids })`                      | plugins, the panel and overlays (global variables) |
 | `core.overlays`                                     | plugins: their own overlay instances               |
+| `core.render({ template, values, types? })`        | plugins: renders a template like a flow step (variables, also per viewer of `values.user`; plugin values read as your plugin; times in the instance zone). `template-failed` for parse errors and values failing without `??`; missing values render empty with a warning |
 | `core.themeOptions`, `core.themeTokens({ theme? })` | plugins, and the panel (mods): stream themes for pickers, and one theme's tokens (names without `--theme-`; the active theme when missing or unknown) for previews |
 | `core.switchTheme({ theme })`                       | plugins and flows                                  |
 | `core.setVariable`, `core.addToVariable`, `core.resetVariable`, `core.runFlow` | **the panel only**: a user's own click |

@@ -193,20 +193,39 @@ export async function resolveSetting(
       return { ok: false, missing: printExpr({ ...expr, formats: [] }) };
     }
     case 'text': {
-      const parsed = parseTemplate(setting.template);
-      if (!parsed.ok) return { ok: false, error: parsed.errors.map((e) => e.message).join('; ') };
-      const values = new Map<PathExpr, Resolved>();
-      for (const part of parsed.template.parts) {
-        if (typeof part !== 'string' && part.kind === 'path')
-          values.set(part, await resolvePath(part, scope, cache));
-      }
-      const rendered = renderTemplate(
-        parsed.template,
-        (expr) => values.get(expr) ?? MISSING,
-        renderOptions(scope),
-      );
-      if (rendered.failed !== undefined) return { ok: false, error: rendered.failed };
-      return { ok: true, value: rendered.text, warnings: rendered.warnings };
+      const rendered = await renderText(setting.template, scope, cache);
+      return rendered.ok
+        ? { ok: true, value: rendered.text, warnings: rendered.warnings }
+        : { ok: false, error: rendered.error };
     }
   }
+}
+
+export type RenderedText =
+  | { readonly ok: true; readonly text: string; readonly warnings: readonly string[] }
+  | { readonly ok: false; readonly error: string };
+
+/**
+ * Renders a template against a scope, as a flow step's text setting: parse errors and values that
+ * fail without `??` fail it; missing values render empty with a warning.
+ */
+export async function renderText(
+  template: string,
+  scope: RunScope,
+  cache: ValueCache = new Map(),
+): Promise<RenderedText> {
+  const parsed = parseTemplate(template);
+  if (!parsed.ok) return { ok: false, error: parsed.errors.map((e) => e.message).join('; ') };
+  const values = new Map<PathExpr, Resolved>();
+  for (const part of parsed.template.parts) {
+    if (typeof part !== 'string' && part.kind === 'path')
+      values.set(part, await resolvePath(part, scope, cache));
+  }
+  const rendered = renderTemplate(
+    parsed.template,
+    (expr) => values.get(expr) ?? MISSING,
+    renderOptions(scope),
+  );
+  if (rendered.failed !== undefined) return { ok: false, error: rendered.failed };
+  return { ok: true, text: rendered.text, warnings: rendered.warnings };
 }

@@ -60,6 +60,13 @@ export const notAllowed = defineFailure({
   details: z.object({}),
 });
 
+/** A template that doesn't parse, or a value in it that failed without `??`. */
+export const templateFailed = defineFailure({
+  code: 'template-failed',
+  reason: 'custom',
+  details: z.object({ message: z.string() }),
+});
+
 const VariableRef = z.object({ variable: z.string() });
 
 /**
@@ -102,6 +109,23 @@ export const coreContract = defineContract({
       input: z.object({ ids: z.array(z.string()).max(20) }),
       output: z.record(z.string(), z.object({ name: z.string(), value: CoreVariableValue })),
       expose: { panel: 'mod', overlay: true },
+    },
+    /**
+     * Renders a template like a flow step does: `values` are its roots (`user`, `command`, ...),
+     * with their flow types in `types` (so a per-viewer variable reads `user`'s value and times
+     * show as times); variables by name or id, and plugin values read as the calling plugin.
+     * Not for browsers.
+     */
+    render: {
+      kind: 'query',
+      input: z.object({
+        template: z.string().max(2000),
+        values: z.record(z.string(), z.unknown()),
+        types: z.record(z.string(), z.unknown()).optional(),
+      }),
+      output: Result(z.object({ text: z.string(), warnings: z.array(z.string()) }), [
+        templateFailed,
+      ]),
     },
     /** The calling plugin's overlay instances. Not for browsers. */
     overlays: { kind: 'query', output: z.array(CoreOverlayInfo) },
