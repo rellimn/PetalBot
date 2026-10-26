@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
-import { ConnectionId, Target, flowTypeOf } from '@petalbot/sdk';
+import { ConnectionId, Target, flowTypeOf, time } from '@petalbot/sdk';
 
 describe('flowTypeOf', () => {
   it('marks connections and targets', () => {
@@ -12,6 +12,13 @@ describe('flowTypeOf', () => {
     expect(flowTypeOf(ConnectionId.optional())).toBe('connection');
     expect(flowTypeOf(ConnectionId.nullable())).toBe('connection');
     expect(flowTypeOf(Target.default({ platform: 'twitch' }))).toBe('target');
+  });
+
+  it('marks times', () => {
+    expect(flowTypeOf(time())).toBe('time');
+    expect(flowTypeOf(time().optional())).toBe('time');
+    expect(time().parse(1_700_000_000_000)).toBe(1_700_000_000_000);
+    expect(() => time().parse(1.5)).toThrow();
   });
 
   it('leaves plain schemas unmarked', () => {

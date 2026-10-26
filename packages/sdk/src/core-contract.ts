@@ -72,7 +72,7 @@ const VariableRef = z.object({ variable: z.string() });
  */
 export const coreContract = defineContract({
   id: 'core',
-  version: '1.2.0',
+  version: '1.3.0',
   events: {
     /** A global variable's value changed (per-viewer values are not announced). */
     variableChanged: {

@@ -20,18 +20,19 @@ show values as tokens and step outputs by name.
 
 Templates only produce text; inserted values are never parsed again.
 
-| Write                                             | Means                                                              |
-| ------------------------------------------------- | ------------------------------------------------------------------ |
-| `{user.displayName}`                              | a trigger value, or a field of one                                 |
-| `{counter.get.value counter='main'}`              | an inline plugin value (a query) with an argument                  |
-| `{stream.isLive connection=raid.from.connection}` | the same, rebound to another value                                 |
-| `{steps.Charge redeemer.newBalance}`              | a step output; typed by name, stored as `steps.#<id>.newBalance`   |
-| `{vars.hugs}`                                     | a variable (per viewer: of `user` unless `viewer=` says otherwise) |
-| `{reward.input ?? 'nothing'}`                     | a fallback when missing or failing                                 |
-| `{t \| duration}`                                 | formats: `duration` (seconds), `number`, `upper`, `lower`          |
-| `{hugs \| plural 'hug' 'hugs'}`                   | pluralization                                                      |
-| `{random 1 100}`, `{pick 'a' 'b'}`, `{now}`       | built-in functions                                                 |
-| `{{` and `}}`                                     | literal braces                                                     |
+| Write                                              | Means                                                              |
+| -------------------------------------------------- | ------------------------------------------------------------------ |
+| `{user.displayName}`                               | a trigger value, or a field of one                                 |
+| `{counter.get.value counter='main'}`               | an inline plugin value (a query) with an argument                  |
+| `{stream.isLive connection=raid.from.connection}`  | the same, rebound to another value                                 |
+| `{steps.Charge redeemer.newBalance}`               | a step output; typed by name, stored as `steps.#<id>.newBalance`   |
+| `{vars.hugs}`                                      | a variable (per viewer: of `user` unless `viewer=` says otherwise) |
+| `{reward.input ?? 'nothing'}`                      | a fallback when missing or failing                                 |
+| `{t \| duration}`                                  | formats: `duration` (seconds), `number`, `upper`, `lower`          |
+| `{hugs \| plural 'hug' 'hugs'}`                    | pluralization                                                      |
+| `{stream.since}`, `{t \| date}`, `{t \| relative}` | times: `21:30`; `date`, `datetime`, `relative` (`in 25m`) formats  |
+| `{random 1 100}`, `{pick 'a' 'b'}`, `{now}`        | built-in functions                                                 |
+| `{{` and `}}`                                      | literal braces                                                     |
 
 A missing value renders its fallback or empty text with a warning; a failing plugin value without
 `??` fails the step that uses it.

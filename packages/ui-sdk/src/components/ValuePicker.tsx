@@ -43,6 +43,9 @@ const EXAMPLES: Readonly<Record<FormatName, string>> = {
   plural: '1 sub / 2 subs',
   upper: 'ABC',
   lower: 'abc',
+  date: '25 Oct 2026',
+  datetime: '25 Oct 2026, 21:30',
+  relative: 'in 25m',
 };
 
 /** A searchable, typed tree of the values a field can use. */

@@ -436,6 +436,9 @@ same-named types:
 - `PlatformUser` `{ id, login, displayName }` and `Viewer` (a `PlatformUser` with its `platform`
   and `connection`).
 - `Actor`, `Via` and `describeActor(actor)` (see the server entry).
+- `time()`: a point in time, integer milliseconds since the epoch. Flows show it in the
+  instance's time zone (`21:30`, `| date`, `| datetime`, `| relative`) and compare it with "is
+  before" / "is after".
 - `sourceOf('twitch:robin')` returns `{ platform: 'twitch', connection: 'twitch:robin' }` and
   throws `TypeError` for anything that isn't a connection id.
 

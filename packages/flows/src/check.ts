@@ -74,6 +74,7 @@ const ONLY_WHEN_VALUES = "Only when can use the trigger's values and variables";
 
 const TEXT: FlowType = { kind: 'text' };
 const NUMBER: FlowType = { kind: 'number', integer: false };
+const TIME: FlowType = { kind: 'time' };
 const YESNO: FlowType = { kind: 'yesno' };
 
 export function variableType(type: VariableType): FlowType {
@@ -207,6 +208,7 @@ const KIND_NAMES: Readonly<Record<FlowType['kind'], [plain: string, article: str
   viewer: ['viewers', 'a viewer'],
   connection: ['connections', 'a connection'],
   target: ['channels', 'a channel'],
+  time: ['times', 'a time'],
   list: ['lists', 'a list'],
   object: ['objects', 'an object'],
   unsupported: ['unsupported values', 'an unsupported value'],
@@ -235,6 +237,8 @@ export const OPERATORS_BY_KIND: Readonly<Partial<Record<FlowType['kind'], readon
   connection: ['equals', 'isSet'],
   list: ['contains', 'isSet'],
   object: ['isSet'],
+  // Times are milliseconds: "is before" and "is after" in the editor.
+  time: ['lessThan', 'greaterThan', 'isSet'],
 };
 
 export const MAX_PATTERN_LENGTH = 200;
@@ -788,8 +792,18 @@ class Checker {
   }
 
   #type(expr: Expr, env: Env): Typed {
-    if (expr.kind === 'call')
-      return { ok: true, type: expr.fn === 'random' ? NUMBER : TEXT, mayBeMissing: false };
+    if (expr.kind === 'call') {
+      // `now` is the current time; formatted, or any other function but random, it is text.
+      const type =
+        expr.formats.length > 0
+          ? TEXT
+          : expr.fn === 'random'
+            ? NUMBER
+            : expr.fn === 'now'
+              ? TIME
+              : TEXT;
+      return { ok: true, type, mayBeMissing: false };
+    }
     const typed = this.#typePath(expr, env);
     if (!typed.ok) return typed;
     const formatted = expr.formats.length > 0 ? TEXT : typed.type;
@@ -963,6 +977,8 @@ export function fixedProblem(value: unknown, type: FlowType): string | undefined
       return undefined;
     case 'yesno':
       return typeof value === 'boolean' ? undefined : 'Expected yes or no';
+    case 'time':
+      return typeof value === 'number' && Number.isInteger(value) ? undefined : 'Expected a time';
     case 'connection':
       return typeof value === 'string' && CONNECTION.test(value)
         ? undefined

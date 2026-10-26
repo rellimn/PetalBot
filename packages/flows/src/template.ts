@@ -5,7 +5,15 @@
  * Syntax inside `{...}`: `path (name=(path|literal))* (?? literal)? (| format literal*)*`, or a
  * function `random a b` / `pick 'a' 'b' ...` / `now` with formats. `{{` and `}}` are literal braces.
  */
-import { formatValue, isFormatName, FORMAT_ARITY, type FormatName } from './formats.ts';
+import {
+  formatValue,
+  isFormatName,
+  FORMAT_ARITY,
+  type FormatName,
+  type FormatOptions,
+} from './formats.ts';
+import { formatStamp, localTimeZone } from './time.ts';
+import type { FlowType } from './types.ts';
 
 export interface Literal {
   readonly kind: 'literal';
@@ -39,7 +47,12 @@ export interface TemplateError {
   readonly end: number;
 }
 export type Resolved =
-  | { readonly ok: true; readonly value: unknown }
+  | {
+      readonly ok: true;
+      readonly value: unknown;
+      /** When known: a `time` shows as a time, not as its milliseconds. */
+      readonly type?: FlowType;
+    }
   | { readonly ok: false; readonly missing: true }
   | { readonly ok: false; readonly error: string };
 
@@ -379,8 +392,8 @@ export function expressionsOf(template: Template): Expr[] {
   return found;
 }
 
-/** The value of a built-in function: a number for `random`, text otherwise. */
-export function callValue(expr: CallExpr): unknown {
+/** The value of a built-in function: a number for `random`, the time (ms) for `now`, text else. */
+export function callValue(expr: CallExpr, now: number = Date.now()): unknown {
   switch (expr.fn) {
     case 'random': {
       const [low, high] = expr.args.map((arg) => Number(arg.value)) as [number, number];
@@ -388,11 +401,8 @@ export function callValue(expr: CallExpr): unknown {
     }
     case 'pick':
       return expr.args[Math.floor(Math.random() * expr.args.length)]?.value ?? '';
-    case 'now': {
-      const now = new Date();
-      const pad = (n: number) => String(n).padStart(2, '0');
-      return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    }
+    case 'now':
+      return now;
   }
 }
 
@@ -407,16 +417,32 @@ export interface Rendered {
 export function renderTemplate(
   template: Template,
   resolve: (expr: PathExpr) => Resolved,
+  options: Omit<FormatOptions, 'type'> = {},
 ): Rendered {
+  const now = options.now ?? Date.now();
+  const timeZone = options.timeZone ?? localTimeZone();
+  const format = { timeZone, now };
   const warnings: string[] = [];
   let failed: string | undefined;
   const text = template.parts
     .map((part) => {
       if (typeof part === 'string') return part;
-      if (part.kind === 'call') return formatValue(callValue(part), part.formats);
+      if (part.kind === 'call') {
+        // `{now}` without a format reads as it always has: 2026-10-25 21:30.
+        if (part.fn === 'now' && part.formats.length === 0) return formatStamp(now, timeZone);
+        return formatValue(callValue(part, now), part.formats, {
+          ...format,
+          ...(part.fn === 'now' ? { type: { kind: 'time' } as const } : {}),
+        });
+      }
       const resolved = resolve(part);
-      if (resolved.ok) return formatValue(resolved.value, part.formats);
-      if (part.fallback) return formatValue(part.fallback.value, part.formats);
+      if (resolved.ok) {
+        return formatValue(resolved.value, part.formats, {
+          ...format,
+          ...(resolved.type === undefined ? {} : { type: resolved.type }),
+        });
+      }
+      if (part.fallback) return formatValue(part.fallback.value, part.formats, format);
       if ('error' in resolved) {
         failed ??= resolved.error;
         return '';

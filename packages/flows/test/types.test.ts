@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
-import { ConnectionId, Target, Viewer, choice, codecs } from '@petalbot/sdk';
+import { ConnectionId, Target, Viewer, choice, codecs, time } from '@petalbot/sdk';
 import { ChatMessage, chatContract } from '../../../plugins/chat/src/contract.ts';
 import {
   assignable,
@@ -83,6 +83,22 @@ describe('typeOf', () => {
       true,
       true,
     ]);
+  });
+});
+
+describe('times', () => {
+  it('reads the time mark', () => {
+    expect(typeOf(time())).toEqual({ kind: 'time' });
+    expect(typeOf(z.object({ since: time().optional() }))).toEqual({
+      kind: 'object',
+      fields: { since: { type: { kind: 'time' }, optional: true, label: 'Since' } },
+    });
+  });
+
+  it('assigns times only to times', () => {
+    expect(assignable({ kind: 'time' }, { kind: 'time' })).toBe(true);
+    expect(assignable({ kind: 'time' }, { kind: 'number', integer: true })).toBe(false);
+    expect(assignable({ kind: 'number', integer: true }, { kind: 'time' })).toBe(false);
   });
 });
 

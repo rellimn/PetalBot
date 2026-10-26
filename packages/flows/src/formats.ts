@@ -1,8 +1,10 @@
 /** How values become text, and the template formats (`| duration`, `| plural 'a' 'b'`). */
 import type { Format } from './template.ts';
+import { formatTime, localTimeZone } from './time.ts';
 import type { FlowType } from './types.ts';
 
-export type FormatName = 'duration' | 'number' | 'upper' | 'lower' | 'plural';
+export type FormatName =
+  'duration' | 'number' | 'upper' | 'lower' | 'plural' | 'date' | 'datetime' | 'relative';
 
 /** How many literal arguments each format takes. */
 export const FORMAT_ARITY: Readonly<Record<FormatName, number>> = {
@@ -11,7 +13,18 @@ export const FORMAT_ARITY: Readonly<Record<FormatName, number>> = {
   upper: 0,
   lower: 0,
   plural: 2,
+  date: 0,
+  datetime: 0,
+  relative: 0,
 };
+
+/** What rendering needs beyond the value: the instance's zone, the time, the value's type. */
+export interface FormatOptions {
+  readonly timeZone?: string;
+  readonly now?: number;
+  /** A `time` shows as `21:30` without a format. */
+  readonly type?: FlowType;
+}
 
 export function isFormatName(name: string): name is FormatName {
   return Object.hasOwn(FORMAT_ARITY, name);
@@ -25,6 +38,8 @@ export function formatsFor(type: FlowType): readonly FormatName[] {
     case 'text':
     case 'viewer':
       return ['upper', 'lower'];
+    case 'time':
+      return ['date', 'datetime', 'relative'];
     default:
       return [];
   }
@@ -60,7 +75,8 @@ export function toText(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function apply(format: Format, value: unknown): unknown {
+function apply(format: Format, value: unknown, options: FormatOptions): unknown {
+  const time = { timeZone: options.timeZone ?? localTimeZone(), now: options.now ?? Date.now() };
   switch (format.name) {
     case 'duration':
       return typeof value === 'number' ? duration(value) : value;
@@ -72,9 +88,25 @@ function apply(format: Format, value: unknown): unknown {
       return toText(value).toLowerCase();
     case 'plural':
       return value === 1 ? format.args[0]?.value : format.args[1]?.value;
+    case 'date':
+    case 'datetime':
+    case 'relative':
+      return typeof value === 'number' ? formatTime(value, format.name, time) : value;
   }
 }
 
-export function formatValue(value: unknown, formats: readonly Format[]): string {
-  return toText(formats.reduce<unknown>((current, format) => apply(format, current), value));
+export function formatValue(
+  value: unknown,
+  formats: readonly Format[],
+  options: FormatOptions = {},
+): string {
+  if (formats.length === 0 && options.type?.kind === 'time' && typeof value === 'number') {
+    return formatTime(value, 'time', {
+      timeZone: options.timeZone ?? localTimeZone(),
+      now: options.now ?? Date.now(),
+    });
+  }
+  return toText(
+    formats.reduce<unknown>((current, format) => apply(format, current, options), value),
+  );
 }

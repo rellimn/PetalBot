@@ -259,3 +259,38 @@ describe('variable names in templates', () => {
     );
   });
 });
+
+describe('times in templates', () => {
+  const BERLIN = 'Europe/Berlin';
+  const NOW = Date.UTC(2026, 9, 25, 20, 0);
+  const t = Date.UTC(2026, 9, 25, 20, 30);
+
+  it('shows times with their type', () => {
+    const result = parseTemplate('{t} / {t | date} / {n | relative} / {n}');
+    if (!result.ok) throw new Error('did not parse');
+    const rendered = renderTemplate(
+      result.template,
+      (expr) =>
+        expr.path[0] === 't'
+          ? { ok: true, value: t, type: { kind: 'time' } }
+          : { ok: true, value: t },
+      { timeZone: BERLIN, now: NOW },
+    );
+    expect(rendered.text).toBe(`21:30 / 25 Oct 2026 / in 30m / ${String(t)}`);
+  });
+
+  it('keeps {now} as before', () => {
+    const result = parseTemplate('{now} | {now | relative} | {now | datetime}');
+    if (!result.ok) throw new Error('did not parse');
+    expect(
+      renderTemplate(result.template, () => ({ ok: false, missing: true }), {
+        timeZone: BERLIN,
+        now: NOW,
+      }).text,
+    ).toBe('2026-10-25 21:00 | now | 25 Oct 2026, 21:00');
+  });
+
+  it('offers time formats', () => {
+    expect(formatsFor({ kind: 'time' })).toEqual(['date', 'datetime', 'relative']);
+  });
+});

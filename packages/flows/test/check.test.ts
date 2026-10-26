@@ -5,6 +5,7 @@ import {
   normalizeFlow,
   rootsOf,
   type FlowContext,
+  OPERATORS_BY_KIND,
 } from '../src/check.ts';
 import { referencesOf, rewriteReferences } from '../src/references.ts';
 import type { Block, Check, Condition, Flow } from '../src/schema.ts';
@@ -569,6 +570,31 @@ describe('Only when', () => {
     expect(errors(flow({ triggers: [wrong] }))).toMatchObject([
       { field: 'triggers.0.onlyWhen.0.left' },
     ]);
+  });
+
+  it('compares times with before and after', () => {
+    const at = (op: 'lessThan' | 'greaterThan' | 'equals') =>
+      flow({
+        blocks: [
+          {
+            id: 'if1',
+            name: 'If',
+            type: 'if',
+            condition: {
+              match: 'all',
+              not: false,
+              items: [{ left: value('now'), op, right: fixed(1_700_000_000_000), not: false }],
+            },
+            then: [],
+            else: [],
+            onFailure: { mode: 'stop' },
+          },
+        ],
+      });
+    expect(OPERATORS_BY_KIND.time).toEqual(['lessThan', 'greaterThan', 'isSet']);
+    expect(errors(at('lessThan'))).toEqual([]);
+    expect(errors(at('greaterThan'))).toEqual([]);
+    expect(errors(at('equals')).length).toBeGreaterThan(0);
   });
 
   it('describes a check', () => {

@@ -21,6 +21,8 @@ export type FlowType =
     }
   | { readonly kind: 'connection' }
   | { readonly kind: 'target' }
+  /** Milliseconds since the epoch, shown in the instance's time zone. */
+  | { readonly kind: 'time' }
   | { readonly kind: 'list'; readonly of: FlowType }
   | { readonly kind: 'object'; readonly fields: Readonly<Record<string, FlowField>> }
   | { readonly kind: 'unsupported'; readonly why: string };

@@ -62,6 +62,8 @@ export function typeLabel(type: FlowType, optional = false): string {
         return 'connection';
       case 'target':
         return 'channel';
+      case 'time':
+        return 'time';
       case 'list':
         return `list of ${typeLabel(type.of)}`;
       case 'object':
