@@ -126,7 +126,9 @@ RPC `flow: { label, description?, retryable? }` (a mutation is a step, a query a
 for mutations only). Member names must be unique across
 `events`, `hooks`, `rpc` and `providers`. `choice('<own rpc>')` makes a string field whose valid
 values an own RPC lists at runtime (`kind: 'query'`, no input, output `Choices`, `expose.panel`). It's allowed in
-top-level fields of `settings`, widget `config` and overlay `config`.
+top-level fields of `settings`, widget `config` and overlay `config`. `choice(rpc, { create, createLabel })`
+also names an own mutation with `expose.panel` (input `{ name }`, output `Result({ value })`): the
+flow editor's trigger filter then offers `+ New <createLabel>...`, which creates a value and picks it.
 
 Versioning:
 

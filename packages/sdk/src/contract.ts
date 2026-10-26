@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { choiceOf, type Choice } from './choice.ts';
+import { choiceOf, createOf, type Choice } from './choice.ts';
 import { failuresIn, type Failure, type FailureDefinition } from './result.ts';
 import type { EventDefsOf, IsUnion, MergeMaps, RpcDefsOf } from './type-utils.ts';
 
@@ -327,6 +327,7 @@ export function checkContract(shape: ContractShape): void {
     checkOverlay(shape, name, overlay);
   }
   checkChoices(shape);
+  checkChoiceCreates(shape);
   checkFailureCodes(shape);
 }
 
@@ -443,6 +444,32 @@ function checkSecrets(contract: ContractShape): void {
       }
     } else if (raw.keyed !== undefined && typeof raw.keyed !== 'boolean') {
       throw new Error(`${where}: keyed must be true or false`);
+    }
+  }
+}
+
+/** A `choice()` create must name an own mutation the panel may call (in forms and event payloads). */
+function checkChoiceCreates(contract: ContractShape): void {
+  const shapeOf = (schema: z.ZodType | undefined) =>
+    (schema as { shape?: Readonly<Record<string, z.core.$ZodType>> } | undefined)?.shape ?? {};
+  const shapes = [
+    shapeOf(contract.settings),
+    ...Object.values(contract.widgets ?? {}).map((widget) => shapeOf(widget.config)),
+    ...Object.values(contract.overlays ?? {}).map((overlay) => shapeOf(overlay.config)),
+    ...Object.values(contract.events ?? {}).map((event) => shapeOf(event.schema)),
+  ];
+  for (const shape of shapes) {
+    for (const fieldSchema of Object.values(shape)) {
+      const create = createOf(fieldSchema);
+      if (create === undefined) continue;
+      const def = create.rpc.startsWith(`${contract.id}.`)
+        ? findMember([contract], create.rpc, (c) => c.rpc)
+        : undefined;
+      if (def === undefined || def.kind === 'query' || def.expose?.panel === undefined) {
+        throw new Error(
+          `Contract "${contract.id}": choice("${choiceOf(fieldSchema) ?? ''}") create "${create.rpc}" must name an own mutation with expose.panel`,
+        );
+      }
     }
   }
 }

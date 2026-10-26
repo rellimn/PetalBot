@@ -86,6 +86,16 @@ describe('typeOf', () => {
   });
 });
 
+describe('choices with create', () => {
+  it('carries the create mutation', () => {
+    expect(typeOf(choice('x.items', { create: 'x.create', createLabel: 'command' }))).toEqual({
+      kind: 'text',
+      choice: 'x.items',
+      create: { rpc: 'x.create', label: 'command' },
+    });
+  });
+});
+
 describe('times', () => {
   it('reads the time mark', () => {
     expect(typeOf(time())).toEqual({ kind: 'time' });

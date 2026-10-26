@@ -3,10 +3,16 @@
  * zod schemas of contracts, so plugin authors write nothing extra for types.
  */
 import { z } from 'zod';
-import { choiceOf, flowTypeOf } from '@petalbot/sdk';
+import { choiceOf, createOf, flowTypeOf } from '@petalbot/sdk';
 
 export type FlowType =
-  | { readonly kind: 'text'; readonly values?: readonly string[]; readonly choice?: string }
+  | {
+      readonly kind: 'text';
+      readonly values?: readonly string[];
+      readonly choice?: string;
+      /** A mutation that makes a new choice value (`+ New command...`), with its noun. */
+      readonly create?: { readonly rpc: string; readonly label: string };
+    }
   | {
       readonly kind: 'number';
       readonly integer: boolean;
@@ -89,7 +95,9 @@ export function typeOf(schema: z.core.$ZodType, options: TypeOptions = {}): Flow
   switch (def.type) {
     case 'string': {
       const choice = choiceOf(schema);
-      return choice === undefined ? { kind: 'text' } : { kind: 'text', choice };
+      if (choice === undefined) return { kind: 'text' };
+      const create = createOf(schema);
+      return create === undefined ? { kind: 'text', choice } : { kind: 'text', choice, create };
     }
     case 'number': {
       // ZodNumber reports its checks; finite bounds only (no bound is +-Infinity or null).

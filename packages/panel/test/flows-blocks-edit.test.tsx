@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Block, Flow } from '@petalbot/flows';
@@ -137,6 +137,62 @@ describe('Adding and editing blocks', () => {
       const condition = (draftBlocks()[0] as Extract<Block, { type: 'if' }>).condition;
       expect(condition.items[0]).toMatchObject({ right: fixed(Date.UTC(2026, 9, 31, 8, 15)) });
     });
+  });
+
+  it('creates a filter value from the trigger dropdown', async () => {
+    const item = {
+      type: {
+        kind: 'text',
+        choice: 'x.items',
+        create: { rpc: 'x.create', label: 'item' },
+      },
+      optional: false,
+      label: 'Item',
+    } as const;
+    const withCreate = {
+      ...retryable,
+      triggers: [
+        ...retryable.triggers,
+        {
+          id: 'x.used',
+          plugin: 'x',
+          member: 'used',
+          major: 1,
+          label: 'Item used',
+          root: 'used',
+          payload: { kind: 'object', fields: { item } },
+          hasUser: false,
+          hasConnection: false,
+          filter: { item },
+        },
+      ],
+      plugins: [...retryable.plugins, { id: 'x', version: '1.0.0', running: true }],
+    };
+    const harness = await edit(
+      flow({ triggers: [{ type: 'event', event: 'x.used', major: 1, filter: {} }] }),
+      { routes: { 'GET /api/flows/catalog': () => withCreate } },
+    );
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^Item used/ }));
+    await userEvent.selectOptions(
+      within(side()).getByRole('combobox', { name: 'item is' }),
+      '+ New item...',
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'New item' });
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'hydrate');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await waitFor(() => {
+      expect(harness.socket.ofType('rpc').some((m) => m.name === 'x.create')).toBe(true);
+    });
+    expect(harness.socket.ofType('rpc').find((m) => m.name === 'x.create')?.input).toEqual({
+      name: 'hydrate',
+    });
+    act(() => {
+      harness.socket.answer('rpc', { ok: true, value: 'c1' }, (m) => m.name === 'x.create');
+    });
+    await waitFor(() => {
+      expect(readDraft(FLOW_ID)?.flow.triggers[0]).toMatchObject({ filter: { item: 'c1' } });
+    });
+    expect(screen.queryByRole('dialog', { name: 'New item' })).toBeNull();
   });
 
   it('edits If checks', async () => {

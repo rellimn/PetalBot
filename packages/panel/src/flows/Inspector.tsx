@@ -20,11 +20,13 @@ import {
   Button,
   Checkbox,
   ConfirmButton,
+  Dialog,
   Field,
   IconButton,
   Input,
   Select,
   typeLabel,
+  useConnection,
 } from '@petalbot/ui-sdk';
 import { useChoices } from '@petalbot/ui-sdk/host';
 import {
@@ -38,6 +40,7 @@ import {
 import { CheckLine, ConditionLines, FixedValue, Problems, SettingValue } from './Canvas.tsx';
 import { ConditionEditor } from './ConditionEditor.tsx';
 import { triggerChoice, triggerOf, triggerOptions } from './NewFlowDialog.tsx';
+import { errorText } from '../plugins/actions.tsx';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
 import { SettingField } from './SettingField.tsx';
 import { foldsAway, triggerLabel, triggerValueTree } from './values.ts';
@@ -1088,6 +1091,71 @@ function SubflowParams({
   );
 }
 
+/** The filter entry that makes a new choice value. */
+const CREATE = '\u0000create';
+
+/** Names a new choice value through the plugin's create mutation. */
+function CreateDialog({
+  label,
+  rpc,
+  onClose,
+  onCreated,
+}: {
+  readonly label: string;
+  readonly rpc: string;
+  readonly onClose: () => void;
+  readonly onCreated: (value: string) => void;
+}) {
+  const connection = useConnection();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>(undefined);
+  const submit = async () => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      const result = (await connection.call(rpc, { name: name.trim() })) as
+        { ok: true; value: string } | { ok: false; message?: string; error: { code: string } };
+      if (result.ok) onCreated(result.value);
+      else setProblem(result.message ?? result.error.code);
+    } catch (error) {
+      setProblem(errorText(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={`New ${label}`}
+      footer={
+        <Button
+          variant="primary"
+          loading={busy}
+          disabled={name.trim() === ''}
+          onClick={() => {
+            void submit();
+          }}
+        >
+          Create
+        </Button>
+      }
+    >
+      <Field label="Name" {...(problem === undefined ? {} : { error: problem })}>
+        <Input
+          value={name}
+          onChange={(event) => {
+            setName(event.target.value);
+          }}
+        />
+      </Field>
+    </Dialog>
+  );
+}
+
 /** A trigger filter field: "Any", or one fixed value. */
 function FilterField({
   name,
@@ -1101,6 +1169,8 @@ function FilterField({
   readonly onChange: (value: unknown) => void;
 }) {
   const choices = useChoices(type.kind === 'text' ? type.choice : undefined);
+  const create = type.kind === 'text' ? type.create : undefined;
+  const [creating, setCreating] = useState(false);
   let options: { value: string; label: string }[] | undefined;
   if (type.kind === 'text' && type.choice !== undefined) options = [...(choices.data ?? [])];
   else if (type.kind === 'text' && type.values !== undefined)
@@ -1115,34 +1185,57 @@ function FilterField({
       ? String(value)
       : '';
   return (
-    <Field label={`${name} is`}>
-      {options ? (
-        <Select
-          options={[
-            { value: '', label: 'Any' },
-            ...(current !== '' && !options.some((o) => o.value === current)
-              ? [{ value: current, label: current }]
-              : []),
-            ...options,
-          ]}
-          value={current}
-          onChange={(event) => {
-            const raw = event.target.value;
-            if (raw === '') onChange(undefined);
-            else onChange(type.kind === 'yesno' ? raw === 'true' : raw);
+    <>
+      {creating && create !== undefined ? (
+        <CreateDialog
+          label={create.label}
+          rpc={create.rpc}
+          onClose={() => {
+            setCreating(false);
+          }}
+          onCreated={(value) => {
+            setCreating(false);
+            void choices.refetch();
+            onChange(value);
           }}
         />
-      ) : (
-        <Input
-          placeholder="Any"
-          value={current}
-          onChange={(event) => {
-            const raw = event.target.value;
-            if (raw === '') onChange(undefined);
-            else onChange(type.kind === 'number' ? Number(raw) : raw);
-          }}
-        />
-      )}
-    </Field>
+      ) : null}
+      <Field label={`${name} is`}>
+        {options ? (
+          <Select
+            options={[
+              { value: '', label: 'Any' },
+              ...(current !== '' && !options.some((o) => o.value === current)
+                ? [{ value: current, label: current }]
+                : []),
+              ...options,
+              ...(create === undefined
+                ? []
+                : [{ value: CREATE, label: `+ New ${create.label}...` }]),
+            ]}
+            value={current}
+            onChange={(event) => {
+              const raw = event.target.value;
+              if (raw === CREATE) {
+                setCreating(true);
+                return;
+              }
+              if (raw === '') onChange(undefined);
+              else onChange(type.kind === 'yesno' ? raw === 'true' : raw);
+            }}
+          />
+        ) : (
+          <Input
+            placeholder="Any"
+            value={current}
+            onChange={(event) => {
+              const raw = event.target.value;
+              if (raw === '') onChange(undefined);
+              else onChange(type.kind === 'number' ? Number(raw) : raw);
+            }}
+          />
+        )}
+      </Field>
+    </>
   );
 }
