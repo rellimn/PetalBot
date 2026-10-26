@@ -89,7 +89,10 @@ export function VariableDialog({
             ? list
             : {
                 ...list,
-                variables: [...list.variables, { ...created, usedBy: [], modsMayUse: true }],
+                variables: [
+                  ...list.variables,
+                  { ...created, usedBy: [], usedByPlugins: [], modsMayUse: true },
+                ],
               },
         );
         onCreated?.(created);

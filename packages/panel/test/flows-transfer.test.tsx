@@ -41,7 +41,10 @@ async function renderList(routes: Record<string, Handler> = {}) {
     path: '/flows',
     routes: {
       ...flowRoutes(
-        server({ flows: [greeter], variables: [{ ...raids, usedBy: [], modsMayUse: true }] }),
+        server({
+          flows: [greeter],
+          variables: [{ ...raids, usedBy: [], usedByPlugins: [], modsMayUse: true }],
+        }),
       ),
       'POST /api/flows/export': () => exported,
       ...routes,

@@ -3381,6 +3381,13 @@
                                 },
                                 "description": "Flows using the variable"
                               },
+                              "usedByPlugins": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "What plugins use it, like a command (`!deaths`)"
+                              },
                               "modsMayUse": {
                                 "type": "boolean",
                                 "description": "The owner lets mods use it from dashboard widgets"
@@ -3388,6 +3395,7 @@
                             },
                             "required": [
                               "usedBy",
+                              "usedByPlugins",
                               "modsMayUse"
                             ]
                           }
@@ -4008,7 +4016,7 @@
           "flows"
         ],
         "summary": "Delete a variable and its values",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). Answers 409 in_use while a flow uses it.",
+        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). Answers 409 in_use while a flow or a plugin (a command) uses it.",
         "security": [
           {
             "session": []

@@ -842,6 +842,28 @@ describe('flows API', () => {
     expect(list.variables).toMatchObject([{ id: variable.variable.id, usedBy: [flow.id] }]);
     await server.close();
   });
+  it('lists and protects variables plugins use', async () => {
+    const server = await setup();
+    const variable = (await json(
+      await server.request('/api/flows/variables', {
+        method: 'POST',
+        body: { name: 'deaths', scope: 'global', type: 'number', default: 0 },
+      }),
+    )) as { variable: { id: string } };
+    const id = variable.variable.id;
+    server.services.flows.pluginUses.report('commands', { [id]: ['!deaths'] });
+    const list = (await json(await server.request('/api/flows'))) as {
+      variables: { id: string; usedBy: string[]; usedByPlugins: string[] }[];
+    };
+    expect(list.variables).toMatchObject([{ id, usedBy: [], usedByPlugins: ['!deaths'] }]);
+    const response = await server.request(`/api/flows/variables/${id}`, { method: 'DELETE' });
+    expect(response.status).toBe(409);
+    expect(await json(response)).toMatchObject({
+      error: { code: 'in_use', message: expect.stringContaining('!deaths') as string },
+    });
+    await server.close();
+  });
+
   it('lists the inputs and outputs of subflows', async () => {
     const server = await setup();
     const { flow } = await create(server, {

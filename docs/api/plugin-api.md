@@ -45,6 +45,8 @@ overlay declaration) and `"core": "^1.0.0"` in the manifest. It is always runnin
 | Member                                              | Who may call it                                    |
 | --------------------------------------------------- | -------------------------------------------------- |
 | `core.variables`, `core.manualFlows`, `core.permissions` | plugins, and the panel (mods)                  |
+| `core.instance`                                     | plugins, and the panel (mods): `{ timeZone }`, the instance time zone (IANA name) for parsing and showing times |
+| `core.reportVariableUses({ uses })`                 | plugins: which variables your plugin uses, `{ [variableId]: ['!deaths'] }`. The Variables page lists the labels under "Used by" and refuses deleting such a variable. Each report replaces your previous one; it is forgotten when your plugin stops, so report in `setup` and whenever it changes |
 | `core.variableValues({ ids })`                      | plugins, the panel and overlays (global variables) |
 | `core.overlays`                                     | plugins: their own overlay instances               |
 | `core.render({ template, values, types? })`        | plugins: renders a template like a flow step (variables, also per viewer of `values.user`; plugin values read as your plugin; times in the instance zone). `template-failed` for parse errors and values failing without `??`; missing values render empty with a warning |

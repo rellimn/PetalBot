@@ -79,7 +79,7 @@ const VariableRef = z.object({ variable: z.string() });
  */
 export const coreContract = defineContract({
   id: 'core',
-  version: '1.3.0',
+  version: '1.4.0',
   events: {
     /** A global variable's value changed (per-viewer values are not announced). */
     variableChanged: {
@@ -98,6 +98,12 @@ export const coreContract = defineContract({
     variables: { kind: 'query', output: z.array(CoreVariableInfo), expose: { panel: 'mod' } },
     /** Flows with a "Manually" trigger. */
     manualFlows: { kind: 'query', output: z.array(CoreFlowInfo), expose: { panel: 'mod' } },
+    /** Instance-wide settings plugins need: the time zone for parsing and showing times. */
+    instance: {
+      kind: 'query',
+      output: z.object({ timeZone: z.string() }),
+      expose: { panel: 'mod' },
+    },
     permissions: {
       kind: 'query',
       output: z.object({ modsMayEdit: z.boolean() }),
@@ -126,6 +132,18 @@ export const coreContract = defineContract({
       output: Result(z.object({ text: z.string(), warnings: z.array(z.string()) }), [
         templateFailed,
       ]),
+    },
+    /**
+     * Which variables the calling plugin uses, by variable id, with labels like `!deaths`: the
+     * Variables page shows them and deleting such a variable is refused. Replaces the plugin's
+     * previous report (an empty record clears it); forgotten when the plugin stops. Not for
+     * browsers.
+     */
+    reportVariableUses: {
+      input: z.object({
+        uses: z.record(z.string(), z.array(z.string().max(60)).max(200)),
+      }),
+      output: z.object({}),
     },
     /** The calling plugin's overlay instances. Not for browsers. */
     overlays: { kind: 'query', output: z.array(CoreOverlayInfo) },

@@ -53,8 +53,10 @@ export function VariablesPage() {
   const [editing, setEditing] = useState<Variable | 'new' | null>(null);
   /** The per-viewer variable shown; the first one when unset. */
   const [chosen, setChosen] = useState<string | undefined>(undefined);
-  const flowNames = (ids: readonly string[]) =>
-    ids.map((id) => list.data?.flows.find((row) => row.id === id)?.name ?? id);
+  const usedByNames = (row: VariableRow | undefined) => [
+    ...(row?.usedBy ?? []).map((id) => list.data?.flows.find((f) => f.id === id)?.name ?? id),
+    ...(row?.usedByPlugins ?? []),
+  ];
 
   let content: ReactNode;
   if (list.isPending) content = <Spinner label="Loading variables" />;
@@ -126,9 +128,7 @@ export function VariablesPage() {
                 variable: editing,
                 modsMayUse:
                   list.data?.variables.find((v) => v.id === editing.id)?.modsMayUse ?? true,
-                usedBy: flowNames(
-                  list.data?.variables.find((v) => v.id === editing.id)?.usedBy ?? [],
-                ),
+                usedBy: usedByNames(list.data?.variables.find((v) => v.id === editing.id)),
               })}
           onClose={() => {
             setEditing(null);
@@ -139,14 +139,19 @@ export function VariablesPage() {
   );
 }
 
-function UsedBy({ ids, list }: { readonly ids: readonly string[]; readonly list: FlowList }) {
-  if (ids.length === 0) return <span className={flowStyles.muted}>No flow</span>;
+function UsedBy({ variable, list }: { readonly variable: VariableRow; readonly list: FlowList }) {
+  if (variable.usedBy.length === 0 && variable.usedByPlugins.length === 0) {
+    return <span className={flowStyles.muted}>No flow</span>;
+  }
   return (
     <span className={flowStyles.inline}>
-      {ids.map((id) => (
+      {variable.usedBy.map((id) => (
         <Link key={id} to="/flows/$flowId" params={{ flowId: id }}>
           {list.flows.find((row) => row.id === id)?.name ?? id}
         </Link>
+      ))}
+      {variable.usedByPlugins.map((label) => (
+        <span key={label}>{label}</span>
       ))}
     </span>
   );
@@ -198,7 +203,7 @@ function GlobalTable({
             <td>{shownValue(variable.default)}</td>
             <td>{variable.resetOnLive ? 'yes' : 'no'}</td>
             <td>
-              <UsedBy ids={variable.usedBy} list={list} />
+              <UsedBy variable={variable} list={list} />
             </td>
             <td className={flowStyles.actions}>
               {canEdit ? <RowActions variable={variable} list={list} onEdit={onEdit} /> : null}
@@ -265,17 +270,18 @@ function RowActions({
           setConfirm(true);
         }}
       />
-      {confirm && users.length > 0 ? (
+      {confirm && (users.length > 0 || variable.usedByPlugins.length > 0) ? (
         <InUseDialog
           name={variable.name}
           users={users}
+          others={variable.usedByPlugins}
           onClose={() => {
             setConfirm(false);
           }}
         />
       ) : null}
       <ConfirmDialog
-        open={confirm && users.length === 0}
+        open={confirm && users.length === 0 && variable.usedByPlugins.length === 0}
         title={`Delete ${variable.name}?`}
         message="The variable and all its values are deleted."
         confirmLabel="Delete"
@@ -484,7 +490,7 @@ function ViewerValues({
           {typeLabel(variableType(variable.type))}, default {shownValue(variable.default)}
         </span>
         <span className={flowStyles.muted}>Used by</span>
-        <UsedBy ids={variable.usedBy} list={list} />
+        <UsedBy variable={variable} list={list} />
         {canEdit ? (
           <Button
             size="sm"

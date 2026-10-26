@@ -98,7 +98,13 @@ const listBody = z.object({
   ),
   variables: z.array(
     looseObject.and(
-      z.object({ usedBy: z.array(z.string()).describe('Flows using the variable'), modsMayUse }),
+      z.object({
+        usedBy: z.array(z.string()).describe('Flows using the variable'),
+        usedByPlugins: z
+          .array(z.string())
+          .describe('What plugins use it, like a command (`!deaths`)'),
+        modsMayUse,
+      }),
     ),
   ),
 });
@@ -131,7 +137,7 @@ function wire<T>(value: unknown): T {
 const errorsOf = (problems: readonly Problem[]) => problems.filter((p) => p.severity === 'error');
 
 export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): void {
-  const { engine, flows, variables, runs, settings } = deps.flows;
+  const { engine, flows, variables, runs, settings, pluginUses } = deps.flows;
   const ulid = monotonicFactory();
 
   const requireEdit = (c: Context<AppEnv>): Session => {
@@ -262,6 +268,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           variables: variables.list().map((variable) => ({
             ...variable,
             usedBy: usersOf(variable.id),
+            usedByPlugins: pluginUses.usesOf(variable.id),
             modsMayUse: variables.modsMayUse(variable.id),
           })),
         }),
@@ -401,7 +408,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       path: '/api/flows/variables/{id}',
       tags: ['flows'],
       summary: 'Delete a variable and its values',
-      description: `${EDIT} Answers 409 in_use while a flow uses it.`,
+      description: `${EDIT} Answers 409 in_use while a flow or a plugin (a command) uses it.`,
       security: SECURITY,
       request: { params: variableParams },
       responses: { 204: { description: 'Deleted' }, ...errors(401, 403, 404, 409) },
@@ -417,6 +424,8 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           'in_use',
           `Used by ${String(users.length)} flow(s): ${users.join(', ')}`,
         );
+      const plugins = pluginUses.usesOf(id);
+      if (plugins.length > 0) throw new ApiError(409, 'in_use', `Used by ${plugins.join(', ')}`);
       variables.delete(id);
       engine.notifyChanged();
       return c.body(null, 204);

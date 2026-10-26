@@ -2,6 +2,7 @@ import { DevReloader } from '../dev-reloader.ts';
 import type { OpenAPIHono } from '@hono/zod-openapi';
 import type { AnyPluginDefinition, Logger } from '@petalbot/sdk';
 import { createCorePlugin } from '../flows/core-plugin.ts';
+import { PluginUses } from '../flows/plugin-uses.ts';
 import { CoreSettings } from '../flows/core-settings.ts';
 import { FlowEngine } from '../flows/engine.ts';
 import { FlowStore } from '../flows/flow-store.ts';
@@ -46,6 +47,8 @@ export interface FlowServices {
   readonly variables: VariableStore;
   readonly runs: RunStore;
   readonly settings: CoreSettings;
+  /** Variables plugins report they use (command replies). */
+  readonly pluginUses: PluginUses;
 }
 
 export interface Services {
@@ -119,6 +122,7 @@ export function createServices(options: ServicesOptions): Services {
     variables,
     runs,
     settings,
+    pluginUses: new PluginUses(),
   };
   const themes = new ThemeStore(sqlite, flows.settings);
   manager.addBuiltin(
@@ -129,6 +133,7 @@ export function createServices(options: ServicesOptions): Services {
       settings: flows.settings,
       overlays,
       themes,
+      pluginUses: flows.pluginUses,
       call: (name, input, callOptions) => kernel.callAsCore(name, input, callOptions),
     }),
   );
@@ -143,6 +148,9 @@ export function createServices(options: ServicesOptions): Services {
   });
   const oidc = createOidc(config, options.allowInsecureOidc === true);
   const disposers = [
+    manager.onChange((info) => {
+      if (info.state !== 'running' && info.state !== 'starting') flows.pluginUses.forget(info.id);
+    }),
     kernel.tap((event) => {
       eventLog.record(event);
     }),

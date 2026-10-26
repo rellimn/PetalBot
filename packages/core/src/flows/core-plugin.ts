@@ -24,6 +24,7 @@ import type { ThemeStore } from '../server/themes/theme-store.ts';
 import type { CoreSettings } from './core-settings.ts';
 import { FlowRunError, type FlowEngine } from './engine.ts';
 import type { FlowStore } from './flow-store.ts';
+import type { PluginUses } from './plugin-uses.ts';
 import { renderText } from './resolve.ts';
 import { firstFlowError } from './run-checks.ts';
 import type { VariableStore } from './variable-store.ts';
@@ -35,6 +36,7 @@ export interface CorePluginDeps {
   readonly settings: CoreSettings;
   readonly overlays: OverlayInstanceStore;
   readonly themes: ThemeStore;
+  readonly pluginUses: PluginUses;
   /** Calls an RPC as the core on someone's behalf (plugin values in `render`). */
   readonly call: (
     name: string,
@@ -68,7 +70,7 @@ function invalid(what: string, message: string, input: unknown): ValidationError
 
 /** The built-in plugin behind `coreContract`. */
 export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
-  const { flows, variables, engine, settings, overlays, themes, call } = deps;
+  const { flows, variables, engine, settings, overlays, themes, pluginUses, call } = deps;
   const context = (): FlowContext => ({
     catalog: engine.catalog(),
     flows: flows.list().map((stored) => stored.flow),
@@ -143,6 +145,16 @@ export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
               })),
 
           permissions: () => ({ modsMayEdit: settings.flowsModsMayEdit() }),
+
+          instance: () => ({ timeZone: settings.timeZone() }),
+
+          reportVariableUses: ({ uses }, meta) => {
+            if (meta.caller === 'client') {
+              throw new AccessError('core.reportVariableUses is for plugins');
+            }
+            pluginUses.report(meta.caller, uses);
+            return {};
+          },
 
           render: async ({ template, values, types = {} }, meta) => {
             const actor: Actor = { kind: 'plugin', pluginId: meta.caller };

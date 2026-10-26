@@ -38,6 +38,8 @@ export interface FlowRow {
 
 export type VariableRow = Variable & {
   readonly usedBy: readonly string[];
+  /** What plugins use it, like a command (`!deaths`). */
+  readonly usedByPlugins: readonly string[];
   /** The owner lets mods change it from dashboard widgets. */
   readonly modsMayUse: boolean;
 };

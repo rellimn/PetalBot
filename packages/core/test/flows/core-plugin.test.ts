@@ -413,3 +413,52 @@ describe('core.render', () => {
     await server.close();
   });
 });
+
+describe('plugin services', () => {
+  const reporterContract = defineContract({
+    id: 'reporter',
+    version: '1.0.0',
+    rpc: {
+      zone: { kind: 'query', output: z.unknown() },
+      report: {
+        input: z.object({ uses: z.record(z.string(), z.array(z.string())) }),
+        output: z.unknown(),
+      },
+    },
+  });
+  const reporter = definePlugin(reporterContract, {
+    dependencies: [coreContract],
+    setup: (ctx) => ({
+      rpc: {
+        zone: async () => await ctx.call('core.instance'),
+        report: async ({ uses }) => await ctx.call('core.reportVariableUses', { uses }),
+      },
+    }),
+  });
+  const start = async () => {
+    const server = await createTestServer({ definitions: { reporter }, startNewPlugins: true });
+    const plugin = (name: string, input?: unknown) =>
+      server.services.kernel.callFromClient(`reporter.${name}`, input, panel(ownerUser));
+    return { server, plugin };
+  };
+
+  it('tells plugins the time zone', async () => {
+    const { server, plugin } = await start();
+    server.services.flows.settings.setTimeZone('Europe/Berlin');
+    await expect(plugin('zone')).resolves.toEqual({ timeZone: 'Europe/Berlin' });
+    await server.close();
+  });
+
+  it('keeps the variable uses plugins report', async () => {
+    const { server, plugin } = await start();
+    const { pluginUses } = server.services.flows;
+    await plugin('report', { uses: { [COUNT_ID]: ['!deaths', '!deaths', '!count'] } });
+    expect(pluginUses.usesOf(COUNT_ID)).toEqual(['!count', '!deaths']);
+    await plugin('report', { uses: {} });
+    expect(pluginUses.usesOf(COUNT_ID)).toEqual([]);
+    await plugin('report', { uses: { [COUNT_ID]: ['!deaths'] } });
+    await server.services.manager.disable('reporter');
+    expect(pluginUses.usesOf(COUNT_ID)).toEqual([]);
+    await server.close();
+  });
+});

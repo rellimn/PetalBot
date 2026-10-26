@@ -6,10 +6,13 @@ import styles from './flows.module.css';
 export function InUseDialog({
   name,
   users,
+  others = [],
   onClose,
 }: {
   readonly name: string;
   readonly users: readonly { readonly id: string; readonly name: string }[];
+  /** Users that aren't flows, like a command (`!deaths`). */
+  readonly others?: readonly string[];
   readonly onClose: () => void;
 }) {
   return (
@@ -26,7 +29,9 @@ export function InUseDialog({
       }
     >
       <div className={styles.form}>
-        <p>Remove it from these flows first:</p>
+        <p>
+          {others.length > 0 ? 'Remove it from these first:' : 'Remove it from these flows first:'}
+        </p>
         <ul className={styles.outputs}>
           {users.map((user) => (
             <li key={user.id}>
@@ -34,6 +39,9 @@ export function InUseDialog({
                 {user.name}
               </Link>
             </li>
+          ))}
+          {others.map((label) => (
+            <li key={label}>{label}</li>
           ))}
         </ul>
       </div>

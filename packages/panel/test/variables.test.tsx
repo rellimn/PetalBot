@@ -9,14 +9,18 @@ const greeter = flow();
 let globalValue = 3;
 
 async function renderVariables(
-  options: { user?: typeof modUser; routes?: Record<string, Handler> } = {},
+  options: {
+    user?: typeof modUser;
+    routes?: Record<string, Handler>;
+    usedByPlugins?: string[];
+  } = {},
 ) {
   globalValue = 3;
   const state = server({
     flows: [greeter],
     variables: [
-      { ...raids, usedBy: [FLOW_ID], modsMayUse: true },
-      { ...hugs, usedBy: [], modsMayUse: true },
+      { ...raids, usedBy: [FLOW_ID], usedByPlugins: options.usedByPlugins ?? [], modsMayUse: true },
+      { ...hugs, usedBy: [], usedByPlugins: [], modsMayUse: true },
     ],
   });
   const harness = await renderApp({
@@ -44,7 +48,7 @@ async function renderVariables(
       }),
       'POST /api/flows/variables': ({ body }) => {
         const variable = { ...(body as VariableRow), id: '01JNEWVAR00000000000000000' };
-        state.variables.push({ ...variable, usedBy: [], modsMayUse: true });
+        state.variables.push({ ...variable, usedBy: [], usedByPlugins: [], modsMayUse: true });
         return reply(201, { variable });
       },
       [`DELETE /api/flows/variables/${raids.id}`]: () =>
@@ -133,6 +137,16 @@ describe('Variables page', () => {
     const close = within(dialog).getAllByRole('button', { name: 'Close' }).at(-1);
     if (close) await userEvent.click(close);
     expect(harness.requests.some((r) => r.method === 'DELETE')).toBe(false);
+  });
+
+  it('shows plugin uses next to flows', async () => {
+    await renderVariables({ usedByPlugins: ['!deaths'] });
+    const row = await rowOf('vars.raids');
+    expect(within(row).getByRole('link', { name: 'Greeter' })).toBeTruthy();
+    expect(within(row).getByText('!deaths')).toBeTruthy();
+    await userEvent.click(within(row).getByRole('button', { name: 'Delete raids' }));
+    const dialog = await screen.findByRole('dialog', { name: "Can't delete raids" });
+    expect(within(dialog).getByText('!deaths')).toBeTruthy();
   });
 
   it('warns before a type change', async () => {
