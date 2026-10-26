@@ -113,15 +113,40 @@ export function userType(payload: FlowType): FlowType {
 const NONE: ReadonlySet<string> = new Set();
 
 /** The values one trigger gives a run (without the `trigger` root). */
+/**
+ * A trigger's payload type with its typed fields filled in: `at` gets the fields of the value its
+ * filter fixes for `by`, or none when the filter doesn't fix a known one.
+ */
+function typedPayload(
+  trigger: CatalogTrigger,
+  filter: Readonly<Record<string, unknown>>,
+): FlowType {
+  const fields =
+    trigger.fields ?? (trigger.fieldsFrom ? { ...trigger.fieldsFrom, values: {} } : undefined);
+  if (fields === undefined || trigger.payload.kind !== 'object') return trigger.payload;
+  const chosen = filter[fields.by];
+  const typed = typeof chosen === 'string' ? fields.values[chosen] : undefined;
+  const at = trigger.payload.fields[fields.at];
+  if (at === undefined) return trigger.payload;
+  return {
+    kind: 'object',
+    fields: {
+      ...trigger.payload.fields,
+      [fields.at]: { ...at, type: { kind: 'object', fields: typed ?? {} } },
+    },
+  };
+}
+
 export function rootsOfTrigger(trigger: Trigger, context: FlowContext): Roots {
   const types = new Map<string, FlowType>();
   if (trigger.type === 'event') {
     const found = context.catalog.triggers.find((t) => t.id === trigger.event);
     if (found === undefined) return { types, optional: NONE };
-    if (found.hasUser) types.set('user', userType(found.payload));
+    const payload = typedPayload(found, trigger.filter);
+    if (found.hasUser) types.set('user', userType(payload));
     if (found.hasConnection) types.set('connection', { kind: 'connection' });
-    types.set(found.root, found.payload);
-    return { types, optional: NONE, payload: { root: found.root, type: found.payload } };
+    types.set(found.root, payload);
+    return { types, optional: NONE, payload: { root: found.root, type: payload } };
   }
   if (trigger.type === 'variable') {
     const variable = context.variables.find((v) => v.id === trigger.variable);

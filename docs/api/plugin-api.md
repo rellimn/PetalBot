@@ -120,7 +120,9 @@ RPCs without `input` take none: `ctx.call('alerts.recent')`. An RPC or a provide
 `timeoutMs` wins; otherwise the default is 5 s.
 
 **Flow marks** (read by the flow engine; see [the guide](../plugin-guide.md#13-flow-blocks)): an event may declare
-`flow: { label, description?, filter? }` (a trigger; `filter` names top-level payload fields), an
+`flow: { label, description?, filter?, fields? }` (a trigger; `filter` names top-level payload
+fields; `fields: { by, at, rpc, refreshOn? }` types payload field `at` per value of filter `by`,
+listed by own query `rpc` with output `TriggerFields`), an
 RPC `flow: { label, description?, retryable? }` (a mutation is a step, a query a value;
 `retryable: true` promises that a `rate-limited` failure of the whole RPC changed nothing and is
 for mutations only). Member names must be unique across

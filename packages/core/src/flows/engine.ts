@@ -5,6 +5,7 @@
 import { monotonicFactory } from 'ulid';
 import {
   buildCatalog,
+  withTriggerFields,
   describeCheck,
   type Catalog,
   type Condition,
@@ -236,7 +237,7 @@ export class FlowEngine {
   /** Re-reads the contracts and switches off flows that no longer fit. */
   async refresh(): Promise<void> {
     const { sources, unloadable } = await this.#manager.contracts();
-    this.#catalog = buildCatalog(sources);
+    this.#catalog = await this.#withFields(buildCatalog(sources));
     const presence = { discovered: this.#present(), unloadable: new Set(unloadable) };
     for (const stored of this.#flows.list()) {
       if (!stored.enabled) continue;
@@ -250,6 +251,45 @@ export class FlowEngine {
       this.#flows.setEnabled(stored.flow.id, false, reason);
     }
     this.#changed();
+  }
+
+  /** Fills in the typed trigger values plugins list (`fieldsFrom`); a failing plugin is left out. */
+  async #withFields(catalog: Catalog): Promise<Catalog> {
+    let next = catalog;
+    for (const trigger of catalog.triggers) {
+      if (trigger.fieldsFrom === undefined) continue;
+      next = await this.#readFields(next, trigger.id, trigger.fieldsFrom.rpc);
+    }
+    return next;
+  }
+
+  async #readFields(catalog: Catalog, triggerId: string, rpc: string): Promise<Catalog> {
+    try {
+      const raw = await this.#kernel.callAsCore(rpc, undefined, {
+        actor: { kind: 'plugin', pluginId: 'core' },
+        via: { kind: 'flow', flowId: 'catalog', name: 'Catalog', runId: 'catalog' },
+      });
+      return withTriggerFields(catalog, triggerId, raw);
+    } catch (error) {
+      this.#logger.warn('Reading typed trigger values failed', {
+        trigger: triggerId,
+        error: errorMessage(error),
+      });
+      return withTriggerFields(catalog, triggerId, undefined);
+    }
+  }
+
+  /** Re-reads the typed values of triggers that follow `event` (their `refreshOn`). */
+  #refreshFields(event: string): void {
+    const following = this.#catalog.triggers.filter((t) => t.fieldsFrom?.refreshOn === event);
+    if (following.length === 0) return;
+    void (async () => {
+      for (const trigger of following) {
+        if (trigger.fieldsFrom === undefined) continue;
+        this.#catalog = await this.#readFields(this.#catalog, trigger.id, trigger.fieldsFrom.rpc);
+      }
+      this.#changed();
+    })();
   }
 
   /** Why a flow would be switched off now, if it would. */
@@ -393,6 +433,7 @@ export class FlowEngine {
 
   #onEvent(envelope: EventEnvelope): void {
     if (envelope.name === SHOW_STARTED) this.#resetOnLive();
+    this.#refreshFields(envelope.name);
     // The bot's own messages come back from the platform as new events: never react to them,
     // or a flow that replies would answer itself forever.
     if (isFromBot(envelope.payload)) return;

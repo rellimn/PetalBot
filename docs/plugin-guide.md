@@ -774,7 +774,26 @@ rpc: {
   payload and on variables (`raid.viewers is at least 10`). Events that fail them start no run, so
   emit one event per real happening and put what flows want to check into the payload.
 - **Pickers.** A `choice('<own rpc>')` field in an event payload or an RPC input gets a dropdown in
-  the editor and is listed (and re-bound) on import, like in settings.
+  the editor and is listed (and re-bound) on import, like in settings. `choice(rpc, { create, createLabel })` adds
+  `+ New <createLabel>...` to a trigger filter's dropdown, calling your `create` mutation.
+- **Values typed per item.** When a payload field's shape depends on which item fired (a command's
+  arguments per command), mark it on the trigger and list the types from a query:
+
+  ```ts
+  used: {
+    schema: z.object({ command: choice('x.commands'), args: z.record(z.string(), z.unknown()) }),
+    flow: {
+      label: 'Command used',
+      filter: ['command'],
+      fields: { by: 'command', at: 'args', rpc: 'x.argTypes', refreshOn: 'x.changed' },
+    },
+  },
+  // argTypes: { kind: 'query', output: TriggerFields } answers
+  // { [command]: { user: { label: 'User', optional: false, type: { kind: 'viewer' } } } }
+  ```
+
+  A flow that pins `command` can use `used.args.user` as a Viewer; without a pinned value `args`
+  has no fields. The engine reads the query when it builds its blocks and again after `refreshOn`.
 - **Atomic steps.** "Deduct 100 if they have it" is one step that succeeds or fails. Flows never
   check-then-act on your data; that races.
 - **`retryable: true`** promises that a `rate-limited` failure of the whole RPC changed nothing.

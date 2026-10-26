@@ -22,6 +22,7 @@ export type {
 } from './type-utils.ts';
 export * from './codecs.ts';
 export * from './choice.ts';
+export * from './trigger-fields.ts';
 export * from './rate-limiter.ts';
 export * from './platform.ts';
 export * from './actor.ts';

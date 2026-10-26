@@ -3,7 +3,13 @@
  * (values), with their types. Built on the server from the contracts and served as JSON.
  */
 import type { z } from 'zod';
-import { failuresIn, type ContractShape, type FailureReason, type RpcDef } from '@petalbot/sdk';
+import {
+  TriggerFields,
+  failuresIn,
+  type ContractShape,
+  type FailureReason,
+  type RpcDef,
+} from '@petalbot/sdk';
 import { fieldsOf, typeOf, unwrap, type FlowField, type FlowType } from './types.ts';
 
 export interface CatalogTrigger {
@@ -23,6 +29,19 @@ export interface CatalogTrigger {
   /** The payload has a `source`: flows get its connection as the root `connection`. */
   readonly hasConnection: boolean;
   readonly filter: Readonly<Record<string, FlowField>>;
+  /** Where typed values of `at` per value of filter `by` come from (the contract's mark). */
+  readonly fieldsFrom?: {
+    readonly by: string;
+    readonly at: string;
+    readonly rpc: string;
+    readonly refreshOn?: string;
+  };
+  /** The typed fields of payload field `at`, per value of filter field `by`, as last read. */
+  readonly fields?: {
+    readonly by: string;
+    readonly at: string;
+    readonly values: Readonly<Record<string, Readonly<Record<string, FlowField>>>>;
+  };
 }
 
 export interface CatalogStep {
@@ -137,6 +156,7 @@ export function buildCatalog(sources: readonly CatalogSource[]): Catalog {
             return found === undefined ? [] : [[field, found]];
           }),
         ),
+        ...(def.flow.fields === undefined ? {} : { fieldsFrom: { ...def.flow.fields } }),
       });
     }
     for (const [member, def] of Object.entries<RpcDef>(contract.rpc ?? {})) {
@@ -191,4 +211,49 @@ export function buildCatalog(sources: readonly CatalogSource[]): Catalog {
     })),
     skipped,
   };
+}
+
+/** A typed trigger field as flows know it. */
+export function toFlowField(field: z.output<typeof TriggerFields>[string][string]): FlowField {
+  const { type } = field;
+  const flowType: FlowType =
+    type.kind === 'text'
+      ? type.values === undefined
+        ? { kind: 'text' }
+        : { kind: 'text', values: type.values }
+      : type.kind === 'number'
+        ? { kind: 'number', integer: type.integer }
+        : { kind: type.kind };
+  return { type: flowType, optional: field.optional, label: field.label };
+}
+
+/**
+ * The catalog with trigger `id`'s typed fields set from what its `fieldsFrom.rpc` answered; fields
+ * that don't parse leave the trigger without typed fields.
+ */
+export function withTriggerFields(catalog: Catalog, id: string, raw: unknown): Catalog {
+  const trigger = catalog.triggers.find((t) => t.id === id);
+  if (trigger?.fieldsFrom === undefined) return catalog;
+  const parsed = TriggerFields.safeParse(raw);
+  const rest: CatalogTrigger = Object.fromEntries(
+    Object.entries(trigger).filter(([key]) => key !== 'fields'),
+  ) as unknown as CatalogTrigger;
+  const next: CatalogTrigger = parsed.success
+    ? {
+        ...rest,
+        fields: {
+          by: trigger.fieldsFrom.by,
+          at: trigger.fieldsFrom.at,
+          values: Object.fromEntries(
+            Object.entries(parsed.data).map(([value, fields]) => [
+              value,
+              Object.fromEntries(
+                Object.entries(fields).map(([name, field]) => [name, toFlowField(field)]),
+              ),
+            ]),
+          ),
+        },
+      }
+    : rest;
+  return { ...catalog, triggers: catalog.triggers.map((t) => (t.id === id ? next : t)) };
 }

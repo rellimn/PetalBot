@@ -12,6 +12,17 @@ export interface EventFlowDef {
   readonly description?: string;
   /** Top-level payload fields a flow can filter on; a `choice()` field gets a dropdown. */
   readonly filter?: readonly string[];
+  /**
+   * Payload field `at` holds values typed per value of filter field `by` (a command's arguments
+   * per command): own query `rpc` (no input, output `TriggerFields`) lists them, read again
+   * when own event `refreshOn` is emitted.
+   */
+  readonly fields?: {
+    readonly by: string;
+    readonly at: string;
+    readonly rpc: string;
+    readonly refreshOn?: string;
+  };
 }
 
 /** Marks a mutation as a flow step, or a query as a flow value (read by the flow engine). */
@@ -341,6 +352,7 @@ function checkEventFlow(contract: ContractShape, member: string, def: EventDef):
   const where = `Event "${member}" of contract "${contract.id}"`;
   checkFlowLabel(where, def.flow?.label);
   const filter = def.flow?.filter ?? [];
+  checkTriggerFields(contract, where, def);
   if (filter.length === 0) return;
   const shape: unknown = (def.schema as { shape?: unknown }).shape;
   if (typeof shape !== 'object' || shape === null) {
@@ -353,6 +365,31 @@ function checkEventFlow(contract: ContractShape, member: string, def: EventDef):
     if (!Object.hasOwn(shape, field)) {
       throw new Error(`${where}: flow filter "${field}" is not a top-level payload field`);
     }
+  }
+}
+
+function checkTriggerFields(contract: ContractShape, where: string, def: EventDef): void {
+  const fields = def.flow?.fields;
+  if (fields === undefined) return;
+  if (!(def.flow?.filter ?? []).includes(fields.by)) {
+    throw new Error(`${where}: fields.by "${fields.by}" is not a filter field`);
+  }
+  const shape = (def.schema as { shape?: Readonly<Record<string, unknown>> }).shape ?? {};
+  if (!Object.hasOwn(shape, fields.at)) {
+    throw new Error(`${where}: fields.at "${fields.at}" is not a top-level payload field`);
+  }
+  const rpc = fields.rpc.startsWith(`${contract.id}.`)
+    ? findMember([contract], fields.rpc, (c) => c.rpc)
+    : undefined;
+  if (rpc?.kind !== 'query' || rpc.input !== undefined) {
+    throw new Error(`${where}: fields.rpc "${fields.rpc}" must name an own query without input`);
+  }
+  if (
+    fields.refreshOn !== undefined &&
+    (!fields.refreshOn.startsWith(`${contract.id}.`) ||
+      findMember([contract], fields.refreshOn, (c) => c.events) === undefined)
+  ) {
+    throw new Error(`${where}: fields.refreshOn "${fields.refreshOn}" must name an own event`);
   }
 }
 

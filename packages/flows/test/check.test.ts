@@ -572,6 +572,54 @@ describe('Only when', () => {
     ]);
   });
 
+  it('types trigger values by the chosen filter value', () => {
+    const typedCatalog = {
+      ...catalog,
+      triggers: [
+        ...catalog.triggers,
+        {
+          id: 'x.used',
+          plugin: 'x',
+          member: 'used',
+          major: 1,
+          label: 'Used',
+          root: 'used',
+          payload: {
+            kind: 'object',
+            fields: {
+              item: { type: { kind: 'text' }, optional: false, label: 'Item' },
+              args: {
+                type: { kind: 'unsupported', why: 'a record' },
+                optional: false,
+                label: 'Args',
+              },
+            },
+          },
+          hasUser: false,
+          hasConnection: false,
+          filter: { item: { type: { kind: 'text' }, optional: false, label: 'Item' } },
+          fields: {
+            by: 'item',
+            at: 'args',
+            values: { c1: { user: { type: { kind: 'viewer' }, optional: false, label: 'User' } } },
+          },
+        },
+      ],
+      plugins: [...catalog.plugins, { id: 'x', version: '1.0.0', running: true }],
+    } as const satisfies FlowContext['catalog'];
+    const typedContext: FlowContext = { ...context, catalog: typedCatalog };
+    const using = (filter: Record<string, unknown>) =>
+      flow({
+        triggers: [{ type: 'event', event: 'x.used', major: 1, filter }],
+        blocks: [step('snd1', 'chat.send', { text: text('Hi {used.args.user.displayName}') })],
+      });
+    const argProblems = (stored: Flow) =>
+      errors(stored, typedContext).filter((p) => p.field === 'text');
+    expect(argProblems(using({ item: 'c1' }))).toEqual([]);
+    expect(argProblems(using({ item: 'c2' })).length).toBeGreaterThan(0);
+    expect(argProblems(using({})).length).toBeGreaterThan(0);
+  });
+
   it('compares times with before and after', () => {
     const at = (op: 'lessThan' | 'greaterThan' | 'equals') =>
       flow({

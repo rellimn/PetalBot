@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Block, Flow, Setting, Trigger, Variable } from '@petalbot/flows';
+import { z } from 'zod';
 import {
+  TriggerFields,
   ValidationError,
   defineContract,
   definePlugin,
@@ -18,6 +20,7 @@ import { VariableStore } from '../../src/flows/variable-store.ts';
 import { Kernel } from '../../src/kernel.ts';
 import { PluginManager } from '../../src/plugin-manager.ts';
 import { openDatabase } from '../../src/storage/database.ts';
+import { createTestServer, type TestServer } from '../server/helpers.ts';
 import { createStorage } from '../../src/storage/storage.ts';
 import { createMemoryLogger, writeBuild, type LogEntry } from '../helpers.ts';
 import { chatContract, counterContract, streamContract } from './contracts.ts';
@@ -865,5 +868,67 @@ describe('FlowEngine', () => {
     const before = changes;
     t.variables.add(raids.id, 1);
     expect(changes).toBe(before + 1);
+  });
+});
+
+describe('typed trigger fields', () => {
+  const xContract = defineContract({
+    id: 'x',
+    version: '1.0.0',
+    events: {
+      used: {
+        schema: z.object({ item: z.string(), args: z.record(z.string(), z.unknown()) }),
+        flow: {
+          label: 'Used',
+          filter: ['item'],
+          fields: { by: 'item', at: 'args', rpc: 'x.argTypes', refreshOn: 'x.changed' },
+        },
+      },
+      changed: { schema: z.object({}) },
+    },
+    rpc: { argTypes: { kind: 'query', output: TriggerFields } },
+  });
+  let answer: () => unknown = () => ({
+    c1: { user: { label: 'User', optional: false, type: { kind: 'viewer' } } },
+  });
+  let xCtx: { emit(name: string, payload: unknown): void } | undefined;
+  const x = definePlugin(xContract, {
+    setup: (ctx) => {
+      xCtx = ctx;
+      return { rpc: { argTypes: () => answer() as TriggerFields } };
+    },
+  });
+  const typed = (server: TestServer) =>
+    server.services.flows.engine.catalog().triggers.find((t) => t.id === 'x.used')?.fields;
+
+  it('reads trigger fields from the plugin', async () => {
+    const server = await createTestServer({ definitions: { x }, startNewPlugins: true });
+    await server.services.flows.engine.refresh();
+    expect(typed(server)?.values.c1?.user?.type).toEqual({ kind: 'viewer' });
+    await server.close();
+  });
+
+  it('re-reads them on refreshOn', async () => {
+    const server = await createTestServer({ definitions: { x }, startNewPlugins: true });
+    await server.services.flows.engine.start();
+    await server.services.flows.engine.refresh();
+    answer = () => ({ c2: {} });
+    xCtx?.emit('x.changed', {});
+    await vi.waitFor(() => {
+      expect(Object.keys(typed(server)?.values ?? {})).toEqual(['c2']);
+    });
+    await server.close();
+  });
+
+  it('keeps the trigger when the fields query fails', async () => {
+    answer = () => {
+      throw new Error('broken');
+    };
+    const server = await createTestServer({ definitions: { x }, startNewPlugins: true });
+    await server.services.flows.engine.refresh();
+    const trigger = server.services.flows.engine.catalog().triggers.find((t) => t.id === 'x.used');
+    expect(trigger).toBeDefined();
+    expect(trigger?.fields).toBeUndefined();
+    await server.close();
   });
 });

@@ -1,8 +1,10 @@
+import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
+import { TriggerFields, defineContract } from '@petalbot/sdk';
 import { chatContract } from '../../../plugins/chat/src/contract.ts';
 import { counterContract } from '../../../plugins/counter/src/contract.ts';
 import { streamContract } from '../../../plugins/stream/src/contract.ts';
-import { buildCatalog } from '../src/catalog.ts';
+import { buildCatalog, withTriggerFields } from '../src/catalog.ts';
 
 const catalog = buildCatalog([
   { contract: chatContract, running: true },
@@ -82,5 +84,51 @@ describe('buildCatalog', () => {
 
   it('is JSON-safe', () => {
     expect(JSON.parse(JSON.stringify(catalog))).toEqual(catalog);
+  });
+});
+
+describe('trigger fields', () => {
+  const xContract = defineContract({
+    id: 'x',
+    version: '1.0.0',
+    events: {
+      used: {
+        schema: z.object({ item: z.string(), args: z.record(z.string(), z.unknown()) }),
+        flow: {
+          label: 'Used',
+          filter: ['item'],
+          fields: { by: 'item', at: 'args', rpc: 'x.argTypes', refreshOn: 'x.changed' },
+        },
+      },
+      changed: { schema: z.object({}) },
+    },
+    rpc: { argTypes: { kind: 'query', output: TriggerFields } },
+  });
+  const base = buildCatalog([{ contract: xContract, running: true }]);
+
+  it('adds typed fields per filter value', () => {
+    expect(base.triggers[0]?.fieldsFrom).toEqual({
+      by: 'item',
+      at: 'args',
+      rpc: 'x.argTypes',
+      refreshOn: 'x.changed',
+    });
+    const typed = withTriggerFields(base, 'x.used', {
+      c1: { user: { label: 'User', optional: false, type: { kind: 'viewer' } } },
+    });
+    expect(typed.triggers[0]?.fields).toEqual({
+      by: 'item',
+      at: 'args',
+      values: { c1: { user: { label: 'User', optional: false, type: { kind: 'viewer' } } } },
+    });
+    expect(base.triggers[0]?.fields).toBeUndefined();
+  });
+
+  it("ignores fields that don't parse", () => {
+    const typed = withTriggerFields(base, 'x.used', {
+      c1: { user: { label: 'User', optional: false, type: { kind: 'nope' } } },
+    });
+    expect(typed.triggers[0]?.fields).toBeUndefined();
+    expect(withTriggerFields(base, 'x.unknown', {})).toBe(base);
   });
 });

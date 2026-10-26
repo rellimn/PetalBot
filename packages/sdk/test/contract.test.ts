@@ -7,6 +7,7 @@ import {
   type OverlayDef,
 } from '../src/contract.ts';
 import { Choices, choice } from '../src/choice.ts';
+import { TriggerFields } from '../src/trigger-fields.ts';
 import { Result, defineFailure } from '../src/result.ts';
 
 describe('defineContract', () => {
@@ -448,5 +449,54 @@ describe('defineContract provider slots', () => {
     expect(() => {
       checkContract(slot({ inbound: { 'bad-name': z.object({}) } }));
     }).toThrow(/bad-name/);
+  });
+});
+
+describe('trigger fields marks', () => {
+  const contract = (fields: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    defineContract({
+      id: 'x',
+      version: '1.0.0',
+      events: {
+        used: {
+          schema: z.object({ item: z.string(), args: z.record(z.string(), z.unknown()) }),
+          flow: { label: 'Used', filter: ['item'], fields: fields as never },
+        },
+        changed: { schema: z.object({}) },
+      },
+      rpc: {
+        argTypes: { kind: 'query', output: TriggerFields },
+        ...extra,
+      } as never,
+    });
+  const good = { by: 'item', at: 'args', rpc: 'x.argTypes', refreshOn: 'x.changed' };
+
+  it('checks trigger fields marks', () => {
+    expect(() => contract(good)).not.toThrow();
+    expect(() => contract({ ...good, by: 'other' })).toThrow(
+      'fields.by "other" is not a filter field',
+    );
+    expect(() => contract({ ...good, at: 'nope' })).toThrow(
+      'fields.at "nope" is not a top-level payload field',
+    );
+    expect(() => contract({ ...good, rpc: 'x.missing' })).toThrow(
+      'fields.rpc "x.missing" must name an own query without input',
+    );
+    expect(() => contract({ ...good, refreshOn: 'x.gone' })).toThrow(
+      'fields.refreshOn "x.gone" must name an own event',
+    );
+  });
+
+  it('describes the typed fields', () => {
+    expect(
+      TriggerFields.safeParse({
+        c1: { user: { label: 'User', optional: false, type: { kind: 'viewer' } } },
+      }).success,
+    ).toBe(true);
+    expect(
+      TriggerFields.safeParse({
+        c1: { user: { label: 'User', optional: false, type: { kind: 'nope' } } },
+      }).success,
+    ).toBe(false);
   });
 });
