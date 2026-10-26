@@ -1,13 +1,19 @@
 /**
  * The commands panel: the Commands page.
  */
-import { Card, definePanel } from '@petalbot/ui-sdk';
+import { Terminal } from 'lucide-react';
+import { definePanel } from '@petalbot/ui-sdk';
 import { commandsContract } from './contract.ts';
-
-function CommandsPage() {
-  return <Card title="Commands">Coming soon.</Card>;
-}
+import { CommandsPage } from './panel/CommandsPage.tsx';
 
 export default definePanel(commandsContract, {
-  pages: [{ path: 'commands', title: 'Commands', minRole: 'mod', component: CommandsPage }],
+  pages: [
+    {
+      path: 'commands',
+      title: 'Commands',
+      icon: Terminal,
+      minRole: 'mod',
+      component: CommandsPage,
+    },
+  ],
 });

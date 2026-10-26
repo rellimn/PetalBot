@@ -1,0 +1,324 @@
+// @vitest-environment happy-dom
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { PanelUser } from '@petalbot/sdk';
+import { renderPluginUi } from '@petalbot/testing/ui';
+import { BUILTIN_INFO } from '../src/builtin.ts';
+import {
+  NO_LIMITS,
+  type CommandView,
+  type OwnCommand,
+  type PluginCommandInfo,
+} from '../src/model.ts';
+import { CommandsPage } from '../src/panel/CommandsPage.tsx';
+
+const own = (command: Partial<OwnCommand> & Pick<OwnCommand, 'id' | 'name'>): CommandView => {
+  const full: OwnCommand = {
+    aliases: [],
+    enabled: true,
+    role: 'everyone',
+    args: [],
+    limits: NO_LIMITS,
+    response: { kind: 'text', template: '' },
+    ...command,
+  };
+  return {
+    key: full.id,
+    source: 'own',
+    pluginId: null,
+    running: true,
+    name: full.name,
+    aliases: full.aliases,
+    enabled: full.enabled,
+    own: full,
+    plugin: null,
+    overrides: null,
+    conflict: null,
+  };
+};
+
+const POINTS: PluginCommandInfo = {
+  label: 'Points',
+  name: 'points',
+  aliases: [],
+  entries: [
+    {
+      sub: null,
+      args: [],
+      role: 'everyone',
+      limits: { ...NO_LIMITS, cooldownSeconds: 10 },
+      replies: {
+        balance: { label: 'Balance', template: 'You have {points}.', values: ['points'] },
+      },
+    },
+    {
+      sub: 'add',
+      args: [
+        { name: 'user', type: 'viewer', required: true },
+        { name: 'amount', type: 'currency:amount', required: true },
+      ],
+      role: 'mod',
+      limits: NO_LIMITS,
+      replies: {
+        added: { label: 'Added', template: 'Gave {amount}.', values: ['amount'] },
+      },
+    },
+  ],
+};
+
+const plugin = (
+  key: string,
+  info: PluginCommandInfo,
+  more: Partial<CommandView> = {},
+): CommandView => ({
+  key,
+  source: key === 'commands:commands' ? 'builtin' : 'plugin',
+  pluginId: key.slice(0, key.indexOf(':')),
+  running: true,
+  name: info.name,
+  aliases: info.aliases,
+  enabled: true,
+  own: null,
+  plugin: info,
+  overrides: null,
+  conflict: null,
+  ...more,
+});
+
+const SO = own({
+  id: 'c-so',
+  name: 'so',
+  aliases: ['shoutout'],
+  role: 'mod',
+  args: [{ name: 'user', type: 'viewer', required: true }],
+  response: { kind: 'flows' },
+});
+const DISCORD = own({
+  id: 'c-discord',
+  name: 'discord',
+  response: { kind: 'text', template: 'Join {vars.deaths}' },
+});
+const LIST: CommandView[] = [
+  DISCORD,
+  SO,
+  plugin('commands:commands', BUILTIN_INFO),
+  plugin('currency:points', POINTS, {
+    overrides: { entries: { add: { replies: { added: 'Gave {amount} now.' } } } },
+  }),
+];
+
+interface Options {
+  user?: PanelUser;
+  modsMayEdit?: boolean;
+  flows?: unknown[];
+}
+
+const mod: PanelUser = { id: 'u-mod', name: 'mia', role: 'mod' };
+
+async function open(options: Options = {}) {
+  const requests: { method: string; path: string; body: unknown }[] = [];
+  const ui = renderPluginUi(<CommandsPage />, {
+    ...(options.user ? { user: options.user } : {}),
+    http: (method, path, body) => {
+      requests.push({ method, path, body });
+      if (path === '/api/flows') return { flows: options.flows ?? [], variables: [] };
+      if (path === '/api/flows/preview') return { text: 'preview', warnings: [], errors: [] };
+      return undefined;
+    },
+  });
+  await waitFor(() => {
+    expect(ui.server.calls('commands.commands')).toHaveLength(1);
+    expect(ui.server.calls('core.permissions')).toHaveLength(1);
+  });
+  act(() => {
+    ui.server.answer('commands.commands', LIST);
+    ui.server.answer('core.permissions', { modsMayEdit: options.modsMayEdit ?? false });
+  });
+  await waitFor(() => {
+    expect(ui.server.calls('core.variables').length).toBeGreaterThan(0);
+    expect(ui.server.calls('commands.argumentTypes').length).toBeGreaterThan(0);
+  });
+  act(() => {
+    ui.server.answer('core.variables', [
+      { id: 'v1', name: 'deaths', type: 'number', scope: 'global', modsMayUse: true },
+    ]);
+    ui.server.answer('commands.argumentTypes', [
+      { id: 'commands:command', label: 'Command', placeholder: '<command>' },
+      { id: 'currency:amount', label: 'Amount', placeholder: '<amount>' },
+    ]);
+  });
+  await screen.findByRole('heading', { level: 1, name: 'Commands' });
+  return { ...ui, requests };
+}
+
+const list = () => within(screen.getByRole('navigation', { name: 'Commands' }));
+const select = async (label: string) => {
+  await userEvent.click(list().getByRole('button', { name: new RegExp(`^${label}`) }));
+};
+const card = (title: string) => {
+  const heading = screen.getByRole('heading', { name: title });
+  const section = heading.closest('section');
+  if (section === null) throw new Error(`no card ${title}`);
+  return within(section);
+};
+const lastInput = (calls: readonly Readonly<Record<string, unknown>>[]) => calls.at(-1)?.input;
+
+describe('Commands page', () => {
+  it('lists commands grouped with a filter', async () => {
+    await open();
+    expect(screen.getByText('Your commands')).toBeTruthy();
+    expect(list().getByRole('button', { name: /^!discord/ })).toBeTruthy();
+    expect(list().getByRole('button', { name: /^!so/ })).toBeTruthy();
+    expect(list().getByRole('button', { name: /^!commands/ })).toBeTruthy();
+    expect(screen.getByText('currency')).toBeTruthy();
+    expect(list().getByText('flows')).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Filter commands'), 'po');
+    expect(list().queryByRole('button', { name: /^!discord/ })).toBeNull();
+    expect(list().getByRole('button', { name: /^!points/ })).toBeTruthy();
+  });
+
+  it('creates and edits a text command', async () => {
+    const { server } = await open();
+    await userEvent.click(screen.getByRole('button', { name: '+ New command' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New command' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), '!Hydrate');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await waitFor(() => {
+      expect(server.calls('commands.create')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.create'))).toMatchObject({
+      name: 'hydrate',
+      response: { kind: 'text', template: '' },
+    });
+    act(() => {
+      server.answer('commands.create', { ok: true, id: 'c-new' });
+      server.emit('commands.changed', {});
+    });
+    await waitFor(() => {
+      expect(server.calls('commands.commands')).toHaveLength(2);
+    });
+    act(() => {
+      server.answer('commands.commands', [...LIST, own({ id: 'c-new', name: 'hydrate' })]);
+    });
+    await screen.findByRole('heading', { name: '!hydrate' });
+    await userEvent.type(screen.getByRole('textbox', { name: 'Text' }), 'Drink water');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.update'))).toMatchObject({
+      id: 'c-new',
+      name: 'hydrate',
+      response: { kind: 'text', template: 'Drink water' },
+    });
+  });
+
+  it('edits arguments and limits', async () => {
+    const { server } = await open();
+    await select('!discord');
+    await userEvent.click(screen.getByRole('button', { name: '+ Add argument' }));
+    const name = screen.getByLabelText<HTMLInputElement>('Argument 1 name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'count');
+    await userEvent.selectOptions(screen.getByLabelText('Argument 1 type'), 'number');
+    await userEvent.click(screen.getByLabelText('Argument 1 required'));
+    await userEvent.type(screen.getByLabelText('Argument 1 default'), '1');
+    expect(screen.getByText('Usage: !discord [count]')).toBeTruthy();
+    const cooldown = card('Limits').getByLabelText<HTMLInputElement>('Cooldown');
+    await userEvent.clear(cooldown);
+    await userEvent.type(cooldown, '30');
+    await userEvent.selectOptions(card('Limits').getByLabelText('Count limits'), 'each');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.update'))).toMatchObject({
+      id: 'c-discord',
+      args: [{ name: 'count', type: 'number', required: false, default: '1' }],
+      limits: { cooldownSeconds: 30, countAcross: 'each' },
+    });
+  });
+
+  it('warns before changing arguments flows use', async () => {
+    const { server } = await open({
+      flows: [
+        {
+          id: 'f1',
+          name: 'Shoutout with clip',
+          enabled: true,
+          triggers: [
+            {
+              type: 'event',
+              event: 'commands.command',
+              major: 1,
+              filter: { commandId: 'c-so' },
+            },
+          ],
+        },
+      ],
+    });
+    await select('!so');
+    expect(await screen.findByRole('link', { name: 'Shoutout with clip' })).toBeTruthy();
+    const name = screen.getByLabelText<HTMLInputElement>('Argument 1 name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'target');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('1 flow(s) use the argument user.')).toBeTruthy();
+    expect(server.calls('commands.update')).toHaveLength(0);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save anyway' }));
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+  });
+
+  it('shows a badge for flows commands no flow uses', async () => {
+    await open();
+    await select('!so');
+    expect(await screen.findByText('No flow uses this command')).toBeTruthy();
+  });
+
+  it('edits a plugin command entry and resets its texts', async () => {
+    const { server } = await open();
+    await select('!points');
+    expect(
+      screen.getByText(
+        'The currency plugin decides what this command does. You can change its name, who can use it, limits and reply texts.',
+      ),
+    ).toBeTruthy();
+    await userEvent.click(
+      card('Subcommands').getByRole('button', { name: '!points add @user <amount>' }),
+    );
+    const reply = await screen.findByRole('textbox', { name: 'Reply: Added' });
+    expect((reply as HTMLTextAreaElement).value).toBe('Gave {amount} now.');
+    await userEvent.clear(reply);
+    await userEvent.type(reply, 'Plus {{amount}');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.updatePlugin')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.updatePlugin'))).toMatchObject({
+      key: 'currency:points',
+      overrides: { entries: { add: { replies: { added: 'Plus {amount}' } } } },
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Reset texts to default' }));
+    await waitFor(() => {
+      expect(server.calls('commands.updatePlugin')).toHaveLength(2);
+    });
+    const reset = lastInput(server.calls('commands.updatePlugin')) as {
+      overrides: { entries: Record<string, { replies?: unknown; usage?: unknown }> };
+    };
+    expect(reset.overrides.entries.add?.replies).toBeUndefined();
+    expect(reset.overrides.entries.add?.usage).toBeUndefined();
+  });
+
+  it('is read-only for mods without edit rights', async () => {
+    await open({ user: mod, modsMayEdit: false });
+    expect(screen.queryByRole('button', { name: '+ New command' })).toBeNull();
+    await select('!discord');
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>('Name').disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+  });
+});

@@ -1,0 +1,97 @@
+/**
+ * What the template fields of the Commands page offer and preview with: `user`, `command`
+ * (with its typed arguments), extra values (`problem`, a plugin's reply values) and variables.
+ */
+import { fieldsOfType, toFlowField, variableType, type FlowType } from '@petalbot/flows';
+import type { CoreVariableInfo, TriggerFields } from '@petalbot/sdk';
+import type { ValueGroup, ValueNode } from '@petalbot/ui-sdk';
+import { renderTypes } from '../templates.ts';
+
+type Fields = Readonly<Record<string, TriggerFields[string][string]>>;
+
+const SAMPLE_VIEWER = {
+  id: 'test-viewer',
+  login: 'testviewer',
+  displayName: 'TestViewer',
+  platform: 'twitch',
+  connection: 'twitch:test',
+};
+
+function nodeOf(expr: string, key: string, type: FlowType, optional: boolean): ValueNode {
+  return {
+    expr,
+    key,
+    type,
+    optional,
+    children: Object.entries(fieldsOfType(type)).map(([name, field]) =>
+      nodeOf(`${expr}.${name}`, name, field.type, field.optional),
+    ),
+  };
+}
+
+/** The value groups: the command's values, then the variables (by name). */
+export function valueGroups(
+  name: string,
+  fields: Fields,
+  variables: readonly CoreVariableInfo[],
+  extra: Readonly<Record<string, FlowType>> = {},
+): ValueGroup[] {
+  const types = renderTypes(fields, extra);
+  const roots = ['user', 'command', ...Object.keys(extra)];
+  return [
+    {
+      label: `!${name}`,
+      nodes: roots.flatMap((root) => {
+        const type = types[root];
+        return type === undefined ? [] : [nodeOf(root, root, type, false)];
+      }),
+    },
+    {
+      label: 'Variables',
+      nodes: variables.map((variable) => ({
+        ...nodeOf(`vars.${variable.name}`, variable.name, variableType(variable.type), false),
+        ...(variable.scope === 'viewer' ? { note: 'per viewer: for user' } : {}),
+      })),
+    },
+  ];
+}
+
+function sampleOf(type: FlowType, now: number): unknown {
+  switch (type.kind) {
+    case 'text':
+      return type.values?.[0] ?? 'text';
+    case 'number':
+      return type.integer ? 5 : 1.5;
+    case 'yesno':
+      return true;
+    case 'viewer':
+      return SAMPLE_VIEWER;
+    case 'time':
+      return now;
+    default:
+      return undefined;
+  }
+}
+
+/** Preview values and their types for the same roots. */
+export function previewValues(
+  name: string,
+  fields: Fields,
+  extra: Readonly<Record<string, FlowType>> = {},
+  extraSamples: Readonly<Record<string, unknown>> = {},
+): { samples: Record<string, unknown>; types: Record<string, FlowType> } {
+  const now = Date.now();
+  const args = Object.fromEntries(
+    Object.entries(fields).map(([arg, field]) => [arg, sampleOf(toFlowField(field).type, now)]),
+  );
+  return {
+    samples: {
+      user: SAMPLE_VIEWER,
+      connection: SAMPLE_VIEWER.connection,
+      command: { name, args, id: 'm1', text: `!${name}` },
+      ...Object.fromEntries(Object.entries(extra).map(([key, type]) => [key, sampleOf(type, now)])),
+      ...extraSamples,
+    },
+    types: renderTypes(fields, extra),
+  };
+}

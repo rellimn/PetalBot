@@ -1,9 +1,32 @@
 /**
- * The commands panel client, created once at module scope.
+ * The commands panel client: its own RPCs plus the core's variables and permissions. Created
+ * once at module scope.
  */
+import { coreContract } from '@petalbot/sdk';
 import { createPluginClient } from '@petalbot/ui-sdk';
 import { commandsContract } from './contract.ts';
 
 export const api = createPluginClient(commandsContract, {
-  queries: { 'commands.commands': { refreshOn: ['commands.changed'] } },
+  dependencies: [coreContract],
+  queries: {
+    'commands.commands': { refreshOn: ['commands.changed'] },
+    'commands.argumentTypes': { refreshOn: ['commands.changed'] },
+    'core.permissions': { refreshOn: ['core.listsChanged'] },
+    'core.variables': { refreshOn: ['core.listsChanged'] },
+  },
+  mutations: {
+    // commands.changed refreshes the list.
+    'commands.create': { invalidates: [] },
+    'commands.update': { invalidates: [] },
+    'commands.remove': { invalidates: [] },
+    'commands.updatePlugin': { invalidates: [] },
+    'commands.setEnabled': { invalidates: [] },
+    'commands.createForFlows': { invalidates: [] },
+  },
+  failures: {
+    'command-name-taken': (failure) => `!${failure.error.name} already exists.`,
+    'command-not-found': () => 'This command no longer exists.',
+    'too-many-commands': () => 'You have the most commands allowed (200).',
+    'not-allowed': () => "The owner hasn't allowed mods to change commands",
+  },
 });

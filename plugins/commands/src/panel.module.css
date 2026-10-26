@@ -1,0 +1,133 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-4);
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-3);
+}
+
+.header h1 {
+  flex: 1;
+  margin: 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
+  gap: var(--pb-space-4);
+  align-items: start;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-4);
+  min-width: 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-3);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--pb-space-3);
+}
+
+.inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.muted {
+  margin: 0;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.small {
+  font-size: var(--pb-font-size-sm);
+}
+
+.note {
+  margin: 0;
+  padding: var(--pb-space-2) var(--pb-space-3);
+  border-radius: var(--pb-radius-md);
+  background: var(--pb-surface-2);
+  color: var(--pb-text-muted);
+}
+
+.usage,
+.code {
+  margin: 0;
+  font-family: ui-monospace, monospace;
+  font-size: var(--pb-font-size-sm);
+  white-space: pre-wrap;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  padding: var(--pb-space-1) var(--pb-space-2);
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+  font-weight: var(--pb-font-weight-medium);
+  text-align: left;
+}
+
+.table td {
+  padding: var(--pb-space-1) var(--pb-space-2);
+  border-top: 1px solid var(--pb-border);
+  vertical-align: middle;
+}
+
+.selectedRow td {
+  background: var(--pb-surface-3);
+}
+
+.rowButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pb-accent-text);
+  font: inherit;
+  font-family: ui-monospace, monospace;
+  text-align: left;
+  cursor: pointer;
+}
+
+.narrow {
+  width: 6rem;
+}
+
+.segmented {
+  display: inline-flex;
+  gap: var(--pb-space-1);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

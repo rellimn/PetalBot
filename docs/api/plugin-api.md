@@ -636,4 +636,6 @@ Plugins with a `db` get their real migrations. The harness finds the plugin fold
 UI code is tested with `renderPluginUi(ui)` from `@petalbot/testing/ui`. It renders a page, a
 widget or an overlay component against a fake server, which the test drives with
 `server.answer(rpc, result)`, `server.fail(rpc, code, message)`, `server.emit(event, payload)` and
-`server.calls(rpc)`. Mark such test files with `// @vitest-environment happy-dom`.
+`server.calls(rpc)`. HTTP calls through `useApi()` fail unless you pass
+`renderPluginUi(ui, { http: (method, path, body) => result })`, which answers each one with
+`result` as JSON. Mark such test files with `// @vitest-environment happy-dom`.

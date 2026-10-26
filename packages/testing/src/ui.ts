@@ -65,7 +65,11 @@ const defaultUser: PanelUser = { id: 'test-user', name: 'Tester', role: 'owner' 
  */
 export function renderPluginUi(
   ui: ReactNode,
-  options: { readonly user?: PanelUser } = {},
+  options: {
+    readonly user?: PanelUser;
+    /** Answers the UI's HTTP calls (`useApi()`); without it every call fails. */
+    readonly http?: (method: string, path: string, body: unknown) => unknown;
+  } = {},
 ): RenderResult & { readonly server: FakeServer; readonly queryClient: QueryClient } {
   const user = options.user ?? defaultUser;
   let socket: FakeSocket | undefined;
@@ -114,7 +118,19 @@ export function renderPluginUi(
     },
   };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const api = createApi({ fetch: () => Promise.reject(new Error('renderPluginUi: no HTTP')) });
+  const { http } = options;
+  const api = createApi({
+    fetch: (path, init) => {
+      if (http === undefined) return Promise.reject(new Error('renderPluginUi: no HTTP'));
+      const body = typeof init.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined;
+      return Promise.resolve(
+        new Response(JSON.stringify(http(init.method ?? 'GET', path, body) ?? null), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    },
+  });
   const result = render(
     createElement(QueryClientProvider, {
       client: queryClient,
