@@ -669,6 +669,25 @@ describe('flows API', () => {
     await server.close();
   });
 
+  it('previews variables by name', async () => {
+    const server = await setup();
+    server.services.flows.variables.save({
+      id: '01JDDDDDDDDDDDDDDDDDDDDDDD',
+      name: 'deaths',
+      scope: 'global',
+      type: 'number',
+      default: 0,
+      resetOnLive: false,
+    });
+    server.services.flows.variables.write('01JDDDDDDDDDDDDDDDDDDDDDDD', 3);
+    const response = await server.request('/api/flows/preview', {
+      method: 'POST',
+      body: { template: 'Deaths: {vars.deaths}', samples: {} },
+    });
+    expect(await json(response)).toEqual({ text: 'Deaths: 3', warnings: [], errors: [] });
+    await server.close();
+  });
+
   it('applies the origin check', async () => {
     const server = await setup();
     const response = await server.request('/api/flows', {

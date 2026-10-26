@@ -9,6 +9,7 @@ import {
   Variable,
   normalizeFlow,
   parseTemplate,
+  templateWithIds,
   referencesOf,
   renderTemplate,
   rewriteReferences,
@@ -587,7 +588,10 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
     }),
     async (c) => {
       const session = requireRole(c, 'mod');
-      const { template, samples } = c.req.valid('json');
+      const body = c.req.valid('json');
+      const { samples } = body;
+      // The editor sends what people typed: variables by name.
+      const template = templateWithIds(body.template, variables.list());
       const parsed = parseTemplate(template);
       if (!parsed.ok) return c.json({ text: '', warnings: [], errors: [...parsed.errors] }, 200);
       const catalog = engine.catalog();

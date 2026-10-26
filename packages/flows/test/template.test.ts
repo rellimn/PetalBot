@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatsFor } from '../src/formats.ts';
+import { templateWithIds, templateWithNames } from '../src/template-names.ts';
 import {
   appendFormat,
   expressionsOf,
@@ -238,5 +239,23 @@ describe('formats for the picker', () => {
     if (!result.ok) throw new Error('did not parse');
     expect(renderTemplate(result.template, () => ({ ok: true, value: 1 })).text).toBe("don't");
     expect(renderTemplate(result.template, () => ({ ok: true, value: 2 })).text).toBe('"x"');
+  });
+});
+
+describe('variable names in templates', () => {
+  const vars = [{ id: 'v1', name: 'deaths' }];
+
+  it('rewrites variable names to ids and back', () => {
+    expect(templateWithIds('Deaths: {vars.deaths | number}', vars)).toBe(
+      'Deaths: {vars.#v1 | number}',
+    );
+    expect(templateWithNames('Deaths: {vars.#v1 | number}', vars)).toBe(
+      'Deaths: {vars.deaths | number}',
+    );
+    expect(templateWithIds('{vars.nope}', vars)).toBe('{vars.nope}');
+    expect(templateWithIds('{broken', vars)).toBe('{broken');
+    expect(templateWithIds('{counter.get counter=vars.deaths}', vars)).toBe(
+      '{counter.get counter=vars.#v1}',
+    );
   });
 });
