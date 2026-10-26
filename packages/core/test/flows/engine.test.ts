@@ -109,6 +109,8 @@ async function setup(options: { manualSleep?: boolean } = {}) {
   const sent: { text: string; meta: Pick<RpcMeta, 'caller' | 'actor' | 'via'> }[] = [];
   const counters = new Map<string, number>([['main', 0]]);
   let live = false;
+  /** A connection reports live, but no show runs (yet): only `stream.status` says so. */
+  let statusOnly = false;
   interface Emitter {
     emit(name: string, payload: unknown): void;
   }
@@ -133,8 +135,9 @@ async function setup(options: { manualSleep?: boolean } = {}) {
         ctxs.stream = ctx;
         return {
           rpc: {
-            status: () => ({ 'twitch:robin': { live } }),
+            status: () => ({ 'twitch:robin': { live: live || statusOnly } }),
             isLive: () => live,
+            show: () => (live ? { id: 's1', startedAt: 1, live: ['twitch:robin'] } : null),
           },
         };
       },
@@ -263,6 +266,9 @@ async function setup(options: { manualSleep?: boolean } = {}) {
     settle,
     setLive: (next: boolean) => {
       live = next;
+    },
+    setStatusOnly: (next: boolean) => {
+      statusOnly = next;
     },
   };
 }
@@ -580,14 +586,28 @@ describe('FlowEngine', () => {
     expect(t.sent.map((s) => s.text)).toEqual(['now 2, was 0']);
   });
 
-  it('resets variables when the stream goes live', async () => {
+  it('resets variables once per show', async () => {
     const t = await setup();
     await t.engine.start();
     t.variables.save(raids);
     t.variables.write(raids.id, 7);
     t.ctxs.stream?.emit('stream.online', { source });
     await t.settle();
+    expect(t.variables.read(raids.id)).toBe(7);
+    t.ctxs.stream?.emit('stream.showStarted', { id: 's1', startedAt: 1 });
+    await t.settle();
     expect(t.variables.read(raids.id)).toBe(0);
+  });
+
+  it('runs "only while live" schedules during a show only', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const t = await setup();
+    await t.engine.start();
+    t.add(flow({ type: 'schedule', everyMinutes: 5, onlyWhileLive: true }, [send('tick')]));
+    t.setStatusOnly(true);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await t.settle();
+    expect(t.sent).toEqual([]);
   });
 
   it('marks running runs interrupted on start', async () => {

@@ -205,7 +205,7 @@ export function VariableDialog({
           </Field>
         )}
         <Checkbox
-          label="Reset when the stream goes live"
+          label="Reset when the stream goes live (once per show, across platforms)"
           checked={resetOnLive}
           onCheckedChange={setResetOnLive}
         />

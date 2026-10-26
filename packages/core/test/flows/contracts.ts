@@ -62,9 +62,13 @@ export const chatContract = defineContract({
 
 export const streamContract = defineContract({
   id: 'stream',
-  version: '2.1.0',
+  version: '2.2.0',
   events: {
     online: { schema: z.object({ source: Source }), flow: { label: 'Stream started' } },
+    showStarted: {
+      schema: z.object({ id: z.string(), startedAt: z.number().int() }),
+      flow: { label: 'Show started' },
+    },
     raid: {
       schema: z.object({ from: PlatformUser, viewers: z.number().int(), source: Source }),
       flow: { label: 'Raid' },
@@ -72,6 +76,12 @@ export const streamContract = defineContract({
   },
   rpc: {
     status: { kind: 'query', output: z.record(ConnectionId, z.object({ live: z.boolean() })) },
+    show: {
+      kind: 'query',
+      output: z
+        .object({ id: z.string(), startedAt: z.number().int(), live: z.array(ConnectionId) })
+        .nullable(),
+    },
     isLive: {
       kind: 'query',
       input: z.object({ connection: ConnectionId }),

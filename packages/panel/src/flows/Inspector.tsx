@@ -692,7 +692,7 @@ function EntryPanel({
             />
           </Field>
           <Checkbox
-            label="Only while live"
+            label="Only while live (during a show, across platforms)"
             checked={trigger.onlyWhileLive}
             onCheckedChange={(onlyWhileLive) => {
               setTrigger({ ...trigger, onlyWhileLive });

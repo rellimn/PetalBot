@@ -56,8 +56,9 @@ export const DEFAULT_ENGINE_LIMITS: EngineLimits = {
   keepRunsMs: 30 * 24 * 60 * 60 * 1000,
 };
 
-const STREAM_ONLINE = 'stream.online';
-const STREAM_STATUS = 'stream.status';
+/** One show across every platform: resets and "only while live" follow it, not each connection. */
+const SHOW_STARTED = 'stream.showStarted';
+const STREAM_SHOW = 'stream.show';
 const PRUNE_EVERY_MS = 60 * 60 * 1000;
 const REFRESH_DEBOUNCE_MS = 100;
 
@@ -391,7 +392,7 @@ export class FlowEngine {
   }
 
   #onEvent(envelope: EventEnvelope): void {
-    if (envelope.name === STREAM_ONLINE) this.#resetOnLive();
+    if (envelope.name === SHOW_STARTED) this.#resetOnLive();
     // The bot's own messages come back from the platform as new events: never react to them,
     // or a flow that replies would answer itself forever.
     if (isFromBot(envelope.payload)) return;
@@ -569,16 +570,14 @@ export class FlowEngine {
     this.#trigger(stored.flow, { kind: 'schedule', entry });
   }
 
-  /** Whether any stream connection is live; false when the stream plugin isn't running. */
+  /** Whether a show runs (also in its grace period); false when the stream plugin isn't running. */
   async #anyLive(flow: Flow): Promise<boolean> {
     try {
-      const status = await this.#kernel.callAsCore(STREAM_STATUS, undefined, {
+      const show = await this.#kernel.callAsCore(STREAM_SHOW, undefined, {
         actor: { kind: 'flow', flowId: flow.id, name: flow.name },
         via: { kind: 'flow', flowId: flow.id, name: flow.name, runId: 'schedule' },
       });
-      return Object.values(status as Record<string, { live?: boolean }>).some(
-        (s) => s.live === true,
-      );
+      return show !== null && show !== undefined;
     } catch {
       return false;
     }

@@ -66,5 +66,7 @@ Triggers: Stream started (`stream.online`), Stream ended (`offline`), New follow
 subscription (`subscription`), Gifted subscriptions (`giftSubscription`), Raid (`raid`) and Support
 (`support`). Each gives `connection` and its payload under its own name (`raid.from` is a Viewer).
 Value: Stream is live (`stream.isLive`), whose `connection` defaults to the trigger's. The core
-resets variables marked "reset when the stream goes live" on `stream.online`, and "On a schedule,
-only while live" asks `stream.status`.
+resets variables marked "reset when the stream goes live" once per show (`stream.showStarted`), and
+"On a schedule, only while live" runs while a show runs (`stream.show`, grace period included).
+Triggers Show started / Show ended give `showStarted.id`, `showStarted.startedAt` (a time) and so
+on.
