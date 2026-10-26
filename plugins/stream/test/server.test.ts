@@ -178,3 +178,102 @@ describe('stream', () => {
     await harness.stop();
   });
 });
+
+describe('the show', () => {
+  const MIN = 60_000;
+  const youtube = { channel: 'robin', displayName: 'robin' };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+  });
+
+  const shows = (harness: Awaited<ReturnType<typeof connected>>) =>
+    harness.events
+      .filter((event) => event.name === 'stream.showStarted' || event.name === 'stream.showEnded')
+      .map((event) => [event.name, event.payload]);
+
+  it('starts one show when the first connection goes live', async () => {
+    const harness = await connected();
+    const second = harness.addProvider('stream.platform', 'youtube:robin', { info: youtube });
+    harness.provided.update({ ...twitch, live: true, since: 900_000 });
+    second.update({ ...youtube, live: true, since: 950_000 });
+    await harness.idle();
+    const started = shows(harness);
+    expect(started).toHaveLength(1);
+    expect(started[0]?.[0]).toBe('stream.showStarted');
+    const show = (await harness.call('stream.show')) as {
+      id: string;
+      startedAt: number;
+      live: string[];
+    };
+    expect(show.startedAt).toBe(900_000);
+    expect(show.live.toSorted()).toEqual(['twitch:robin', 'youtube:robin']);
+    await harness.stop();
+  });
+
+  it('a connection dropping inside the grace period keeps the show', async () => {
+    const harness = await connected({ live: true, since: 1_000_000 });
+    await harness.idle();
+    const first = (await harness.call('stream.show')) as { id: string };
+    harness.provided.update({ ...twitch, live: false });
+    await vi.advanceTimersByTimeAsync(9 * MIN);
+    harness.provided.update({ ...twitch, live: true, since: 1_540_000 });
+    await vi.advanceTimersByTimeAsync(20 * MIN);
+    await harness.idle();
+    expect(shows(harness).map(([name]) => name)).toEqual(['stream.showStarted']);
+    expect(((await harness.call('stream.show')) as { id: string }).id).toBe(first.id);
+    await harness.stop();
+  });
+
+  it('ends the show after the grace period', async () => {
+    const harness = await connected({ live: true, since: 1_000_000 });
+    await harness.idle();
+    const { id } = (await harness.call('stream.show')) as { id: string };
+    vi.setSystemTime(1_200_000);
+    harness.provided.update({ ...twitch, live: false });
+    await vi.advanceTimersByTimeAsync(10 * MIN - 1);
+    expect(shows(harness)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await harness.idle();
+    expect(shows(harness)[1]).toEqual([
+      'stream.showEnded',
+      { id, startedAt: 1_000_000, endedAt: 1_200_000 },
+    ]);
+    await expect(harness.call('stream.show')).resolves.toBeNull();
+    await harness.stop();
+  });
+
+  it('ends at once with no grace period', async () => {
+    const harness = await createTestHarness(stream, { settings: { graceMinutes: 0 } });
+    const provided = harness.addProvider('stream.platform', 'twitch:robin', {
+      info: { ...twitch, live: true, since: 1_000_000 },
+    });
+    await harness.idle();
+    provided.update({ ...twitch, live: false });
+    await vi.advanceTimersByTimeAsync(0);
+    await harness.idle();
+    expect(harness.events.filter((event) => event.name === 'stream.showEnded').length).toBe(1);
+    await harness.stop();
+  });
+
+  it('a restart keeps the stored show', async () => {
+    const harness = await connected({ live: true, since: 1_000_000 });
+    await harness.idle();
+    const { id } = (await harness.call('stream.show')) as { id: string };
+    harness.provided.update({ ...twitch, live: false });
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    await harness.kernel.stop('stream');
+    await harness.kernel.start(stream);
+    await harness.idle();
+    expect(shows(harness).map(([name]) => name)).toEqual(['stream.showStarted']);
+    expect(((await harness.call('stream.show')) as { id: string }).id).toBe(id);
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    await harness.idle();
+    expect(shows(harness).map(([name]) => name)).toEqual([
+      'stream.showStarted',
+      'stream.showEnded',
+    ]);
+    await harness.stop();
+  });
+});

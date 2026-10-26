@@ -7,7 +7,8 @@
  * Guide: docs/plugin-guide.md#12-platforms-and-providers.
  */
 import { randomUUID } from 'node:crypto';
-import { definePlugin, sourceOf } from '@petalbot/sdk';
+import { z } from 'zod';
+import { definePlugin, sourceOf, type Disposer } from '@petalbot/sdk';
 import {
   streamContract,
   type Activity,
@@ -16,10 +17,28 @@ import {
 } from './contract.ts';
 import { RECENT_LIMIT } from './limits.ts';
 
+/** The stored show; `endingAt` is set while every connection is offline. */
+const StoredShow = z.object({
+  id: z.string(),
+  startedAt: z.number().int(),
+  endingAt: z.number().int().optional(),
+});
+type StoredShow = z.output<typeof StoredShow>;
+
+const MINUTE = 60_000;
+
 export default definePlugin(streamContract, {
-  setup(ctx) {
+  kv: { show: StoredShow },
+  async setup(ctx) {
     const providers = ctx.providers('stream.platform');
     let recent: Activity[] = [];
+    let stopEnding: Disposer | undefined;
+    /** The show, also kept in KV so a restart of stream (or the core) keeps it. */
+    let current: StoredShow | undefined = await ctx.kv.get('show');
+    const store = (show: StoredShow | undefined) => {
+      current = show;
+      void (show === undefined ? ctx.kv.delete('show') : ctx.kv.set('show', show));
+    };
 
     const fromInfo = (info: { live: boolean; since?: number | undefined }): ConnectionStatus =>
       info.live && info.since !== undefined
@@ -28,9 +47,69 @@ export default definePlugin(streamContract, {
 
     // The info is the only source of the live status: it survives a restart of stream and
     // can't be overtaken by queued pushes. Platforms update it on every transition.
+    const liveNow = () =>
+      providers.list().flatMap(({ key, info }) => {
+        const status = fromInfo(info);
+        return status.live ? [{ key, since: status.since }] : [];
+      });
+    const graceMs = () => ctx.settings.get().graceMinutes * MINUTE;
+
+    const endShow = (show: StoredShow) => {
+      stopEnding = undefined;
+      store(undefined);
+      ctx.emit('stream.showEnded', {
+        id: show.id,
+        startedAt: show.startedAt,
+        endedAt: (show.endingAt ?? Date.now()) - graceMs(),
+      });
+    };
+    const armEnd = (show: StoredShow & { endingAt: number }) => {
+      stopEnding?.();
+      const wait = show.endingAt - Date.now();
+      if (wait <= 0) {
+        endShow(show);
+        return;
+      }
+      stopEnding = ctx.schedule.after(wait, () => {
+        if (current?.id === show.id && current.endingAt !== undefined) endShow(current);
+      });
+    };
+
+    /** Starts, keeps or winds down the show from the connections' live status. */
+    const updateShow = () => {
+      const live = liveNow();
+      const stored = current;
+      if (live.length > 0) {
+        stopEnding?.();
+        stopEnding = undefined;
+        if (stored === undefined) {
+          const known = live.flatMap(({ since }) => (since === undefined ? [] : [since]));
+          const show = {
+            id: randomUUID(),
+            startedAt: known.length > 0 ? Math.min(...known) : Date.now(),
+          };
+          store(show);
+          ctx.emit('stream.showStarted', show);
+        } else if (stored.endingAt !== undefined) {
+          store({ id: stored.id, startedAt: stored.startedAt });
+        }
+        return;
+      }
+      if (stored === undefined) return;
+      if (stored.endingAt === undefined) {
+        const ending = { ...stored, endingAt: Date.now() + graceMs() };
+        store(ending);
+        armEnd(ending);
+      } else if (stopEnding === undefined) {
+        armEnd({ ...stored, endingAt: stored.endingAt });
+      }
+    };
+
     providers.onChange(() => {
       ctx.emit('stream.connectionsChanged', {});
+      updateShow();
     });
+    updateShow();
 
     /** Emits the event under its own name; the event's schema strips `type`. */
     const announce = (event: StreamEvent): void => {
@@ -71,6 +150,14 @@ export default definePlugin(streamContract, {
         recent: () => recent,
         status: () =>
           Object.fromEntries(providers.list().map(({ key, info }) => [key, fromInfo(info)])),
+        show: () =>
+          current === undefined
+            ? null
+            : {
+                id: current.id,
+                startedAt: current.startedAt,
+                live: liveNow().map(({ key }) => key),
+              },
         isLive: ({ connection }) =>
           providers.list().some(({ key, info }) => key === connection && fromInfo(info).live),
       },

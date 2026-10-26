@@ -9,7 +9,7 @@
  * Guide: docs/plugin-guide.md#12-platforms-and-providers.
  */
 import { z } from 'zod';
-import { ConnectionId, PlatformUser, Source, defineContract } from '@petalbot/sdk';
+import { ConnectionId, PlatformUser, Source, defineContract, time } from '@petalbot/sdk';
 
 export const StreamUser = PlatformUser;
 export type StreamUser = z.output<typeof StreamUser>;
@@ -20,7 +20,7 @@ const Tier = z.number().int().min(1);
 // Each event's own fields; the events add `source`, the platform's pushes don't carry it.
 const OnlineFields = z.object({
   /** When the stream started (milliseconds since the epoch), if the platform tells. */
-  since: z.number().int().optional(),
+  since: time().optional(),
   title: z.string().optional(),
   category: z.string().optional(),
 });
@@ -98,20 +98,39 @@ export const StreamConnectionInfo = z.object({
   /** Whether the stream is live right now, so no `online` push is needed to say so. */
   live: z.boolean().default(false),
   /** Since when it is live (milliseconds since the epoch). */
-  since: z.number().int().optional(),
+  since: time().optional(),
 });
 
 export const ConnectionStatus = z.object({
   live: z.boolean(),
-  since: z.number().int().optional(),
+  since: time().optional(),
 });
+
+/**
+ * One show: from the first connection going live until every connection has been offline for
+ * the grace period. Several platforms streaming at once are one show.
+ */
+export const Show = z.object({
+  id: z.string(),
+  startedAt: time(),
+  /** The connections live right now (empty during the grace period). */
+  live: z.array(ConnectionId),
+});
+export type Show = z.output<typeof Show>;
 export type ConnectionStatus = z.output<typeof ConnectionStatus>;
 
 const expose = ['panel'] as const;
 
 export const streamContract = defineContract({
   id: 'stream',
-  version: '2.1.0',
+  version: '2.2.0',
+
+  settings: z.object({
+    graceMinutes: z.number().int().min(0).max(120).default(10).meta({
+      title: 'Grace period (minutes)',
+      description: 'A show ends when every connection has been offline this long.',
+    }),
+  }),
 
   events: {
     online: { schema: Online, expose, flow: { label: 'Stream started' } },
@@ -125,6 +144,16 @@ export const streamContract = defineContract({
     },
     raid: { schema: Raid, expose, flow: { label: 'Raid' } },
     support: { schema: Support, expose, flow: { label: 'Support (bits, donations)' } },
+    showStarted: {
+      schema: z.object({ id: z.string(), startedAt: time() }),
+      expose,
+      flow: { label: 'Show started' },
+    },
+    showEnded: {
+      schema: z.object({ id: z.string(), startedAt: time(), endedAt: time() }),
+      expose,
+      flow: { label: 'Show ended' },
+    },
     /** A connection was registered, replaced or went away. */
     connectionsChanged: { schema: z.object({}), expose },
   },
@@ -138,6 +167,8 @@ export const streamContract = defineContract({
       output: z.record(ConnectionId, ConnectionStatus),
       expose: { panel: 'mod' },
     },
+    /** The running show (also during its grace period), or null. */
+    show: { kind: 'query', output: Show.nullable(), expose: { panel: 'mod' } },
     /** Whether one connection is live right now; false for an unknown connection. */
     isLive: {
       kind: 'query',

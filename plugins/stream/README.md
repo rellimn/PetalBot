@@ -22,6 +22,8 @@ Every event carries `source: { platform, connection }`. Users are
 | `stream.giftSubscription`   | `gifter?` (missing: anonymous), `count`, `tier`                                     |
 | `stream.raid`               | `from`, `viewers`                                                                   |
 | `stream.support`            | `user?` (missing: anonymous), `amount`, `currency` (`EUR`, `bits`, ...), `message?` |
+| `stream.showStarted`        | `id`, `startedAt` (no `source`: a show spans every connection)                      |
+| `stream.showEnded`          | `id`, `startedAt`, `endedAt`                                                        |
 | `stream.connectionsChanged` | none: a connection came, changed or went                                            |
 
 | RPC                             | What it returns                                                                    |
@@ -29,8 +31,15 @@ Every event carries `source: { platform, connection }`. Users are
 | `stream.recent()`               | The last 30 events since stream started, newest first: `{ id, timestamp, event }`. |
 | `stream.status()`               | `{ [connection]: { live, since? } }` for every connection.                         |
 | `stream.isLive({ connection })` | Whether that connection is live; `false` for an unknown one.                       |
+| `stream.show()`                 | The running show `{ id, startedAt, live: [connection] }`, or `null`.               |
 
-Both are queries exposed to the panel (`mod`).
+All are queries exposed to the panel (`mod`). Times (`since`, `startedAt`, `endedAt`) are
+milliseconds since the epoch, marked as times for flows.
+
+**The show.** Streaming on several platforms at once is one show: it starts when the first
+connection goes live and ends when every connection has been offline for the grace period
+(setting "Grace period (minutes)", default 10). A platform restarting its stream inside the grace
+period, or while another one is live, keeps the show. The show is stored, so a restart keeps it.
 
 ## For platform plugins
 

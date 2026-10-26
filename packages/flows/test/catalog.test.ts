@@ -50,6 +50,15 @@ describe('buildCatalog', () => {
     expect(step('chat.timeout')?.inputs.viewer?.type.kind).toBe('viewer');
   });
 
+  it('reads stream times and the show triggers', () => {
+    const online = trigger('stream.online')?.payload;
+    expect(online?.kind === 'object' ? online.fields.since?.type : undefined).toEqual({
+      kind: 'time',
+    });
+    expect(trigger('stream.showStarted')?.label).toBe('Show started');
+    expect(trigger('stream.showEnded')?.label).toBe('Show ended');
+  });
+
   it('leaves unmarked members out', () => {
     expect(step('chat.broadcast')).toBeUndefined();
     expect(step('counter.create')).toBeUndefined();
@@ -66,7 +75,7 @@ describe('buildCatalog', () => {
   it('lists the plugins with their versions', () => {
     expect(catalog.plugins).toEqual([
       { id: 'chat', version: '4.0.0', running: true },
-      { id: 'stream', version: '2.1.0', running: true },
+      { id: 'stream', version: '2.2.0', running: true },
       { id: 'counter', version: '4.2.2', running: false },
     ]);
   });
