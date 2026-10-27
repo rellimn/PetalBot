@@ -23,6 +23,7 @@ import {
   twitchContract,
   type AccountStatus,
   type TwitchAccount,
+  type TwitchToken,
 } from './contract.ts';
 import { authorizeUrl, backToPage, createPendingLogins, hasScopes, redirect } from './oauth.ts';
 import { errorText } from './redact.ts';
@@ -61,19 +62,33 @@ export function createTwitchPlugin(createClient: TwitchClientFactory) {
         changed();
       };
 
-      /** A client for the current credentials; tokens it refreshes are stored. */
+      let stopped = false;
+      /** Read through a function: `stopped` changes while a rebuild awaits. */
+      const isStopped = (): boolean => stopped;
+
+      /** Stores a refreshed token, unless its account was disconnected or replaced meanwhile. */
+      const storeRefreshed = (userId: string, token: TwitchToken): Promise<void> =>
+        ctx.lock('accounts', async () => {
+          const accounts = (await ctx.kv.get('accounts')) ?? {};
+          if (accounts.broadcaster?.id !== userId && accounts.bot?.id !== userId) return;
+          await ctx.secrets.set('tokens', userId, token);
+        });
+
+      /** A client for the given credentials; tokens it refreshes are stored. */
       const newClient = (app: { clientId: string; clientSecret: string }): TwitchClient =>
         createClient({
           ...app,
           log: ctx.log,
           onTokenRefresh: (userId, token) => {
-            ctx.secrets.set('tokens', userId, token).catch((error: unknown) => {
+            if (isStopped()) return;
+            storeRefreshed(userId, token).catch((error: unknown) => {
               ctx.log.error('Could not store a refreshed Twitch token', {
                 error: errorText(error),
               });
             });
           },
           onRefreshFailure: (userId, kind) => {
+            if (isStopped()) return;
             refreshFailed(userId, kind).catch(() => undefined);
           },
           onAppRejected: appRejected,
@@ -122,9 +137,6 @@ export function createTwitchPlugin(createClient: TwitchClientFactory) {
       let runtime: Runtime | undefined;
       /** The latest rebuild; `twitch.status` waits for it briefly. */
       let rebuilding: Promise<void> = Promise.resolve();
-      let stopped = false;
-      /** Read through a function: `stopped` changes while a rebuild awaits. */
-      const isStopped = (): boolean => stopped;
 
       /** Starts a runtime for the current credentials and accounts, if they allow one. */
       const start = async (): Promise<Runtime | undefined> => {
@@ -256,17 +268,21 @@ export function createTwitchPlugin(createClient: TwitchClientFactory) {
           if (!hasScopes(kind, token.scope)) return backToPage({ error: 'missing-scopes' });
 
           const other = kind === 'broadcaster' ? 'bot' : 'broadcaster';
-          const accounts = (await ctx.kv.get('accounts')) ?? {};
-          if (accounts[other]?.id === user.id) return backToPage({ error: 'same-account' });
-
-          await ctx.secrets.set('tokens', user.id, token);
-          const previous = accounts[kind];
-          await ctx.kv.update('accounts', (current) => ({ ...current, [kind]: user }));
-          if (previous && previous.id !== user.id) {
-            await ctx.secrets.delete('tokens', previous.id);
-            reconnectRequired.delete(previous.id);
-          }
-          reconnectRequired.delete(user.id);
+          // One at a time: two logins finishing together must not both pass the check.
+          const outcome = await ctx.lock('accounts', async () => {
+            const accounts = (await ctx.kv.get('accounts')) ?? {};
+            if (accounts[other]?.id === user.id) return 'same-account';
+            await ctx.secrets.set('tokens', user.id, token);
+            const previous = accounts[kind];
+            await ctx.kv.update('accounts', (current) => ({ ...current, [kind]: user }));
+            if (previous && previous.id !== user.id) {
+              await ctx.secrets.delete('tokens', previous.id);
+              reconnectRequired.delete(previous.id);
+            }
+            reconnectRequired.delete(user.id);
+            return 'connected';
+          });
+          if (outcome === 'same-account') return backToPage({ error: 'same-account' });
           ctx.log.info('Twitch account connected', { account: kind, login: user.login });
           await onAccountsChanged();
           return backToPage({ connected: kind });
@@ -308,25 +324,33 @@ export function createTwitchPlugin(createClient: TwitchClientFactory) {
             };
           },
           async disconnect({ account: kind }) {
-            const account = (await ctx.kv.get('accounts'))?.[kind];
-            if (!account) return ok();
-            const token = await ctx.secrets.get('tokens', account.id);
-            const app = await credentials();
-            if (token && app) {
-              // Best effort: the account is forgotten here either way.
-              await newClient(app)
-                .revoke(token)
-                .catch((error: unknown) => {
-                  ctx.log.debug('Could not revoke the Twitch token', { error: errorText(error) });
-                });
-            }
-            await ctx.secrets.delete('tokens', account.id);
-            await ctx.kv.update('accounts', (current) =>
-              kind === 'bot'
-                ? { ...(current?.broadcaster ? { broadcaster: current.broadcaster } : {}) }
-                : { ...(current?.bot ? { bot: current.bot } : {}) },
-            );
-            reconnectRequired.delete(account.id);
+            const removed = await ctx.lock('accounts', async () => {
+              const account = (await ctx.kv.get('accounts'))?.[kind];
+              if (!account) return false;
+              const token = await ctx.secrets.get('tokens', account.id);
+              const { clientId } = ctx.settings.get();
+              if (token && clientId !== '') {
+                // Best effort: the account is forgotten here either way. Revoking needs only
+                // the client ID.
+                const clientSecret = (await ctx.secrets.get('clientSecret')) ?? '';
+                await newClient({ clientId, clientSecret })
+                  .revoke(token)
+                  .catch((error: unknown) => {
+                    ctx.log.debug('Could not revoke the Twitch token', {
+                      error: errorText(error),
+                    });
+                  });
+              }
+              await ctx.secrets.delete('tokens', account.id);
+              await ctx.kv.update('accounts', (current) =>
+                kind === 'bot'
+                  ? { ...(current?.broadcaster ? { broadcaster: current.broadcaster } : {}) }
+                  : { ...(current?.bot ? { bot: current.bot } : {}) },
+              );
+              reconnectRequired.delete(account.id);
+              return true;
+            });
+            if (!removed) return ok();
             ctx.log.info('Twitch account disconnected', { account: kind });
             await rebuild();
             return ok();

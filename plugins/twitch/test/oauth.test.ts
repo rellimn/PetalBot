@@ -111,6 +111,32 @@ describe('GET /auth/callback', () => {
     await harness.stop();
   });
 
+  it('two callbacks for the same user at once: one wins, the other is same-account', async () => {
+    const { defaults, get, startLogin, harness } = await startTwitch();
+    const gate = Promise.withResolvers<undefined>();
+    defaults.user = async () => {
+      await gate.promise;
+      return broadcaster;
+    };
+    defaults.exchange = (code) =>
+      Promise.resolve(tokenFor(code === 'b' ? 'broadcaster' : 'bot', `${code}-token`));
+    const states = { b: await startLogin('broadcaster'), o: await startLogin('bot') };
+    const first = get(`/auth/callback?code=b&state=${states.b}`, null);
+    const second = get(`/auth/callback?code=o&state=${states.o}`, null);
+    gate.resolve(undefined);
+    const locations = (await Promise.all([first, second])).map((response) =>
+      response.headers.get('location'),
+    );
+    expect(locations.filter((location) => location?.includes('error=same-account'))).toHaveLength(
+      1,
+    );
+    const status = await harness.call('twitch.status');
+    expect(
+      [status.broadcaster?.id, status.bot?.id].filter((id) => id === broadcaster.id),
+    ).toHaveLength(1);
+    await harness.stop();
+  });
+
   it('a new bot user replaces the old one and drops its token', async () => {
     const { connect, harness, secrets } = await startTwitch({ accounts: ['broadcaster', 'bot'] });
     const other = { id: '3', login: 'otherbot', displayName: 'OtherBot' };

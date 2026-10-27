@@ -22,6 +22,31 @@ describe('tokens', () => {
     await harness.stop();
   });
 
+  it('a token refreshed after a disconnect is not stored again', async () => {
+    const { fake, harness, secrets } = await startTwitch({ accounts: ['broadcaster', 'bot'] });
+    await harness.call('twitch.status');
+    const client = fake.last();
+    await harness.call('twitch.disconnect', { account: 'bot' });
+    client.options.onTokenRefresh(bot.id, tokenFor('bot', 'late'));
+    await harness.idle();
+    await harness.call('twitch.status');
+    expect(secrets.keys('tokens')).toEqual([broadcaster.id]);
+    await harness.stop();
+  });
+
+  it('a refresh failure after stop does nothing', async () => {
+    const logger = recordingLogger();
+    const { fake, harness } = await startTwitch({ accounts: ['broadcaster'], logger });
+    await harness.call('twitch.status');
+    const client = fake.last();
+    await harness.stop();
+    const before = logger.lines.length;
+    client.options.onRefreshFailure(broadcaster.id, 'transient');
+    client.options.onTokenRefresh(broadcaster.id, tokenFor('broadcaster', 'late'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(logger.lines.slice(before)).toEqual([]);
+  });
+
   it('a failed bot refresh drops chat but keeps stream', async () => {
     const { fake, harness } = await startTwitch({ accounts: ['broadcaster', 'bot'] });
     await harness.call('twitch.status');
@@ -208,6 +233,18 @@ describe('twitch.disconnect', () => {
     expect(await harness.call('twitch.status')).toMatchObject({ bot: null });
     expect(harness.provider('chat.platform', KEY)).toBeUndefined();
     expect(harness.provider('stream.platform', KEY)).toBeDefined();
+    await harness.stop();
+  });
+
+  it('revokes with only the client ID set', async () => {
+    const { fake, harness } = await startTwitch({ accounts: ['broadcaster', 'bot'] });
+    await harness.call('twitch.status');
+    await harness.setSecret('clientSecret', '');
+    await harness.call('twitch.disconnect', { account: 'bot' });
+    const revoked = fake.created.flatMap((client) =>
+      client.calls.filter((call) => call.method === 'revoke'),
+    );
+    expect(revoked).toEqual([{ method: 'revoke', input: tokenFor('bot', '2-token') }]);
     await harness.stop();
   });
 
