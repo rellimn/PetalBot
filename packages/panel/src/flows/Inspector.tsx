@@ -24,6 +24,7 @@ import {
   Field,
   IconButton,
   Input,
+  MoreOptions,
   Select,
   typeLabel,
   useConnection,
@@ -327,14 +328,13 @@ export function Inspector({
         </Section>
       ) : null}
       {folded.length > 0 ? (
-        <details className={styles.more}>
-          <summary>More options</summary>
+        <MoreOptions>
           {edit ? (
             <EditFields fields={folded} block={block} flow={flow} context={context} edit={edit} />
           ) : (
             <ReadFields fields={folded} flow={flow} context={context} />
           )}
-        </details>
+        </MoreOptions>
       ) : null}
       {'onFailure' in block && edit ? (
         <Field

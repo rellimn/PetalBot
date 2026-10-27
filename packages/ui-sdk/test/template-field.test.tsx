@@ -2,7 +2,13 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { TemplateField, type Api, type TemplatePreview, type ValueGroup } from '../src/index.ts';
+import {
+  Field,
+  TemplateField,
+  type Api,
+  type TemplatePreview,
+  type ValueGroup,
+} from '../src/index.ts';
 import { renderWithPetal } from './render.tsx';
 import { ownerUser } from './fake-socket.ts';
 
@@ -68,6 +74,27 @@ const pick = async (name: RegExp) => {
 };
 
 describe('TemplateField', () => {
+  it('inside a Field, the field names it and its help describes it', () => {
+    const { api } = apiReturning(ok);
+    renderWithPetal(
+      <Field label="Usage reply" help="Sent when the arguments don't fit.">
+        <TemplateField
+          label="Reply"
+          value=""
+          onChange={() => undefined}
+          groups={groups}
+          samples={{}}
+        />
+      </Field>,
+      ownerUser,
+      {},
+      api,
+    );
+    const box = screen.getByRole('textbox', { name: 'Usage reply' });
+    const help = screen.getByText("Sent when the arguments don't fit.");
+    expect(box.getAttribute('aria-describedby')).toBe(help.id);
+  });
+
   it('inserts a picked value at the cursor', async () => {
     const { onChange, box } = renderField('Hi !');
     box.focus();

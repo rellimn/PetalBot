@@ -5,6 +5,7 @@ import { appendFormat, assignable, type FlowType } from '@petalbot/flows';
 import { useApi } from '../client/context.tsx';
 import type { ValueGroup } from '../values/values.ts';
 import { Button } from './Button.tsx';
+import { useFieldControl } from './Field.tsx';
 import { Textarea } from './Input.tsx';
 import { ValuePicker } from './ValuePicker.tsx';
 import styles from './TemplateField.module.css';
@@ -21,8 +22,11 @@ export interface TemplatePreview {
 }
 
 export interface TemplateFieldProps {
-  /** Accessible name of the text box. */
-  readonly label: string;
+  /**
+   * Accessible name of the text box. Inside a `Field`, the field's label names it instead
+   * (and shows as its header); outside one, it is required.
+   */
+  readonly label?: string;
   readonly value: string;
   readonly onChange: (text: string) => void;
   readonly groups: readonly ValueGroup[];
@@ -58,6 +62,7 @@ export function TemplateField({
   rows = 2,
 }: TemplateFieldProps) {
   const api = useApi();
+  const inField = useFieldControl().id !== undefined;
   const box = useRef<HTMLTextAreaElement>(null);
   // A box never focused reports its cursor at 0: insert at the end then.
   const focused = useRef(false);
@@ -87,7 +92,7 @@ export function TemplateField({
         onFocus={() => {
           focused.current = true;
         }}
-        aria-label={label}
+        aria-label={inField ? undefined : label}
         rows={rows}
         value={value}
         onChange={(event) => {

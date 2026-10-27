@@ -495,15 +495,6 @@
   overflow-wrap: anywhere;
 }
 
-.more summary {
-  color: var(--pb-text-muted);
-  cursor: pointer;
-}
-
-.more[open] > summary {
-  margin-bottom: var(--pb-space-2);
-}
-
 .outputs {
   display: flex;
   flex-direction: column;

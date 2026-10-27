@@ -1,0 +1,17 @@
+.summary {
+  width: fit-content;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+  cursor: pointer;
+}
+
+.summary:hover {
+  color: var(--pb-text);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-3);
+  margin-top: var(--pb-space-2);
+}
