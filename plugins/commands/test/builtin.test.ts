@@ -5,10 +5,29 @@ import { describe, expect, it } from 'vitest';
 import { panel, say, start, world } from './helpers.ts';
 
 const mod = { badges: { moderator: true } } as const;
+const broadcaster = { badges: { broadcaster: true } } as const;
 
 describe('!commands', () => {
+  it('lets mods change commands only when the owner allows mods to edit', async () => {
+    const w = world();
+    const harness = await start(w);
+    await say(harness, '!commands add hydrate Drink water', mod);
+    expect(w.replies.at(-1)?.text).toBe('Only the broadcaster can change commands.');
+    await say(harness, '!commands add hydrate Drink water', broadcaster);
+    expect(w.replies.at(-1)?.text).toBe('Added !hydrate.');
+    await say(harness, '!commands edit hydrate Drink more', mod);
+    expect(w.replies.at(-1)?.text).toBe('Only the broadcaster can change commands.');
+    await say(harness, '!commands remove hydrate', mod);
+    expect(w.replies.at(-1)?.text).toBe('Only the broadcaster can change commands.');
+    w.modsMayEdit = true;
+    await say(harness, '!commands remove hydrate', mod);
+    expect(w.replies.at(-1)?.text).toBe('Removed !hydrate.');
+    await harness.stop();
+  });
+
   it('lists, adds, edits and removes text commands from chat', async () => {
     const w = world();
+    w.modsMayEdit = true;
     const harness = await start(w);
     await panel(harness, 'commands.create', {
       name: 'vip',
@@ -35,6 +54,7 @@ describe('!commands', () => {
 
   it('refuses names that exist and viewers without rights', async () => {
     const w = world();
+    w.modsMayEdit = true;
     const harness = await start(w);
     await say(harness, '!commands add commands hi', mod);
     expect(w.replies.at(-1)?.text).toBe('!commands already exists.');
@@ -46,6 +66,7 @@ describe('!commands', () => {
 
   it('refuses to edit plugin and flows commands', async () => {
     const w = world();
+    w.modsMayEdit = true;
     const harness = await start(w);
     await panel(harness, 'commands.create', { name: 'squeak', response: { kind: 'flows' } });
     await say(harness, '!commands edit squeak hi', mod);

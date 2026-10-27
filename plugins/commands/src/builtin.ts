@@ -1,3 +1,4 @@
+import type { ChatUser } from '@petalbot-plugin/chat/contract';
 import { NO_LIMITS, PluginCommandInfo, type Role } from './model.ts';
 import { shortened } from './args.ts';
 import type { BuiltIn } from './registry.ts';
@@ -16,6 +17,8 @@ export interface BuiltInDeps {
   /** A command by name or alias (lowercase, without `!`). */
   find(name: string): string | undefined;
   nameOf(key: string): string;
+  /** The broadcaster always; mods only when the owner allows mods to edit. */
+  mayChange(badges: ChatUser['badges']): Promise<boolean>;
 }
 
 /** The list part of `!commands`, short enough for one chat message with its template. */
@@ -65,6 +68,7 @@ export const BUILTIN_INFO = PluginCommandInfo.parse({
         taken: text('Name taken', '!{name} already exists.'),
         badName: text('Bad name', '"{name}" can\'t be a command name.'),
         full: text('Too many commands', 'There are too many commands already.', []),
+        notAllowed: text('Not allowed', 'Only the broadcaster can change commands.', []),
       },
     },
     {
@@ -78,6 +82,7 @@ export const BUILTIN_INFO = PluginCommandInfo.parse({
       replies: {
         edited: text('Changed', 'Changed !{name}.'),
         notText: text('Not a text command', "!{name} doesn't reply with text."),
+        notAllowed: text('Not allowed', 'Only the broadcaster can change commands.', []),
       },
     },
     {
@@ -88,6 +93,7 @@ export const BUILTIN_INFO = PluginCommandInfo.parse({
       replies: {
         removed: text('Removed', 'Removed !{name}.'),
         notOwn: text('Not removable', "!{name} can't be removed here."),
+        notAllowed: text('Not allowed', 'Only the broadcaster can change commands.', []),
       },
     },
   ],
@@ -102,6 +108,9 @@ export function createBuiltIn(deps: BuiltInDeps): BuiltIn {
       pluginId: 'commands',
       info: BUILTIN_INFO,
       run: async ({ sub, args, user }) => {
+        if (sub !== null && !(await deps.mayChange(user.badges))) {
+          return { outcome: 'refused', reply: 'notAllowed' };
+        }
         switch (sub) {
           case null:
             return {

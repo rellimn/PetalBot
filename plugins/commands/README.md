@@ -69,6 +69,10 @@ typed per command; the step **Turn command on/off** switches one.
 | `!commands edit <command> <text...>` | Mods     | Changes a text command's reply        |
 | `!commands remove <command>`         | Mods     | Deletes one of your text commands     |
 
+Like the Commands page, `add`, `edit` and `remove` follow the owner's "Mods may edit flows"
+setting: while it is off, only the broadcaster can use them and mods get "Only the broadcaster
+can change commands." (a reply text you can change).
+
 ## The Commands page
 
 Commands > Commands in the panel lists your commands and `!commands` under "Your commands", then

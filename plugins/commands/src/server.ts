@@ -373,6 +373,8 @@ export default definePlugin(commandsContract, {
       },
       find: findCommand,
       nameOf,
+      mayChange: async (badges) =>
+        badges.broadcaster || (await ctx.call('core.permissions')).modsMayEdit,
     });
 
     // Created after the built-in, which only reads it when it runs.
