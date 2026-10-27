@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import type { PluginDb } from '@petalbot/sdk';
 import * as schema from './db/schema.ts';
 import type { Limits } from './model.ts';
@@ -55,6 +55,11 @@ export function countUse(db: Db, show: string, entry: string, scope: string, vie
         .run();
     }
   });
+}
+
+/** Deletes the uses of every show but `show`: caps only ever read the current one. */
+export function forgetOtherShows(db: Db, show: string): void {
+  db.delete(uses).where(ne(uses.show, show)).run();
 }
 
 /** The show uses count toward: the running one, else the last one seen, else `none`. */

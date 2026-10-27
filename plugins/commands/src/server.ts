@@ -21,7 +21,7 @@ import { chatContract, type ChatMessage } from '@petalbot-plugin/chat/contract';
 import { streamContract } from '@petalbot-plugin/stream/contract';
 import { parseArgs, shortened, subcommandProblem, usageLine, type ArgDeps } from './args.ts';
 import { BUILTIN_KEY, createBuiltIn } from './builtin.ts';
-import { capBlocked, countUse, showBucket } from './caps.ts';
+import { capBlocked, countUse, forgetOtherShows, showBucket } from './caps.ts';
 import {
   commandNameTaken,
   commandNotFound,
@@ -456,6 +456,7 @@ export default definePlugin(commandsContract, {
       const last = await ctx.kv.get('lastShow');
       if (current !== null && current !== 'unavailable' && current.id !== last) {
         await ctx.kv.set('lastShow', current.id);
+        forgetOtherShows(ctx.db, current.id);
       }
       return showBucket(current, last);
     };

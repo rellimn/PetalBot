@@ -215,6 +215,20 @@ describe('own commands', () => {
     await harness.stop();
   });
 
+  it('forgets the uses of earlier shows once a new one runs', async () => {
+    const w = world();
+    const harness = await start(w);
+    await create(harness, textCommand('once', 'once', { limits: { perShow: 1 } }));
+    await say(harness, '!once');
+    w.show = { id: 'show2', startedAt: 1, live: [] };
+    await say(harness, '!once');
+    // Only reachable in a test: back in show1, its counts are gone.
+    w.show = { id: 'show1', startedAt: 0, live: [] };
+    await say(harness, '!once');
+    expect(w.replies.map((r) => r.text)).toEqual(['once', 'once', 'once']);
+    await harness.stop();
+  });
+
   it('counts toward the last show without a stream', async () => {
     const w = world();
     const harness = await start(w);
