@@ -864,7 +864,7 @@ ctx.provide('commands.pluginCommand', 'currency:points', {
         limits: { cooldownSeconds: 0, viewerCooldownSeconds: 0, perShow: 0, perViewerPerShow: 0, countAcross: 'all' },
         replies: {
           added: { label: 'Added', template: 'Gave {amount} to {target}.', values: ['amount', 'target'] },
-          notEnough: { label: 'Not enough', template: 'You only have {balance}.', values: ['balance'] },
+          notEnough: { label: 'Not enough', template: 'You only have {balance}.', values: ['balance'], advanced: true },
         },
       },
     ],
@@ -885,6 +885,8 @@ ctx.provide('commands.pluginCommand', 'currency:points', {
   "Command used" fires (only now, so a flow never runs ahead of your work). `refused` means
   nothing happened ("not enough points"): the reply goes out, cooldowns start, caps don't count,
   no trigger. A throw or a timeout (10 s) sends nothing and counts nothing.
+- **Mark replies for things that went wrong** with `advanced: true`: the Commands page folds them
+  under "More options" next to the usage reply, so the replies people change most stay in view.
 - **Never hardcode chat text.** Return a reply key; its template renders through `core.render`
   with your `values` plus `user` and `command`. The user can change every text on the Commands
   page, plus the name, aliases, who can use it and the limits, never what `run` does.

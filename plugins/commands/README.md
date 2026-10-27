@@ -80,7 +80,8 @@ one group per plugin (greyed while that plugin isn't running). The editor of you
 has the name, aliases, who can use it, the on/off switch, the arguments with the usage reply,
 the limits and the response (with "Used by" for the flows that start from it). A plugin's
 command shows its subcommands; their rules, reply texts and usage reply can be changed and
-reset to the plugin's defaults. Mods see the page read-only unless the owner lets them edit
+reset to the plugin's defaults. Replies for things that went wrong ("Name taken", "Not
+allowed") and the usage reply sit under "More options". Mods see the page read-only unless the owner lets them edit
 flows. Saving changed arguments that flows use asks first: those flows get problems to fix.
 
 ## Commands from other plugins

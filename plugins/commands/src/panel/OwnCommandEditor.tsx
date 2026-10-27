@@ -8,6 +8,7 @@ import {
   ConfirmDialog,
   Field,
   Input,
+  MoreOptions,
   Select,
   Switch,
   TemplateField,
@@ -32,6 +33,10 @@ function changedArgs(before: readonly ArgSpec[], after: readonly ArgSpec[]): Arg
     return now?.type !== arg.type;
   });
 }
+
+/** What the usage reply's help says: when it goes out, and what it says when left empty. */
+export const usageHelp = (usage: string): string =>
+  `Sent when the arguments don't fit. Empty: ${DEFAULT_USAGE.replace('{usage}', usage)}`;
 
 export function UsedBy({ flows }: { readonly flows: readonly FlowUse[] }) {
   if (flows.length === 0) return null;
@@ -184,21 +189,23 @@ export function OwnCommandEditor({
           setDraft({ ...draft, args });
         }}
       >
-        {canEdit ? (
-          <TemplateField
-            label="Usage reply"
-            value={draft.usage ?? ''}
-            onChange={(text) => {
-              setDraft(text === '' ? omit(draft, 'usage') : { ...draft, usage: text });
-            }}
-            groups={usageGroups}
-            samples={usagePreview.samples}
-            types={usagePreview.types}
-          />
-        ) : null}
-        <p className={styles.muted}>
-          Sent when the arguments don't fit. Empty: {DEFAULT_USAGE.replace('{usage}', usage)}
-        </p>
+        <MoreOptions>
+          {canEdit ? (
+            <Field label="Usage reply" help={usageHelp(usage)}>
+              <TemplateField
+                value={draft.usage ?? ''}
+                onChange={(text) => {
+                  setDraft(text === '' ? omit(draft, 'usage') : { ...draft, usage: text });
+                }}
+                groups={usageGroups}
+                samples={usagePreview.samples}
+                types={usagePreview.types}
+              />
+            </Field>
+          ) : (
+            <p className={styles.muted}>{usageHelp(usage)}</p>
+          )}
+        </MoreOptions>
       </ArgumentsCard>
 
       <LimitsCard
@@ -239,19 +246,23 @@ export function OwnCommandEditor({
           </div>
           {draft.response.kind === 'text' ? (
             canEdit ? (
-              <TemplateField
-                label="Text"
-                value={draft.response.template}
-                onChange={(template) => {
-                  setDraft({ ...draft, response: { kind: 'text', template } });
-                }}
-                groups={groups}
-                samples={preview.samples}
-                types={preview.types}
-                rows={3}
-              />
+              <Field label="Reply text">
+                <TemplateField
+                  value={draft.response.template}
+                  onChange={(template) => {
+                    setDraft({ ...draft, response: { kind: 'text', template } });
+                  }}
+                  groups={groups}
+                  samples={preview.samples}
+                  types={preview.types}
+                  rows={3}
+                />
+              </Field>
             ) : (
-              <p className={styles.code}>{draft.response.template}</p>
+              <div className={styles.form}>
+                <span className={styles.label}>Reply text</span>
+                <p className={styles.code}>{draft.response.template}</p>
+              </div>
             )
           ) : (
             <p className={styles.muted}>No text reply: flows react to "Command used".</p>

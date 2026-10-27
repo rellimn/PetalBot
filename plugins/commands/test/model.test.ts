@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Args, CommandName, OwnCommand } from '../src/model.ts';
+import { Args, CommandName, OwnCommand, PluginCommandInfo } from '../src/model.ts';
 
 const messages = (input: unknown): string[] => {
   const parsed = Args.safeParse(input);
@@ -7,6 +7,26 @@ const messages = (input: unknown): string[] => {
 };
 
 describe('model', () => {
+  it('keeps advanced on reply texts and accepts its absence', () => {
+    const info = PluginCommandInfo.parse({
+      label: 'Points',
+      name: 'points',
+      entries: [
+        {
+          sub: null,
+          args: [],
+          role: 'everyone',
+          replies: {
+            balance: { label: 'Balance', template: 'You have {points}.', values: ['points'] },
+            broke: { label: 'Broke', template: 'Nothing.', values: [], advanced: true },
+          },
+        },
+      ],
+    });
+    expect(info.entries[0]?.replies.broke?.advanced).toBe(true);
+    expect(info.entries[0]?.replies.balance?.advanced).toBeUndefined();
+  });
+
   it('validates argument lists', () => {
     expect(
       messages([

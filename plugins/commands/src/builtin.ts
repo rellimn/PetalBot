@@ -38,11 +38,16 @@ export function listText(names: readonly string[]): string {
   return shown.join(', ');
 }
 
-const text = (label: string, template: string, values: string[] = ['name']) => ({
-  label,
-  template,
-  values,
-});
+const text = (
+  label: string,
+  template: string,
+  values: string[] = ['name'],
+  options: { readonly advanced?: true } = {},
+) => ({ label, template, values, ...options });
+
+/** A reply for something that went wrong: folded on the Commands page. */
+const failure = (label: string, template: string, values: string[] = ['name']) =>
+  text(label, template, values, { advanced: true });
 
 export const BUILTIN_INFO = PluginCommandInfo.parse({
   label: 'Commands',
@@ -65,10 +70,10 @@ export const BUILTIN_INFO = PluginCommandInfo.parse({
       limits: NO_LIMITS,
       replies: {
         added: text('Added', 'Added !{name}.'),
-        taken: text('Name taken', '!{name} already exists.'),
-        badName: text('Bad name', '"{name}" can\'t be a command name.'),
-        full: text('Too many commands', 'There are too many commands already.', []),
-        notAllowed: text('Not allowed', 'Only the broadcaster can change commands.', []),
+        taken: failure('Name taken', '!{name} already exists.'),
+        badName: failure('Bad name', '"{name}" can\'t be a command name.'),
+        full: failure('Too many commands', 'There are too many commands already.', []),
+        notAllowed: failure('Not allowed', 'Only the broadcaster can change commands.', []),
       },
     },
     {
@@ -81,8 +86,8 @@ export const BUILTIN_INFO = PluginCommandInfo.parse({
       limits: NO_LIMITS,
       replies: {
         edited: text('Changed', 'Changed !{name}.'),
-        notText: text('Not a text command', "!{name} doesn't reply with text."),
-        notAllowed: text('Not allowed', 'Only the broadcaster can change commands.', []),
+        notText: failure('Not a text command', "!{name} doesn't reply with text."),
+        notAllowed: failure('Not allowed', 'Only the broadcaster can change commands.', []),
       },
     },
     {
@@ -92,8 +97,8 @@ export const BUILTIN_INFO = PluginCommandInfo.parse({
       limits: NO_LIMITS,
       replies: {
         removed: text('Removed', 'Removed !{name}.'),
-        notOwn: text('Not removable', "!{name} can't be removed here."),
-        notAllowed: text('Not allowed', 'Only the broadcaster can change commands.', []),
+        notOwn: failure('Not removable', "!{name} can't be removed here."),
+        notAllowed: failure('Not allowed', 'Only the broadcaster can change commands.', []),
       },
     },
   ],

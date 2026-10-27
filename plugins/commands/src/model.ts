@@ -106,6 +106,8 @@ export const ReplyText = z.object({
   label: z.string(),
   template: z.string().max(500),
   values: z.array(z.string()),
+  /** For things that went wrong: folded under "More options" on the Commands page. */
+  advanced: z.boolean().optional(),
 });
 export type ReplyText = z.output<typeof ReplyText>;
 

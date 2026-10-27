@@ -204,7 +204,7 @@ describe('Commands page', () => {
       server.answer('commands.commands', [...LIST, own({ id: 'c-new', name: 'hydrate' })]);
     });
     await screen.findByRole('heading', { name: '!hydrate' });
-    await userEvent.type(screen.getByRole('textbox', { name: 'Text' }), 'Drink water');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reply text' }), 'Drink water');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(server.calls('commands.update')).toHaveLength(1);
@@ -292,7 +292,7 @@ describe('Commands page', () => {
     await userEvent.click(
       card('Subcommands').getByRole('button', { name: '!points add @user <amount>' }),
     );
-    const reply = await screen.findByRole('textbox', { name: 'Reply: Added' });
+    const reply = await screen.findByRole('textbox', { name: 'Added' });
     expect((reply as HTMLTextAreaElement).value).toBe('Gave {amount} now.');
     await userEvent.clear(reply);
     await userEvent.type(reply, 'Plus {{amount}');
@@ -315,10 +315,47 @@ describe('Commands page', () => {
     expect(reset.overrides.entries.add?.usage).toBeUndefined();
   });
 
+  it('plugin replies have headers and failure replies are folded', async () => {
+    await open();
+    await select('!commands');
+    await userEvent.click(
+      card('Subcommands').getByRole('button', { name: '!commands add <name> <text...>' }),
+    );
+    const added = await screen.findByRole('textbox', { name: 'Added' });
+    expect(added.closest('details')).toBeNull();
+    expect(screen.getByText('Added', { selector: 'label' })).toBeTruthy();
+    const fold = screen.getByText('More options').closest('details');
+    expect(fold?.open).toBe(false);
+    for (const name of [
+      'Name taken',
+      'Bad name',
+      'Too many commands',
+      'Not allowed',
+      'Usage reply',
+    ]) {
+      expect(screen.getByRole('textbox', { name, hidden: true }).closest('details')).toBe(fold);
+    }
+  });
+
+  it('a reply without advanced stays visible', async () => {
+    await open();
+    await select('!points');
+    const balance = await screen.findByRole('textbox', { name: 'Balance' });
+    expect(balance.closest('details')).toBeNull();
+  });
+
+  it('own command text boxes have headers', async () => {
+    await open();
+    await select('!discord');
+    expect(await screen.findByRole('textbox', { name: 'Reply text' })).toBeTruthy();
+    const usage = card('Arguments').getByRole('textbox', { name: 'Usage reply', hidden: true });
+    expect(usage.closest('details')?.querySelector('summary')?.textContent).toBe('More options');
+  });
+
   it('keeps a draft when the list refreshes', async () => {
     const { server } = await open();
     await select('!discord');
-    const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Text' });
+    const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' });
     await userEvent.type(text, ' now');
     act(() => {
       server.emit('commands.changed', {});
@@ -342,7 +379,7 @@ describe('Commands page', () => {
         screen.getByRole<HTMLInputElement>('switch', { name: 'On' }).getAttribute('aria-checked'),
       ).toBe('false');
     });
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Text' }).value).toBe(
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
       'Join {vars.deaths} now',
     );
   });

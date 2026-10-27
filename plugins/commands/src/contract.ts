@@ -50,7 +50,7 @@ const ProviderKey = z.string().regex(/^[a-z][a-z0-9-]*:[a-z0-9_]+$/);
 
 export const commandsContract = defineContract({
   id: 'commands',
-  version: '1.0.0',
+  version: '1.1.0',
 
   settings: z.object({
     usageViewerSeconds: z

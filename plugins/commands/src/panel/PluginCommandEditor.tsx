@@ -6,6 +6,7 @@ import {
   Card,
   Field,
   Input,
+  MoreOptions,
   Select,
   Switch,
   TemplateField,
@@ -23,12 +24,12 @@ import {
   type Role,
 } from '../model.ts';
 import styles from '../panel.module.css';
-import { DEFAULT_USAGE, argFields } from '../templates.ts';
+import { argFields } from '../templates.ts';
 import type { ArgumentType } from './ArgumentsCard.tsx';
 import type { FlowUse } from './flows.ts';
 import { ROLE_OPTIONS, limitsSummary, namesOf, omit, roleLabel } from './labels.ts';
 import { LimitsFields } from './LimitsCard.tsx';
-import { UsedBy } from './OwnCommandEditor.tsx';
+import { UsedBy, usageHelp } from './OwnCommandEditor.tsx';
 import { previewValues, valueGroups } from './values.ts';
 
 type Draft = Omit<Overrides, 'info'>;
@@ -103,6 +104,39 @@ export function PluginCommandEditor({
       problem: 'Missing <user>.',
       usage,
     });
+    const replies = Object.entries(entry.replies);
+    const sub = entry.sub;
+    /** One reply text with its label as the header. */
+    const replyField = ([key, reply]: (typeof replies)[number]) => {
+      const extra = Object.fromEntries(
+        reply.values.map((value) => [value, { kind: 'text' as const }]),
+      );
+      const preview = previewValues(name, fields, extra);
+      const value = changes.replies?.[key] ?? reply.template;
+      return (
+        <Field key={key} label={reply.label}>
+          {canEdit ? (
+            <TemplateField
+              value={value}
+              onChange={(text) => {
+                changeEntry(sub, (current) => {
+                  const others = omit(current.replies ?? {}, key);
+                  const next = text === reply.template ? others : { ...others, [key]: text };
+                  return Object.keys(next).length === 0
+                    ? omit(current, 'replies')
+                    : { ...current, replies: next };
+                });
+              }}
+              groups={valueGroups(name, fields, variables, extra)}
+              samples={preview.samples}
+              types={preview.types}
+            />
+          ) : (
+            <Input disabled value={value} />
+          )}
+        </Field>
+      );
+    };
     entryCard = (
       <Card title={title}>
         <div className={styles.form}>
@@ -126,53 +160,27 @@ export function PluginCommandEditor({
               changeEntry(entry.sub, (current) => ({ ...current, limits }));
             }}
           />
-          {Object.entries(entry.replies).map(([key, reply]) => {
-            const extra = Object.fromEntries(
-              reply.values.map((value) => [value, { kind: 'text' as const }]),
-            );
-            const preview = previewValues(name, fields, extra);
-            const value = changes.replies?.[key] ?? reply.template;
-            return canEdit ? (
-              <TemplateField
-                key={key}
-                label={`Reply: ${reply.label}`}
-                value={value}
-                onChange={(text) => {
-                  changeEntry(entry.sub, (current) => {
-                    const others = omit(current.replies ?? {}, key);
-                    const replies = text === reply.template ? others : { ...others, [key]: text };
-                    return Object.keys(replies).length === 0
-                      ? omit(current, 'replies')
-                      : { ...current, replies };
-                  });
-                }}
-                groups={valueGroups(name, fields, variables, extra)}
-                samples={preview.samples}
-                types={preview.types}
-              />
-            ) : (
-              <Field key={key} label={`Reply: ${reply.label}`}>
-                <Input disabled value={value} />
+          {replies.filter(([, reply]) => reply.advanced !== true).map(replyField)}
+          <MoreOptions>
+            {replies.filter(([, reply]) => reply.advanced === true).map(replyField)}
+            {canEdit ? (
+              <Field label="Usage reply" help={usageHelp(usage)}>
+                <TemplateField
+                  value={changes.usage ?? ''}
+                  onChange={(text) => {
+                    changeEntry(entry.sub, (current) =>
+                      text === '' ? omit(current, 'usage') : { ...current, usage: text },
+                    );
+                  }}
+                  groups={valueGroups(name, {}, variables, USAGE_VALUES)}
+                  samples={usagePreview.samples}
+                  types={usagePreview.types}
+                />
               </Field>
-            );
-          })}
-          {canEdit ? (
-            <TemplateField
-              label="Usage reply"
-              value={changes.usage ?? ''}
-              onChange={(text) => {
-                changeEntry(entry.sub, (current) =>
-                  text === '' ? omit(current, 'usage') : { ...current, usage: text },
-                );
-              }}
-              groups={valueGroups(name, {}, variables, USAGE_VALUES)}
-              samples={usagePreview.samples}
-              types={usagePreview.types}
-            />
-          ) : null}
-          <p className={styles.muted}>
-            Sent when the arguments don't fit. Empty: {DEFAULT_USAGE.replace('{usage}', usage)}
-          </p>
+            ) : (
+              <p className={styles.muted}>{usageHelp(usage)}</p>
+            )}
+          </MoreOptions>
           <UsedBy flows={flowUses?.get(entryId(view.key, entry.sub)) ?? []} />
           {canEdit ? (
             <div className={styles.inline}>
