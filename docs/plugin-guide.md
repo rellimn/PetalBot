@@ -59,7 +59,7 @@ pnpm create-plugin my-plugin --overlay banner  # plus src/overlays/banner.tsx (r
 pnpm create-plugin my-plugin --no-panel        # server only
 ```
 
-The id must match `^[a-z][a-z0-9-]*$` and must not be `core`, `petalbot` or an id another plugin
+The id must match `^[a-z][a-z0-9-]*$` and must not be `core`, `petalbot`, `client` or an id another plugin
 uses. The command writes `plugins/<id>/`, runs `pnpm install`, generates the first migration
 (`--db`) and builds the plugin once.
 

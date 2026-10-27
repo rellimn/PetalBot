@@ -2,7 +2,7 @@
 export const PLUGIN_ID = /^[a-z][a-z0-9-]*$/;
 
 /** Ids the core reserves; a test keeps this equal to the core's list. */
-export const RESERVED_IDS: readonly string[] = ['core', 'petalbot'];
+export const RESERVED_IDS: readonly string[] = ['core', 'petalbot', 'client'];
 
 export interface PluginNames {
   /** The plugin id: "my-plugin". */

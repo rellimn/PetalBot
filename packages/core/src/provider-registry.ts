@@ -1,5 +1,6 @@
 import {
   AccessError,
+  PluginUnavailableError,
   ProviderTimeoutError,
   UnsupportedCapabilityError,
   type Logger,
@@ -246,6 +247,7 @@ export class ProviderRegistry {
     return handleFor(
       slot,
       registration,
+      () => this.#slots.get(slot)?.get(registration.key) === registration,
       () => this.#currentDef(slot) ?? registration.slotDef,
       this.#timeoutMs,
     );
@@ -264,6 +266,8 @@ export class ProviderRegistry {
 function handleFor(
   slot: string,
   registration: Registration,
+  /** False once the provider was disposed or its key registered again. */
+  live: () => boolean,
   slotDefNow: () => ProviderSlotDef,
   defaultTimeoutMs: number,
 ): RawHandle {
@@ -281,6 +285,7 @@ function handleFor(
     methods,
     has: (method) => methods.includes(method),
     call: async (method, input) => {
+      if (!live()) throw new PluginUnavailableError(pluginId);
       const fn = members[method];
       const def = slotDefNow().methods?.[method];
       if (typeof fn !== 'function' || !def) {

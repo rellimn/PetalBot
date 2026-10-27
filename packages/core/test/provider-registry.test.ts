@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { describe, expect, it, vi } from 'vitest';
 import {
   AccessError,
+  PluginUnavailableError,
   ProviderTimeoutError,
   UnsupportedCapabilityError,
   ValidationError,
@@ -98,6 +99,29 @@ describe('ProviderRegistry', () => {
     await expect(
       registry.view(SLOT).get('twitch:robin')?.call('write', { text: 'hi' }),
     ).resolves.toEqual({ id: 'lit-hi' });
+  });
+
+  it('a handle of a disposed provider refuses calls, also after the key is registered again', async () => {
+    const registry = new ProviderRegistry();
+    const old = vi.fn(write);
+    const provided = registry.register('twitch', SLOT, slotDef, 'twitch:robin', {
+      methods: { write: old },
+    });
+    const stale = registry.view(SLOT).get('twitch:robin');
+    provided.dispose();
+    await expect(stale?.call('write', { text: 'hi' })).rejects.toBeInstanceOf(
+      PluginUnavailableError,
+    );
+    const fresh = vi.fn(write);
+    registry.register('twitch', SLOT, slotDef, 'twitch:robin', { methods: { write: fresh } });
+    await expect(stale?.call('write', { text: 'hi' })).rejects.toBeInstanceOf(
+      PluginUnavailableError,
+    );
+    await expect(
+      registry.view(SLOT).get('twitch:robin')?.call('write', { text: 'hi' }),
+    ).resolves.toEqual({ id: 'id-hi' });
+    expect(old).not.toHaveBeenCalled();
+    expect(fresh).toHaveBeenCalledTimes(1);
   });
 
   it('removes providers when disposed', () => {

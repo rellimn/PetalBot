@@ -81,6 +81,7 @@ describe('discoverPlugins', () => {
       manifest('bad-range', { dependencies: { good: 'not a range' } }),
     );
     const reserved = await writePackage(dir, 'core', manifest('core'));
+    const client = await writePackage(dir, 'client', manifest('client'));
 
     const result = await discoverPlugins([dir]);
     expect([...result.plugins.keys()]).toEqual(['good']);
@@ -90,6 +91,7 @@ describe('discoverPlugins', () => {
     expect(byDir.get(badApi)).toMatch(/is not supported/);
     expect(byDir.get(badRange)).toMatch(/must be a semver range/);
     expect(byDir.get(reserved)).toMatch(/is reserved/);
+    expect(byDir.get(client)).toMatch(/is reserved/);
   });
 
   it('reports duplicate ids and keeps the first one', async () => {

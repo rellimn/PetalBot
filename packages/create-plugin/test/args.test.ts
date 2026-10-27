@@ -23,6 +23,7 @@ describe('parseCreateArgs', () => {
     expect(() => parseCreateArgs(['quotes', '--nope'])).toThrow(USAGE);
     expect(() => parseCreateArgs(['My_Plugin'])).toThrow('Invalid plugin id "My_Plugin"');
     expect(() => parseCreateArgs(['core'])).toThrow('The plugin id "core" is reserved');
+    expect(() => parseCreateArgs(['client'])).toThrow('The plugin id "client" is reserved');
     expect(() => parseCreateArgs(['quotes', '--overlay', 'Box'])).toThrow(
       'Invalid overlay name "Box"',
     );
