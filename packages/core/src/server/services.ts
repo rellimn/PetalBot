@@ -103,8 +103,8 @@ export function createServices(options: ServicesOptions): Services {
     perName: config.eventLog.perName,
   });
   const logs = options.logs ?? new LogRing();
-  const flowStore = new FlowStore(sqlite, clock);
-  const variables = new VariableStore(sqlite);
+  const flowStore = new FlowStore(sqlite, clock, logger);
+  const variables = new VariableStore(sqlite, logger);
   const runs = new RunStore(sqlite, clock);
   const settings = new CoreSettings(sqlite);
   const flows: FlowServices = {

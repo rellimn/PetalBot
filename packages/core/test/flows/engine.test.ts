@@ -251,6 +251,7 @@ async function setup(options: { manualSleep?: boolean } = {}) {
     }
   };
   return {
+    sqlite,
     engine,
     kernel,
     manager,
@@ -293,6 +294,32 @@ describe('FlowEngine', () => {
         actor: { kind: 'plugin', pluginId: 'x' },
         via: { kind: 'flow', flowId: 'x', name: 'x', runId: 'x' },
       },
+    );
+    await t.kernel.callAsCore(
+      'counter.increment',
+      { counter: 'main' },
+      {
+        actor: { kind: 'plugin', pluginId: 'x' },
+        via: { kind: 'flow', flowId: 'x', name: 'x', runId: 'x' },
+      },
+    );
+    await t.settle();
+    expect(t.sent.map((s) => s.text)).toEqual(['changed 1']);
+    expect(t.runs.list(stored.id, { limit: 5 })).toMatchObject([{ status: 'done' }]);
+  });
+
+  it('starts with an unreadable flow row and runs the others', async () => {
+    const t = await setup();
+    t.sqlite
+      .prepare(
+        "INSERT INTO petalbot_flows (id, kind, name, enabled, attention, definition, updated_at) VALUES ('01JEEEEEEEEEEEEEEEEEEEEEEE', 'flow', 'Bad', 1, NULL, '{\"nope', 7)",
+      )
+      .run();
+    await t.engine.start();
+    const stored = t.add(
+      flow({ type: 'event', event: 'counter.changed', major: 4, filter: { counter: 'main' } }, [
+        send('changed {changed.value}'),
+      ]),
     );
     await t.kernel.callAsCore(
       'counter.increment',

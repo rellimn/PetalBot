@@ -6,6 +6,7 @@ import { FlowStore } from '../../src/flows/flow-store.ts';
 import { RunStore } from '../../src/flows/run-store.ts';
 import { VariableStore } from '../../src/flows/variable-store.ts';
 import { openDatabase } from '../../src/storage/database.ts';
+import { createMemoryLogger } from '../helpers.ts';
 
 const FLOW_ID = '01JAAAAAAAAAAAAAAAAAAAAAAA';
 const OTHER_ID = '01JBBBBBBBBBBBBBBBBBBBBBBB';
@@ -42,6 +43,8 @@ const mia: Viewer = {
   connection: 'twitch:robin',
 };
 const ben: Viewer = { ...mia, id: 'u2', login: 'ben', displayName: 'Ben' };
+const BROKEN_ID = '01JEEEEEEEEEEEEEEEEEEEEEEE';
+const GONE_ID = '01JFFFFFFFFFFFFFFFFFFFFFFF';
 
 describe('FlowStore', () => {
   it('saves, lists, gets and deletes flows', () => {
@@ -102,6 +105,34 @@ describe('FlowStore', () => {
     expect(store.get(FLOW_ID)?.enabled).toBe(true);
     const again = new FlowStore(sqlite);
     expect(again.get(FLOW_ID)?.updatedAt).toBe(7);
+  });
+
+  it('skips a flow row that no longer parses and logs it once', () => {
+    const sqlite = openDatabase(':memory:');
+    new FlowStore(sqlite).save(flow());
+    const insert = sqlite.prepare<[string, string]>(
+      "INSERT INTO petalbot_flows (id, kind, name, enabled, attention, definition, updated_at) VALUES (?, 'flow', 'Bad', 1, NULL, ?, 7)",
+    );
+    insert.run(BROKEN_ID, '{"nope');
+    const gone = JSON.stringify({ ...flow(GONE_ID), blocks: [{ id: 'b1', type: 'gone' }] });
+    insert.run(GONE_ID, gone);
+    const logger = createMemoryLogger();
+    const store = new FlowStore(sqlite, {}, logger);
+    expect(store.list().map((stored) => stored.flow.id)).toEqual([FLOW_ID]);
+    expect(store.list().map((stored) => stored.flow.id)).toEqual([FLOW_ID]);
+    expect(store.get(BROKEN_ID)).toBeUndefined();
+    expect(store.get(GONE_ID)).toBeUndefined();
+    expect(logger.entries.filter((entry) => entry.level === 'error')).toMatchObject([
+      { message: 'A stored flow could not be read; it is skipped', data: { id: BROKEN_ID } },
+      { message: 'A stored flow could not be read; it is skipped', data: { id: GONE_ID } },
+    ]);
+    const definitions = sqlite
+      .prepare<[string], { definition: string }>(
+        'SELECT definition FROM petalbot_flows WHERE id <> ? ORDER BY id',
+      )
+      .all(FLOW_ID)
+      .map((row) => row.definition);
+    expect(definitions).toEqual(['{"nope', gone]);
   });
 
   it('keeps the mods switch outside the definition', () => {
@@ -212,6 +243,24 @@ describe('VariableStore', () => {
     store.delete(hugs.id);
     expect(store.get(hugs.id)).toBeUndefined();
     expect(store.values(hugs.id, {})).toEqual([]);
+  });
+
+  it('skips a variable row that no longer parses and logs it once', () => {
+    const sqlite = openDatabase(':memory:');
+    new VariableStore(sqlite).save(raids);
+    sqlite
+      .prepare<[string, string]>(
+        'INSERT INTO petalbot_flow_variables (id, definition) VALUES (?, ?)',
+      )
+      .run(BROKEN_ID, '{"nope');
+    const logger = createMemoryLogger();
+    const store = new VariableStore(sqlite, logger);
+    expect(store.list().map((variable) => variable.id)).toEqual([raids.id]);
+    expect(store.list().map((variable) => variable.id)).toEqual([raids.id]);
+    expect(store.get(BROKEN_ID)).toBeUndefined();
+    expect(logger.entries.filter((entry) => entry.level === 'error')).toMatchObject([
+      { message: 'A stored variable could not be read; it is skipped', data: { id: BROKEN_ID } },
+    ]);
   });
 
   it('keeps a mods switch per variable, on by default', () => {

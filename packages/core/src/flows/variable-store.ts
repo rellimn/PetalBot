@@ -1,5 +1,5 @@
 import { Variable } from '@petalbot/flows';
-import type { Viewer } from '@petalbot/sdk';
+import type { Logger, Viewer } from '@petalbot/sdk';
 import type { Sqlite } from '../storage/database.ts';
 import { addColumn } from './flow-store.ts';
 
@@ -47,29 +47,49 @@ export interface ViewerKey {
 export class VariableStore {
   readonly #sqlite: Sqlite;
   readonly #listeners = new Set<(change: VariableChange) => void>();
+  readonly #log: Logger | undefined;
+  /** Rows already reported as unreadable, so the log names each one once. */
+  readonly #reported = new Set<string>();
 
-  constructor(sqlite: Sqlite) {
+  constructor(sqlite: Sqlite, log?: Logger) {
     sqlite.exec(SCHEMA);
     addColumn(sqlite, 'petalbot_flow_variables', 'mods_may_use', 'INTEGER NOT NULL DEFAULT 1');
     this.#sqlite = sqlite;
+    this.#log = log;
   }
 
+  /** Every readable variable; a row that no longer parses is skipped (and logged once). */
   list(): Variable[] {
     return this.#sqlite
-      .prepare<[], { definition: string }>(
-        'SELECT definition FROM petalbot_flow_variables ORDER BY id',
+      .prepare<[], { id: string; definition: string }>(
+        'SELECT id, definition FROM petalbot_flow_variables ORDER BY id',
       )
       .all()
-      .map((row) => Variable.parse(JSON.parse(row.definition)));
+      .flatMap((row) => this.#read(row) ?? []);
   }
 
   get(id: string): Variable | undefined {
     const row = this.#sqlite
-      .prepare<[string], { definition: string }>(
-        'SELECT definition FROM petalbot_flow_variables WHERE id = ?',
+      .prepare<[string], { id: string; definition: string }>(
+        'SELECT id, definition FROM petalbot_flow_variables WHERE id = ?',
       )
       .get(id);
-    return row === undefined ? undefined : Variable.parse(JSON.parse(row.definition));
+    return row === undefined ? undefined : this.#read(row);
+  }
+
+  #read(row: { readonly id: string; readonly definition: string }): Variable | undefined {
+    try {
+      return Variable.parse(JSON.parse(row.definition));
+    } catch (error) {
+      if (!this.#reported.has(row.id)) {
+        this.#reported.add(row.id);
+        this.#log?.error('A stored variable could not be read; it is skipped', {
+          id: row.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      return undefined;
+    }
   }
 
   /** Creates or replaces a definition; a changed type or scope drops the stored values. */

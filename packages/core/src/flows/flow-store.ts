@@ -1,4 +1,5 @@
 import { Flow, upgradeFlow } from '@petalbot/flows';
+import type { Logger } from '@petalbot/sdk';
 import type { Sqlite } from '../storage/database.ts';
 
 const SCHEMA = `
@@ -24,6 +25,7 @@ export interface StoredFlow {
 }
 
 interface FlowRow {
+  readonly id: string;
   readonly definition: string;
   readonly enabled: number;
   readonly attention: string | null;
@@ -31,7 +33,7 @@ interface FlowRow {
   readonly updated_at: number;
 }
 
-const COLUMNS = 'definition, enabled, attention, mods_may_use, updated_at';
+const COLUMNS = 'id, definition, enabled, attention, mods_may_use, updated_at';
 
 /** Flows and subflows, stored by the core (`petalbot_flows`). */
 export class FlowStore {
@@ -43,8 +45,12 @@ export class FlowStore {
   readonly #mods;
   readonly #delete;
   readonly #listeners = new Set<() => void>();
+  readonly #log: Logger | undefined;
+  /** Rows already reported as unreadable, so the log names each one once. */
+  readonly #reported = new Set<string>();
 
-  constructor(sqlite: Sqlite, clock: { readonly now?: () => number } = {}) {
+  constructor(sqlite: Sqlite, clock: { readonly now?: () => number } = {}, log?: Logger) {
+    this.#log = log;
     sqlite.exec(SCHEMA);
     addColumn(sqlite, 'petalbot_flows', 'mods_may_use', 'INTEGER NOT NULL DEFAULT 0');
     migrate(sqlite);
@@ -67,13 +73,14 @@ export class FlowStore {
     this.#delete = sqlite.prepare<[string]>('DELETE FROM petalbot_flows WHERE id = ?');
   }
 
+  /** Every readable flow; a row that no longer parses is skipped (and logged once). */
   list(): StoredFlow[] {
-    return this.#list.all().map(toStored);
+    return this.#list.all().flatMap((row) => this.#read(row) ?? []);
   }
 
   get(id: string): StoredFlow | undefined {
     const row = this.#get.get(id);
-    return row === undefined ? undefined : toStored(row);
+    return row === undefined ? undefined : this.#read(row);
   }
 
   /** Inserts (switched off) or replaces the definition; keeps `enabled` and `attention`. */
@@ -105,6 +112,21 @@ export class FlowStore {
     return () => this.#listeners.delete(listener);
   }
 
+  #read(row: FlowRow): StoredFlow | undefined {
+    try {
+      return toStored(row);
+    } catch (error) {
+      if (!this.#reported.has(row.id)) {
+        this.#reported.add(row.id);
+        this.#log?.error('A stored flow could not be read; it is skipped', {
+          id: row.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      return undefined;
+    }
+  }
+
   #notify(): void {
     for (const listener of [...this.#listeners]) listener();
   }
@@ -127,8 +149,15 @@ function migrate(sqlite: Sqlite): void {
   );
   sqlite.transaction(() => {
     for (const row of rows) {
-      const stored: unknown = JSON.parse(row.definition);
-      const upgraded = upgradeFlow(stored);
+      let stored: unknown;
+      let upgraded: unknown;
+      try {
+        stored = JSON.parse(row.definition);
+        upgraded = upgradeFlow(stored);
+      } catch {
+        // Unreadable: left as it is; reading it skips and logs it.
+        continue;
+      }
       if (upgraded !== stored) update.run(JSON.stringify(upgraded), row.id);
     }
   })();
