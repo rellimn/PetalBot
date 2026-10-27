@@ -26,7 +26,7 @@ import { createChatMethods } from './chat-provider.ts';
 import * as map from './mapping.ts';
 import { errorText } from './redact.ts';
 import { CHAT_MAX_QUEUE, CHAT_MAX_WAIT_MS, CHAT_WINDOW_MS, chatLimits } from './scopes.ts';
-import type { TwitchClient, TwitchEventHandlers } from './twitch-client.ts';
+import type { TwitchClient, TwitchEventHandlers, TwitchListener } from './twitch-client.ts';
 
 export type TwitchContext = PluginContext<
   typeof twitchContract,
@@ -102,7 +102,7 @@ export async function startRuntime(input: RuntimeInput): Promise<Runtime> {
         });
       }
     };
-  const chat = bot ? await startChat(input, bot, key, status) : undefined;
+  let chat: Awaited<ReturnType<typeof startChat>> | undefined;
 
   const push = (event: InboundStreamEvent | null): void => {
     if (event) stream.push('event', event);
@@ -160,10 +160,20 @@ export async function startRuntime(input: RuntimeInput): Promise<Runtime> {
       else ctx.log.warn('Twitch ended an EventSub subscription', { account: kind, reason });
     }),
   };
-  const listener = client.listen(
-    bot ? { broadcasterId: broadcaster.id, botId: bot.id } : { broadcasterId: broadcaster.id },
-    handlers,
-  );
+  let listener: TwitchListener;
+  // A failure here must not leave the providers registered: the next start needs their keys.
+  try {
+    chat = bot ? await startChat(input, bot, key, status) : undefined;
+    listener = client.listen(
+      bot ? { broadcasterId: broadcaster.id, botId: bot.id } : { broadcasterId: broadcaster.id },
+      handlers,
+    );
+  } catch (error) {
+    disposed = true;
+    chat?.dispose();
+    stream.dispose();
+    throw error;
+  }
 
   return {
     status,

@@ -232,6 +232,22 @@ describe('twitch.disconnect', () => {
 });
 
 describe('credential changes', () => {
+  it('a start that fails after providing stream leaves nothing registered', async () => {
+    const { defaults, harness } = await startTwitch({
+      accounts: ['broadcaster', 'bot'],
+      defaults: { listenError: new Error('EventSub down') },
+    });
+    await harness.call('twitch.status');
+    expect(harness.provider('stream.platform', KEY)).toBeUndefined();
+    expect(harness.provider('chat.platform', KEY)).toBeUndefined();
+    delete defaults.listenError;
+    await harness.setSecret('clientSecret', 'other');
+    await harness.call('twitch.status');
+    expect(harness.provider('stream.platform', KEY)).toBeDefined();
+    expect(harness.provider('chat.platform', KEY)).toBeDefined();
+    await harness.stop();
+  });
+
   it('a new client secret rebuilds once and keeps the tokens', async () => {
     const { fake, harness, secrets } = await startTwitch({ accounts: ['broadcaster', 'bot'] });
     await harness.call('twitch.status');

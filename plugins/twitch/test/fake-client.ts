@@ -55,6 +55,8 @@ export interface FakeDefaults {
   revoke?: FakeClient['revokeImpl'];
   /** Twitch refuses the app credentials (`verifyApp` reports and throws). */
   appRejected?: boolean;
+  /** `listen` throws this. */
+  listenError?: Error;
 }
 
 export function createFakeClient(defaults: FakeDefaults = {}) {
@@ -130,6 +132,7 @@ export function createFakeClient(defaults: FakeDefaults = {}) {
       },
       listen(users, next) {
         record('listen', users);
+        if (defaults.listenError) throw defaults.listenError;
         handlers = next;
         client.listenUsers = users;
         client.listening = true;
