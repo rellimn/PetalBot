@@ -22,6 +22,11 @@ export function useFieldControl(): Partial<Record<'id' | 'aria-describedby', str
   };
 }
 
+/** Controls inside it are not the surrounding `Field`'s control (e.g. a picker's search box). */
+export function OutsideField({ children }: { readonly children: ReactNode }) {
+  return <FieldContext value={null}>{children}</FieldContext>;
+}
+
 export interface FieldProps {
   readonly label: ReactNode;
   readonly help?: ReactNode;

@@ -5,7 +5,7 @@ import { appendFormat, assignable, type FlowType } from '@petalbot/flows';
 import { useApi } from '../client/context.tsx';
 import type { ValueGroup } from '../values/values.ts';
 import { Button } from './Button.tsx';
-import { useFieldControl } from './Field.tsx';
+import { OutsideField, useFieldControl } from './Field.tsx';
 import { Textarea } from './Input.tsx';
 import { ValuePicker } from './ValuePicker.tsx';
 import styles from './TemplateField.module.css';
@@ -100,24 +100,28 @@ export function TemplateField({
         }}
       />
       <div className={styles.inline}>
-        <ValuePicker
-          groups={groups}
-          type={fitsTemplate}
-          display={display}
-          formats
-          onPick={(expr, format) => {
-            const shown = (insertAs ?? display)(expr);
-            const inserted =
-              format === undefined ? shown : appendFormat(shown, format.name, format.args);
-            const at = (focused.current ? box.current?.selectionStart : undefined) ?? value.length;
-            onChange(`${value.slice(0, at)}{${inserted}}${value.slice(at)}`);
-          }}
-          trigger={
-            <Button size="sm" variant="ghost" icon={Plus}>
-              Insert value
-            </Button>
-          }
-        />
+        {/* Only the text box is the Field's control: the picker's inputs have their own names. */}
+        <OutsideField>
+          <ValuePicker
+            groups={groups}
+            type={fitsTemplate}
+            display={display}
+            formats
+            onPick={(expr, format) => {
+              const shown = (insertAs ?? display)(expr);
+              const inserted =
+                format === undefined ? shown : appendFormat(shown, format.name, format.args);
+              const at =
+                (focused.current ? box.current?.selectionStart : undefined) ?? value.length;
+              onChange(`${value.slice(0, at)}{${inserted}}${value.slice(at)}`);
+            }}
+            trigger={
+              <Button size="sm" variant="ghost" icon={Plus}>
+                Insert value
+              </Button>
+            }
+          />
+        </OutsideField>
       </div>
       {debounced.includes('{') && preview.data ? (
         <p className={styles.preview}>

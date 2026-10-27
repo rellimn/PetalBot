@@ -95,6 +95,23 @@ describe('TemplateField', () => {
     expect(box.getAttribute('aria-describedby')).toBe(help.id);
   });
 
+  it("inside a Field, the value picker's inputs don't take the field's id or help", async () => {
+    const { api } = apiReturning(ok);
+    renderWithPetal(
+      <Field label="Usage reply" help="Sent when the arguments don't fit.">
+        <TemplateField value="" onChange={() => undefined} groups={groups} samples={{}} />
+      </Field>,
+      ownerUser,
+      {},
+      api,
+    );
+    const box = screen.getByRole('textbox', { name: 'Usage reply' });
+    await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
+    const search = await screen.findByLabelText('Search values');
+    expect(search.id).not.toBe(box.id);
+    expect(search.getAttribute('aria-describedby')).toBeNull();
+  });
+
   it('inserts a picked value at the cursor', async () => {
     const { onChange, box } = renderField('Hi !');
     box.focus();
