@@ -4,7 +4,13 @@
  */
 import { ChatMessageDroppedError } from '@twurple/api';
 import { describe, expect, it } from 'vitest';
-import { appCredentialsRefused, droppedOutcome, refreshFailureKind } from '../src/twitch-client.ts';
+import {
+  TwitchRequestError,
+  appCredentialsRefused,
+  droppedOutcome,
+  refreshFailureKind,
+  requestError,
+} from '../src/twitch-client.ts';
 
 /** Twurple's HttpStatusCodeError, as the adapter reads it. */
 const httpError = (statusCode: number, message = 'Invalid refresh token'): Error =>
@@ -58,5 +64,22 @@ describe('appCredentialsRefused', () => {
     expect(appCredentialsRefused(httpError(400, 'invalid client'))).toBe(true);
     expect(appCredentialsRefused(httpError(503, 'unavailable'))).toBe(false);
     expect(appCredentialsRefused(new TypeError('fetch failed'))).toBe(false);
+  });
+});
+
+describe('requestError', () => {
+  it('turns a token lacking the scope into a refusal (403)', () => {
+    const error = requestError(
+      new Error(
+        'This token does not have any of the requested scopes (moderator:read:chatters) and can not be upgraded.\nIf you need dynamically upgrading scopes, please implement the AuthProvider interface accordingly.',
+      ),
+    );
+    expect(error).toBeInstanceOf(TwitchRequestError);
+    expect(error?.status).toBe(403);
+  });
+
+  it('keeps HTTP statuses and leaves other errors alone', () => {
+    expect(requestError(httpError(500))?.status).toBe(500);
+    expect(requestError(new Error('socket hang up'))).toBeUndefined();
   });
 });

@@ -169,13 +169,27 @@ export function droppedOutcome(error: unknown): SendOutcome | undefined {
 }
 
 /** Runs a Helix request; error statuses become `TwitchRequestError`. */
+/** Twurple refuses a call whose scope the stored token lacks before asking Twitch. */
+const MISSING_SCOPE = 'does not have any of the requested scopes';
+
+/**
+ * A Helix failure as a `TwitchRequestError`: its HTTP status, or 403 when the token lacks the
+ * scope (an account connected before the scope was asked for); undefined for anything else.
+ */
+export function requestError(error: unknown): TwitchRequestError | undefined {
+  const failed = statusOf(error);
+  if (failed) return new TwitchRequestError(failed.status, redact(failed.body), { cause: error });
+  if (error instanceof Error && error.message.includes(MISSING_SCOPE)) {
+    return new TwitchRequestError(403, error.message, { cause: error });
+  }
+  return undefined;
+}
+
 async function helix<T>(request: () => Promise<T>): Promise<T> {
   try {
     return await request();
   } catch (error) {
-    const failed = statusOf(error);
-    if (failed) throw new TwitchRequestError(failed.status, redact(failed.body), { cause: error });
-    throw error;
+    throw requestError(error) ?? error;
   }
 }
 
