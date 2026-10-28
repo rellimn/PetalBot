@@ -1,4 +1,4 @@
-import type { ContractShape, EventDef, OverlayDef, RpcDef } from '@petalbot/sdk';
+import type { ContractShape, EventDef, OverlayDef, Role, RpcDef } from '@petalbot/sdk';
 import type { Owned } from '../../contract-registry.ts';
 import { ownerOf } from '../../names.ts';
 import { hasRole } from '../../roles.ts';
@@ -9,6 +9,8 @@ export interface ContractLookup {
   contract(pluginId: string): ContractShape | undefined;
   eventDef(name: string): Owned<EventDef> | undefined;
   rpcDef(name: string): Owned<RpcDef> | undefined;
+  /** Whether `role` holds the qualified permission `name` (owners always do). */
+  allows(role: Role, name: string): boolean;
 }
 
 interface Denied {
@@ -85,6 +87,14 @@ export function checkCall(identity: ClientIdentity, name: string, lookup: Contra
   if (required === undefined) return deny('forbidden', `RPC "${name}" is not exposed to the panel`);
   if (!hasRole(identity.user.role, required)) {
     return deny('forbidden', `RPC "${name}" requires the role ${required}`);
+  }
+  const permission = rpc.def.expose?.permission;
+  if (permission !== undefined && identity.user.role !== 'owner') {
+    const qualified = `${rpc.owner}.${permission}`;
+    if (!lookup.allows(identity.user.role, qualified)) {
+      const label = lookup.contract(rpc.owner)?.permissions?.[permission]?.label ?? qualified;
+      return deny('forbidden', `RPC "${name}" is not allowed for mods: ${label}`);
+    }
   }
   return OK;
 }

@@ -11,6 +11,7 @@ import {
   type MaybePromise,
   type Actor,
   type Via,
+  type Role,
   type RpcClient,
   type RpcDef,
 } from '@petalbot/sdk';
@@ -361,6 +362,10 @@ export class Kernel {
 
   eventDef(name: string): Owned<EventDef> | undefined {
     return this.#contracts.event(name);
+  }
+
+  allows(role: Role, name: string): boolean {
+    return this.permissions.allows(role, name);
   }
 
   rpcDef(name: string): Owned<RpcDef> | undefined {
