@@ -277,19 +277,28 @@ describe('plugin commands', () => {
 describe('plugin argument types', () => {
   it('uses a plugin argument type', async () => {
     const w = world();
-    const harness = await start(w);
+    const harness = await start(w, { settings: { usageCommandSeconds: 0 } });
     harness.addProvider('commands.argumentType', 'currency:amount', {
       info: {
         label: 'Amount',
         placeholder: '<amount>',
         valueType: { kind: 'number', integer: true },
+        problems: {
+          tooMuch: {
+            label: 'More than you have',
+            template: 'you only have {balance} points',
+            values: ['word', 'balance'],
+          },
+        },
       },
       methods: {
         parse: ({ text }) =>
           Promise.resolve(
             text === 'all'
               ? { ok: true as const, value: 40 }
-              : { ok: false as const, problem: 'you only have 40 points' },
+              : text === 'weird'
+                ? { ok: false as const, problem: 'undeclared' }
+                : { ok: false as const, problem: 'tooMuch', values: { balance: 40 } },
           ),
       },
     });
@@ -310,6 +319,8 @@ describe('plugin argument types', () => {
     expect(w.replies.at(-1)?.text).toBe('Bet 40');
     await say(harness, '!bet 99', { user: { id: 'u2' } });
     expect(w.replies.at(-1)?.text).toBe('you only have 40 points Usage: !bet <amount>');
+    await say(harness, '!bet weird', { user: { id: 'u3' } });
+    expect(w.replies.at(-1)?.text).toBe('I can\'t read "weird" right now. Usage: !bet <amount>');
     const types = (await panel(harness, 'commands.argTypes', undefined)) as Record<string, unknown>;
     expect(types[id]).toEqual({
       amount: { label: 'amount', optional: false, type: { kind: 'number', integer: true } },

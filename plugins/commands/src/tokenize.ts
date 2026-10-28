@@ -1,3 +1,5 @@
+import type { Problem } from './problems.ts';
+
 /** One argument word: `start`/`end` index the text it came from (quotes included). */
 export interface Word {
   readonly text: string;
@@ -8,7 +10,7 @@ export interface Word {
 
 export type Tokens =
   | { readonly ok: true; readonly words: readonly Word[] }
-  | { readonly ok: false; readonly problem: string };
+  | { readonly ok: false; readonly problem: Problem };
 
 const SPACE = /\s/;
 
@@ -26,7 +28,9 @@ export function tokenize(text: string): Tokens {
       let word = '';
       at += 1;
       for (;;) {
-        if (at >= text.length) return { ok: false, problem: 'Missing closing ".' };
+        if (at >= text.length) {
+          return { ok: false, problem: { type: '', key: 'missingQuote', values: {} } };
+        }
         const char = text.charAt(at);
         if (char === '\\' && text.charAt(at + 1) === '"') {
           word += '"';

@@ -287,6 +287,73 @@ describe('own commands', () => {
   });
 });
 
+describe('argument messages', () => {
+  const roll = textCommand('roll', 'Rolled {command.args.sides}', {
+    args: [{ name: 'sides', type: 'number', required: true }],
+  });
+
+  it('answers with an overridden problem text', async () => {
+    const w = world();
+    const harness = await start(w, { settings: { usageCommandSeconds: 0 } });
+    await create(harness, roll);
+    await expect(
+      panel(harness, 'commands.setProblemTexts', {
+        type: 'number',
+        texts: { notANumber: 'Numbers only, {word}!', notWhole: '"{word}" isn\'t a whole number.' },
+      }),
+    ).resolves.toEqual({ ok: true });
+    await say(harness, '!roll abc');
+    expect(w.replies.at(-1)?.text).toBe('Numbers only, abc! Usage: !roll <sides>');
+    const listed = (await panel(harness, 'commands.problemTexts', undefined)) as {
+      type: string;
+      problems: Record<string, { current: string; template: string }>;
+    }[];
+    const numbers = listed.find((entry) => entry.type === 'number');
+    expect(numbers?.problems.notANumber?.current).toBe('Numbers only, {word}!');
+    // A text equal to its default is no override.
+    expect(numbers?.problems.notWhole?.current).toBe(numbers?.problems.notWhole?.template);
+    await harness.stop();
+  });
+
+  it('setProblemTexts needs Edit commands', async () => {
+    const w = world();
+    const harness = await start(w);
+    const input = { type: 'number', texts: { notANumber: 'x' } };
+    await expect(panel(harness, 'commands.setProblemTexts', input, modUser)).resolves.toMatchObject(
+      {
+        ok: false,
+        error: { code: 'not-allowed' },
+      },
+    );
+    harness.setPermission('commands.editCommands', true);
+    await expect(panel(harness, 'commands.setProblemTexts', input, modUser)).resolves.toEqual({
+      ok: true,
+    });
+    await harness.stop();
+  });
+
+  it('problemTexts lists built-ins and plugin types with current texts', async () => {
+    const w = world();
+    const harness = await start(w);
+    const listed = (await panel(harness, 'commands.problemTexts', undefined)) as {
+      type: string;
+      label: string;
+      pluginId: string | null;
+    }[];
+    expect(listed.map((entry) => entry.type)).toEqual([
+      '',
+      'number',
+      'choice',
+      'viewer',
+      'time',
+      'duration',
+      'commands:command',
+    ]);
+    expect(listed.at(-1)).toMatchObject({ label: 'Command', pluginId: 'commands' });
+    await harness.stop();
+  });
+});
+
 describe('writes', () => {
   it('refuses writes from mods unless allowed', async () => {
     const w = world();

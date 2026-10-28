@@ -49,6 +49,7 @@ import {
 } from './model.ts';
 import { Registry, type RunInput } from './registry.ts';
 import { allows, roleOf, skipsLimits } from './roles.ts';
+import { problemTemplate, BUILTIN_PROBLEMS, type Problem } from './problems.ts';
 import { CommandStore } from './store.ts';
 import { DEFAULT_USAGE, argFields, renderTypes, variableIdsOf } from './templates.ts';
 import { tokenize } from './tokenize.ts';
@@ -106,7 +107,7 @@ interface Target {
     readonly replies: Readonly<Record<string, string>>;
   };
   /** A plugin command without a root entry, used without a subcommand. */
-  readonly subProblem?: { readonly problem: string; readonly usage: string };
+  readonly subProblem?: { readonly problem: Problem; readonly usage: string };
 }
 
 /** Rewrites the templates of an override (variable names <-> ids). */
@@ -133,7 +134,11 @@ function overridesWith<O extends Omit<Overrides, 'info'>>(
 
 export default definePlugin(commandsContract, {
   dependencies: [chatContract, streamContract, coreContract],
-  kv: { lastShow: z.string() },
+  kv: {
+    lastShow: z.string(),
+    /** The user's argument problem texts, per argument type and problem key. */
+    problemTexts: z.record(z.string(), z.record(z.string(), z.string())),
+  },
   db: { schema: { commands, overrides, uses } },
 
   async setup(ctx) {
@@ -460,10 +465,35 @@ export default definePlugin(commandsContract, {
       return showBucket(current, last);
     };
 
+    /** The connection's platform as pages name it ("Twitch"). */
+    const platformLabel = async (message: ChatMessage): Promise<string> => {
+      try {
+        const connections = await ctx.call('chat.connections');
+        const found = connections.find((info) => info.id === message.source.connection);
+        if (found !== undefined) return found.platformLabel;
+      } catch {
+        // Named from the id below.
+      }
+      return capitalized(message.source.platform);
+    };
+
     const argDeps = async (message: ChatMessage): Promise<ArgDeps> => {
       const { timeZone } = await ctx.call('core.instance');
-      const platform = capitalized(message.source.platform);
-      const unreachable = `I can't look up viewers on ${platform} right now.`;
+      const viewerProblem = async (key: 'notFound' | 'unreachable', login?: string) => ({
+        ok: false as const,
+        problem: {
+          type: 'viewer',
+          key,
+          values: {
+            platform: await platformLabel(message),
+            ...(login === undefined ? {} : { login: shortened(login) }),
+          },
+        },
+      });
+      const unreadable = (word: string) => ({
+        ok: false as const,
+        problem: { type: '', key: 'unreadable', values: { word: shortened(word) } },
+      });
       return {
         timeZone,
         now: Date.now(),
@@ -488,27 +518,35 @@ export default definePlugin(commandsContract, {
               };
             }
             return found.error.code === 'viewer-not-found'
-              ? { ok: false, problem: `I can't find @${shortened(login)} on ${platform}.` }
-              : { ok: false, problem: unreachable };
+              ? await viewerProblem('notFound', login)
+              : await viewerProblem('unreachable');
           } catch {
-            return { ok: false, problem: unreachable };
+            return await viewerProblem('unreachable');
           }
         },
         pluginType: async (type, word) => {
           const parser = registry.type(type);
-          if (parser === undefined)
-            return { ok: false, problem: `I can't read "${shortened(word)}" right now.` };
+          if (parser === undefined) return unreadable(word);
           try {
             const { id, login, displayName } = message.user;
             const { platform: platformId, connection } = message.source;
-            return await parser.parse({
+            const parsed = await parser.parse({
               text: word,
               user: { id, login, displayName, platform: platformId, connection },
               connection,
             });
+            if (parsed.ok) return parsed;
+            return {
+              ok: false,
+              problem: {
+                type,
+                key: parsed.problem,
+                values: { word: shortened(word), ...parsed.values },
+              },
+            };
           } catch (error) {
             ctx.log.warn('An argument type failed', { type, error });
-            return { ok: false, problem: `I can't read "${shortened(word)}" right now.` };
+            return unreadable(word);
           }
         },
       };
@@ -567,6 +605,30 @@ export default definePlugin(commandsContract, {
       };
     };
 
+    /** The problem's text: the user's, else the default; undefined when neither renders. */
+    const renderProblem = async (problem: Problem): Promise<string | undefined> => {
+      const declared = Object.fromEntries(registry.types().map((type) => [type.id, type.problems]));
+      const chosen = problemTemplate(problem, declared, (await ctx.kv.get('problemTexts')) ?? {});
+      if (!chosen.known) {
+        ctx.log.warn('An argument type named a problem it does not declare', {
+          type: problem.type,
+          problem: problem.key,
+        });
+      }
+      // Problem values are words and numbers; templates see them as text.
+      const values: Record<string, string> = chosen.known
+        ? Object.fromEntries(
+            Object.entries(problem.values).map(([name, value]) => [name, String(value)]),
+          )
+        : { word: typeof problem.values.word === 'string' ? problem.values.word : '' };
+      const types = Object.fromEntries(
+        Object.keys(values).map((name) => [name, { kind: 'text' as const }]),
+      );
+      const text = async (template: string) =>
+        await render(template, values, renderTypes({}, types));
+      return (await text(chosen.template)) ?? (await text(chosen.fallback));
+    };
+
     const handle = async (message: ChatMessage) => {
       if (message.fromBot) return;
       const match = matchMessage(cleaned(message.text), index);
@@ -596,13 +658,15 @@ export default definePlugin(commandsContract, {
       const base = { user, connection: message.source.connection };
       const fields = argFields(target.args, fieldType);
 
-      const usageReply = async (problem: string, usage: string) => {
+      const usageReply = async (problem: Problem, usage: string) => {
         if (!free && !throttle.allow(target.key, viewerKey, ctx.settings.get())) return;
+        const problemText = await renderProblem(problem);
+        if (problemText === undefined) return;
         await reply(
           message,
           await render(
             target.usage ?? DEFAULT_USAGE,
-            { ...base, problem, usage, command: { ...command, args: {} } },
+            { ...base, problem: problemText, usage, command: { ...command, args: {} } },
             renderTypes({}, { problem: { kind: 'text' }, usage: { kind: 'text' } }),
           ),
         );
@@ -784,6 +848,52 @@ export default definePlugin(commandsContract, {
             }
           }
           return types;
+        },
+
+        problemTexts: async () => {
+          const stored = (await ctx.kv.get('problemTexts')) ?? {};
+          const groups = [
+            ...Object.entries(BUILTIN_PROBLEMS).map(([type, group]) => ({
+              type,
+              label: group.label,
+              pluginId: null,
+              problems: group.problems,
+            })),
+            ...registry
+              .types()
+              .map(({ id, label, pluginId, problems }) => ({ type: id, label, pluginId, problems }))
+              .sort((a, b) => a.label.localeCompare(b.label)),
+          ];
+          return groups.map((group) => ({
+            ...group,
+            problems: Object.fromEntries(
+              Object.entries(group.problems).map(([key, text]) => [
+                key,
+                { ...text, current: stored[group.type]?.[key] ?? text.template },
+              ]),
+            ),
+          }));
+        },
+
+        setProblemTexts: async ({ type, texts }, meta) => {
+          if (!mayWrite(meta)) return refused();
+          const declared = BUILTIN_PROBLEMS[type]?.problems ?? registry.type(type)?.problems ?? {};
+          const kept = Object.fromEntries(
+            Object.entries(texts).filter(([key, text]) => declared[key]?.template !== text),
+          );
+          await ctx.lock('problemTexts', async () => {
+            const others = Object.fromEntries(
+              Object.entries((await ctx.kv.get('problemTexts')) ?? {}).filter(
+                ([stored]) => stored !== type,
+              ),
+            );
+            await ctx.kv.set(
+              'problemTexts',
+              Object.keys(kept).length === 0 ? others : { ...others, [type]: kept },
+            );
+          });
+          ctx.emit('commands.changed', {});
+          return ok({});
         },
 
         argumentTypes: () =>

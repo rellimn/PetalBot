@@ -150,18 +150,41 @@ export const Overrides = z.object({
 });
 export type Overrides = z.output<typeof Overrides>;
 
+/** Names a problem text of an argument type, e.g. `notANumber`. */
+export const ProblemKey = z
+  .string()
+  .regex(/^[a-z][a-zA-Z0-9]*$/)
+  .max(40);
+
+/** What a viewer is told when a word doesn't fit an argument, with the values it gets. */
+export const ProblemText = z.object({
+  label: z.string(),
+  template: z.string().max(500),
+  values: z.array(z.string()),
+});
+export type ProblemText = z.output<typeof ProblemText>;
+
 /** What a plugin registers its argument type with (the `info` of `commands.argumentType`). */
 export const ArgumentTypeInfo = z.object({
   label: z.string(),
   /** Shown in usage lines, e.g. `<amount>`. */
   placeholder: z.string().max(30),
   valueType: TriggerFieldType,
+  /** Every problem `parse` may name; the user can change their texts. */
+  problems: z
+    .record(ProblemKey, ProblemText)
+    .refine((problems) => Object.keys(problems).length > 0, 'An argument type needs problems'),
 });
 export type ArgumentTypeInfo = z.output<typeof ArgumentTypeInfo>;
 
+/** A failure names one of the type's `problems`; `values` fill its text. */
 export const ParseResult = z.union([
   z.object({ ok: z.literal(true), value: z.unknown() }),
-  z.object({ ok: z.literal(false), problem: z.string() }),
+  z.object({
+    ok: z.literal(false),
+    problem: ProblemKey,
+    values: z.record(z.string(), z.unknown()).optional(),
+  }),
 ]);
 export type ParseResult = z.output<typeof ParseResult>;
 

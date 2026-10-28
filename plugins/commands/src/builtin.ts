@@ -158,15 +158,19 @@ export function createBuiltIn(deps: BuiltInDeps): BuiltIn {
     },
     type: {
       id: COMMAND_TYPE,
+      pluginId: 'commands',
       label: 'Command',
       placeholder: '<command>',
       valueType: { kind: 'text' },
+      problems: {
+        notFound: { label: 'No such command', template: "There's no !{name}.", values: ['name'] },
+      },
       parse: ({ text: typed }) => {
         const name = typed.trim().replace(/^!/, '').toLowerCase();
         const key = deps.find(name);
         return Promise.resolve(
           key === undefined
-            ? { ok: false as const, problem: `There's no !${shortened(name)}.` }
+            ? { ok: false as const, problem: 'notFound', values: { name: shortened(name) } }
             : { ok: true as const, value: key },
         );
       },

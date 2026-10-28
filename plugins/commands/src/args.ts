@@ -1,24 +1,25 @@
 import { parseTimeInput } from '@petalbot/flows';
 import type { Viewer } from '@petalbot/sdk';
 import type { ArgSpec } from './model.ts';
+import type { Problem } from './problems.ts';
 import { restFrom, type Word } from './tokenize.ts';
 
 /** What parsing needs from outside: lookups, plugin types and the clock. */
 export interface ArgDeps {
-  findViewer(name: string): Promise<{ ok: true; viewer: Viewer } | { ok: false; problem: string }>;
+  findViewer(name: string): Promise<{ ok: true; viewer: Viewer } | { ok: false; problem: Problem }>;
   pluginType(
     type: string,
     word: string,
-  ): Promise<{ ok: true; value: unknown } | { ok: false; problem: string }>;
+  ): Promise<{ ok: true; value: unknown } | { ok: false; problem: Problem }>;
   readonly timeZone: string;
   readonly now: number;
 }
 
 export type Parsed =
   | { readonly ok: true; readonly values: Record<string, unknown> }
-  | { readonly ok: false; readonly problem: string };
+  | { readonly ok: false; readonly problem: Problem };
 
-type One = { ok: true; value: unknown } | { ok: false; problem: string };
+type One = { ok: true; value: unknown } | { ok: false; problem: Problem };
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
 
@@ -36,24 +37,21 @@ export function parseDuration(text: string): number | undefined {
 }
 
 async function parseOne(arg: ArgSpec, word: string, deps: ArgDeps): Promise<One> {
-  const fail = (problem: string): One => ({ ok: false, problem });
-  const quoted = `"${shortened(word)}"`;
+  const short = shortened(word);
+  const fail = (key: string, values: Record<string, unknown> = {}): One => ({
+    ok: false,
+    problem: { type: arg.type, key, values: { word: short, ...values } },
+  });
   switch (arg.type) {
     case 'word':
     case 'rest':
       return { ok: true, value: word };
     case 'number': {
-      if (!NUMBER.test(word)) return fail(`${quoted} isn't a number.`);
+      if (!NUMBER.test(word)) return fail('notANumber');
       const value = Number(word);
-      if (arg.integer === true && !Number.isInteger(value)) {
-        return fail(`${quoted} isn't a whole number.`);
-      }
-      if (arg.min !== undefined && value < arg.min) {
-        return fail(`${quoted} is less than ${String(arg.min)}.`);
-      }
-      if (arg.max !== undefined && value > arg.max) {
-        return fail(`${quoted} is more than ${String(arg.max)}.`);
-      }
+      if (arg.integer === true && !Number.isInteger(value)) return fail('notWhole');
+      if (arg.min !== undefined && value < arg.min) return fail('tooSmall', { min: arg.min });
+      if (arg.max !== undefined && value > arg.max) return fail('tooLarge', { max: arg.max });
       return { ok: true, value };
     }
     case 'choice': {
@@ -61,21 +59,19 @@ async function parseOne(arg: ArgSpec, word: string, deps: ArgDeps): Promise<One>
       const lower = word.toLowerCase();
       return values.includes(lower)
         ? { ok: true, value: lower }
-        : fail(`${quoted} isn't one of ${values.join(', ')}.`);
+        : fail('notAChoice', { choices: values.join(', ') });
     }
     case 'viewer': {
       const found = await deps.findViewer(word);
-      return found.ok ? { ok: true, value: found.viewer } : fail(found.problem);
+      return found.ok ? { ok: true, value: found.viewer } : found;
     }
     case 'time': {
       const at = parseTimeInput(word, deps.now, deps.timeZone);
-      return at === undefined ? fail(`${quoted} isn't a time.`) : { ok: true, value: at };
+      return at === undefined ? fail('notATime') : { ok: true, value: at };
     }
     case 'duration': {
       const seconds = parseDuration(word);
-      return seconds === undefined
-        ? fail(`${quoted} isn't a duration.`)
-        : { ok: true, value: seconds };
+      return seconds === undefined ? fail('notADuration') : { ok: true, value: seconds };
     }
     default:
       return await deps.pluginType(arg.type, word);
@@ -97,7 +93,9 @@ export async function parseArgs(
     const word = words[index];
     let typed: string;
     if (word === undefined) {
-      if (arg.required) return { ok: false, problem: `Missing <${arg.name}>.` };
+      if (arg.required) {
+        return { ok: false, problem: { type: '', key: 'missing', values: { argument: arg.name } } };
+      }
       if (arg.default === undefined) continue;
       typed = arg.default;
     } else {
@@ -109,7 +107,7 @@ export async function parseArgs(
   }
   const last = args.at(-1);
   if (words.length > args.length && last?.type !== 'rest') {
-    return { ok: false, problem: 'Too many words.' };
+    return { ok: false, problem: { type: '', key: 'tooManyWords', values: {} } };
   }
   return { ok: true, values };
 }
@@ -154,12 +152,16 @@ export function subcommandProblem(
   name: string,
   subs: readonly string[],
   typed: string | undefined,
-): { problem: string; usage: string } {
+): { problem: Problem; usage: string } {
   return {
     problem:
       typed === undefined
-        ? `Missing <${subs.join('|')}>.`
-        : `"${typed}" isn't one of ${subs.join(', ')}.`,
+        ? { type: '', key: 'missingSub', values: { subcommands: subs.join('|') } }
+        : {
+            type: '',
+            key: 'unknownSub',
+            values: { word: shortened(typed), subcommands: subs.join(', ') },
+          },
     usage: `!${name} [${subs.join('|')}] ...`,
   };
 }

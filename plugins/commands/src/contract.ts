@@ -26,6 +26,7 @@ import {
   Overrides,
   ParseResult,
   PluginCommandInfo,
+  ProblemText,
   RunResult,
 } from './model.ts';
 
@@ -50,7 +51,7 @@ const ProviderKey = z.string().regex(/^[a-z][a-z0-9-]*:[a-z0-9_]+$/);
 
 export const commandsContract = defineContract({
   id: 'commands',
-  version: '1.2.0',
+  version: '2.0.0',
 
   permissions: {
     editCommands: {
@@ -126,6 +127,30 @@ export const commandsContract = defineContract({
       kind: 'query',
       output: z.array(z.object({ id: z.string(), label: z.string(), placeholder: z.string() })),
       expose: { panel: 'mod' },
+    },
+    /** Every argument type's problem texts with the current ones: the parser's first. */
+    problemTexts: {
+      kind: 'query',
+      output: z.array(
+        z.object({
+          /** `''`: the parser's own problems. */
+          type: z.string(),
+          label: z.string(),
+          /** Null for the parser and the built-in types. */
+          pluginId: z.string().nullable(),
+          problems: z.record(z.string(), ProblemText.extend({ current: z.string() })),
+        }),
+      ),
+      expose: { panel: 'mod' },
+    },
+    /** Replaces one type's problem texts; a text equal to its default is dropped. */
+    setProblemTexts: {
+      input: z.object({
+        type: z.string(),
+        texts: z.record(z.string(), z.string().max(500)),
+      }),
+      output: Result(z.object({}), [notAllowed]),
+      expose: { panel: 'mod', permission: 'editCommands' },
     },
     create: {
       input: OwnCommand.omit({ id: true }),

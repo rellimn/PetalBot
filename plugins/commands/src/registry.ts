@@ -21,6 +21,7 @@ export interface RegisteredCommand {
 /** An argument type of another plugin, or the built-in one. */
 export interface RegisteredType extends ArgumentTypeInfo {
   readonly id: string;
+  readonly pluginId: string;
   readonly parse: (input: ParseInput) => Promise<ParseResult>;
 }
 
@@ -66,6 +67,7 @@ export class Registry {
       this.#builtin.type,
       ...this.#types.list().map((handle) => ({
         id: handle.key,
+        pluginId: handle.pluginId,
         ...handle.info,
         parse: async (input: ParseInput) => await handle.call('parse', input),
       })),

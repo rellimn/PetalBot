@@ -23,12 +23,22 @@ const deps: ArgDeps = {
     Promise.resolve(
       name.replace(/^@/, '').toLowerCase() === 'robin'
         ? { ok: true as const, viewer: robin }
-        : { ok: false as const, problem: `I can't find @${name.replace(/^@/, '')} on Twitch.` },
+        : {
+            ok: false as const,
+            problem: {
+              type: 'viewer',
+              key: 'notFound',
+              values: { login: name.replace(/^@/, ''), platform: 'Twitch' },
+            },
+          },
     ),
   pluginType: (type, word) =>
     Promise.resolve(
       word === 'lots'
-        ? { ok: false as const, problem: 'you only have 40 points' }
+        ? {
+            ok: false as const,
+            problem: { type, key: 'tooMuch', values: { word, balance: 40 } },
+          }
         : { ok: true as const, value: `${type}=${word}` },
     ),
   timeZone: 'UTC',
@@ -42,7 +52,7 @@ const arg = (name: string, type: string, more: Partial<ArgSpec> = {}): ArgSpec =
 });
 const parse = async (args: readonly ArgSpec[], text: string) => {
   const words = tokenize(text);
-  if (!words.ok) throw new Error(words.problem);
+  if (!words.ok) throw new Error(words.problem.key);
   return await parseArgs(args, text, words.words, deps);
 };
 const value = async (spec: ArgSpec, text: string) => await parse([spec], text);
@@ -55,19 +65,19 @@ describe('parseArgs', () => {
     await expect(value(n, '1.5')).resolves.toEqual({ ok: true, values: { n: 1.5 } });
     await expect(value(n, 'abc')).resolves.toEqual({
       ok: false,
-      problem: '"abc" isn\'t a number.',
+      problem: { type: 'number', key: 'notANumber', values: { word: 'abc' } },
     });
     await expect(value({ ...n, integer: true }, '1.5')).resolves.toEqual({
       ok: false,
-      problem: '"1.5" isn\'t a whole number.',
+      problem: { type: 'number', key: 'notWhole', values: { word: '1.5' } },
     });
     await expect(value({ ...n, min: 1, max: 10 }, '0')).resolves.toEqual({
       ok: false,
-      problem: '"0" is less than 1.',
+      problem: { type: 'number', key: 'tooSmall', values: { word: '0', min: 1 } },
     });
     await expect(value({ ...n, min: 1, max: 10 }, '11')).resolves.toEqual({
       ok: false,
-      problem: '"11" is more than 10.',
+      problem: { type: 'number', key: 'tooLarge', values: { word: '11', max: 10 } },
     });
   });
 
@@ -76,7 +86,11 @@ describe('parseArgs', () => {
     await expect(value(lights, 'ON')).resolves.toEqual({ ok: true, values: { state: 'on' } });
     await expect(value(lights, 'maybe')).resolves.toEqual({
       ok: false,
-      problem: '"maybe" isn\'t one of on, off.',
+      problem: {
+        type: 'choice',
+        key: 'notAChoice',
+        values: { word: 'maybe', choices: 'on, off' },
+      },
     });
   });
 
@@ -85,7 +99,11 @@ describe('parseArgs', () => {
     await expect(value(user, '@Robin')).resolves.toEqual({ ok: true, values: { user: robin } });
     await expect(value(user, '@typo')).resolves.toEqual({
       ok: false,
-      problem: "I can't find @typo on Twitch.",
+      problem: {
+        type: 'viewer',
+        key: 'notFound',
+        values: { login: 'typo', platform: 'Twitch' },
+      },
     });
   });
 
@@ -96,7 +114,7 @@ describe('parseArgs', () => {
     });
     await expect(value(arg('at', 'time'), 'soon')).resolves.toEqual({
       ok: false,
-      problem: '"soon" isn\'t a time.',
+      problem: { type: 'time', key: 'notATime', values: { word: 'soon' } },
     });
     await expect(value(arg('d', 'duration'), '1h30m')).resolves.toEqual({
       ok: true,
@@ -104,7 +122,7 @@ describe('parseArgs', () => {
     });
     await expect(value(arg('d', 'duration'), '5x')).resolves.toEqual({
       ok: false,
-      problem: '"5x" isn\'t a duration.',
+      problem: { type: 'duration', key: 'notADuration', values: { word: '5x' } },
     });
   });
 
@@ -127,11 +145,11 @@ describe('parseArgs', () => {
   it('reports missing and extra words', async () => {
     await expect(value(arg('user', 'viewer'), '')).resolves.toEqual({
       ok: false,
-      problem: 'Missing <user>.',
+      problem: { type: '', key: 'missing', values: { argument: 'user' } },
     });
     await expect(value(arg('w', 'word'), 'a b')).resolves.toEqual({
       ok: false,
-      problem: 'Too many words.',
+      problem: { type: '', key: 'tooManyWords', values: {} },
     });
   });
 
@@ -143,7 +161,11 @@ describe('parseArgs', () => {
     });
     await expect(value(amount, 'lots')).resolves.toEqual({
       ok: false,
-      problem: 'you only have 40 points',
+      problem: {
+        type: 'currency:amount',
+        key: 'tooMuch',
+        values: { word: 'lots', balance: 40 },
+      },
     });
   });
 });
@@ -192,11 +214,15 @@ describe('usageLine', () => {
 
   it('explains a missing or unknown subcommand', () => {
     expect(subcommandProblem('points', ['add', 'set'], undefined)).toEqual({
-      problem: 'Missing <add|set>.',
+      problem: { type: '', key: 'missingSub', values: { subcommands: 'add|set' } },
       usage: '!points [add|set] ...',
     });
     expect(subcommandProblem('points', ['add', 'set'], 'give')).toEqual({
-      problem: '"give" isn\'t one of add, set.',
+      problem: {
+        type: '',
+        key: 'unknownSub',
+        values: { word: 'give', subcommands: 'add, set' },
+      },
       usage: '!points [add|set] ...',
     });
   });

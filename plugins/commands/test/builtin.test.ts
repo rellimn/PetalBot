@@ -2,6 +2,7 @@
  * The built-in !commands: list, add, edit and remove text commands from chat.
  */
 import { describe, expect, it } from 'vitest';
+import { createBuiltIn } from '../src/builtin.ts';
 import { panel, say, start, world } from './helpers.ts';
 
 const mod = { badges: { moderator: true } } as const;
@@ -141,5 +142,30 @@ describe('!commands', () => {
       expect.objectContaining({ key: 'commands:commands', source: 'builtin', running: true }),
     );
     await harness.stop();
+  });
+});
+
+describe('the Command argument type', () => {
+  it('names its problem by key', async () => {
+    const { type } = createBuiltIn({
+      listFor: () => [],
+      add: () => Promise.resolve('added'),
+      edit: () => Promise.resolve('edited'),
+      remove: () => Promise.resolve('removed'),
+      find: () => undefined,
+      nameOf: () => '',
+      mayChange: () => true,
+    });
+    const viewer = {
+      id: 'u',
+      login: 'u',
+      displayName: 'U',
+      platform: 'twitch',
+      connection: 'twitch:x',
+    };
+    await expect(
+      type.parse({ text: '!Nope', user: viewer, connection: 'twitch:x' }),
+    ).resolves.toEqual({ ok: false, problem: 'notFound', values: { name: 'nope' } });
+    expect(type.problems.notFound?.template).toBe("There's no !{name}.");
   });
 });

@@ -3,7 +3,7 @@ import { restFrom, tokenize } from '../src/tokenize.ts';
 
 const words = (text: string) => {
   const result = tokenize(text);
-  if (!result.ok) throw new Error(result.problem);
+  if (!result.ok) throw new Error(result.problem.key);
   return result.words.map((word) => word.text);
 };
 
@@ -33,13 +33,16 @@ describe('tokenize', () => {
   });
 
   it('reports an unclosed quote', () => {
-    expect(tokenize('"open')).toEqual({ ok: false, problem: 'Missing closing ".' });
+    expect(tokenize('"open')).toEqual({
+      ok: false,
+      problem: { type: '', key: 'missingQuote', values: {} },
+    });
   });
 
   it('takes the rest as typed', () => {
     const text = 'x "Chill"  stream ';
     const result = tokenize(text);
-    if (!result.ok) throw new Error(result.problem);
+    if (!result.ok) throw new Error(result.problem.key);
     const second = result.words[1];
     if (second === undefined) throw new Error('no word');
     expect(restFrom(text, second)).toBe('"Chill"  stream');
