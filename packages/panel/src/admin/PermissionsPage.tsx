@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import {
   Badge,
   Card,
@@ -6,6 +7,8 @@ import {
   Spinner,
   Switch,
   useApi,
+  usePermissionGrants,
+  usePlugins,
   useToast,
   useUser,
   type Api,
@@ -54,6 +57,13 @@ export function PermissionsPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: permissionsKey, queryFn: () => loadPermissions(api) });
+  // Live: grants changed elsewhere show at once, and starting or stopping plugins add or
+  // remove their permissions.
+  const grants = usePermissionGrants();
+  const plugins = usePlugins();
+  useEffect(() => {
+    void queryClient.invalidateQueries({ queryKey: permissionsKey });
+  }, [grants, plugins, queryClient]);
   const change = useMutation({
     mutationFn: ({ name, mods }: { name: string; mods: boolean }) =>
       savePermission(api, name, mods),
@@ -91,7 +101,7 @@ export function PermissionsPage() {
                   checked={
                     change.isPending && change.variables.name === entry.name
                       ? change.variables.mods
-                      : entry.mods
+                      : (grants?.[entry.name] ?? entry.mods)
                   }
                   disabled={!owner || change.isPending}
                   onCheckedChange={(mods) => {

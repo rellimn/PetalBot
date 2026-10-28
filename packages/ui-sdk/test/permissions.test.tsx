@@ -1,6 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { PanelUser } from '@petalbot/sdk';
+import { useDeclaredQuery } from '../src/client/plugin-client.ts';
 import { usePermission } from '../src/client/permissions.ts';
 import { ownerUser, type FakeSocket } from './fake-socket.ts';
 import { renderWithPetal } from './render.tsx';
@@ -74,5 +75,40 @@ describe('usePermission', () => {
       socket.answer('rpc', { mods: { 'p.editX': false } });
     });
     expect(await screen.findByText('p.editX: no')).toBeTruthy();
+  });
+});
+
+describe('the core client', () => {
+  function ThemeOptions() {
+    const options = useDeclaredQuery('core.themeOptions', undefined);
+    return <p>themes: {options.data === undefined ? '...' : 'loaded'}</p>;
+  }
+
+  it('keeps core queries live, e.g. theme choices refresh on core.listsChanged', async () => {
+    const { socket } = renderWithPetal(<ThemeOptions />, ownerUser);
+    const calls = () => socket.ofType('rpc').filter((m) => m.name === 'core.themeOptions');
+    await waitFor(() => {
+      expect(calls()).toHaveLength(1);
+    });
+    act(() => {
+      socket.answer('rpc', [{ value: 'petal', label: 'Petal' }]);
+    });
+    expect(await screen.findByText('themes: loaded')).toBeTruthy();
+    act(() => {
+      socket.receive({
+        type: 'event',
+        envelope: {
+          id: 'l1',
+          name: 'core.listsChanged',
+          payload: {},
+          source: 'core',
+          timestamp: 1,
+          depth: 0,
+        },
+      });
+    });
+    await waitFor(() => {
+      expect(calls()).toHaveLength(2);
+    });
   });
 });

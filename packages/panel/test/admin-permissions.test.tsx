@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { modUser, renderApp } from './harness.tsx';
+import { modUser, pluginInfo, renderApp } from './harness.tsx';
 
 const entry = (
   name: string,
@@ -90,5 +90,27 @@ describe('Admin > Permissions', () => {
       name: 'Mods may: Edit flows',
     });
     expect(toggle.disabled).toBe(true);
+  });
+
+  it('follows changes made elsewhere and plugins that start', async () => {
+    const list = permissions();
+    const harness = await renderApp({
+      path: '/admin/permissions',
+      user: modUser,
+      plugins: [pluginInfo('twitch')],
+      permissions: { 'core.editFlows': true },
+      routes: { 'GET /api/permissions': () => ({ permissions: list }) },
+    });
+    const toggle = await screen.findByRole('switch', { name: 'Mods may: Edit flows' });
+    await waitFor(() => {
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+    });
+    harness.setPermissions({ 'core.editFlows': false });
+    await waitFor(() => {
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
+    });
+    list.push(entry('quotes.editQuotes', 'Edit quotes'));
+    harness.setPlugin(pluginInfo('quotes'));
+    expect(await screen.findByRole('region', { name: 'Quotes' })).toBeTruthy();
   });
 });
