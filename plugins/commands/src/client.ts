@@ -11,6 +11,7 @@ export const api = createPluginClient(commandsContract, {
   queries: {
     'commands.commands': { refreshOn: ['commands.changed'] },
     'commands.argumentTypes': { refreshOn: ['commands.changed'] },
+    'commands.problemTexts': { refreshOn: ['commands.changed'] },
     'core.variables': { refreshOn: ['core.listsChanged'] },
   },
   mutations: {
@@ -21,6 +22,7 @@ export const api = createPluginClient(commandsContract, {
     'commands.updatePlugin': { invalidates: [] },
     'commands.setEnabled': { invalidates: [] },
     'commands.createForFlows': { invalidates: [] },
+    'commands.setProblemTexts': { invalidates: [] },
   },
   failures: {
     'command-name-taken': (failure) => `!${failure.error.name} already exists.`,

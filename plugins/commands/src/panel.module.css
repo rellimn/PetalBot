@@ -148,3 +148,77 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.messageFilter {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+  color: var(--pb-text-muted);
+}
+
+.messageGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-2);
+}
+
+.messageHeading {
+  margin: 0;
+  font-size: var(--pb-font-size-sm);
+  font-weight: 600;
+  color: var(--pb-text-muted);
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--pb-border);
+  border-radius: var(--pb-radius-md);
+  background: var(--pb-surface-1);
+}
+
+.messages > li + li {
+  border-top: 1px solid var(--pb-border);
+}
+
+.messageRow {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--pb-space-3);
+  width: 100%;
+  padding: var(--pb-space-2) var(--pb-space-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.messageRow {
+  cursor: pointer;
+}
+
+button.messageRow:hover {
+  background: var(--pb-surface-2);
+}
+
+.messageLabel {
+  font-size: var(--pb-font-size-sm);
+}
+
+.messageText {
+  overflow: hidden;
+  font-family: ui-monospace, monospace;
+  font-size: var(--pb-font-size-sm);
+  color: var(--pb-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.messageOpen {
+  padding: var(--pb-space-3);
+}

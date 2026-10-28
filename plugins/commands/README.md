@@ -53,6 +53,12 @@ in memory.
 `"two words"` is one argument (`\"` is a quote inside quotes). Optional arguments come last and
 may have a default, written as a viewer would type it.
 
+A word that doesn't fit gets the command's usage reply, `{problem} Usage: {usage}`. Every
+`{problem}` text ("\"abc\" isn't a number.", "I can't find @name on Twitch.", "Missing
+<amount>.") is an **argument message** you can change: per argument type, not per command, on
+the Commands page under "Argument messages". Each message gets its own values (`{word}`, `{min}`,
+`{login}`, `{platform}`, ...).
+
 ## Responses and flows
 
 A text response renders like a flow template, with `user`, `command.name`, `command.args.<name>`
@@ -84,9 +90,17 @@ reset to the plugin's defaults. Replies for things that went wrong ("Name taken"
 allowed") and the usage reply sit under "More options". Mods see the page read-only without the
 permission Edit commands. Saving changed arguments that flows use asks first: those flows get problems to fix.
 
+"Argument messages" in the page header shows every argument message, one line each, grouped by
+argument type (plugin types marked "(plugin)") with a filter; changed ones carry a "Changed"
+badge. Clicking a line opens it to edit, with Save, Cancel and "Reset to default"; one is open
+at a time, and switching away from unsaved changes asks first.
+
 ## Commands from other plugins
 
 Plugins ship commands and argument types through the slots `commands.pluginCommand` and
 `commands.argumentType`: [docs/plugin-guide.md, Shipping commands](../../docs/plugin-guide.md#shipping-commands).
 The user may rename them and change who can use them, their limits and reply texts, never what
-they do.
+they do. An argument type declares its `problems` (key, label, default template, values) and its
+`parse` answers `{ ok: false, problem: '<key>', values }`; a key it didn't declare falls back
+to "I can't read \"{word}\" right now." with a warning in the log. No chat text is fixed in
+code: the user can change every one.

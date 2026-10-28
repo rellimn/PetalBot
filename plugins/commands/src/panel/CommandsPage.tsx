@@ -18,6 +18,7 @@ import {
 import { api } from '../client.ts';
 import type { CommandView } from '../model.ts';
 import styles from '../panel.module.css';
+import { ArgumentMessages } from './ArgumentMessages.tsx';
 import { useFlowUses } from './flows.ts';
 import { namesOf } from './labels.ts';
 import { OwnCommandEditor } from './OwnCommandEditor.tsx';
@@ -115,6 +116,7 @@ export function CommandsPage() {
   const flowUses = useFlowUses();
   const [selected, setSelected] = useState<string | undefined>(undefined);
   const [creating, setCreating] = useState(false);
+  const [messages, setMessages] = useState(false);
   const canEdit = usePermission('commands.editCommands');
 
   if (list.data === undefined) {
@@ -163,8 +165,17 @@ export function CommandsPage() {
 
   return (
     <div className={styles.page}>
-      {canEdit ? (
-        <div className={styles.header}>
+      <div className={styles.header}>
+        <Button
+          variant={messages ? 'primary' : 'secondary'}
+          aria-pressed={messages}
+          onClick={() => {
+            setMessages(!messages);
+          }}
+        >
+          Argument messages
+        </Button>
+        {canEdit ? (
           <Button
             variant="primary"
             onClick={() => {
@@ -173,8 +184,9 @@ export function CommandsPage() {
           >
             + New command
           </Button>
-        </div>
-      ) : (
+        ) : null}
+      </div>
+      {canEdit ? null : (
         <p className={styles.muted}>Mods can't edit commands (Admin &gt; Permissions).</p>
       )}
       <div className={styles.layout}>
@@ -182,10 +194,13 @@ export function CommandsPage() {
           label="Commands"
           filterLabel="Filter commands"
           groups={groupsOf(views)}
-          selected={current?.key}
-          onSelect={setSelected}
+          selected={messages ? undefined : current?.key}
+          onSelect={(key) => {
+            setMessages(false);
+            setSelected(key);
+          }}
         />
-        {detail}
+        {messages ? <ArgumentMessages canEdit={canEdit} /> : detail}
       </div>
       {creating ? (
         <NewCommandDialog
