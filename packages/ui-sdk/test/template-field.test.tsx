@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   Field,
   TemplateField,
+  unknownValues,
   type Api,
   type TemplatePreview,
   type ValueGroup,
@@ -184,5 +185,63 @@ describe('TemplateField', () => {
     });
     expect(await screen.findByText('Unclosed {', {}, { timeout: 2000 })).toBeTruthy();
     expect(screen.queryByText(/^Preview:/)).toBeNull();
+  });
+});
+
+describe('unknownValues', () => {
+  const tree: ValueGroup[] = [
+    {
+      label: 'Values',
+      nodes: [
+        {
+          expr: 'user',
+          key: 'user',
+          type: { kind: 'viewer' },
+          optional: false,
+          children: [
+            {
+              expr: 'user.displayName',
+              key: 'displayName',
+              type: { kind: 'text' },
+              optional: false,
+              children: [],
+            },
+          ],
+        },
+        { expr: 'min', key: 'min', type: { kind: 'text' }, optional: false, children: [] },
+      ],
+    },
+  ];
+
+  it('lists values the groups do not offer, once each', () => {
+    expect(
+      unknownValues('{minimum} is less than {min}, {user.displayName}, {minimum|upper}', tree),
+    ).toEqual(['minimum']);
+    expect(unknownValues('{user.nope} {random 1 6}', tree)).toEqual(['user.nope']);
+    expect(unknownValues('Plain text', tree)).toEqual([]);
+  });
+
+  it('ignores text that does not parse as a template', () => {
+    expect(unknownValues('Broken {', tree)).toEqual([]);
+  });
+});
+
+describe('strict template fields', () => {
+  it('names an unknown value and the values there are', () => {
+    renderWithPetal(
+      <TemplateField
+        label="Reply"
+        value="{nope} hi {name}"
+        onChange={() => undefined}
+        groups={groups}
+        samples={{}}
+        strict
+      />,
+      ownerUser,
+      {},
+      apiReturning(ok).api,
+    );
+    const error = screen.getByRole('alert');
+    expect(error.textContent).toBe('Unknown value {nope}. Values: user, name.');
   });
 });

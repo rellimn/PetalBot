@@ -75,6 +75,7 @@ export {
   filterTree,
   fitsType,
   typeLabel,
+  unknownValues,
   type Fits,
   type ValueGroup,
   type ValueNode,

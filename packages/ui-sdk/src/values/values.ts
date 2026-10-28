@@ -2,7 +2,7 @@
  * The value tree a picker offers: groups of typed values, each with the fields inside it.
  * Pages build the groups (the flow editor from a flow, the markup editor from slots).
  */
-import { assignable, type FlowType } from '@petalbot/flows';
+import { assignable, expressionsOf, parseTemplate, type FlowType } from '@petalbot/flows';
 
 /** A value a field can use, with the fields inside it. */
 export interface ValueNode {
@@ -73,4 +73,33 @@ export function typeLabel(type: FlowType, optional = false): string {
     }
   })();
   return optional ? `${label}, optional` : label;
+}
+
+/** Every expression the groups offer, nested fields included. */
+function offered(groups: readonly ValueGroup[]): Set<string> {
+  const found = new Set<string>();
+  const visit = (node: ValueNode): void => {
+    found.add(node.expr);
+    for (const child of node.children) visit(child);
+  };
+  for (const group of groups) for (const node of group.nodes) visit(node);
+  return found;
+}
+
+/**
+ * The values a template uses that the groups don't offer (`{minimum}` where only `min` exists),
+ * once each, in order. Functions like `{random 1 6}` aren't values; text that doesn't parse has
+ * none.
+ */
+export function unknownValues(template: string, groups: readonly ValueGroup[]): string[] {
+  const parsed = parseTemplate(template);
+  if (!parsed.ok) return [];
+  const known = offered(groups);
+  const unknown = new Set<string>();
+  for (const expr of expressionsOf(parsed.template)) {
+    if (expr.kind !== 'path') continue;
+    const path = expr.path.join('.');
+    if (!known.has(path)) unknown.add(path);
+  }
+  return [...unknown];
 }

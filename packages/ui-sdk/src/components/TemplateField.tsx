@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { appendFormat, assignable, type FlowType } from '@petalbot/flows';
 import { useApi } from '../client/context.tsx';
-import type { ValueGroup } from '../values/values.ts';
+import { unknownValues, type ValueGroup } from '../values/values.ts';
 import { Button } from './Button.tsx';
 import { OutsideField, useFieldControl } from './Field.tsx';
 import { Textarea } from './Input.tsx';
@@ -39,6 +39,11 @@ export interface TemplateFieldProps {
   /** Their flow types, so the preview shows times as times. */
   readonly types?: Readonly<Record<string, FlowType>>;
   readonly rows?: number;
+  /**
+   * Names values the groups don't offer as an error (`Unknown value {minimum}.`). For fields
+   * whose values are all in `groups`; check `unknownValues` before saving.
+   */
+  readonly strict?: boolean;
 }
 
 const asIs = (expr: string) => expr;
@@ -60,6 +65,7 @@ export function TemplateField({
   samples,
   types,
   rows = 2,
+  strict = false,
 }: TemplateFieldProps) {
   const api = useApi();
   const inField = useFieldControl().id !== undefined;
@@ -85,6 +91,8 @@ export function TemplateField({
       })) as TemplatePreview,
     enabled: debounced.includes('{'),
   });
+  const unknown = strict ? unknownValues(value, groups) : [];
+  const roots = (groups[0]?.nodes ?? []).map((node) => display(node.expr)).join(', ');
   return (
     <div className={styles.templateEditor}>
       <Textarea
@@ -123,6 +131,11 @@ export function TemplateField({
           />
         </OutsideField>
       </div>
+      {unknown.length > 0 ? (
+        <p role="alert" className={styles.error}>
+          {`Unknown value ${unknown.map((expr) => `{${expr}}`).join(', ')}. Values: ${roots}.`}
+        </p>
+      ) : null}
       {debounced.includes('{') && preview.data ? (
         <p className={styles.preview}>
           {preview.data.errors.length > 0
