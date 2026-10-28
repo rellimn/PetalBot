@@ -4,6 +4,7 @@ import { AccessError, type EventEnvelope, type Logger, type MaybePromise } from 
 import { currentActor, outsideActor, runAsActor, type ActorContext } from './actor-scope.ts';
 import type { ContractRegistry } from './contract-registry.ts';
 import { once } from './disposer-scope.ts';
+import { Lanes } from './lanes.ts';
 import { errorMessage } from './names.ts';
 import { outsidePlugin, runInPlugin } from './plugin-scope.ts';
 import { parseOrThrow } from './validate.ts';
@@ -12,11 +13,23 @@ import { parseOrThrow } from './validate.ts';
 export type RawEventHandler = (event: EventEnvelope) => MaybePromise<void>;
 export type EventTap = (event: EventEnvelope) => void;
 
+/** Delivers a subscription's events side by side: in order per lane, at most `max` at once. */
+export interface LaneOptions {
+  readonly of: (event: EventEnvelope) => string;
+  readonly max: number;
+}
+
+export interface SubscribeOptions {
+  readonly lanes?: LaneOptions;
+}
+
 interface Subscription {
   readonly pluginId: string;
   readonly name: string;
   readonly handler: RawEventHandler;
   readonly queue: EventEnvelope[];
+  /** Set for laned delivery: the lanes and how an event picks one. */
+  readonly lanes?: { readonly runner: Lanes; readonly of: LaneOptions['of'] };
   draining: boolean;
   active: boolean;
 }
@@ -71,12 +84,20 @@ export class EventBus {
   }
 
   /** Subscribes `pluginId` to `name`. The returned disposer is idempotent. */
-  subscribe(pluginId: string, name: string, handler: RawEventHandler): () => void {
+  subscribe(
+    pluginId: string,
+    name: string,
+    handler: RawEventHandler,
+    options: SubscribeOptions = {},
+  ): () => void {
     const subscription: Subscription = {
       pluginId,
       name,
       handler,
       queue: [],
+      ...(options.lanes
+        ? { lanes: { runner: new Lanes({ max: options.lanes.max }), of: options.lanes.of } }
+        : {}),
       draining: false,
       active: true,
     };
@@ -228,25 +249,56 @@ export class EventBus {
     return new Promise((resolve) => this.#idleWaiters.push(resolve));
   }
 
+  /** Hands each queued event to its lane; it settles once its handler ran (or was dropped). */
+  #dispatch(subscription: Subscription, lanes: NonNullable<Subscription['lanes']>): void {
+    for (;;) {
+      const envelope = subscription.queue.shift();
+      if (!envelope) break;
+      let lane = '';
+      try {
+        lane = runInPlugin(subscription.pluginId, () => lanes.of(envelope));
+      } catch (error) {
+        this.#logger.error('Event lane failed', {
+          plugin: subscription.pluginId,
+          event: envelope.name,
+          error: errorMessage(error),
+        });
+      }
+      lanes.runner.run(lane, async () => {
+        if (subscription.active) await this.#deliver(subscription, envelope);
+        this.#settle(1);
+      });
+    }
+    subscription.draining = false;
+  }
+
+  async #deliver(subscription: Subscription, envelope: EventEnvelope): Promise<void> {
+    try {
+      await runInPlugin(subscription.pluginId, () =>
+        this.#causation.run(envelope, () =>
+          withActorOf(envelope, () => subscription.handler(envelope)),
+        ),
+      );
+    } catch (error) {
+      this.#logger.error('Event handler failed', {
+        plugin: subscription.pluginId,
+        event: envelope.name,
+        envelope: envelope.id,
+        error: errorMessage(error),
+      });
+      this.#onHandlerError?.(subscription.pluginId, error);
+    }
+  }
+
   async #drain(subscription: Subscription): Promise<void> {
+    if (subscription.lanes) {
+      this.#dispatch(subscription, subscription.lanes);
+      return;
+    }
     while (subscription.active) {
       const envelope = subscription.queue.shift();
       if (!envelope) break;
-      try {
-        await runInPlugin(subscription.pluginId, () =>
-          this.#causation.run(envelope, () =>
-            withActorOf(envelope, () => subscription.handler(envelope)),
-          ),
-        );
-      } catch (error) {
-        this.#logger.error('Event handler failed', {
-          plugin: subscription.pluginId,
-          event: envelope.name,
-          envelope: envelope.id,
-          error: errorMessage(error),
-        });
-        this.#onHandlerError?.(subscription.pluginId, error);
-      }
+      await this.#deliver(subscription, envelope);
       this.#settle(1);
     }
     subscription.draining = false;

@@ -256,3 +256,102 @@ describe('EventBus channels', () => {
     expect(seen).toEqual([]);
   });
 });
+
+describe('EventBus lanes', () => {
+  const lanes = (max: number) => ({ of: (event: EventEnvelope) => String(n(event) % 2), max });
+
+  it('runs events of different lanes side by side and one lane in order', async () => {
+    const { bus } = setup();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const done: number[] = [];
+    bus.subscribe(
+      'listener',
+      'counter.ticked',
+      async (event) => {
+        if (n(event) === 1) await gate;
+        done.push(n(event));
+      },
+      { lanes: lanes(8) },
+    );
+    for (const value of [1, 2, 3, 4]) bus.emit('counter', 'counter.ticked', { n: value });
+    await vi.waitFor(() => {
+      expect(done).toEqual([2, 4]);
+    });
+    release();
+    await bus.idle();
+    expect(done).toEqual([2, 4, 1, 3]);
+  });
+
+  it('idle waits for laned handlers', async () => {
+    const { bus } = setup();
+    const done: number[] = [];
+    bus.subscribe(
+      'listener',
+      'counter.ticked',
+      async (event) => {
+        await delay(10);
+        done.push(n(event));
+      },
+      { lanes: lanes(8) },
+    );
+    bus.emit('counter', 'counter.ticked', { n: 1 });
+    bus.emit('counter', 'counter.ticked', { n: 2 });
+    await bus.idle();
+    expect(done.sort()).toEqual([1, 2]);
+  });
+
+  it('runs laned handlers in the plugin with their own cause', async () => {
+    const { bus } = setup();
+    const seen: { plugin: string | undefined; n: number }[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    bus.subscribe(
+      'listener',
+      'counter.ticked',
+      async (event) => {
+        if (n(event) === 1) await gate;
+        seen.push({ plugin: currentPlugin(), n: n(event) });
+      },
+      { lanes: { of: () => 'one', max: 8 } },
+    );
+    bus.emit('counter', 'counter.ticked', { n: 1 });
+    bus.emit('counter', 'counter.ticked', { n: 2 });
+    await delay(5);
+    release();
+    await bus.idle();
+    expect(seen).toEqual([
+      { plugin: 'listener', n: 1 },
+      { plugin: 'listener', n: 2 },
+    ]);
+  });
+
+  it('drops waiting laned events on unsubscribe and stays idle-correct', async () => {
+    const { bus } = setup();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const done: number[] = [];
+    const stop = bus.subscribe(
+      'listener',
+      'counter.ticked',
+      async (event) => {
+        if (n(event) === 1) await gate;
+        done.push(n(event));
+      },
+      { lanes: { of: () => 'one', max: 8 } },
+    );
+    bus.emit('counter', 'counter.ticked', { n: 1 });
+    bus.emit('counter', 'counter.ticked', { n: 3 });
+    await delay(5);
+    stop();
+    release();
+    await bus.idle();
+    expect(done).toEqual([1]);
+  });
+});

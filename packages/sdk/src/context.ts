@@ -81,6 +81,17 @@ type SlotOf<D> = D extends ProviderSlotDef ? D : never;
 
 export type EventHandler<N extends string, P> = (event: EventEnvelope<N, P>) => MaybePromise<void>;
 
+/**
+ * Handles events side by side instead of one at a time: events with the same lane still run in
+ * order, at most `max` handlers run at once, the rest wait in arrival order.
+ */
+export interface EventOptions<N extends string, P> {
+  readonly lanes?: {
+    readonly of: (event: EventEnvelope<N, P>) => string;
+    readonly max: number;
+  };
+}
+
 export interface HookApi {
   /** A property, not a method, so it can be destructured: `(input, { veto }) => ...`. */
   readonly veto: (reason: string) => Veto;
@@ -244,6 +255,7 @@ export interface PluginContext<
   on<N extends keyof ListenableEvents<Own, Deps, Opt> & string>(
     name: N,
     handler: EventHandler<N, z.output<SchemaOf<ListenableEvents<Own, Deps, Opt>[N], 'schema'>>>,
+    options?: EventOptions<N, z.output<SchemaOf<ListenableEvents<Own, Deps, Opt>[N], 'schema'>>>,
   ): Disposer;
 
   emit<N extends keyof EmittableEvents<Own> & string>(

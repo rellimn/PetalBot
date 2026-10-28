@@ -3,7 +3,16 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { PluginCommandInfo, RunResult } from '../src/model.ts';
-import { commandEvents, panel, robin, say, start, world, type Harness } from './helpers.ts';
+import {
+  commandEvents,
+  message,
+  panel,
+  robin,
+  say,
+  start,
+  world,
+  type Harness,
+} from './helpers.ts';
 
 const POINTS: PluginCommandInfo = {
   label: 'Points',
@@ -270,6 +279,56 @@ describe('plugin commands', () => {
     await panel(harness, 'commands.setEnabled', { command: 'currency:points', enabled: false });
     await say(harness, '!points');
     expect(run).not.toHaveBeenCalled();
+    await harness.stop();
+  });
+});
+
+describe('running side by side', () => {
+  it("a slow plugin command doesn't hold up another command", async () => {
+    const w = world();
+    const harness = await start(w);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    providePoints(harness, async () => {
+      await gate;
+      return { outcome: 'done', reply: 'balance', values: { points: 3 } };
+    });
+    await panel(harness, 'commands.create', {
+      name: 'ping',
+      response: { kind: 'text', template: 'Pong!' },
+    });
+    await harness.idle();
+    harness.emit('chat.message', message('!points'));
+    harness.emit('chat.message', message('!ping', { user: { id: 'u2' } }));
+    await vi.waitFor(() => {
+      expect(w.replies.map((reply) => reply.text)).toEqual(['Pong!']);
+    });
+    release();
+    await harness.idle();
+    expect(w.replies.map((reply) => reply.text)).toEqual(['Pong!', 'You have 3 points.']);
+    await harness.stop();
+  });
+
+  it('two uses of one command never overlap', async () => {
+    const w = world();
+    const harness = await start(w);
+    let running = 0;
+    let most = 0;
+    providePoints(harness, async () => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running -= 1;
+      return { outcome: 'done', reply: 'balance', values: { points: 1 } };
+    });
+    await harness.idle();
+    harness.emit('chat.message', message('!points'));
+    harness.emit('chat.message', message('!points', { user: { id: 'u2' } }));
+    await harness.idle();
+    expect(w.replies).toHaveLength(2);
+    expect(most).toBe(1);
     await harness.stop();
   });
 });

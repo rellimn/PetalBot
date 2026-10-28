@@ -55,6 +55,8 @@ import { DEFAULT_USAGE, argFields, renderTypes, variableIdsOf } from './template
 import { tokenize } from './tokenize.ts';
 
 const MAX_COMMANDS = 200;
+/** How many commands run at once. */
+const MAX_PARALLEL = 8;
 const ROLES: readonly Role[] = ['everyone', 'subscriber', 'vip', 'mod', 'broadcaster'];
 
 const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -753,13 +755,23 @@ export default definePlugin(commandsContract, {
       if (result.outcome === 'done') ctx.emit('commands.command', event);
     };
 
-    ctx.on('chat.message', async (event) => {
-      try {
-        await handle(event.payload);
-      } catch (error) {
-        ctx.log.warn('A command failed', { error });
-      }
-    });
+    // Commands run side by side; uses of one command stay in order, so its limits stay exact.
+    ctx.on(
+      'chat.message',
+      async (event) => {
+        try {
+          await handle(event.payload);
+        } catch (error) {
+          ctx.log.warn('A command failed', { error });
+        }
+      },
+      {
+        lanes: {
+          of: (event) => matchMessage(cleaned(event.payload.text), index)?.key ?? '',
+          max: MAX_PARALLEL,
+        },
+      },
+    );
 
     await reportUses();
 

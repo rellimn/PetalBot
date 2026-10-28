@@ -15,7 +15,7 @@ import {
 import type { DisposerScope } from './disposer-scope.ts';
 import { isJsonSafe } from './json-safe.ts';
 import { KeyedLock } from './keyed-lock.ts';
-import type { EventBus, RawEventHandler } from './event-bus.ts';
+import type { EventBus, RawEventHandler, SubscribeOptions } from './event-bus.ts';
 import type { HookRunner, RawHookHandler } from './hook-runner.ts';
 import { errorMessage, ownerOf, splitName } from './names.ts';
 import type { Permissions } from './permissions.ts';
@@ -91,7 +91,7 @@ export interface RuntimeContext {
       item: { readonly modsMayUse: boolean; readonly permission: string },
     ): boolean;
   };
-  on(name: string, handler: RawEventHandler): () => void;
+  on(name: string, handler: RawEventHandler, options?: SubscribeOptions): () => void;
   emit(name: string, payload: unknown): void;
   hook(name: string, handler: RawHookHandler, options?: HookOptions): () => void;
   runHook(name: string, input: unknown): Promise<unknown>;
@@ -295,10 +295,10 @@ export function createPluginContext(options: CreateContextOptions): RuntimeConte
       }
       return services.db;
     },
-    on(name, handler) {
+    on(name, handler, options) {
       assertLive();
       assertOwner(name, true, true, 'subscribe to');
-      return track(services.bus.subscribe(pluginId, name, handler));
+      return track(services.bus.subscribe(pluginId, name, handler, options));
     },
     emit(name, payload) {
       assertLive();
