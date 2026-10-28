@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CoreVariableInfo, TriggerFields } from '@petalbot/sdk';
 import {
   Badge,
@@ -12,6 +12,7 @@ import {
   Select,
   Switch,
   TemplateField,
+  unknownValues,
 } from '@petalbot/ui-sdk';
 import { usageLine } from '../args.ts';
 import { api } from '../client.ts';
@@ -63,6 +64,7 @@ export function OwnCommandEditor({
   variables,
   types,
   onDeleted,
+  onDirty,
 }: {
   readonly view: CommandView;
   readonly command: OwnCommand;
@@ -72,6 +74,8 @@ export function OwnCommandEditor({
   readonly variables: readonly CoreVariableInfo[];
   readonly types: readonly ArgumentType[];
   readonly onDeleted: () => void;
+  /** Told whenever the editor starts or stops holding unsaved changes. */
+  readonly onDirty?: (dirty: boolean) => void;
 }) {
   const [draft, setDraft] = useState<OwnCommand>(command);
   const [aliases, setAliases] = useState(command.aliases.map((a) => `!${a}`).join(', '));
@@ -101,6 +105,16 @@ export function OwnCommandEditor({
     usage: { kind: 'text' },
   });
   const used = flows ?? [];
+  const dirty =
+    JSON.stringify(draft) !== JSON.stringify(command) ||
+    namesOf(aliases).join(',') !== command.aliases.join(',');
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [dirty, onDirty]);
+  // A template using a value that doesn't exist would send broken text: no saving until fixed.
+  const broken =
+    (draft.response.kind === 'text' && unknownValues(draft.response.template, groups).length > 0) ||
+    unknownValues(draft.usage ?? '', usageGroups).length > 0;
 
   const save = () => {
     setConfirming(undefined);
@@ -200,6 +214,7 @@ export function OwnCommandEditor({
                 groups={usageGroups}
                 samples={usagePreview.samples}
                 types={usagePreview.types}
+                strict
               />
             </Field>
           ) : (
@@ -256,6 +271,7 @@ export function OwnCommandEditor({
                   samples={preview.samples}
                   types={preview.types}
                   rows={3}
+                  strict
                 />
               </Field>
             ) : (
@@ -278,7 +294,7 @@ export function OwnCommandEditor({
 
       {canEdit ? (
         <div className={styles.actions}>
-          <Button variant="primary" loading={update.isPending} onClick={trySave}>
+          <Button variant="primary" loading={update.isPending} disabled={broken} onClick={trySave}>
             Save
           </Button>
         </div>

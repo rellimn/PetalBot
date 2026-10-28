@@ -2,8 +2,8 @@
  * What viewers are told when a word doesn't fit an argument, per argument type: one line per
  * message, opened one at a time to edit.
  */
-import { useState } from 'react';
-import { Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Search, X } from 'lucide-react';
 import type { ValueGroup } from '@petalbot/ui-sdk';
 import {
   Badge,
@@ -11,9 +11,11 @@ import {
   ConfirmDialog,
   EmptyState,
   Field,
+  IconButton,
   Input,
   Spinner,
   TemplateField,
+  unknownValues,
 } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import styles from '../panel.module.css';
@@ -41,6 +43,26 @@ const SAMPLES: Readonly<Record<string, string>> = {
 
 const changed = (message: Message) => message.current !== message.template;
 
+/** The values a message may use, for the picker and the unknown-value check. */
+const groupsOf = (message: Message): ValueGroup[] => [
+  {
+    label: 'Values',
+    nodes: message.values.map((value) => ({
+      expr: value,
+      key: value,
+      type: { kind: 'text' },
+      optional: false,
+      children: [],
+    })),
+  },
+];
+
+const broken = (message: Message, text: string) =>
+  unknownValues(text, groupsOf(message)).length > 0;
+
+/** Identifies a message's line, to put the focus back on it. */
+const lineId = (at: Opened) => `${at.type}/${at.key}`;
+
 /** The type's texts that differ from their defaults: what `setProblemTexts` stores. */
 const overridesOf = (group: Group): Record<string, string> =>
   Object.fromEntries(
@@ -61,11 +83,29 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
   const [opened, setOpened] = useState<Opened | undefined>(undefined);
   const [draft, setDraft] = useState('');
   const [switching, setSwitching] = useState<Opened | undefined>(undefined);
+  const root = useRef<HTMLDivElement>(null);
+  // The line that gets the focus after the next render (its editor just closed).
+  const focusAfter = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const line = focusAfter.current;
+    if (line === undefined) return;
+    focusAfter.current = undefined;
+    root.current?.querySelector<HTMLElement>(`[data-line="${line}"]`)?.focus();
+  });
+  const close = () => {
+    if (opened !== undefined) focusAfter.current = lineId(opened);
+    setOpened(undefined);
+  };
+  const closeOnSuccess = (result: { readonly ok: boolean }) => {
+    if (result.ok) close();
+  };
   const save = api.commands.setProblemTexts.useMutation({
     success: 'Saved',
-    onSuccess: (result) => {
-      if (result.ok) setOpened(undefined);
-    },
+    onSuccess: closeOnSuccess,
+  });
+  const reset = api.commands.setProblemTexts.useMutation({
+    success: 'Reset to default',
+    onSuccess: closeOnSuccess,
   });
 
   if (query.data === undefined) return <Spinner label="Loading argument messages" />;
@@ -84,14 +124,11 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
     if (dirty) setSwitching(at);
     else open(at);
   };
-  const store = (group: Group, key: string, text: string | undefined) => {
+  const textsWith = (group: Group, key: string, text: string | undefined) => {
     const others = Object.fromEntries(
       Object.entries(overridesOf(group)).filter(([other]) => other !== key),
     );
-    save.mutate({
-      type: group.type,
-      texts: text === undefined ? others : { ...others, [key]: text },
-    });
+    return { type: group.type, texts: text === undefined ? others : { ...others, [key]: text } };
   };
 
   const needle = filter.trim().toLowerCase();
@@ -105,18 +142,40 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
     .filter(({ entries }) => entries.length > 0);
 
   return (
-    <div className={styles.detail}>
+    <div className={styles.detail} ref={root}>
+      <div>
+        <h2 className={styles.paneTitle}>Argument messages</h2>
+        <p className={styles.muted}>
+          What a viewer is told when a word doesn't fit a command's argument. Each command's usage
+          reply shows it as {'{problem}'}.
+        </p>
+      </div>
       <div className={styles.messageFilter}>
-        <Search size={16} aria-hidden />
+        <Search size={16} aria-hidden className={styles.messageFilterIcon} />
         <Input
-          type="search"
           aria-label="Filter messages"
           placeholder="Filter messages"
+          className={styles.messageFilterInput}
           value={filter}
           onChange={(event) => {
             setFilter(event.target.value);
           }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setFilter('');
+          }}
         />
+        {filter === '' ? null : (
+          <IconButton
+            label="Clear filter"
+            icon={X}
+            size="sm"
+            variant="ghost"
+            className={styles.messageFilterClear}
+            onClick={() => {
+              setFilter('');
+            }}
+          />
+        )}
       </div>
       {shown.length === 0 ? <EmptyState title="No messages match the filter" /> : null}
       {shown.map(({ group, entries }) => (
@@ -130,8 +189,15 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
               const line = (
                 <>
                   <span className={styles.messageLabel}>{message.label}</span>
-                  <code className={styles.messageText}>{message.current}</code>
-                  {changed(message) ? <Badge tone="accent">Changed</Badge> : null}
+                  <code className={styles.messageText} title={message.current}>
+                    {message.current}
+                  </code>
+                  <span className={styles.messageBadges}>
+                    {broken(message, message.current) ? (
+                      <Badge tone="warning">Unknown value</Badge>
+                    ) : null}
+                    {changed(message) ? <Badge tone="accent">Changed</Badge> : null}
+                  </span>
                 </>
               );
               if (!isOpen) {
@@ -141,6 +207,7 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
                       <button
                         type="button"
                         className={styles.messageRow}
+                        data-line={lineId({ type: group.type, key })}
                         aria-expanded={false}
                         onClick={() => {
                           request({ type: group.type, key });
@@ -160,15 +227,13 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
                     message={message}
                     draft={draft}
                     onDraft={setDraft}
-                    saving={save.isPending}
+                    saving={save.isPending || reset.isPending}
                     onSave={() => {
-                      store(group, key, draft);
+                      save.mutate(textsWith(group, key, draft));
                     }}
-                    onCancel={() => {
-                      setOpened(undefined);
-                    }}
+                    onCancel={close}
                     onReset={() => {
-                      store(group, key, undefined);
+                      reset.mutate(textsWith(group, key, undefined));
                     }}
                   />
                 </li>
@@ -212,28 +277,40 @@ function MessageEditor({
   readonly onCancel: () => void;
   readonly onReset: () => void;
 }) {
-  const groups: ValueGroup[] = [
-    {
-      label: 'Values',
-      nodes: message.values.map((value) => ({
-        expr: value,
-        key: value,
-        type: { kind: 'text' },
-        optional: false,
-        children: [],
-      })),
-    },
-  ];
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector('textarea')?.focus();
+  }, []);
   const samples = Object.fromEntries(
     message.values.map((value) => [value, SAMPLES[value] ?? value]),
   );
   return (
-    <div className={styles.form}>
+    <div
+      ref={box}
+      className={styles.form}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onCancel();
+      }}
+    >
       <Field label={message.label}>
-        <TemplateField value={draft} onChange={onDraft} groups={groups} samples={samples} />
+        <TemplateField
+          value={draft}
+          onChange={onDraft}
+          groups={groupsOf(message)}
+          samples={samples}
+          rows={1}
+          strict
+        />
       </Field>
+      <p className={styles.muted}>Default: {message.template}</p>
       <div className={styles.inline}>
-        <Button variant="primary" size="sm" loading={saving} onClick={onSave}>
+        <Button
+          variant="primary"
+          size="sm"
+          loading={saving}
+          disabled={broken(message, draft)}
+          onClick={onSave}
+        >
           Save
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>

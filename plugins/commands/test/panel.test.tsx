@@ -431,6 +431,12 @@ const PROBLEMS = [
         values: ['word', 'min'],
         current: '"{word}" is less than {min}.',
       },
+      tooLarge: {
+        label: 'Too large',
+        template: '"{word}" is more than {max}.',
+        values: ['word', 'max'],
+        current: '"{word}" is over {maximum}.',
+      },
     },
   },
   {
@@ -485,7 +491,11 @@ describe('Argument messages', () => {
     });
     expect(lastInput(server.calls('commands.setProblemTexts'))).toEqual({
       type: 'number',
-      texts: { notANumber: 'Numbers only!', tooSmall: 'At least {min}!' },
+      texts: {
+        notANumber: 'Numbers only!',
+        tooLarge: '"{word}" is over {maximum}.',
+        tooSmall: 'At least {min}!',
+      },
     });
     act(() => {
       server.answer('commands.setProblemTexts', { ok: true });
@@ -517,7 +527,7 @@ describe('Argument messages', () => {
 
   it('filters argument messages', async () => {
     await openMessages();
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Filter messages' }), 'small');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter messages' }), 'small');
     expect(message('Too small')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Not a number/ })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'General' })).toBeNull();
@@ -532,7 +542,7 @@ describe('Argument messages', () => {
     });
     expect(lastInput(server.calls('commands.setProblemTexts'))).toEqual({
       type: 'number',
-      texts: {},
+      texts: { tooLarge: '"{word}" is over {maximum}.' },
     });
   });
 
@@ -547,5 +557,71 @@ describe('Argument messages', () => {
     await openMessages();
     await select('!discord');
     expect(screen.queryByRole('heading', { name: 'Number' })).toBeNull();
+  });
+});
+
+describe('Commands page fixes', () => {
+  it('blocks saving a reply with an unknown value', async () => {
+    await open();
+    await select('!discord');
+    const reply = screen.getByRole('textbox', { name: 'Reply text' });
+    await userEvent.clear(reply);
+    await userEvent.type(reply, 'Hi {{nope}');
+    expect(screen.getByRole('alert').textContent).toMatch(/^Unknown value \{nope\}\./);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+  });
+
+  it('asks before leaving an unsaved command', async () => {
+    await open();
+    await select('!discord');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reply text' }), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Argument messages' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Discard changes?')).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
+      'Join {vars.deaths}!',
+    );
+    await select('!so');
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard' }),
+    );
+    expect(await screen.findByRole('heading', { name: '!so' })).toBeTruthy();
+  });
+
+  it('argument messages explain themselves', async () => {
+    await openMessages();
+    expect(screen.getByRole('heading', { name: 'Argument messages', level: 2 })).toBeTruthy();
+    expect(
+      screen.getByText("What a viewer is told when a word doesn't fit a command's argument.", {
+        exact: false,
+      }),
+    ).toBeTruthy();
+    expect(within(message('Not a number')).getByText('Numbers only!').getAttribute('title')).toBe(
+      'Numbers only!',
+    );
+  });
+
+  it('marks a stored message with an unknown value and blocks saving one', async () => {
+    await openMessages();
+    expect(within(message('Too large')).getByText('Unknown value')).toBeTruthy();
+    await userEvent.click(message('Too small'));
+    const box = await screen.findByRole('textbox', { name: 'Too small' });
+    expect(screen.getByText('Default: "{word}" is less than {min}.')).toBeTruthy();
+    await userEvent.type(box, ' {{minimum}');
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Unknown value {minimum}. Values: word, min.',
+    );
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+  });
+
+  it('moves focus into an opened message and back to its line', async () => {
+    await openMessages();
+    await userEvent.click(message('Too small'));
+    const box = await screen.findByRole('textbox', { name: 'Too small' });
+    expect(document.activeElement).toBe(box);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Too small' })).toBeNull();
+    expect(document.activeElement).toBe(message('Too small'));
   });
 });

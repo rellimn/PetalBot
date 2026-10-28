@@ -149,11 +149,47 @@
   white-space: nowrap;
 }
 
+.paneTitle {
+  margin: 0 0 var(--pb-space-1);
+  font-size: var(--pb-font-size-lg);
+  font-weight: var(--pb-font-weight-bold);
+}
+
 .messageFilter {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--pb-space-2);
+}
+
+.messageFilterIcon {
+  position: absolute;
+  left: var(--pb-space-2);
   color: var(--pb-text-muted);
+  pointer-events: none;
+}
+
+.messageFilterInput {
+  padding-left: calc(var(--pb-space-2) * 2 + 16px);
+}
+
+.messageFilter:has(.messageFilterClear) .messageFilterInput {
+  padding-right: var(--pb-control-height);
+}
+
+.messageFilterClear {
+  position: absolute;
+  right: var(--pb-space-1);
+}
+
+.messageBadges {
+  display: inline-flex;
+  gap: var(--pb-space-1);
+}
+
+/* A pressed toggle in the header: selected, not a second primary action. */
+.pressed {
+  background: var(--pb-surface-3);
+  box-shadow: inset 0 0 0 1px var(--pb-accent);
 }
 
 .messageGroup {
@@ -164,9 +200,8 @@
 
 .messageHeading {
   margin: 0;
-  font-size: var(--pb-font-size-sm);
-  font-weight: 600;
-  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size);
+  font-weight: var(--pb-font-weight-bold);
 }
 
 .messages {

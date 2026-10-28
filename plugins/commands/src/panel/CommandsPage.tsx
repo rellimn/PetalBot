@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import {
   Button,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   Field,
@@ -117,6 +118,13 @@ export function CommandsPage() {
   const [selected, setSelected] = useState<string | undefined>(undefined);
   const [creating, setCreating] = useState(false);
   const [messages, setMessages] = useState(false);
+  // The open editor's unsaved changes: leaving it asks first.
+  const [dirty, setDirty] = useState(false);
+  const [leaving, setLeaving] = useState<(() => void) | undefined>(undefined);
+  const leave = (go: () => void) => {
+    if (dirty) setLeaving(() => go);
+    else go();
+  };
   const canEdit = usePermission('commands.editCommands');
 
   if (list.data === undefined) {
@@ -147,6 +155,7 @@ export function CommandsPage() {
         onDeleted={() => {
           setSelected(undefined);
         }}
+        onDirty={setDirty}
       />
     );
   } else if (current.plugin !== null) {
@@ -157,6 +166,7 @@ export function CommandsPage() {
         info={current.plugin}
         canEdit={canEdit}
         flowUses={flowUses}
+        onDirty={setDirty}
         variables={variables.data ?? []}
         types={pluginTypes}
       />
@@ -167,10 +177,12 @@ export function CommandsPage() {
     <div className={styles.page}>
       <div className={styles.header}>
         <Button
-          variant={messages ? 'primary' : 'secondary'}
           aria-pressed={messages}
+          className={messages ? styles.pressed : undefined}
           onClick={() => {
-            setMessages(!messages);
+            leave(() => {
+              setMessages(!messages);
+            });
           }}
         >
           Argument messages
@@ -196,12 +208,30 @@ export function CommandsPage() {
           groups={groupsOf(views)}
           selected={messages ? undefined : current?.key}
           onSelect={(key) => {
-            setMessages(false);
-            setSelected(key);
+            leave(() => {
+              setMessages(false);
+              setSelected(key);
+            });
           }}
         />
         {messages ? <ArgumentMessages canEdit={canEdit} /> : detail}
       </div>
+      <ConfirmDialog
+        open={leaving !== undefined}
+        title="Discard changes?"
+        message="The command you were editing isn't saved."
+        confirmLabel="Discard"
+        tone="danger"
+        onConfirm={() => {
+          const go = leaving;
+          setLeaving(undefined);
+          setDirty(false);
+          go?.();
+        }}
+        onCancel={() => {
+          setLeaving(undefined);
+        }}
+      />
       {creating ? (
         <NewCommandDialog
           onCreated={(id) => {

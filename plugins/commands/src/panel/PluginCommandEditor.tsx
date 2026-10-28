@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CoreVariableInfo } from '@petalbot/sdk';
 import {
   Banner,
@@ -10,6 +10,7 @@ import {
   Select,
   Switch,
   TemplateField,
+  unknownValues,
 } from '@petalbot/ui-sdk';
 import { usageLine } from '../args.ts';
 import { api } from '../client.ts';
@@ -47,6 +48,7 @@ export function PluginCommandEditor({
   flowUses,
   variables,
   types,
+  onDirty,
 }: {
   readonly view: CommandView;
   readonly info: PluginCommandInfo;
@@ -54,6 +56,8 @@ export function PluginCommandEditor({
   readonly flowUses: ReadonlyMap<string, readonly FlowUse[]> | undefined;
   readonly variables: readonly CoreVariableInfo[];
   readonly types: readonly ArgumentType[];
+  /** Told whenever the editor starts or stops holding unsaved changes. */
+  readonly onDirty?: (dirty: boolean) => void;
 }) {
   const stored: Draft = omit(view.overrides ?? { entries: {} }, 'info');
   const [draft, setDraft] = useState<Draft>(stored);
@@ -66,6 +70,27 @@ export function PluginCommandEditor({
   });
 
   const placeholder = (type: string) => types.find((t) => t.id === type)?.placeholder;
+  const dirty =
+    JSON.stringify(draft) !== JSON.stringify(stored) ||
+    name !== view.name ||
+    namesOf(aliases).join(',') !== view.aliases.join(',');
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [dirty, onDirty]);
+  // Every changed text of every subcommand, checked against the values it gets.
+  const broken = info.entries.some((candidate) => {
+    const changes = draft.entries[entryKey(candidate.sub)];
+    const fields = argFields(candidate.args, () => undefined);
+    const replyBroken = Object.entries(changes?.replies ?? {}).some(([key, text]) => {
+      const values = candidate.replies[key]?.values ?? [];
+      const extra = Object.fromEntries(values.map((value) => [value, { kind: 'text' as const }]));
+      return unknownValues(text, valueGroups(name, fields, variables, extra)).length > 0;
+    });
+    const usageBroken =
+      unknownValues(changes?.usage ?? '', valueGroups(name, {}, variables, USAGE_VALUES)).length >
+      0;
+    return replyBroken || usageBroken;
+  });
   const entry = info.entries.find((candidate) => candidate.sub === selected) ?? info.entries[0];
   const plugin = view.pluginId ?? 'commands';
 
@@ -130,6 +155,7 @@ export function PluginCommandEditor({
               groups={valueGroups(name, fields, variables, extra)}
               samples={preview.samples}
               types={preview.types}
+              strict
             />
           ) : (
             <Input disabled value={value} />
@@ -175,6 +201,7 @@ export function PluginCommandEditor({
                   groups={valueGroups(name, {}, variables, USAGE_VALUES)}
                   samples={usagePreview.samples}
                   types={usagePreview.types}
+                  strict
                 />
               </Field>
             ) : (
@@ -304,6 +331,7 @@ export function PluginCommandEditor({
           <Button
             variant="primary"
             loading={update.isPending}
+            disabled={broken}
             onClick={() => {
               update.mutate({ key: view.key, overrides: overridesOf(draft) });
             }}
