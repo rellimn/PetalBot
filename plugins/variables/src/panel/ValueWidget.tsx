@@ -19,7 +19,11 @@ export const NOT_ALLOWED = "The owner hasn't allowed mods to change this";
 export function useMayPress(modsMayUse: boolean | undefined): boolean {
   const user = useUser();
   const permissions = api.core.permissions.useQuery();
-  return user.role === 'owner' || permissions.data?.modsMayEdit === true || modsMayUse === true;
+  return (
+    user.role === 'owner' ||
+    permissions.data?.mods['core.editFlows'] === true ||
+    modsMayUse === true
+  );
 }
 
 function shown(value: CoreVariableValue | undefined) {

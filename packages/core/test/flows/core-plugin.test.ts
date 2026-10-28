@@ -83,19 +83,23 @@ const call = (server: TestServer, name: string, input: unknown, user: PanelUser 
   server.services.kernel.callFromClient(name, input, panel(user));
 
 describe('core plugin', () => {
-  it('lets the owner and allowed mods change a variable', async () => {
+  it('lets the owner and allowed mods change a variable (Edit variables implies use)', async () => {
     const server = await setup();
     const add = (user: PanelUser) =>
       call(server, 'core.addToVariable', { variable: COUNT_ID, amount: 1 }, user);
     await expect(add(ownerUser)).resolves.toEqual({ ok: true, value: 1 });
-    await expect(add(modUser)).resolves.toEqual({ ok: true, value: 2 });
     server.services.flows.variables.setModsMayUse(COUNT_ID, false);
+    await expect(add(modUser)).resolves.toEqual({ ok: true, value: 2 });
+    server.services.kernel.permissions.setMods('core.editVariables', false);
     await expect(add(modUser)).resolves.toMatchObject({
       ok: false,
       reason: 'forbidden',
       error: { code: 'not-allowed' },
     });
-    server.services.flows.settings.setFlowsModsMayEdit(true);
+    // Edit flows doesn't cover variables.
+    server.services.kernel.permissions.setMods('core.editFlows', true);
+    await expect(add(modUser)).resolves.toMatchObject({ ok: false });
+    server.services.flows.variables.setModsMayUse(COUNT_ID, true);
     await expect(add(modUser)).resolves.toEqual({ ok: true, value: 3 });
     await expect(
       call(server, 'core.setVariable', { variable: COUNT_ID, value: 10 }),
@@ -136,6 +140,11 @@ describe('core plugin', () => {
     expect(result.ok).toBe(true);
     await server.services.flows.engine.idle();
     expect(server.services.flows.runs.get(result.runId)?.actor).toBe('robin');
+    // Edit flows implies running any flow.
+    await expect(call(server, 'core.runFlow', { flow: FLOW_ID }, modUser)).resolves.toMatchObject({
+      ok: true,
+    });
+    server.services.kernel.permissions.setMods('core.editFlows', false);
     await expect(call(server, 'core.runFlow', { flow: FLOW_ID }, modUser)).resolves.toMatchObject({
       ok: false,
       error: { code: 'not-allowed' },
@@ -192,7 +201,22 @@ describe('core plugin', () => {
       { id: FLOW_ID, name: 'Socials', enabled: false, modsMayUse: false },
     ]);
     await expect(call(server, 'core.permissions', undefined)).resolves.toEqual({
-      modsMayEdit: false,
+      mods: { 'core.editFlows': true, 'core.editVariables': true, 'core.editThemes': true },
+    });
+    await server.close();
+  });
+
+  it('announces permission changes', async () => {
+    const server = await setup();
+    const events: EventEnvelope[] = [];
+    server.services.kernel.tap((event) => {
+      if (event.name === 'core.permissionsChanged') events.push(event);
+    });
+    server.services.kernel.permissions.setMods('core.editFlows', false);
+    await server.services.kernel.idle();
+    expect(events).toHaveLength(1);
+    await expect(call(server, 'core.permissions', undefined, modUser)).resolves.toMatchObject({
+      mods: { 'core.editFlows': false },
     });
     await server.close();
   });
@@ -298,7 +322,7 @@ describe('core plugin', () => {
           id: 'b0001',
           name: 'Switch stream theme',
           type: 'step',
-          call: { plugin: 'core', member: 'switchTheme', major: 1 },
+          call: { plugin: 'core', member: 'switchTheme', major: 2 },
           settings: { theme: { kind: 'fixed', value: theme.id } },
           onFailure: { mode: 'stop' },
         },

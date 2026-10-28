@@ -79,7 +79,24 @@ const VariableRef = z.object({ variable: z.string() });
  */
 export const coreContract = defineContract({
   id: 'core',
-  version: '1.4.0',
+  version: '2.0.0',
+  permissions: {
+    editFlows: {
+      label: 'Edit flows',
+      description: 'Create, change, delete and import flows; switch them on and off; run any flow.',
+      group: 'Flows and variables',
+    },
+    editVariables: {
+      label: 'Edit variables',
+      description: 'Create, change and delete variables; set any variable.',
+      group: 'Flows and variables',
+    },
+    editThemes: {
+      label: 'Edit themes',
+      description: 'Create, change, delete and switch stream themes.',
+      group: 'Stream themes',
+    },
+  },
   events: {
     /** A global variable's value changed (per-viewer values are not announced). */
     variableChanged: {
@@ -91,8 +108,10 @@ export const coreContract = defineContract({
       }),
       expose: ['panel', 'overlay'],
     },
-    /** Flows, variables, permissions or overlay instances changed: refetch the lists. */
+    /** Flows, variables, themes or overlay instances changed: refetch the lists. */
     listsChanged: { schema: z.object({}), expose: ['panel'] },
+    /** An owner changed what mods may do: refetch `core.permissions`. */
+    permissionsChanged: { schema: z.object({}), expose: ['panel'] },
   },
   rpc: {
     variables: { kind: 'query', output: z.array(CoreVariableInfo), expose: { panel: 'mod' } },
@@ -104,9 +123,10 @@ export const coreContract = defineContract({
       output: z.object({ timeZone: z.string() }),
       expose: { panel: 'mod' },
     },
+    /** What mods may do: every permission running plugins declare, by qualified name. */
     permissions: {
       kind: 'query',
-      output: z.object({ modsMayEdit: z.boolean() }),
+      output: z.object({ mods: z.record(z.string(), z.boolean()) }),
       expose: { panel: 'mod' },
     },
     /** Values of global variables by id, with their names; unknown and per-viewer ids are left out. */

@@ -374,7 +374,7 @@ export default definePlugin(commandsContract, {
       find: findCommand,
       nameOf,
       mayChange: async (badges) =>
-        badges.broadcaster || (await ctx.call('core.permissions')).modsMayEdit,
+        badges.broadcaster || (await ctx.call('core.permissions')).mods['core.editFlows'] === true,
     });
 
     // Created after the built-in, which only reads it when it runs.
@@ -707,7 +707,7 @@ export default definePlugin(commandsContract, {
       if (meta.caller === 'core') return true;
       if (meta.caller !== 'client' || meta.client?.kind !== 'panel') return false;
       if (meta.client.user.role === 'owner') return true;
-      return (await ctx.call('core.permissions')).modsMayEdit;
+      return (await ctx.call('core.permissions')).mods['core.editFlows'] === true;
     };
     const refused = () => fail(notAllowed, {}, "The owner hasn't allowed mods to change commands");
     const tooMany = () =>

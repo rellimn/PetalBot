@@ -55,7 +55,7 @@ const start = () =>
             { id: 'f1', name: 'Socials', enabled: true, modsMayUse: false },
             { id: 'f2', name: 'Raffle', enabled: false, modsMayUse: true },
           ],
-          permissions: () => ({ modsMayEdit: false }),
+          permissions: () => ({ mods: { 'core.editFlows': false } }),
         },
       },
     },

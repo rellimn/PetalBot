@@ -1,5 +1,6 @@
 import { localTimeZone } from '@petalbot/flows';
 import type { Sqlite } from '../storage/database.ts';
+import type { PermissionStore } from '../storage/permission-store.ts';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS petalbot_core_settings (
@@ -8,7 +9,8 @@ CREATE TABLE IF NOT EXISTS petalbot_core_settings (
 );
 `;
 
-const MODS_MAY_EDIT = 'flows.modsMayEdit';
+/** Replaced by permissions; read once by {@link migrateModsMayEdit}. */
+const LEGACY_MODS_MAY_EDIT = 'flows.modsMayEdit';
 const ACTIVE_THEME = 'themes.active';
 const TIME_ZONE = 'instance.timeZone';
 
@@ -29,6 +31,7 @@ export function isTimeZone(zone: string): boolean {
 export class CoreSettings {
   readonly #read;
   readonly #write;
+  readonly #remove;
 
   constructor(sqlite: Sqlite) {
     sqlite.exec(SCHEMA);
@@ -39,15 +42,14 @@ export class CoreSettings {
       'INSERT INTO petalbot_core_settings (key, value) VALUES (?, ?) ' +
         'ON CONFLICT (key) DO UPDATE SET value = excluded.value',
     );
+    this.#remove = sqlite.prepare<[string]>('DELETE FROM petalbot_core_settings WHERE key = ?');
   }
 
-  /** Whether mods may edit flows and variables, or only view them (default). */
-  flowsModsMayEdit(): boolean {
-    return this.#read.get(MODS_MAY_EDIT)?.value === 'true';
-  }
-
-  setFlowsModsMayEdit(value: boolean): void {
-    this.#write.run(MODS_MAY_EDIT, String(value));
+  /** The old "Mods may edit flows" setting, if stored; forgets it. */
+  takeLegacyModsMayEdit(): boolean | undefined {
+    const stored = this.#read.get(LEGACY_MODS_MAY_EDIT)?.value;
+    this.#remove.run(LEGACY_MODS_MAY_EDIT);
+    return stored === undefined ? undefined : stored === 'true';
   }
 
   /** The active stream theme's id; undefined until the owner picks one. */
@@ -67,5 +69,17 @@ export class CoreSettings {
 
   setTimeZone(zone: string): void {
     this.#write.run(TIME_ZONE, zone);
+  }
+}
+
+/** The permissions the old "Mods may edit flows" setting covered. */
+const LEGACY_PERMISSIONS = ['core.editFlows', 'core.editVariables', 'commands.editCommands'];
+
+/** Moves a stored "Mods may edit flows" into the permissions it covered, keeping existing grants. */
+export function migrateModsMayEdit(settings: CoreSettings, permissions: PermissionStore): void {
+  const mods = settings.takeLegacyModsMayEdit();
+  if (mods === undefined) return;
+  for (const name of LEGACY_PERMISSIONS) {
+    if (permissions.get(name) === undefined) permissions.set(name, mods);
   }
 }

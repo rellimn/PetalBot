@@ -3,7 +3,7 @@ import type { OpenAPIHono } from '@hono/zod-openapi';
 import type { AnyPluginDefinition, Logger } from '@petalbot/sdk';
 import { createCorePlugin } from '../flows/core-plugin.ts';
 import { PluginUses } from '../flows/plugin-uses.ts';
-import { CoreSettings } from '../flows/core-settings.ts';
+import { CoreSettings, migrateModsMayEdit } from '../flows/core-settings.ts';
 import { FlowEngine } from '../flows/engine.ts';
 import { FlowStore } from '../flows/flow-store.ts';
 import { RunStore } from '../flows/run-store.ts';
@@ -78,9 +78,10 @@ export function createServices(options: ServicesOptions): Services {
   const { config, logger } = options;
   const clock = options.now ? { now: options.now } : {};
   const sqlite = openDatabase(config.database);
+  const storage = createStorage(sqlite, config.secretKey);
   const kernel = new Kernel({
     logger,
-    storage: createStorage(sqlite, config.secretKey),
+    storage,
     publicUrl: config.publicUrl,
   });
   const manager = new PluginManager({
@@ -107,6 +108,7 @@ export function createServices(options: ServicesOptions): Services {
   const variables = new VariableStore(sqlite, logger);
   const runs = new RunStore(sqlite, clock);
   const settings = new CoreSettings(sqlite);
+  migrateModsMayEdit(settings, storage.permissions);
   const flows: FlowServices = {
     engine: new FlowEngine({
       kernel,
@@ -133,6 +135,7 @@ export function createServices(options: ServicesOptions): Services {
       settings: flows.settings,
       overlays,
       themes,
+      permissions: kernel.permissions,
       pluginUses: flows.pluginUses,
       call: (name, input, callOptions) => kernel.callAsCore(name, input, callOptions),
     }),

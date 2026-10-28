@@ -920,6 +920,52 @@
           "builtIn",
           "values"
         ]
+      },
+      "Permission": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Qualified name, e.g. `commands.editCommands`"
+          },
+          "plugin": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "dangerous": {
+            "type": "boolean",
+            "description": "Off for mods until an owner turns it on"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The card it is shown in; null: the plugin's card"
+          },
+          "mods": {
+            "type": "boolean",
+            "description": "Granted to mods"
+          }
+        },
+        "required": [
+          "name",
+          "plugin",
+          "key",
+          "label",
+          "description",
+          "dangerous",
+          "group",
+          "mods"
+        ]
       }
     },
     "parameters": {}
@@ -3438,7 +3484,7 @@
           "flows"
         ],
         "summary": "Create a flow or subflow",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). Created switched off. Step names in templates become ids; problems are listed.",
+        "description": "Mods need the permission Edit flows. Created switched off. Step names in templates become ids; problems are listed.",
         "security": [
           {
             "session": []
@@ -3543,143 +3589,6 @@
         }
       }
     },
-    "/api/flows/settings": {
-      "get": {
-        "tags": [
-          "flows"
-        ],
-        "summary": "Flow permissions",
-        "description": "Minimum role: mod.",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The settings",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "modsMayEdit": {
-                      "type": "boolean",
-                      "description": "Mods may edit flows and variables"
-                    }
-                  },
-                  "required": [
-                    "modsMayEdit"
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Insufficient role or failed Origin check",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "flows"
-        ],
-        "summary": "Change flow permissions",
-        "description": "Minimum role: owner.",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "modsMayEdit": {
-                    "type": "boolean",
-                    "description": "Mods may edit flows and variables"
-                  }
-                },
-                "required": [
-                  "modsMayEdit"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The settings",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "modsMayEdit": {
-                      "type": "boolean",
-                      "description": "Mods may edit flows and variables"
-                    }
-                  },
-                  "required": [
-                    "modsMayEdit"
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request (code validation or auth_failed)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not logged in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Insufficient role or failed Origin check",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/flows/variables": {
       "get": {
         "tags": [
@@ -3742,7 +3651,7 @@
           "flows"
         ],
         "summary": "Create a variable",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings).",
+        "description": "Mods need the permission Edit variables.",
         "security": [
           {
             "session": []
@@ -3869,7 +3778,7 @@
           "flows"
         ],
         "summary": "Change a variable",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). A changed type or scope drops the stored values.",
+        "description": "Mods need the permission Edit variables. A changed type or scope drops the stored values.",
         "security": [
           {
             "session": []
@@ -4016,7 +3925,7 @@
           "flows"
         ],
         "summary": "Delete a variable and its values",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). Answers 409 in_use while a flow or a plugin (a command) uses it.",
+        "description": "Mods need the permission Edit variables. Answers 409 in_use while a flow or a plugin (a command) uses it.",
         "security": [
           {
             "session": []
@@ -4224,7 +4133,7 @@
           "flows"
         ],
         "summary": "Set a value",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). Per-viewer variables need the viewer.",
+        "description": "Mods need the permission Edit variables. Per-viewer variables need the viewer.",
         "security": [
           {
             "session": []
@@ -4689,7 +4598,7 @@
           "flows"
         ],
         "summary": "Import flows and variables from a file",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). Answers { missing } while references don't resolve; post again with bindings (reference key -> replacement). Imported flows are switched off; taken ids are replaced.",
+        "description": "Mods need the permission Edit flows. Answers { missing } while references don't resolve; post again with bindings (reference key -> replacement). Imported flows are switched off; taken ids are replaced.",
         "security": [
           {
             "session": []
@@ -5077,7 +4986,7 @@
           "flows"
         ],
         "summary": "Save a flow",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). Runs in progress keep the version they started with. A switched-on flow saved with errors is switched off.",
+        "description": "Mods need the permission Edit flows. Runs in progress keep the version they started with. A switched-on flow saved with errors is switched off.",
         "security": [
           {
             "session": []
@@ -5207,7 +5116,7 @@
           "flows"
         ],
         "summary": "Delete a flow and its runs",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). A subflow that flows call answers 409 in_use.",
+        "description": "Mods need the permission Edit flows. A subflow that flows call answers 409 in_use.",
         "security": [
           {
             "session": []
@@ -5384,7 +5293,7 @@
           "flows"
         ],
         "summary": "Switch a flow on or off",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). Switching on answers 409 invalid_flow while the flow has errors or no longer fits the plugins.",
+        "description": "Mods need the permission Edit flows. Switching on answers 409 invalid_flow while the flow has errors or no longer fits the plugins.",
         "security": [
           {
             "session": []
@@ -5546,7 +5455,7 @@
           "flows"
         ],
         "summary": "Run a manual flow",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). Only flows started \"Manually\"; the panel user is the actor.",
+        "description": "Mods need the permission Edit flows. Only flows started \"Manually\"; the panel user is the actor.",
         "security": [
           {
             "session": []
@@ -5632,7 +5541,7 @@
           "flows"
         ],
         "summary": "Test run a flow, a draft of it, or a subflow",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). Runs for real (messages are sent); the run is marked test. With `flow` the draft is tested (checked like a save, never stored); otherwise the stored version. `entry` picks the trigger (from 1). Filter values are fixed by the trigger; \"Only when\" doesn't stop a test. A subflow's values are its inputs.",
+        "description": "Mods need the permission Edit flows. Runs for real (messages are sent); the run is marked test. With `flow` the draft is tested (checked like a save, never stored); otherwise the stored version. `entry` picks the trigger (from 1). Filter values are fixed by the trigger; \"Only when\" doesn't stop a test. A subflow's values are its inputs.",
         "security": [
           {
             "session": []
@@ -5755,7 +5664,7 @@
           "flows"
         ],
         "summary": "Recent events of a trigger, for test runs",
-        "description": "Needs flow edit rights: the owner, or mods when the owner allows it (settings). The newest 20 logged events of the trigger's event that match its filter, newest first. Answers 409 conflict for triggers that aren't events.",
+        "description": "Mods need the permission Edit flows. The newest 20 logged events of the trigger's event that match its filter, newest first. Answers 409 conflict for triggers that aren't events.",
         "security": [
           {
             "session": []
@@ -6005,7 +5914,7 @@
           "themes"
         ],
         "summary": "List stream themes",
-        "description": "Minimum role: owner. With the own tokens, the fixed tokens and the active theme.",
+        "description": "Minimum role: mod. With the own tokens, the fixed tokens and the active theme.",
         "security": [
           {
             "session": []
@@ -6049,7 +5958,7 @@
           "themes"
         ],
         "summary": "Create a stream theme",
-        "description": "Minimum role: owner. Copies the values of `from` (default: the built-in theme). At most 20 themes; names are unique ignoring case.",
+        "description": "Mods need the permission Edit themes. Copies the values of `from` (default: the built-in theme). At most 20 themes; names are unique ignoring case.",
         "security": [
           {
             "session": []
@@ -6148,7 +6057,7 @@
           "themes"
         ],
         "summary": "Rename a stream theme and/or change token values",
-        "description": "Minimum role: owner. Given values replace those tokens only. The built-in theme answers 409. Open overlays update at once.",
+        "description": "Mods need the permission Edit themes. Given values replace those tokens only. The built-in theme answers 409. Open overlays update at once.",
         "security": [
           {
             "session": []
@@ -6260,7 +6169,7 @@
           "themes"
         ],
         "summary": "Delete a stream theme",
-        "description": "Minimum role: owner. Answers 409 for the built-in theme, and in_use for the active theme or one an overlay pins.",
+        "description": "Mods need the permission Edit themes. Answers 409 for the built-in theme, and in_use for the active theme or one an overlay pins.",
         "security": [
           {
             "session": []
@@ -6331,7 +6240,7 @@
           "themes"
         ],
         "summary": "Make a stream theme active",
-        "description": "Minimum role: owner. Overlays that follow the active theme switch at once.",
+        "description": "Mods need the permission Edit themes. Overlays that follow the active theme switch at once.",
         "security": [
           {
             "session": []
@@ -6408,7 +6317,7 @@
           "themes"
         ],
         "summary": "Add an own token",
-        "description": "Minimum role: owner. Every theme gets it with `value`, which can't be changed later. At most 50.",
+        "description": "Mods need the permission Edit themes. Every theme gets it with `value`, which can't be changed later. At most 50.",
         "security": [
           {
             "session": []
@@ -6510,7 +6419,7 @@
           "themes"
         ],
         "summary": "Rename an own token and/or change its kind",
-        "description": "Minimum role: owner. A rename carries theme values and overlay overrides along.",
+        "description": "Mods need the permission Edit themes. A rename carries theme values and overlay overrides along.",
         "security": [
           {
             "session": []
@@ -6614,7 +6523,7 @@
           "themes"
         ],
         "summary": "Remove an own token",
-        "description": "Minimum role: owner. Drops its theme values and overlay overrides.",
+        "description": "Mods need the permission Edit themes. Drops its theme values and overlay overrides.",
         "security": [
           {
             "session": []
@@ -6635,6 +6544,159 @@
         "responses": {
           "204": {
             "description": "Removed"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or failed Origin check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/permissions": {
+      "get": {
+        "tags": [
+          "permissions"
+        ],
+        "summary": "What mods may do",
+        "description": "Minimum role: mod. Every permission running plugins declare, the core first. Owners always may everything.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Permission"
+                      }
+                    }
+                  },
+                  "required": [
+                    "permissions"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role or failed Origin check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/permissions/{name}": {
+      "put": {
+        "tags": [
+          "permissions"
+        ],
+        "summary": "Grant or withhold a permission for mods",
+        "description": "Minimum role: owner. Applies to the next call of every mod.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Qualified permission name"
+            },
+            "required": true,
+            "description": "Qualified permission name",
+            "name": "name",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mods": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "mods"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Permission"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (code validation or auth_failed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "401": {
             "description": "Not logged in",

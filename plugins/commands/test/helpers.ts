@@ -130,7 +130,7 @@ export async function start(w: World, options: { settings?: Record<string, numbe
             return { ok: true as const, text: rendered.text, warnings: [...rendered.warnings] };
           },
           variables: () => w.variables,
-          permissions: () => ({ modsMayEdit: w.modsMayEdit }),
+          permissions: () => ({ mods: { 'core.editFlows': w.modsMayEdit } }),
           instance: () => ({ timeZone: 'UTC' }),
           reportVariableUses: ({ uses }: { uses: Record<string, string[]> }) => {
             w.reported.push(uses);

@@ -133,7 +133,9 @@ async function open(options: Options = {}) {
   });
   act(() => {
     ui.server.answer('commands.commands', LIST);
-    ui.server.answer('core.permissions', { modsMayEdit: options.modsMayEdit ?? false });
+    ui.server.answer('core.permissions', {
+      mods: { 'core.editFlows': options.modsMayEdit ?? false },
+    });
   });
   await waitFor(() => {
     expect(ui.server.calls('core.variables').length).toBeGreaterThan(0);

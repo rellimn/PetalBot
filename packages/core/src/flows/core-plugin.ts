@@ -20,6 +20,7 @@ import {
   type Via,
 } from '@petalbot/sdk';
 import type { OverlayInstanceStore } from '../server/overlays/instance-store.ts';
+import type { Permissions } from '../permissions.ts';
 import type { ThemeStore } from '../server/themes/theme-store.ts';
 import type { CoreSettings } from './core-settings.ts';
 import { FlowRunError, type FlowEngine } from './engine.ts';
@@ -37,6 +38,7 @@ export interface CorePluginDeps {
   readonly overlays: OverlayInstanceStore;
   readonly themes: ThemeStore;
   readonly pluginUses: PluginUses;
+  readonly permissions: Permissions;
   /** Calls an RPC as the core on someone's behalf (plugin values in `render`). */
   readonly call: (
     name: string,
@@ -70,14 +72,13 @@ function invalid(what: string, message: string, input: unknown): ValidationError
 
 /** The built-in plugin behind `coreContract`. */
 export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
-  const { flows, variables, engine, settings, overlays, themes, pluginUses, call } = deps;
+  const { flows, variables, engine, settings, overlays, themes, pluginUses, permissions, call } =
+    deps;
   const context = (): FlowContext => ({
     catalog: engine.catalog(),
     flows: flows.list().map((stored) => stored.flow),
     variables: variables.list(),
   });
-  const mayUse = (user: PanelUser, switchedOn: boolean) =>
-    user.role === 'owner' || settings.flowsModsMayEdit() || switchedOn;
   const refused = () => fail(notAllowed, {}, 'The owner has not allowed mods to change this');
 
   /** The global variable a write names, or a failure. */
@@ -90,7 +91,8 @@ export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
     if (variable.scope !== 'global') {
       throw invalid('variable', 'This variable is per viewer', id);
     }
-    if (!mayUse(user, variables.modsMayUse(id))) return { failure: refused() };
+    const item = { modsMayUse: variables.modsMayUse(id), permission: 'core.editVariables' };
+    if (!permissions.mayUse(user.role, item)) return { failure: refused() };
     return { variable };
   };
 
@@ -114,7 +116,11 @@ export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
       const stopUpdates = overlays.onUpdate(listsChanged);
       const stopRevokes = overlays.onRevoke(listsChanged);
       const stopThemes = themes.onChange(listsChanged);
+      const stopPermissions = permissions.onChange(() => {
+        ctx.emit('core.permissionsChanged', {});
+      });
       ctx.onDispose(() => {
+        stopPermissions();
         stopThemes();
         stopVariables();
         stopEngine();
@@ -144,7 +150,9 @@ export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
                 modsMayUse: stored.modsMayUse,
               })),
 
-          permissions: () => ({ modsMayEdit: settings.flowsModsMayEdit() }),
+          permissions: () => ({
+            mods: Object.fromEntries(permissions.list().map((view) => [view.name, view.mods])),
+          }),
 
           instance: () => ({ timeZone: settings.timeZone() }),
 
@@ -245,7 +253,8 @@ export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
             if (stored === undefined) {
               return fail(flowNotFound, { flow: id }, `Unknown flow "${id}"`);
             }
-            if (!mayUse(user, stored.modsMayUse)) return refused();
+            const item = { modsMayUse: stored.modsMayUse, permission: 'core.editFlows' };
+            if (!permissions.mayUse(user.role, item)) return refused();
             if (!stored.flow.triggers.some((t) => t.type === 'manual')) {
               return fail(
                 flowNotRunnable,

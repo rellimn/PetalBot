@@ -117,7 +117,7 @@ export function CommandsPage() {
   const flowUses = useFlowUses();
   const [selected, setSelected] = useState<string | undefined>(undefined);
   const [creating, setCreating] = useState(false);
-  const canEdit = user.role === 'owner' || permissions.data?.modsMayEdit === true;
+  const canEdit = user.role === 'owner' || permissions.data?.mods['core.editFlows'] === true;
 
   if (list.data === undefined || permissions.data === undefined) {
     return <Spinner label="Loading commands" />;

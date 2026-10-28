@@ -38,7 +38,9 @@ async function value(
     ui.server.answer('core.variableValues', {
       [variable.id as string]: { name: variable.name, value: options.current ?? 99 },
     });
-    ui.server.answer('core.permissions', { modsMayEdit: options.modsMayEdit ?? false });
+    ui.server.answer('core.permissions', {
+      mods: { 'core.editFlows': options.modsMayEdit ?? false },
+    });
   });
   await screen.findByText(String(options.current ?? 99));
   return ui;
@@ -180,7 +182,7 @@ describe('Run flow widget', () => {
       ui.server.answer('core.manualFlows', [
         { id: 'F', name: 'Socials', enabled: true, modsMayUse: false },
       ]);
-      ui.server.answer('core.permissions', { modsMayEdit: false });
+      ui.server.answer('core.permissions', { mods: { 'core.editFlows': false } });
     });
     return ui;
   }

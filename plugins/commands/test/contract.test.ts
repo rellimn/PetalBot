@@ -39,7 +39,7 @@ describe('commands contract', () => {
     expect(pkg.petalbot.dependencies).toEqual({
       chat: '^4.1.0',
       stream: '^2.2.0',
-      core: '^1.4.0',
+      core: '^2.0.0',
     });
   });
 });

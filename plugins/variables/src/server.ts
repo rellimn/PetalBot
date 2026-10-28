@@ -286,7 +286,7 @@ export default definePlugin(variablesContract, {
             ctx.call('core.permissions'),
           ]);
           const role = client?.kind === 'panel' ? client.user.role : undefined;
-          return flowChoices(flows, permissions.modsMayEdit, role);
+          return flowChoices(flows, permissions.mods['core.editFlows'] === true, role);
         },
 
         showOverlay: ({ instance }) =>

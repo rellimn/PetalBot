@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
 import type { Role } from '@petalbot/sdk';
+import type { Permissions } from '../../permissions.ts';
 import { hasRole } from '../../roles.ts';
 import type { Session, SessionStore } from '../auth/session-store.ts';
 import { ApiError } from '../errors.ts';
@@ -44,6 +45,20 @@ export function requireRole(c: Context<AppEnv>, role: Role): Session {
   if (!session) throw new ApiError(401, 'unauthorized', 'Login required');
   if (!hasRole(session.user.role, role)) {
     throw new ApiError(403, 'forbidden', `This needs the role ${role}`);
+  }
+  return session;
+}
+
+/** A logged-in owner, or a mod holding permission `name`. */
+export function requirePermission(
+  c: Context<AppEnv>,
+  permissions: Permissions,
+  name: string,
+): Session {
+  const session = requireRole(c, 'mod');
+  if (!permissions.allows(session.user.role, name)) {
+    const label = permissions.def(name)?.label ?? name;
+    throw new ApiError(403, 'forbidden', `Not allowed for mods: ${label}`);
   }
   return session;
 }

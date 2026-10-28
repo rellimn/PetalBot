@@ -16,7 +16,7 @@
     "apiVersion": 3,
     "defaultEnabled": true,
     "dependencies": {
-      "core": "^1.2.0"
+      "core": "^2.0.0"
     }
   },
   "dependencies": {

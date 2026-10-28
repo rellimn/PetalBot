@@ -151,15 +151,34 @@ describe('themes API', () => {
     await server.close();
   });
 
-  it('needs the owner role', async () => {
+  it('lets mods read and, with Edit themes, write', async () => {
     const server = await setup();
-    expect((await server.request('/api/themes', { as: modUser })).status).toBe(403);
-    const write = await server.request('/api/themes', {
-      method: 'POST',
-      as: modUser,
-      body: { name: 'A' },
-    });
-    expect(write.status).toBe(403);
+    expect((await server.request('/api/themes', { as: modUser })).status).toBe(200);
+    const theme = await createTheme(server, 'A');
+    const spare = await createTheme(server, 'Spare');
+    const writes: [string, string, unknown][] = [
+      ['POST', '/api/themes', { name: 'B' }],
+      ['PATCH', `/api/themes/${theme.id}`, { name: 'C' }],
+      ['PUT', '/api/themes/active', { id: theme.id }],
+      ['POST', '/api/themes/tokens', { name: 'glow', kind: 'color', value: '#ffffff' }],
+      ['DELETE', `/api/themes/${spare.id}`, undefined],
+    ];
+    const statuses = async () => {
+      const result: [string, number | 'ok'][] = [];
+      for (const [method, path, payload] of writes) {
+        const response = await server.request(path, {
+          method,
+          as: modUser,
+          ...(payload === undefined ? {} : { body: payload }),
+        });
+        result.push([`${method} ${path}`, response.status < 400 ? 'ok' : response.status]);
+      }
+      return result;
+    };
+    server.services.kernel.permissions.setMods('core.editThemes', false);
+    expect(await statuses()).toEqual(writes.map(([m, p]) => [`${m} ${p}`, 403]));
+    server.services.kernel.permissions.setMods('core.editThemes', true);
+    expect(await statuses()).toEqual(writes.map(([m, p]) => [`${m} ${p}`, 'ok']));
     await server.close();
   });
 });

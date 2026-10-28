@@ -123,7 +123,7 @@ describe('flows API', () => {
     await server.close();
   });
 
-  it('refuses edits to view-only mods', async () => {
+  it('refuses edits to mods without the edit permissions', async () => {
     const server = await setup();
     const { flow } = await create(server);
     const variable = await json(
@@ -133,58 +133,70 @@ describe('flows API', () => {
       }),
     );
     const variableId = (variable.variable as { id: string }).id;
-    const edits: [string, string, unknown][] = [
+    const flowEdits: [string, string, unknown][] = [
       ['POST', '/api/flows', manualFlow()],
       ['PUT', `/api/flows/${flow.id}`, { ...manualFlow(), id: flow.id, schemaVersion: 2 }],
-      ['DELETE', `/api/flows/${flow.id}`, undefined],
       ['PUT', `/api/flows/${flow.id}/enabled`, { enabled: true }],
       ['POST', `/api/flows/${flow.id}/run`, undefined],
       ['POST', `/api/flows/${flow.id}/test`, { values: {} }],
-      ['POST', '/api/flows/variables', { name: 'x', scope: 'global', type: 'number', default: 0 }],
-      ['PUT', `/api/flows/variables/${variableId}/value`, { value: 3 }],
       [
         'POST',
         '/api/flows/import',
         { file: { format: 'petalbot-flows', version: 1, flows: [], variables: [] } },
       ],
-      ['PUT', '/api/flows/settings', { modsMayEdit: true }],
+      ['DELETE', `/api/flows/${flow.id}`, undefined],
     ];
-    for (const [method, path, body] of edits) {
-      const response = await server.request(path, {
-        method,
-        as: modUser,
-        ...(body === undefined ? {} : { body }),
-      });
-      expect([path, response.status]).toEqual([path, 403]);
-    }
+    const variableEdits: [string, string, unknown][] = [
+      ['POST', '/api/flows/variables', { name: 'x', scope: 'global', type: 'number', default: 0 }],
+      ['PUT', `/api/flows/variables/${variableId}/value`, { value: 3 }],
+    ];
+    const statuses = async (edits: [string, string, unknown][]) => {
+      const result: [string, number][] = [];
+      for (const [method, path, body] of edits) {
+        const response = await server.request(path, {
+          method,
+          as: modUser,
+          ...(body === undefined ? {} : { body }),
+        });
+        result.push([`${method} ${path}`, response.status]);
+      }
+      return result.map(([what, status]) => [what, status < 400 ? 'ok' : status]);
+    };
+    const { permissions } = server.services.kernel;
+    permissions.setMods('core.editFlows', false);
+    permissions.setMods('core.editVariables', false);
+    expect(await statuses(flowEdits)).toEqual(flowEdits.map(([m, p]) => [`${m} ${p}`, 403]));
+    expect(await statuses(variableEdits)).toEqual(
+      variableEdits.map(([m, p]) => [`${m} ${p}`, 403]),
+    );
+    // Each permission covers its own routes only.
+    permissions.setMods('core.editVariables', true);
+    expect(await statuses(variableEdits)).toEqual(
+      variableEdits.map(([m, p]) => [`${m} ${p}`, 'ok']),
+    );
     expect(
-      (await server.request('/api/flows/settings', { method: 'PUT', body: { modsMayEdit: true } }))
+      (await server.request('/api/flows', { method: 'POST', as: modUser, body: manualFlow() }))
         .status,
-    ).toBe(200);
-    const asMod = await server.request(`/api/flows/variables/${variableId}/value`, {
-      method: 'PUT',
-      as: modUser,
-      body: { value: 3 },
-    });
-    expect(asMod.status).toBe(200);
-    const settings = await server.request('/api/flows/settings', {
-      method: 'PUT',
-      as: modUser,
-      body: { modsMayEdit: false },
-    });
-    expect(settings.status).toBe(403);
+    ).toBe(403);
+    permissions.setMods('core.editFlows', true);
+    expect(
+      (await server.request('/api/flows', { method: 'POST', as: modUser, body: manualFlow() }))
+        .status,
+    ).toBe(201);
+    for (const method of ['GET', 'PUT']) {
+      const response = await server.request('/api/flows/settings', {
+        method,
+        ...(method === 'PUT' ? { body: { modsMayEdit: true } } : {}),
+      });
+      expect(response.status).toBe(404);
+    }
     await server.close();
   });
 
   it('lets mods view', async () => {
     const server = await setup();
     await create(server);
-    for (const path of [
-      '/api/flows',
-      '/api/flows/catalog',
-      '/api/flows/variables',
-      '/api/flows/settings',
-    ]) {
+    for (const path of ['/api/flows', '/api/flows/catalog', '/api/flows/variables']) {
       expect([path, (await server.request(path, { as: modUser })).status]).toEqual([path, 200]);
     }
     expect((await server.request('/api/flows', { as: 'anonymous' })).status).toBe(401);
@@ -773,8 +785,9 @@ describe('flows API', () => {
     await server.close();
   });
 
-  it('refuses recent events to view-only mods', async () => {
+  it('refuses recent events to mods without Edit flows', async () => {
     const server = await setup();
+    server.services.kernel.permissions.setMods('core.editFlows', false);
     const response = await recent(server, counterFlow().triggers[0], { as: modUser });
     expect(response.status).toBe(403);
     await server.close();
@@ -893,8 +906,6 @@ describe('flows API mods switches', () => {
     const { flow } = await create(server);
     const put = (path: string, as = ownerUser) =>
       server.request(path, { method: 'PUT', body: { modsMayUse: true }, as });
-    expect((await put(`/api/flows/${flow.id}/mods`, modUser)).status).toBe(403);
-    await server.request('/api/flows/settings', { method: 'PUT', body: { modsMayEdit: true } });
     expect((await put(`/api/flows/${flow.id}/mods`, modUser)).status).toBe(403);
     const changed = await put(`/api/flows/${flow.id}/mods`);
     expect(changed.status).toBe(200);

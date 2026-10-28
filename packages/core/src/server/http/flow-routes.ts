@@ -31,11 +31,12 @@ import type { VariableValue } from '../../flows/variable-store.ts';
 import type { AppDeps } from '../deps.ts';
 import { ApiError } from '../errors.ts';
 import type { Session } from '../auth/session-store.ts';
-import { requireRole, type AppEnv } from './middleware.ts';
+import { requirePermission, requireRole, type AppEnv } from './middleware.ts';
 import { SECURITY, errors, json } from './responses.ts';
 
 const VIEW = 'Minimum role: mod.';
-const EDIT = 'Needs flow edit rights: the owner, or mods when the owner allows it (settings).';
+const EDIT = 'Mods need the permission Edit flows.';
+const EDIT_VARIABLES = 'Mods need the permission Edit variables.';
 const OWNER = 'Minimum role: owner.';
 
 const flowParams = z.object({ id: z.string().describe('Flow id (ULID)') });
@@ -108,9 +109,6 @@ const listBody = z.object({
     ),
   ),
 });
-const settingsBody = z.object({
-  modsMayEdit: z.boolean().describe('Mods may edit flows and variables'),
-});
 const viewerRef = z.object({
   platform: z.string().min(1),
   userId: z.string().min(1),
@@ -138,19 +136,13 @@ const errorsOf = (problems: readonly Problem[]) => problems.filter((p) => p.seve
 
 export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): void {
   const { engine, flows, variables, runs, settings, pluginUses } = deps.flows;
+  const { permissions } = deps.kernel;
   const ulid = monotonicFactory();
 
-  const requireEdit = (c: Context<AppEnv>): Session => {
-    const session = requireRole(c, 'mod');
-    if (session.user.role !== 'owner' && !settings.flowsModsMayEdit()) {
-      throw new ApiError(
-        403,
-        'forbidden',
-        'Editing flows needs the owner, or mods when the owner allows it',
-      );
-    }
-    return session;
-  };
+  const requireEdit = (c: Context<AppEnv>): Session =>
+    requirePermission(c, permissions, 'core.editFlows');
+  const requireEditVariables = (c: Context<AppEnv>): Session =>
+    requirePermission(c, permissions, 'core.editVariables');
   const actorOf = (session: Session): Actor => ({ kind: 'user', user: session.user });
 
   const context = (): FlowContext => ({
@@ -277,41 +269,6 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: 'get',
-      path: '/api/flows/settings',
-      tags: ['flows'],
-      summary: 'Flow permissions',
-      description: VIEW,
-      security: SECURITY,
-      responses: { 200: json(settingsBody, 'The settings'), ...errors(401, 403) },
-    }),
-    (c) => {
-      requireRole(c, 'mod');
-      return c.json({ modsMayEdit: settings.flowsModsMayEdit() }, 200);
-    },
-  );
-
-  app.openapi(
-    createRoute({
-      method: 'put',
-      path: '/api/flows/settings',
-      tags: ['flows'],
-      summary: 'Change flow permissions',
-      description: OWNER,
-      security: SECURITY,
-      request: { body: jsonBody(settingsBody) },
-      responses: { 200: json(settingsBody, 'The settings'), ...errors(400, 401, 403) },
-    }),
-    (c) => {
-      requireRole(c, 'owner');
-      settings.setFlowsModsMayEdit(c.req.valid('json').modsMayEdit);
-      engine.notifyChanged();
-      return c.json({ modsMayEdit: settings.flowsModsMayEdit() }, 200);
-    },
-  );
-
   // --- variables ---
 
   const variableInput = z.object({
@@ -354,7 +311,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       path: '/api/flows/variables',
       tags: ['flows'],
       summary: 'Create a variable',
-      description: EDIT,
+      description: EDIT_VARIABLES,
       security: SECURITY,
       request: { body: jsonBody(variableInput) },
       responses: {
@@ -363,7 +320,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       },
     }),
     (c) => {
-      requireEdit(c);
+      requireEditVariables(c);
       const variable = parse(Variable, { ...c.req.valid('json'), id: ulid() }, 'variable');
       if (variables.list().some((v) => v.name === variable.name)) {
         throw new ApiError(409, 'conflict', `A variable "${variable.name}" exists already`);
@@ -380,7 +337,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       path: '/api/flows/variables/{id}',
       tags: ['flows'],
       summary: 'Change a variable',
-      description: `${EDIT} A changed type or scope drops the stored values.`,
+      description: `${EDIT_VARIABLES} A changed type or scope drops the stored values.`,
       security: SECURITY,
       request: { params: variableParams, body: jsonBody(variableInput) },
       responses: {
@@ -389,7 +346,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       },
     }),
     (c) => {
-      requireEdit(c);
+      requireEditVariables(c);
       const { id } = c.req.valid('param');
       findVariable(id);
       const variable = parse(Variable, { ...c.req.valid('json'), id }, 'variable');
@@ -408,13 +365,13 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       path: '/api/flows/variables/{id}',
       tags: ['flows'],
       summary: 'Delete a variable and its values',
-      description: `${EDIT} Answers 409 in_use while a flow or a plugin (a command) uses it.`,
+      description: `${EDIT_VARIABLES} Answers 409 in_use while a flow or a plugin (a command) uses it.`,
       security: SECURITY,
       request: { params: variableParams },
       responses: { 204: { description: 'Deleted' }, ...errors(401, 403, 404, 409) },
     }),
     (c) => {
-      requireEdit(c);
+      requireEditVariables(c);
       const { id } = c.req.valid('param');
       findVariable(id);
       const users = usersOf(id);
@@ -495,7 +452,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       path: '/api/flows/variables/{id}/value',
       tags: ['flows'],
       summary: 'Set a value',
-      description: `${EDIT} Per-viewer variables need the viewer.`,
+      description: `${EDIT_VARIABLES} Per-viewer variables need the viewer.`,
       security: SECURITY,
       request: {
         params: variableParams,
@@ -512,7 +469,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       },
     }),
     (c) => {
-      requireEdit(c);
+      requireEditVariables(c);
       const { id } = c.req.valid('param');
       const variable = findVariable(id);
       const { value, viewer } = c.req.valid('json');

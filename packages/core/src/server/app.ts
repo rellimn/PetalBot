@@ -12,6 +12,7 @@ import { originCheck, sessionMiddleware, type AppEnv } from './http/middleware.t
 import { registerAdminRoutes } from './http/admin-routes.ts';
 import { registerBundleRoutes } from './http/bundle-routes.ts';
 import { registerFlowRoutes } from './http/flow-routes.ts';
+import { registerPermissionRoutes } from './http/permission-routes.ts';
 import { registerThemeRoutes } from './http/theme-routes.ts';
 import { registerMeRoutes } from './http/me-routes.ts';
 import { registerPluginRoutes } from './http/plugin-routes.ts';
@@ -60,6 +61,7 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
   registerAdminRoutes(app, deps);
   registerFlowRoutes(app, deps);
   registerThemeRoutes(app, deps);
+  registerPermissionRoutes(app, deps);
   registerPluginRoutes(app, deps);
   registerBundleRoutes(app, deps);
   registerOverlayHostRoutes(app, deps);

@@ -11,10 +11,11 @@ import {
   TokenKind,
   TokenValue,
 } from '../themes/tokens.ts';
-import { requireRole, type AppEnv } from './middleware.ts';
+import { requirePermission, requireRole, type AppEnv } from './middleware.ts';
 import { SECURITY, errors, json } from './responses.ts';
 
-const OWNER = 'Minimum role: owner.';
+const VIEW = 'Minimum role: mod.';
+const EDIT = 'Mods need the permission Edit themes.';
 const themeParams = z.object({ id: z.string().describe('Theme id (`petal`: the built-in theme)') });
 const tokenParams = z.object({ name: z.string().describe('Own token name') });
 
@@ -84,7 +85,7 @@ export function themeApiError(error: unknown, names: (id: string) => string): un
 
 const toBody = (theme: Theme) => ({ ...theme, values: { ...theme.values } });
 
-/** `/api/themes...`: stream themes, own tokens and the active theme (owner). */
+/** `/api/themes...`: stream themes, own tokens and the active theme (writes: Edit themes). */
 export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): void {
   const { themes, overlays } = deps;
   const nameOf = (id: string): string => overlays.get(id)?.name ?? id;
@@ -102,12 +103,12 @@ export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       path: '/api/themes',
       tags: ['themes'],
       summary: 'List stream themes',
-      description: `${OWNER} With the own tokens, the fixed tokens and the active theme.`,
+      description: `${VIEW} With the own tokens, the fixed tokens and the active theme.`,
       security: SECURITY,
       responses: { 200: json(themeListBody, 'Themes and tokens'), ...errors(401, 403) },
     }),
     (c) => {
-      requireRole(c, 'owner');
+      requireRole(c, 'mod');
       return c.json(
         {
           activeId: themes.activeId(),
@@ -129,7 +130,7 @@ export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       path: '/api/themes',
       tags: ['themes'],
       summary: 'Create a stream theme',
-      description: `${OWNER} Copies the values of \`from\` (default: the built-in theme). At most 20 themes; names are unique ignoring case.`,
+      description: `${EDIT} Copies the values of \`from\` (default: the built-in theme). At most 20 themes; names are unique ignoring case.`,
       security: SECURITY,
       request: {
         body: jsonBody(z.object({ name: ThemeName, from: z.string().optional() })),
@@ -140,7 +141,7 @@ export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       },
     }),
     (c) => {
-      requireRole(c, 'owner');
+      requirePermission(c, deps.kernel.permissions, 'core.editThemes');
       const { name, from } = c.req.valid('json');
       return c.json(toBody(run(() => themes.create(name, from))), 201);
     },
@@ -152,7 +153,7 @@ export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       path: '/api/themes/{id}',
       tags: ['themes'],
       summary: 'Rename a stream theme and/or change token values',
-      description: `${OWNER} Given values replace those tokens only. The built-in theme answers 409. Open overlays update at once.`,
+      description: `${EDIT} Given values replace those tokens only. The built-in theme answers 409. Open overlays update at once.`,
       security: SECURITY,
       request: {
         params: themeParams,
@@ -169,7 +170,7 @@ export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       },
     }),
     (c) => {
-      requireRole(c, 'owner');
+      requirePermission(c, deps.kernel.permissions, 'core.editThemes');
       const { id } = c.req.valid('param');
       const { name, values } = c.req.valid('json');
       const theme = run(() =>
@@ -188,13 +189,13 @@ export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       path: '/api/themes/{id}',
       tags: ['themes'],
       summary: 'Delete a stream theme',
-      description: `${OWNER} Answers 409 for the built-in theme, and in_use for the active theme or one an overlay pins.`,
+      description: `${EDIT} Answers 409 for the built-in theme, and in_use for the active theme or one an overlay pins.`,
       security: SECURITY,
       request: { params: themeParams },
       responses: { 204: { description: 'Deleted' }, ...errors(401, 403, 404, 409) },
     }),
     (c) => {
-      requireRole(c, 'owner');
+      requirePermission(c, deps.kernel.permissions, 'core.editThemes');
       const { id } = c.req.valid('param');
       run(() => {
         themes.remove(id);
@@ -209,13 +210,13 @@ export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       path: '/api/themes/active',
       tags: ['themes'],
       summary: 'Make a stream theme active',
-      description: `${OWNER} Overlays that follow the active theme switch at once.`,
+      description: `${EDIT} Overlays that follow the active theme switch at once.`,
       security: SECURITY,
       request: { body: jsonBody(z.object({ id: z.string() })) },
       responses: { 204: { description: 'Active' }, ...errors(400, 401, 403, 404) },
     }),
     (c) => {
-      requireRole(c, 'owner');
+      requirePermission(c, deps.kernel.permissions, 'core.editThemes');
       const { id } = c.req.valid('json');
       run(() => {
         themes.setActive(id);
@@ -230,7 +231,7 @@ export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       path: '/api/themes/tokens',
       tags: ['themes'],
       summary: 'Add an own token',
-      description: `${OWNER} Every theme gets it with \`value\`, which can't be changed later. At most 50.`,
+      description: `${EDIT} Every theme gets it with \`value\`, which can't be changed later. At most 50.`,
       security: SECURITY,
       request: { body: jsonBody(OwnToken) },
       responses: {
@@ -239,7 +240,7 @@ export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       },
     }),
     (c) => {
-      requireRole(c, 'owner');
+      requirePermission(c, deps.kernel.permissions, 'core.editThemes');
       const token = c.req.valid('json');
       run(() => {
         themes.addToken(token);
@@ -254,7 +255,7 @@ export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       path: '/api/themes/tokens/{name}',
       tags: ['themes'],
       summary: 'Rename an own token and/or change its kind',
-      description: `${OWNER} A rename carries theme values and overlay overrides along.`,
+      description: `${EDIT} A rename carries theme values and overlay overrides along.`,
       security: SECURITY,
       request: {
         params: tokenParams,
@@ -263,7 +264,7 @@ export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       responses: { 204: { description: 'Changed' }, ...errors(400, 401, 403, 404, 409) },
     }),
     (c) => {
-      requireRole(c, 'owner');
+      requirePermission(c, deps.kernel.permissions, 'core.editThemes');
       const { name } = c.req.valid('param');
       const changes = c.req.valid('json');
       run(() => {
@@ -282,13 +283,13 @@ export function registerThemeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       path: '/api/themes/tokens/{name}',
       tags: ['themes'],
       summary: 'Remove an own token',
-      description: `${OWNER} Drops its theme values and overlay overrides.`,
+      description: `${EDIT} Drops its theme values and overlay overrides.`,
       security: SECURITY,
       request: { params: tokenParams },
       responses: { 204: { description: 'Removed' }, ...errors(401, 403, 404) },
     }),
     (c) => {
-      requireRole(c, 'owner');
+      requirePermission(c, deps.kernel.permissions, 'core.editThemes');
       const { name } = c.req.valid('param');
       run(() => {
         themes.removeToken(name);

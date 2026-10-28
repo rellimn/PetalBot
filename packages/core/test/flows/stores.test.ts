@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Flow, Variable } from '@petalbot/flows';
 import type { Viewer } from '@petalbot/sdk';
-import { CoreSettings } from '../../src/flows/core-settings.ts';
+import { CoreSettings, migrateModsMayEdit } from '../../src/flows/core-settings.ts';
 import { FlowStore } from '../../src/flows/flow-store.ts';
 import { RunStore } from '../../src/flows/run-store.ts';
 import { VariableStore } from '../../src/flows/variable-store.ts';
 import { openDatabase } from '../../src/storage/database.ts';
+import { PermissionStore } from '../../src/storage/permission-store.ts';
 import { createMemoryLogger } from '../helpers.ts';
 
 const FLOW_ID = '01JAAAAAAAAAAAAAAAAAAAAAAA';
@@ -384,11 +385,41 @@ describe('RunStore', () => {
   });
 });
 
-describe('CoreSettings', () => {
-  it('keeps flows view-only for mods by default', () => {
-    const settings = new CoreSettings(openDatabase(':memory:'));
-    expect(settings.flowsModsMayEdit()).toBe(false);
-    settings.setFlowsModsMayEdit(true);
-    expect(settings.flowsModsMayEdit()).toBe(true);
+describe('migrateModsMayEdit', () => {
+  const NAMES = ['core.editFlows', 'core.editVariables', 'commands.editCommands'];
+  const setup = (stored?: string) => {
+    const sqlite = openDatabase(':memory:');
+    if (stored !== undefined) {
+      new CoreSettings(sqlite);
+      sqlite
+        .prepare("INSERT INTO petalbot_core_settings (key, value) VALUES ('flows.modsMayEdit', ?)")
+        .run(stored);
+    }
+    return { settings: new CoreSettings(sqlite), permissions: new PermissionStore(sqlite) };
+  };
+
+  it.each([
+    ['true', true],
+    ['false', false],
+  ])('copies a stored %s into the three edit permissions once', (stored, mods) => {
+    const { settings, permissions } = setup(stored);
+    migrateModsMayEdit(settings, permissions);
+    expect(NAMES.map((name) => permissions.get(name))).toEqual([mods, mods, mods]);
+    expect(settings.takeLegacyModsMayEdit()).toBeUndefined();
+  });
+
+  it('leaves the defaults when the setting was never stored', () => {
+    const { settings, permissions } = setup();
+    migrateModsMayEdit(settings, permissions);
+    expect(NAMES.map((name) => permissions.get(name))).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('keeps grants that already exist and never touches dangerous permissions', () => {
+    const { settings, permissions } = setup('true');
+    permissions.set('core.editFlows', false);
+    migrateModsMayEdit(settings, permissions);
+    expect(permissions.get('core.editFlows')).toBe(false);
+    expect(permissions.get('core.editVariables')).toBe(true);
+    expect(permissions.get('twitch.connectAccounts')).toBeUndefined();
   });
 });
