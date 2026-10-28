@@ -17,8 +17,20 @@ const status = (overrides: Partial<TwitchStatus> = {}): TwitchStatus => ({
   configured: true,
   credentialsRejected: false,
   redirectUrl: REDIRECT,
-  broadcaster: { id: '1', login: 'robin', displayName: 'Robin', state: 'connected' },
-  bot: { id: '2', login: 'petalbot', displayName: 'PetalBot', state: 'reconnect-required' },
+  broadcaster: {
+    id: '1',
+    login: 'robin',
+    displayName: 'Robin',
+    state: 'connected',
+    missingScopes: [],
+  },
+  bot: {
+    id: '2',
+    login: 'petalbot',
+    displayName: 'PetalBot',
+    state: 'reconnect-required',
+    missingScopes: [],
+  },
   botRole: 'moderator',
   eventSub: { broadcaster: 'connected', bot: 'off' },
   ...overrides,
@@ -145,5 +157,21 @@ describe('Twitch page', () => {
     window.history.replaceState(null, '', '/p/twitch/accounts?connected=bot');
     await renderPage(status());
     expect(await screen.findByText('Connected the bot account')).toBeTruthy();
+  });
+
+  it('says which scopes an account is missing', async () => {
+    await renderPage(
+      status({
+        bot: {
+          id: '2',
+          login: 'petalbot',
+          displayName: 'PetalBot',
+          state: 'connected',
+          missingScopes: ['moderator:read:chatters'],
+        },
+      }),
+    );
+    expect(screen.getByText('Reconnect the bot to allow: moderator:read:chatters')).toBeTruthy();
+    expect(screen.queryByText(/Reconnect the broadcaster to allow/)).toBeNull();
   });
 });

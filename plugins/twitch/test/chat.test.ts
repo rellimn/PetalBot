@@ -24,8 +24,22 @@ async function startChat(options: StartOptions = {}) {
 describe('chat provider', () => {
   it('registers the channel as the default connection with every capability', async () => {
     const { handle, harness } = await startChat();
-    expect(handle.info).toEqual({ channel: 'robin', displayName: 'Robin', isDefault: true });
-    expect([...handle.methods].sort()).toEqual(['delete', 'findUser', 'reply', 'send', 'timeout']);
+    expect(handle.info).toEqual({
+      channel: 'robin',
+      displayName: 'Robin',
+      isDefault: true,
+      platformLabel: 'Twitch',
+      accent: '#9146ff',
+    });
+    expect([...handle.methods].sort()).toEqual([
+      'delete',
+      'findUser',
+      'findUsers',
+      'presentViewers',
+      'reply',
+      'send',
+      'timeout',
+    ]);
     await harness.stop();
   });
 
@@ -344,6 +358,72 @@ describe('finding users', () => {
       expect(await handle.call('findUser', { login })).toEqual({ ok: true, user: null });
     }
     expect(lookups(fake)).toEqual([]);
+    await harness.stop();
+  });
+});
+
+describe('viewers in chat', () => {
+  const kiwi = { id: '8', login: 'kiwi', displayName: 'Kiwi' };
+
+  it('presentViewers marks subscribers and caches the list', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
+    const { fake, handle, harness } = await startChat();
+    fake.last().chatters = () => Promise.resolve([viewer, kiwi]);
+    fake.last().subscriberIds = () => Promise.resolve(['8']);
+    expect(await handle.call('presentViewers', {})).toEqual({
+      ok: true,
+      viewers: [
+        { ...viewer, subscriber: false },
+        { ...kiwi, subscriber: true },
+      ],
+    });
+    await handle.call('presentViewers', {});
+    const subs = () => fake.last().calls.filter((call) => call.method === 'getSubscriberIds');
+    expect(subs()).toEqual([{ method: 'getSubscriberIds', input: '1' }]);
+    expect(fake.last().calls.filter((call) => call.method === 'getChatters')).toEqual([
+      { method: 'getChatters', input: { broadcasterId: '1', botId: '2' } },
+      { method: 'getChatters', input: { broadcasterId: '1', botId: '2' } },
+    ]);
+    vi.setSystemTime(1_000_000 + 31 * 60_000);
+    await handle.call('presentViewers', {});
+    expect(subs()).toHaveLength(2);
+    await harness.stop();
+  });
+
+  it('presentViewers leaves subscriber out when the list fails', async () => {
+    const logger = recordingLogger();
+    const { fake, handle, harness } = await startChat({ logger });
+    fake.last().chatters = () => Promise.resolve([viewer]);
+    fake.last().subscriberIds = () => Promise.reject(new TwitchRequestError(500, 'down'));
+    expect(await handle.call('presentViewers', {})).toEqual({ ok: true, viewers: [viewer] });
+    expect(logger.lines.some((line) => line.startsWith('warn'))).toBe(true);
+    await harness.stop();
+  });
+
+  it('presentViewers is permission-denied without the scope', async () => {
+    const { fake, handle, harness } = await startChat();
+    fake.last().chatters = () => Promise.reject(new TwitchRequestError(403, 'missing scope'));
+    expect(await handle.call('presentViewers', {})).toMatchObject({
+      ok: false,
+      error: { code: 'permission-denied' },
+    });
+    await harness.stop();
+  });
+
+  it('findUsers looks up valid logins in one call and caches them', async () => {
+    const { fake, handle, harness } = await startChat();
+    fake.last().findUsers = () => Promise.resolve([viewer]);
+    expect(await handle.call('findUsers', { logins: ['viewer', 'nobody', 'bad name'] })).toEqual({
+      ok: true,
+      users: [viewer],
+    });
+    expect(fake.last().calls.filter((call) => call.method === 'getUsersByLogins')).toEqual([
+      { method: 'getUsersByLogins', input: ['viewer', 'nobody'] },
+    ]);
+    expect(await handle.call('findUser', { login: 'viewer' })).toEqual({ ok: true, user: viewer });
+    expect(await handle.call('findUser', { login: 'nobody' })).toEqual({ ok: true, user: null });
+    expect(fake.last().calls.filter((call) => call.method === 'getUserByLogin')).toEqual([]);
     await harness.stop();
   });
 });

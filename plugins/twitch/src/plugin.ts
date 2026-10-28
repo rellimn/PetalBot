@@ -28,7 +28,7 @@ import {
 import { authorizeUrl, backToPage, createPendingLogins, hasScopes, redirect } from './oauth.ts';
 import { errorText } from './redact.ts';
 import { startRuntime, type Runtime } from './runtime.ts';
-import { REFRESH_RETRY_MS, STATUS_WAIT_MS } from './scopes.ts';
+import { REFRESH_RETRY_MS, SCOPES, STATUS_WAIT_MS } from './scopes.ts';
 import {
   AppCredentialsError,
   type RefreshFailure,
@@ -71,6 +71,9 @@ export function createTwitchPlugin(createClient: TwitchClientFactory) {
         ctx.lock('accounts', async () => {
           const accounts = (await ctx.kv.get('accounts')) ?? {};
           if (accounts.broadcaster?.id !== userId && accounts.bot?.id !== userId) return;
+          // A client from before a re-login may refresh the old, narrower token: keep the wider one.
+          const stored = await ctx.secrets.get('tokens', userId);
+          if (stored && !stored.scope.every((scope) => token.scope.includes(scope))) return;
           await ctx.secrets.set('tokens', userId, token);
         });
 
@@ -290,13 +293,18 @@ export function createTwitchPlugin(createClient: TwitchClientFactory) {
         { public: true },
       );
 
-      const statusOf = (account: TwitchAccount | undefined): AccountStatus | null =>
-        account
-          ? {
-              ...account,
-              state: reconnectRequired.has(account.id) ? 'reconnect-required' : 'connected',
-            }
-          : null;
+      const statusOf = async (
+        kind: AccountKind,
+        account: TwitchAccount | undefined,
+      ): Promise<AccountStatus | null> => {
+        if (!account) return null;
+        const granted = (await ctx.secrets.get('tokens', account.id))?.scope ?? [];
+        return {
+          ...account,
+          state: reconnectRequired.has(account.id) ? 'reconnect-required' : 'connected',
+          missingScopes: SCOPES[kind].filter((scope) => !granted.includes(scope)),
+        };
+      };
 
       return {
         rpc: {
@@ -317,8 +325,8 @@ export function createTwitchPlugin(createClient: TwitchClientFactory) {
               configured: (await credentials()) !== null,
               credentialsRejected,
               redirectUrl: redirectUri,
-              broadcaster: statusOf(accounts.broadcaster),
-              bot: statusOf(accounts.bot),
+              broadcaster: await statusOf('broadcaster', accounts.broadcaster),
+              bot: await statusOf('bot', accounts.bot),
               botRole: live?.botRole ?? null,
               eventSub: live ? { ...live.eventSub } : { broadcaster: 'off', bot: 'off' },
             };

@@ -25,6 +25,7 @@ describe('twitch contract', () => {
       'user:write:chat',
       'moderator:manage:chat_messages',
       'moderator:manage:banned_users',
+      'moderator:read:chatters',
     ]);
   });
 

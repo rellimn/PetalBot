@@ -134,6 +134,11 @@ function AccountCard({
           <span className={styles.muted}>Not connected</span>
         )}
       </div>
+      {account && account.missingScopes.length > 0 ? (
+        <Banner tone="warning">
+          {`Reconnect the ${ROLE_NAME[kind]} to allow: ${account.missingScopes.join(', ')}`}
+        </Banner>
+      ) : null}
       {children}
       <ConfirmDialog
         open={confirming}

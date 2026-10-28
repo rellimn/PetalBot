@@ -25,7 +25,13 @@ import type {
 import { createChatMethods } from './chat-provider.ts';
 import * as map from './mapping.ts';
 import { errorText } from './redact.ts';
-import { CHAT_MAX_QUEUE, CHAT_MAX_WAIT_MS, CHAT_WINDOW_MS, chatLimits } from './scopes.ts';
+import {
+  CHAT_MAX_QUEUE,
+  CHAT_MAX_WAIT_MS,
+  CHAT_WINDOW_MS,
+  TWITCH_ACCENT,
+  chatLimits,
+} from './scopes.ts';
 import type { TwitchClient, TwitchEventHandlers, TwitchListener } from './twitch-client.ts';
 
 export type TwitchContext = PluginContext<
@@ -214,7 +220,13 @@ async function startChat(
     maxWaitMs: CHAT_MAX_WAIT_MS,
   });
   const provided = ctx.provide('chat.platform', key, {
-    info: { channel: broadcaster.login, displayName: broadcaster.displayName, isDefault: true },
+    info: {
+      channel: broadcaster.login,
+      displayName: broadcaster.displayName,
+      isDefault: true,
+      platformLabel: 'Twitch',
+      accent: TWITCH_ACCENT,
+    },
     methods: createChatMethods({
       key,
       log: ctx.log,

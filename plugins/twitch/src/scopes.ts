@@ -22,8 +22,15 @@ export const SCOPES: Readonly<Record<AccountKind, readonly string[]>> = {
     'user:write:chat',
     'moderator:manage:chat_messages',
     'moderator:manage:banned_users',
+    'moderator:read:chatters',
   ],
 };
+
+/** Twitch's purple, for the platform marker on pages. */
+export const TWITCH_ACCENT = '#9146ff';
+
+/** How long the broadcaster's subscriber list is reused for viewers in chat. */
+export const SUBSCRIBERS_TTL_MS = 30 * 60_000;
 
 /** How long an OAuth `state` stays valid. */
 export const STATE_TTL_MS = 600_000;

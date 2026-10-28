@@ -33,25 +33,34 @@ current secret is saved.
 
 ## What each account grants
 
-| Account     | Scope                            | Why                                                        |
-| ----------- | -------------------------------- | ---------------------------------------------------------- |
-| broadcaster | `channel:bot`                    | Lets the app send in the channel with its "Chat Bot" badge |
-| broadcaster | `moderator:read:followers`       | Follows                                                    |
-| broadcaster | `channel:read:subscriptions`     | Subscriptions, resubscriptions, gifts                      |
-| broadcaster | `bits:read`                      | Cheers                                                     |
-| broadcaster | `moderation:read`                | Whether the bot is a moderator (and when that changes)     |
-| broadcaster | `channel:read:vips`              | Whether the bot is a VIP (and when that changes)           |
-| bot         | `user:bot`, `user:write:chat`    | Sending as the bot, with the app token                     |
-| bot         | `user:read:chat`                 | Reading the channel's chat                                 |
-| bot         | `moderator:manage:chat_messages` | `chat.delete`                                              |
-| bot         | `moderator:manage:banned_users`  | `chat.timeout`                                             |
+| Account     | Scope                            | Why                                                                   |
+| ----------- | -------------------------------- | --------------------------------------------------------------------- |
+| broadcaster | `channel:bot`                    | Lets the app send in the channel with its "Chat Bot" badge            |
+| broadcaster | `moderator:read:followers`       | Follows                                                               |
+| broadcaster | `channel:read:subscriptions`     | Subscriptions, resubscriptions, gifts                                 |
+| broadcaster | `bits:read`                      | Cheers                                                                |
+| broadcaster | `moderation:read`                | Whether the bot is a moderator (and when that changes)                |
+| broadcaster | `channel:read:vips`              | Whether the bot is a VIP (and when that changes)                      |
+| bot         | `user:bot`, `user:write:chat`    | Sending as the bot, with the app token                                |
+| bot         | `user:read:chat`                 | Reading the channel's chat                                            |
+| bot         | `moderator:manage:chat_messages` | `chat.delete`                                                         |
+| bot         | `moderator:manage:banned_users`  | `chat.timeout`                                                        |
+| bot         | `moderator:read:chatters`        | `chat.presentViewers` (everyone in chat; the bot must be a moderator) |
 
 Stream events (online, offline, follows, subscriptions, gifts, raids, cheers) need only the
 broadcaster. Chat waits for the bot.
 
+An account connected before PetalBot asked for a scope keeps working without it; the Twitch page
+names the missing scopes ("Reconnect the bot to allow: ...") and the feature needing it answers
+`permission-denied`. A refreshed token never replaces a stored one with more scopes.
+
 ## Chat
 
 - Connection key `twitch:<broadcaster login>`, the default connection for `{ platform: 'twitch' }`.
+- Platform label "Twitch", accent `#9146ff`.
+- `presentViewers`: everyone in chat (Get Chatters as the bot), `subscriber` from the
+  broadcaster's subscription list, reused for 30 minutes. `findUsers`: up to 100 logins in one
+  request, cached like `findUser`.
 - Messages are sent with the **app token**, so they carry Twitch's "Chat Bot" badge. Replies
   are native (`delivery: 'native'`).
 - **Rate limits**, per channel: a bot that is a moderator or VIP sends up to 100 messages per

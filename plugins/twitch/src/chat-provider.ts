@@ -21,7 +21,7 @@ import {
   type chatContract,
 } from '@petalbot-plugin/chat/contract';
 import type { TwitchAccount } from './contract.ts';
-import { RATE_LIMIT_PAUSE_MS } from './scopes.ts';
+import { RATE_LIMIT_PAUSE_MS, SUBSCRIBERS_TTL_MS } from './scopes.ts';
 import {
   AppCredentialsError,
   TwitchRequestError,
@@ -79,6 +79,22 @@ const LOGIN = /^[a-z0-9_]{1,25}$/;
 export function createChatMethods(input: ChatMethodsInput): ProviderImpl<ChatPlatformSlot> {
   const { key, log, client, broadcasterId, botId, limiter } = input;
   const users = new Map<string, { readonly user: TwitchAccount | null; readonly until: number }>();
+  let subscribers: { readonly ids: ReadonlySet<string>; readonly until: number } | undefined;
+
+  /** The broadcaster's subscribers, reused for a while; undefined when Twitch won't say. */
+  const subscriberIds = async (): Promise<ReadonlySet<string> | undefined> => {
+    if (subscribers !== undefined && subscribers.until > Date.now()) return subscribers.ids;
+    try {
+      const ids = new Set(await client.getSubscriberIds(broadcasterId));
+      subscribers = { ids, until: Date.now() + SUBSCRIBERS_TTL_MS };
+      return ids;
+    } catch (error) {
+      log.warn('Could not read the subscriber list; viewers in chat come without it', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return undefined;
+    }
+  };
   const failed = (error: unknown, capability: Capability) => classify(error, key, capability, log);
 
   /** Sends through the limiter; `rate-limited` means Twitch never saw the message. */
@@ -163,6 +179,37 @@ export function createChatMethods(input: ChatMethodsInput): ProviderImpl<ChatPla
           return fail(userNotFound, { userId }, error.message);
         }
         return failed(error, 'timeout');
+      }
+    },
+
+    async presentViewers() {
+      let chatters: TwitchAccount[];
+      try {
+        chatters = await client.getChatters({ broadcasterId, botId });
+      } catch (error) {
+        return failed(error, 'presentViewers');
+      }
+      const ids = await subscriberIds();
+      return ok({
+        viewers: chatters.map((chatter) =>
+          ids === undefined ? chatter : { ...chatter, subscriber: ids.has(chatter.id) },
+        ),
+      });
+    },
+
+    async findUsers({ logins }) {
+      const valid = logins.filter((login) => LOGIN.test(login));
+      if (valid.length === 0) return ok({ users: [] });
+      try {
+        const found = await client.getUsersByLogins(valid);
+        const now = Date.now();
+        for (const login of valid) {
+          const user = found.find((candidate) => candidate.login.toLowerCase() === login) ?? null;
+          users.set(login, { user, until: now + (user === null ? MISSING_MS : FOUND_MS) });
+        }
+        return ok({ users: found });
+      } catch (error) {
+        return failed(error, 'findUsers');
       }
     },
 

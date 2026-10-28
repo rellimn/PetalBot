@@ -42,6 +42,9 @@ export interface FakeClient extends TwitchClient {
   delete: () => Promise<void>;
   timeout: () => Promise<void>;
   findUser: (login: string) => Promise<TwitchAccount | null>;
+  findUsers: (logins: readonly string[]) => Promise<TwitchAccount[]>;
+  chatters: () => Promise<TwitchAccount[]>;
+  subscriberIds: () => Promise<string[]>;
   revokeImpl: () => Promise<void>;
 }
 
@@ -84,6 +87,9 @@ export function createFakeClient(defaults: FakeDefaults = {}) {
       delete: () => Promise.resolve(),
       timeout: () => Promise.resolve(),
       findUser: () => Promise.resolve(null),
+      findUsers: () => Promise.resolve([]),
+      chatters: () => Promise.resolve([]),
+      subscriberIds: () => Promise.resolve([]),
       revokeImpl: defaults.revoke ?? (() => Promise.resolve()),
       exchangeCode(code, redirectUri) {
         record('exchangeCode', { code, redirectUri });
@@ -129,6 +135,18 @@ export function createFakeClient(defaults: FakeDefaults = {}) {
       getUserByLogin(login) {
         record('getUserByLogin', login);
         return client.findUser(login);
+      },
+      getUsersByLogins(logins) {
+        record('getUsersByLogins', logins);
+        return client.findUsers(logins);
+      },
+      getChatters(input) {
+        record('getChatters', input);
+        return client.chatters();
+      },
+      getSubscriberIds(broadcasterId) {
+        record('getSubscriberIds', broadcasterId);
+        return client.subscriberIds();
       },
       listen(users, next) {
         record('listen', users);

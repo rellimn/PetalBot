@@ -122,6 +122,12 @@ export interface TwitchClient {
   }): Promise<void>;
   /** An account by login (with the app token); null when Twitch has none. */
   getUserByLogin(login: string): Promise<TwitchAccount | null>;
+  /** Up to 100 accounts by login (with the app token); missing ones are left out. */
+  getUsersByLogins(logins: readonly string[]): Promise<TwitchAccount[]>;
+  /** Everyone connected to the channel's chat, asked as the bot (a moderator). */
+  getChatters(input: { broadcasterId: string; botId: string }): Promise<TwitchAccount[]>;
+  /** The user ids of the broadcaster's subscribers, asked as the broadcaster. */
+  getSubscriberIds(broadcasterId: string): Promise<string[]>;
   /** Subscribes the broadcaster's events, and the chat when `botId` is set, then connects. */
   listen(
     users: { broadcasterId: string; botId?: string | undefined },
@@ -249,6 +255,24 @@ export const createTwurpleClient: TwitchClientFactory = (options) => {
     addUser(userId, token) {
       if (auth.hasUser(userId)) auth.removeUser(userId);
       auth.addUser(userId, token);
+    },
+    async getUsersByLogins(logins) {
+      const users = await helix(() => api.users.getUsersByNames([...logins]));
+      return users.map((user) => account(user.id, user.name, user.displayName));
+    },
+    async getChatters({ broadcasterId, botId }) {
+      const chatters = await helix(() =>
+        api.asUser(botId, (asBot) => asBot.chat.getChattersPaginated(broadcasterId).getAll()),
+      );
+      return chatters.map((chatter) =>
+        account(chatter.userId, chatter.userName, chatter.userDisplayName),
+      );
+    },
+    async getSubscriberIds(broadcasterId) {
+      const subscriptions = await helix(() =>
+        api.subscriptions.getSubscriptionsPaginated(broadcasterId).getAll(),
+      );
+      return subscriptions.map((subscription) => subscription.userId);
     },
     async getStream(broadcasterId) {
       const stream = await helix(() => api.streams.getStreamByUserId(broadcasterId));

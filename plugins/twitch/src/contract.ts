@@ -37,6 +37,8 @@ export type Accounts = z.output<typeof Accounts>;
 export const AccountStatus = TwitchAccount.extend({
   /** `reconnect-required` after Twitch refused to refresh the account's token. */
   state: z.enum(['connected', 'reconnect-required']),
+  /** Scopes the stored token lacks (asked for since it was connected); reconnecting adds them. */
+  missingScopes: z.array(z.string()),
 });
 export type AccountStatus = z.output<typeof AccountStatus>;
 
@@ -65,7 +67,7 @@ export type TwitchStatus = z.output<typeof TwitchStatus>;
 
 export const twitchContract = defineContract({
   id: 'twitch',
-  version: '1.3.0',
+  version: '1.4.0',
 
   permissions: {
     connectAccounts: {

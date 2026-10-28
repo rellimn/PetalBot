@@ -22,6 +22,33 @@ describe('tokens', () => {
     await harness.stop();
   });
 
+  it('keeps the stored token when a refresh carries fewer scopes', async () => {
+    const { fake, harness, secrets } = await startTwitch({ accounts: ['broadcaster', 'bot'] });
+    await harness.call('twitch.status');
+    const stored = secrets.get('tokens', bot.id);
+    const narrower = { ...tokenFor('bot', 'old-client'), scope: ['user:bot'] };
+    fake.last().options.onTokenRefresh(bot.id, narrower);
+    await harness.idle();
+    await harness.call('twitch.status');
+    expect(secrets.get('tokens', bot.id)).toEqual(stored);
+    await harness.stop();
+  });
+
+  it("status lists the bot's missing scopes", async () => {
+    const { harness, secrets } = await startTwitch({ accounts: ['broadcaster', 'bot'] });
+    const old = tokenFor('bot', 'old');
+    await secrets.set('tokens', bot.id, {
+      ...old,
+      scope: old.scope.filter((scope) => scope !== 'moderator:read:chatters'),
+    });
+    expect(await harness.call('twitch.status')).toMatchObject({
+      broadcaster: { missingScopes: [] },
+      bot: { missingScopes: ['moderator:read:chatters'] },
+    });
+    expect(harness.provider('chat.platform', KEY)).toBeDefined();
+    await harness.stop();
+  });
+
   it('a token refreshed after a disconnect is not stored again', async () => {
     const { fake, harness, secrets } = await startTwitch({ accounts: ['broadcaster', 'bot'] });
     await harness.call('twitch.status');
