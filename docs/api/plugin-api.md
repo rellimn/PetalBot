@@ -40,11 +40,12 @@ config the core doesn't even list them. Admin > Plugins marks them "Dev only".
 
 The core itself provides one contract, `core`, for flows and variables. Depend on it like on
 any plugin: `dependencies: [coreContract]` in `definePlugin` (or `createPluginClient`, or an
-overlay declaration) and `"core": "^1.0.0"` in the manifest. It is always running.
+overlay declaration) and `"core": "^2.0.0"` in the manifest. It is always running.
 
 | Member                                              | Who may call it                                    |
 | --------------------------------------------------- | -------------------------------------------------- |
-| `core.variables`, `core.manualFlows`, `core.permissions` | plugins, and the panel (mods)                  |
+| `core.variables`, `core.manualFlows`                | plugins, and the panel (mods)                      |
+| `core.permissions`                                  | plugins, and the panel (mods): `{ mods }`, every declared permission's full name -> granted to mods; refetch on `core.permissionsChanged` (`usePermission` does) |
 | `core.instance`                                     | plugins, and the panel (mods): `{ timeZone }`, the instance time zone (IANA name) for parsing and showing times |
 | `core.reportVariableUses({ uses })`                 | plugins: which variables your plugin uses, `{ [variableId]: ['!deaths'] }`. The Variables page lists the labels under "Used by" and refuses deleting such a variable. Each report replaces your previous one; it is forgotten when your plugin stops, so report in `setup` and whenever it changes |
 | `core.variableValues({ ids })`                      | plugins, the panel and overlays (global variables) |
@@ -53,13 +54,14 @@ overlay declaration) and `"core": "^1.0.0"` in the manifest. It is always runnin
 | `core.themeOptions`, `core.themeTokens({ theme? })` | plugins, and the panel (mods): stream themes for pickers, and one theme's tokens (names without `--theme-`; the active theme when missing or unknown) for previews |
 | `core.switchTheme({ theme })`                       | plugins and flows                                  |
 | `core.setVariable`, `core.addToVariable`, `core.resetVariable`, `core.runFlow` | **the panel only**: a user's own click |
-| events `core.variableChanged`, `core.listsChanged`  | plugins and the panel (`variableChanged` also overlays) |
+| events `core.variableChanged`, `core.listsChanged`, `core.permissionsChanged` | plugins and the panel (`variableChanged` also overlays) |
 
 The writes and runs are browser-only on purpose: the core accepts them only from a direct panel
 call (`caller === 'client'`), never through `ctx.call`, also not while your plugin handles that
 user's own RPC. So a plugin can't change user variables or start flows by itself. Mods may use
-them when the owner allows it per item ("Mods may use this from widgets") or allows mods to edit
-flows; otherwise they get the `not-allowed` failure.
+them when the owner allows it per item ("Mods may use this from widgets") or when they have the
+permission `core.editFlows` (runs) or `core.editVariables` (writes); otherwise they get the
+`not-allowed` failure. The core also declares `core.editThemes`.
 
 ## Creating a plugin
 
@@ -112,9 +114,10 @@ export const alertsContract = defineContract({
 | `secrets`   | Credentials, encrypted at rest. `userSettable: true` secrets are plain strings the owner enters in the panel's Secrets card (needs `label`, no `schema`); internal ones default to a string, may declare a JSON-safe `schema`, and `keyed: true` holds one value per key. Names follow the member-name rule. |
 | `events`    | Fire-and-forget fan-out. Only the owner emits. `expose` makes an event reachable from the panel and/or overlays.                                                                                                                                                                                             |
 | `hooks`     | Awaited, ordered pipeline that can modify or veto. Only the owner runs it; dependents tap it. Browsers never see hooks.                                                                                                                                                                                      |
-| `rpc`       | Request/response, validated both ways. `kind: 'query'` marks a read that clients may repeat freely (`useQuery`); without it the RPC is a mutation (`useMutation`). `expose.panel` is the minimum role; `expose.overlay: true` allows overlays.                                                               |
+| `rpc`       | Request/response, validated both ways. `kind: 'query'` marks a read that clients may repeat freely (`useQuery`); without it the RPC is a mutation (`useMutation`). `expose.panel` is the minimum role; `expose.permission` (with `panel: 'mod'`) names an own permission mods need; `expose.overlay: true` allows overlays. |
 | `providers` | Slots dependents provide into, one registration per key. Up to four parts: `key` (a string schema for the keys), `info` (an object schema each registration carries; required when declared), `methods` (owner -> provider, each optional for implementers) and `inbound` (provider -> owner pushes, by name). |
 | `widgets`   | Every dashboard widget, with an optional per-instance `config`. Titles and components live in `definePanel`.                                                                                                                                                                                                 |
+| `permissions` | What owners may allow mods to do (see Permissions below). Keys follow the member-name rule in their own namespace. |
 | `overlays`  | Each overlay's instance config and the exact events and RPCs it may use. Names must be exposed to `overlay` and come from the own contract or the overlay's `dependencies`. Wrong names are compile errors and also fail at runtime. Overlay names match `^[a-z][a-z0-9-]*$`.                                |
 
 RPCs without `input` take none: `ctx.call('alerts.recent')`. An RPC or a provider method may declare
@@ -193,6 +196,7 @@ fail with `PluginUnavailableError`. Each implementation gets `(input, { caller, 
 | `secrets.get/set/delete(name, [key])`, `secrets.keys(name)`, `secrets.onChange(name, fn)` | Declared secrets only. Keyed secrets take a key (1-128 characters) after the name. `onChange` runs after every write (panel or plugin, deletes too) and gets the key for keyed secrets. Values never reach the panel.                                                                                                                                         |
 | `db`                                                                                      | Drizzle database for plugins that declare `db`. Tables must be prefixed `<pluginId>_`.                                                                                                                                                                                                                                                                        |
 | `schedule.after/every/cron`                                                               | Timers that never overlap and are disposed on stop.                                                                                                                                                                                                                                                                                                           |
+| `permissions.allows(role, name)`, `permissions.mayUse(role, { modsMayUse, permission })` | Own and dependency permissions (see Permissions). For chat commands and per-item grants; RPCs and routes declare theirs instead.                                                                                                                                                                                                                                              |
 | `http.route(method, path, handler, options)`                                              | See below.                                                                                                                                                                                                                                                                                                                                                    |
 | `http.url(path)`                                                                          | The absolute public URL of an own route path, e.g. for OAuth redirects: `ctx.http.url('/auth/callback')`.                                                                                                                                                                                                                                                     |
 | `isRunning(id)`                                                                           | For optional dependencies.                                                                                                                                                                                                                                                                                                                                    |
@@ -220,11 +224,30 @@ ctx.http.route(
 
 - Routes are mounted at `/api/p/<pluginId><path>`. `:name` captures a path segment.
 - Methods are `GET`, `POST`, `PUT`, `PATCH` and `DELETE`.
-- By default a route requires a panel login with at least `role` (default `'mod'`). State-changing requests also need the panel's `Origin`.
+- By default a route requires a panel login with at least `role` (default `'mod'`). `permission` names an own permission mods need as well (non-public routes only; 403 `forbidden` without it). State-changing requests also need the panel's `Origin`.
 - `{ public: true }` skips both the login and the Origin check (webhooks, OAuth callbacks). `user` is still set when someone is logged in.
 - A handler that throws, or returns no `Response`, answers 500 `internal` and counts toward the plugin's `degraded` flag.
 - While the plugin is stopped, its routes answer 404 `unavailable`.
 - Request bodies are limited to 1 MiB.
+
+## Permissions
+
+```ts
+permissions: {
+  editQuotes: { label: 'Edit quotes', description: 'Add, change and delete quotes.' },
+  wipeQuotes: { label: 'Delete all quotes', description: 'Cannot be undone.', dangerous: true },
+},
+rpc: {
+  add: { input: Quote, output: Result(z.object({}), []), expose: { panel: 'mod', permission: 'editQuotes' } },
+},
+```
+
+- Owners can always do everything. A permission says what mods may do; owners grant or withhold it on the panel's Admin > Permissions page (one card per plugin, or per `group`). A normal permission starts granted, a `dangerous` one starts withheld; the `description` of a dangerous one says why.
+- `label` up to 60 characters, `description` up to 200, `group` up to 40. Full names are `<plugin>.<key>`, typed like other members.
+- The gateway checks `expose.permission` before the handler runs; a route's `permission` is checked the same way. Server calls between plugins are never checked.
+- In handlers (chat commands, per-item switches) use `ctx.permissions`. `allows(role, name)`: owners yes, mods when granted, no role (`undefined`) no. `mayUse(role, { modsMayUse, permission })`: owners, mods with the item kind's edit permission, mods when the item allows mods. A chatter's role comes from `panelRoleOf(message.user.badges)` (chat contract): broadcaster `owner`, moderator `mod`.
+- In the panel, `usePermission('quotes.editQuotes')` (UI SDK) hides or disables what a mod can't do.
+- An unknown name denies mods. Grants of a stopped plugin are kept for when it comes back.
 
 ## Secrets
 
@@ -605,6 +628,7 @@ await harness.idle();
 expect(harness.events.map((e) => e.name)).toContain('alerts.shown');
 await harness.call('alerts.recent'); // no input
 await harness.updateSettings({ volume: 20 });
+harness.setPermission('alerts.clearAlerts', false); // own or a dependency's, as an owner would
 await harness.stop();
 ```
 

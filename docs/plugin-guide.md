@@ -158,6 +158,15 @@ export const counterContract = defineContract({
   as a select.
 - **`Result(z.object({ ... }), [definitions])`** is an RPC output that is either `{ ok: true, … }` or
   `{ ok: false, reason, error: { code, ...details }, message? }`, for outcomes the caller must handle.
+- **Permissions** (`label`, `description`, `dangerous?`, `group?`) are what owners may allow mods
+  to do. Owners always may everything; mods get a normal permission until an owner turns it off,
+  a `dangerous` one (say why in its description) only once an owner turns it on (Admin >
+  Permissions). Guard an RPC with `expose: { panel: 'mod', permission: 'editQuotes' }` and a
+  route with `{ permission: 'editQuotes' }`: the server refuses mods without it before your code
+  runs. Chat commands and per-item switches check `ctx.permissions.allows(role, name)` /
+  `mayUse(role, { modsMayUse, permission })`, with `panelRoleOf(badges)` from the chat contract
+  as a chatter's role (broadcaster `owner`, moderator `mod`, anyone else none), so one switch
+  covers the panel and chat. In the panel, `usePermission(name)` hides what a mod can't do.
 
 Keep the contract's data shapes separate from storage: the counter's `Counter` schema is not its
 Drizzle table, so the table can change without breaking anyone who depends on the contract.
