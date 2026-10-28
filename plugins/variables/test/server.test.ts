@@ -55,7 +55,6 @@ const start = () =>
             { id: 'f1', name: 'Socials', enabled: true, modsMayUse: false },
             { id: 'f2', name: 'Raffle', enabled: false, modsMayUse: true },
           ],
-          permissions: () => ({ mods: { 'core.editFlows': false } }),
         },
       },
     },
@@ -369,6 +368,19 @@ describe('pickers', () => {
       { value: 'f1', label: 'Socials' },
       { value: 'f2', label: 'Raffle' },
     ]);
+    await harness.stop();
+  });
+
+  it('offers a mod every flow only with Edit flows', async () => {
+    const harness = await start();
+    const asMod = () =>
+      harness.kernel.callFromClient('variables.flowOptions', undefined, {
+        kind: 'panel',
+        user: { id: 'u-mod', name: 'mia', role: 'mod' },
+      });
+    await expect(asMod()).resolves.toHaveLength(2);
+    harness.setPermission('core.editFlows', false);
+    await expect(asMod()).resolves.toEqual([{ value: 'f2', label: 'Raffle' }]);
     await harness.stop();
   });
 });

@@ -69,9 +69,9 @@ typed per command; the step **Turn command on/off** switches one.
 | `!commands edit <command> <text...>` | Mods     | Changes a text command's reply        |
 | `!commands remove <command>`         | Mods     | Deletes one of your text commands     |
 
-Like the Commands page, `add`, `edit` and `remove` follow the owner's "Mods may edit flows"
-setting: while it is off, only the broadcaster can use them and mods get "Only the broadcaster
-can change commands." (a reply text you can change).
+Like the Commands page, `add`, `edit` and `remove` follow the permission Edit commands (Admin >
+Permissions): chat moderators count as mods, the broadcaster always may. While mods don't have
+it, they get "Only the broadcaster can change commands." (a reply text you can change).
 
 ## The Commands page
 
@@ -81,8 +81,8 @@ has the name, aliases, who can use it, the on/off switch, the arguments with the
 the limits and the response (with "Used by" for the flows that start from it). A plugin's
 command shows its subcommands; their rules, reply texts and usage reply can be changed and
 reset to the plugin's defaults. Replies for things that went wrong ("Name taken", "Not
-allowed") and the usage reply sit under "More options". Mods see the page read-only unless the owner lets them edit
-flows. Saving changed arguments that flows use asks first: those flows get problems to fix.
+allowed") and the usage reply sit under "More options". Mods see the page read-only without the
+permission Edit commands. Saving changed arguments that flows use asks first: those flows get problems to fix.
 
 ## Commands from other plugins
 

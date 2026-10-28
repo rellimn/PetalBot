@@ -6,8 +6,26 @@ import { panel, say, start, world } from './helpers.ts';
 
 const mod = { badges: { moderator: true } } as const;
 const broadcaster = { badges: { broadcaster: true } } as const;
+const vip = { badges: { vip: true } } as const;
 
 describe('!commands', () => {
+  it('follows Edit commands: chat moderators count as mods, nobody else does', async () => {
+    const w = world();
+    w.modsMayEdit = true;
+    const harness = await start(w);
+    const before = w.replies.length;
+    await say(harness, '!commands add hydrate Drink water', vip);
+    expect(w.replies).toHaveLength(before);
+    await say(harness, '!commands add hydrate Drink water', mod);
+    expect(w.replies.at(-1)?.text).toBe('Added !hydrate.');
+    harness.setPermission('commands.editCommands', false);
+    await say(harness, '!commands remove hydrate', mod);
+    expect(w.replies.at(-1)?.text).toBe('Only the broadcaster can change commands.');
+    await say(harness, '!commands remove hydrate', broadcaster);
+    expect(w.replies.at(-1)?.text).toBe('Removed !hydrate.');
+    await harness.stop();
+  });
+
   it('lets mods change commands only when the owner allows mods to edit', async () => {
     const w = world();
     const harness = await start(w);
@@ -19,7 +37,7 @@ describe('!commands', () => {
     expect(w.replies.at(-1)?.text).toBe('Only the broadcaster can change commands.');
     await say(harness, '!commands remove hydrate', mod);
     expect(w.replies.at(-1)?.text).toBe('Only the broadcaster can change commands.');
-    w.modsMayEdit = true;
+    harness.setPermission('commands.editCommands', true);
     await say(harness, '!commands remove hydrate', mod);
     expect(w.replies.at(-1)?.text).toBe('Removed !hydrate.');
     await harness.stop();

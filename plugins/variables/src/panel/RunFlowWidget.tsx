@@ -8,7 +8,7 @@ import { NOT_ALLOWED, useMayPress } from './ValueWidget.tsx';
 export function RunFlowWidget({ config }: WidgetProps<typeof variablesContract, 'run-flow'>) {
   const flows = api.core.manualFlows.useQuery();
   const flow = flows.data?.find((candidate) => candidate.id === config.flow);
-  const mayPress = useMayPress(flow?.modsMayUse);
+  const mayPress = useMayPress(flow?.modsMayUse, 'core.editFlows');
   const run = api.core.runFlow.useMutation({ error: 'Could not run the flow' });
   if (flows.isPending) return <Spinner label="Loading the flow" />;
   if (flow === undefined) return <p className={styles.muted}>This flow no longer exists</p>;

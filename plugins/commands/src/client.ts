@@ -1,6 +1,6 @@
 /**
- * The commands panel client: its own RPCs plus the core's variables and permissions. Created
- * once at module scope.
+ * The commands panel client: its own RPCs plus the core's variables. Created once at module
+ * scope.
  */
 import { coreContract } from '@petalbot/sdk';
 import { createPluginClient } from '@petalbot/ui-sdk';
@@ -11,7 +11,6 @@ export const api = createPluginClient(commandsContract, {
   queries: {
     'commands.commands': { refreshOn: ['commands.changed'] },
     'commands.argumentTypes': { refreshOn: ['commands.changed'] },
-    'core.permissions': { refreshOn: ['core.listsChanged'] },
     'core.variables': { refreshOn: ['core.listsChanged'] },
   },
   mutations: {

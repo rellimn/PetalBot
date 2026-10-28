@@ -32,6 +32,7 @@ export interface World {
   renders: { template: string; values: Record<string, unknown>; types?: unknown }[];
   reported: Record<string, string[]>[];
   show: { id: string; startedAt: number; live: string[] } | null | 'fail';
+  /** Whether mods start with Edit commands (`harness.setPermission` changes it later). */
   modsMayEdit: boolean;
   viewers: Record<string, Viewer>;
   variables: CoreVariableInfo[];
@@ -78,7 +79,7 @@ const lookup = (values: Record<string, unknown>, w: World) => (expr: PathExpr) =
 };
 
 export async function start(w: World, options: { settings?: Record<string, number> } = {}) {
-  return await createTestHarness(commands, {
+  const harness = await createTestHarness(commands, {
     ...(options.settings ? { settings: options.settings } : {}),
     fakes: {
       chat: {
@@ -130,7 +131,6 @@ export async function start(w: World, options: { settings?: Record<string, numbe
             return { ok: true as const, text: rendered.text, warnings: [...rendered.warnings] };
           },
           variables: () => w.variables,
-          permissions: () => ({ mods: { 'core.editFlows': w.modsMayEdit } }),
           instance: () => ({ timeZone: 'UTC' }),
           reportVariableUses: ({ uses }: { uses: Record<string, string[]> }) => {
             w.reported.push(uses);
@@ -140,6 +140,8 @@ export async function start(w: World, options: { settings?: Record<string, numbe
       },
     },
   });
+  harness.setPermission('commands.editCommands', w.modsMayEdit);
+  return harness;
 }
 
 export type Harness = Awaited<ReturnType<typeof start>>;

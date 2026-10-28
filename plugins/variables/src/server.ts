@@ -281,12 +281,9 @@ export default definePlugin(variablesContract, {
           (await displays()).map((instance) => ({ value: instance.id, label: instance.name })),
 
         flowOptions: async (_input, { client }) => {
-          const [flows, permissions] = await Promise.all([
-            ctx.call('core.manualFlows'),
-            ctx.call('core.permissions'),
-          ]);
           const role = client?.kind === 'panel' ? client.user.role : undefined;
-          return flowChoices(flows, permissions.mods['core.editFlows'] === true, role);
+          const mayEditFlows = ctx.permissions.allows(role, 'core.editFlows');
+          return flowChoices(await ctx.call('core.manualFlows'), mayEditFlows, role);
         },
 
         showOverlay: ({ instance }) =>

@@ -33,4 +33,15 @@ describe('twitch contract', () => {
     expect(chatLimits('vip')).toEqual({ limit: 100, minIntervalMs: 0 });
     expect(chatLimits('moderator')).toEqual({ limit: 100, minIntervalMs: 0 });
   });
+
+  it('guards account changes with the dangerous permission Connect accounts', () => {
+    expect(twitchContract.permissions.connectAccounts).toMatchObject({
+      label: 'Connect accounts',
+      dangerous: true,
+    });
+    expect(twitchContract.rpc.disconnect.expose).toEqual({
+      panel: 'mod',
+      permission: 'connectAccounts',
+    });
+  });
 });

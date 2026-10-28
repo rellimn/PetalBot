@@ -11,7 +11,6 @@ export const api = createPluginClient(variablesContract, {
   queries: {
     'core.variables': { refreshOn: ['core.listsChanged'] },
     'core.manualFlows': { refreshOn: ['core.listsChanged'] },
-    'core.permissions': { refreshOn: ['core.listsChanged'] },
     'core.variableValues': {
       update: {
         'core.variableChanged': (data, event) =>

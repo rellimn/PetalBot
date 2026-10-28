@@ -65,7 +65,15 @@ export type TwitchStatus = z.output<typeof TwitchStatus>;
 
 export const twitchContract = defineContract({
   id: 'twitch',
-  version: '1.2.1',
+  version: '1.3.0',
+
+  permissions: {
+    connectAccounts: {
+      label: 'Connect accounts',
+      description: 'Log in or disconnect the streamer or bot account; replaces the current one.',
+      dangerous: true,
+    },
+  },
 
   settings: z.object({
     clientId: z
@@ -107,7 +115,7 @@ export const twitchContract = defineContract({
     disconnect: {
       input: z.object({ account: AccountKind }),
       output: Result(z.object({}), []),
-      expose: { panel: 'owner' },
+      expose: { panel: 'mod', permission: 'connectAccounts' },
     },
   },
 });

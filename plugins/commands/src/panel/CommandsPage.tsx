@@ -11,7 +11,7 @@ import {
   Input,
   SelectionList,
   Spinner,
-  useUser,
+  usePermission,
   type SelectionGroup,
   type SelectionItem,
 } from '@petalbot/ui-sdk';
@@ -109,17 +109,15 @@ function NewCommandDialog({
 }
 
 export function CommandsPage() {
-  const user = useUser();
   const list = api.commands.commands.useQuery();
-  const permissions = api.core.permissions.useQuery();
   const variables = api.core.variables.useQuery();
   const types = api.commands.argumentTypes.useQuery();
   const flowUses = useFlowUses();
   const [selected, setSelected] = useState<string | undefined>(undefined);
   const [creating, setCreating] = useState(false);
-  const canEdit = user.role === 'owner' || permissions.data?.mods['core.editFlows'] === true;
+  const canEdit = usePermission('commands.editCommands');
 
-  if (list.data === undefined || permissions.data === undefined) {
+  if (list.data === undefined) {
     return <Spinner label="Loading commands" />;
   }
   const views = list.data;

@@ -107,6 +107,19 @@ describe('Twitch page', () => {
     expect(screen.queryByRole('button', { name: 'Disconnect broadcaster' })).toBeNull();
   });
 
+  it('shows account controls to mods with Connect accounts', async () => {
+    const { server } = await renderPage(status({ bot: null, botRole: null }), {
+      user: { id: 'm', name: 'Mod', role: 'mod' },
+    });
+    await waitFor(() => {
+      expect(server.calls('core.permissions')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('core.permissions', { mods: { 'twitch.connectAccounts': true } });
+    });
+    expect(await screen.findByRole('link', { name: 'Connect bot' })).toBeTruthy();
+  });
+
   it('refreshes on twitch.connectionChanged', async () => {
     const { server } = await renderPage(status());
     act(() => {

@@ -22,6 +22,7 @@ import {
   defineContract,
   defineFailure,
   rateLimitedFailure,
+  type Role,
 } from '@petalbot/sdk';
 
 export const ChatUser = PlatformUser.extend({
@@ -33,6 +34,16 @@ export const ChatUser = PlatformUser.extend({
   }),
 });
 export type ChatUser = z.output<typeof ChatUser>;
+
+/**
+ * The panel role a chatter counts as for permissions: the broadcaster is an owner, a moderator
+ * a mod; everyone else has none (so only what a command itself allows).
+ */
+export function panelRoleOf(badges: ChatUser['badges']): Role | undefined {
+  if (badges.broadcaster) return 'owner';
+  if (badges.moderator) return 'mod';
+  return undefined;
+}
 
 export const ChatMessage = z.object({
   /** The platform's message id, unique per connection. */

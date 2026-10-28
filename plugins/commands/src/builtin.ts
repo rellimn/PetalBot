@@ -17,8 +17,8 @@ export interface BuiltInDeps {
   /** A command by name or alias (lowercase, without `!`). */
   find(name: string): string | undefined;
   nameOf(key: string): string;
-  /** The broadcaster always; mods only when the owner allows mods to edit. */
-  mayChange(badges: ChatUser['badges']): Promise<boolean>;
+  /** The broadcaster always; chat moderators with the permission Edit commands. */
+  mayChange(badges: ChatUser['badges']): boolean;
 }
 
 /** The list part of `!commands`, short enough for one chat message with its template. */
@@ -113,7 +113,7 @@ export function createBuiltIn(deps: BuiltInDeps): BuiltIn {
       pluginId: 'commands',
       info: BUILTIN_INFO,
       run: async ({ sub, args, user }) => {
-        if (sub !== null && !(await deps.mayChange(user.badges))) {
+        if (sub !== null && !deps.mayChange(user.badges)) {
           return { outcome: 'refused', reply: 'notAllowed' };
         }
         switch (sub) {

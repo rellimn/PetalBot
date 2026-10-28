@@ -29,6 +29,10 @@ A target is `{ connection: 'twitch:robin' }` or `{ platform: 'twitch' }` (that p
 default connection, or its only one; no connection is `platform-not-connected`, ambiguity is `ambiguous-target`). Text is trimmed and must not be
 empty. Skip messages with `fromBot`: they come from the bot's own account.
 
+`panelRoleOf(message.user.badges)` (from `@petalbot-plugin/chat/contract`) is the role a chatter
+counts as for permissions (`ctx.permissions.allows`): the broadcaster `owner`, a moderator `mod`,
+anyone else none.
+
 ## For platform plugins
 
 1. `const conn = ctx.provide('chat.platform', '<platform>:<channel>', { info, methods })`. The key is

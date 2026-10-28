@@ -50,7 +50,14 @@ const ProviderKey = z.string().regex(/^[a-z][a-z0-9-]*:[a-z0-9_]+$/);
 
 export const commandsContract = defineContract({
   id: 'commands',
-  version: '1.1.0',
+  version: '1.2.0',
+
+  permissions: {
+    editCommands: {
+      label: 'Edit commands',
+      description: 'In the panel and with !commands add/edit/remove.',
+    },
+  },
 
   settings: z.object({
     usageViewerSeconds: z
@@ -123,23 +130,23 @@ export const commandsContract = defineContract({
     create: {
       input: OwnCommand.omit({ id: true }),
       output: Result(z.object({ id: z.string() }), [commandNameTaken, tooManyCommands, notAllowed]),
-      expose: { panel: 'mod' },
+      expose: { panel: 'mod', permission: 'editCommands' },
     },
     update: {
       input: OwnCommand,
       output: Result(z.object({}), [commandNotFound, commandNameTaken, notAllowed]),
-      expose: { panel: 'mod' },
+      expose: { panel: 'mod', permission: 'editCommands' },
     },
     remove: {
       input: z.object({ id: z.string() }),
       output: Result(z.object({}), [commandNotFound, notAllowed]),
-      expose: { panel: 'mod' },
+      expose: { panel: 'mod', permission: 'editCommands' },
     },
     /** Changes a plugin command's name, rules and texts (never what it does). */
     updatePlugin: {
       input: z.object({ key: z.string(), overrides: Overrides.omit({ info: true }) }),
       output: Result(z.object({}), [commandNotFound, commandNameTaken, notAllowed]),
-      expose: { panel: 'mod' },
+      expose: { panel: 'mod', permission: 'editCommands' },
     },
     setEnabled: {
       input: z.object({
@@ -147,7 +154,7 @@ export const commandsContract = defineContract({
         enabled: z.boolean().describe('On'),
       }),
       output: Result(z.object({}), [commandNotFound, notAllowed]),
-      expose: { panel: 'mod' },
+      expose: { panel: 'mod', permission: 'editCommands' },
       flow: { label: 'Turn command on/off' },
     },
     /** "+ New command..." in the flow editor: a command handled by flows. */
@@ -158,7 +165,7 @@ export const commandsContract = defineContract({
         tooManyCommands,
         notAllowed,
       ]),
-      expose: { panel: 'mod' },
+      expose: { panel: 'mod', permission: 'editCommands' },
     },
   },
 

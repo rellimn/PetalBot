@@ -27,9 +27,11 @@ describe('GET /auth/start', () => {
     await harness.stop();
   });
 
-  it('refuses mods and unknown accounts', async () => {
+  it('refuses mods without Connect accounts, and unknown accounts', async () => {
     const { get, harness } = await startTwitch();
     expect((await get('/auth/start?account=bot', mod)).status).toBe(403);
+    harness.setPermission('twitch.connectAccounts', true);
+    expect((await get('/auth/start?account=bot', mod)).status).toBe(302);
     expect((await get('/auth/start?account=viewer')).status).toBe(400);
     await harness.stop();
   });

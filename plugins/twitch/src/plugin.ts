@@ -237,7 +237,7 @@ export function createTwitchPlugin(createClient: TwitchClientFactory) {
             authorizeUrl({ clientId: app.clientId, redirectUri, kind: kind.data, state }),
           );
         },
-        { role: 'owner' },
+        { permission: 'connectAccounts' },
       );
 
       ctx.http.route(

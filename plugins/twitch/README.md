@@ -21,7 +21,9 @@ consumers use `chat.*` and `stream.*` and never see Twitch. How the pieces fit:
    the broadcaster: that is how the bot's own messages are told apart (`fromBot`).
 6. Make the bot a moderator (`/mod <bot>`) for the higher rate limit, timeouts and deletions.
 
-Only the owner can connect or disconnect accounts; mods see the page read-only. Changing the
+Connecting and disconnecting accounts needs the permission Connect accounts, which is dangerous:
+owners always have it, mods only once an owner turns it on (Admin > Permissions). Without it the
+page is read-only. Changing the
 client ID or secret reconnects; the accounts stay connected.
 
 When Twitch refuses the client ID or secret (for example after **New Secret** in the Twitch
@@ -76,12 +78,12 @@ dropped or refused request is also logged at warn level with Twitch's code and r
 
 Only what the domains can't express:
 
-| Member                           | What                                                                        |
-| -------------------------------- | --------------------------------------------------------------------------- |
-| `twitch.connectionChanged`       | An account, the bot's role or an EventSub connection changed (panel)        |
-| `twitch.cheer`                   | `{ source, user?, bits, message }`; also arrives as `stream.support`        |
-| `twitch.status()`                | Accounts, "Reconnect required", rejected credentials, bot role, EventSub    |
-| `twitch.disconnect({ account })` | Revokes the token at Twitch (best effort) and forgets the account (`owner`) |
+| Member                           | What                                                                                 |
+| -------------------------------- | ------------------------------------------------------------------------------------ |
+| `twitch.connectionChanged`       | An account, the bot's role or an EventSub connection changed (panel)                 |
+| `twitch.cheer`                   | `{ source, user?, bits, message }`; also arrives as `stream.support`                 |
+| `twitch.status()`                | Accounts, "Reconnect required", rejected credentials, bot role, EventSub             |
+| `twitch.disconnect({ account })` | Revokes the token at Twitch (best effort) and forgets the account (Connect accounts) |
 
 ## Tokens
 

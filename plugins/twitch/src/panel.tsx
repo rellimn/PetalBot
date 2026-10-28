@@ -19,7 +19,7 @@ import {
   StatusDot,
   definePanel,
   toast,
-  useUser,
+  usePermission,
   type StatusDotProps,
 } from '@petalbot/ui-sdk';
 import { api } from './client.ts';
@@ -78,12 +78,13 @@ const SOCKET_TONE: Record<SocketState, StatusDotProps['tone']> = {
 function AccountCard({
   kind,
   account,
-  isOwner,
+  canConnect,
   children,
 }: {
   readonly kind: AccountKind;
   readonly account: AccountStatus | null;
-  readonly isOwner: boolean;
+  /** Owners, and mods with Connect accounts. */
+  readonly canConnect: boolean;
   readonly children?: ReactNode;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -97,7 +98,7 @@ function AccountCard({
     <Card
       title={TITLE[kind]}
       actions={
-        isOwner ? (
+        canConnect ? (
           <div className={styles.row}>
             <a className={styles.link} href={start} aria-label={`${verb} ${ROLE_NAME[kind]}`}>
               {verb}
@@ -167,7 +168,7 @@ function BotNotes({ status }: { readonly status: TwitchStatus }) {
 
 function TwitchPage() {
   useLoginResult();
-  const isOwner = useUser().role === 'owner';
+  const canConnect = usePermission('twitch.connectAccounts');
   const query = api.twitch.status.useQuery();
   const status = query.data;
   if (!status) return <Spinner />;
@@ -199,8 +200,8 @@ function TwitchPage() {
           </Button>
         </div>
       </Card>
-      <AccountCard kind="broadcaster" account={status.broadcaster} isOwner={isOwner} />
-      <AccountCard kind="bot" account={status.bot} isOwner={isOwner}>
+      <AccountCard kind="broadcaster" account={status.broadcaster} canConnect={canConnect} />
+      <AccountCard kind="bot" account={status.bot} canConnect={canConnect}>
         <BotNotes status={status} />
       </AccountCard>
       <Card title="EventSub">

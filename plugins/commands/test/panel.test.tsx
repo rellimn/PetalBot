@@ -127,15 +127,18 @@ async function open(options: Options = {}) {
       return undefined;
     },
   });
+  const asMod = options.user?.role === 'mod';
   await waitFor(() => {
     expect(ui.server.calls('commands.commands')).toHaveLength(1);
-    expect(ui.server.calls('core.permissions')).toHaveLength(1);
+    expect(ui.server.calls('core.permissions')).toHaveLength(asMod ? 1 : 0);
   });
   act(() => {
     ui.server.answer('commands.commands', LIST);
-    ui.server.answer('core.permissions', {
-      mods: { 'core.editFlows': options.modsMayEdit ?? false },
-    });
+    if (asMod) {
+      ui.server.answer('core.permissions', {
+        mods: { 'commands.editCommands': options.modsMayEdit ?? false },
+      });
+    }
   });
   await waitFor(() => {
     expect(ui.server.calls('core.variables').length).toBeGreaterThan(0);

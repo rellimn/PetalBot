@@ -12,7 +12,8 @@ Shows the core's variables on stream and on the dashboard. Bundled and enabled b
 
 It never changes variables on its own: the widgets call the core's browser-only RPCs, and the core
 checks who pressed. Mods may press when the owner allows it on the flow or variable ("Mods may use
-this from widgets"), or allows mods to edit flows.
+this from widgets"), or when they have the permission Edit flows (for flows) or Edit variables
+(for variables).
 
 ## The display overlay
 

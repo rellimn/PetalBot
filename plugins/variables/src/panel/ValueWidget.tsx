@@ -5,6 +5,7 @@ import {
   ConfirmButton,
   Numeric,
   Spinner,
+  usePermission,
   useUser,
   type WidgetProps,
 } from '@petalbot/ui-sdk';
@@ -15,15 +16,16 @@ import { SetValueDialog } from './SetValueDialog.tsx';
 
 export const NOT_ALLOWED = "The owner hasn't allowed mods to change this";
 
-/** Whether the signed-in user may press buttons that change `modsMayUse` items. */
-export function useMayPress(modsMayUse: boolean | undefined): boolean {
+/**
+ * Whether the signed-in user may press buttons that change an item with a mods switch: owners,
+ * mods with the item's edit `permission` (edit implies use), mods when the item allows them.
+ */
+export function useMayPress(
+  modsMayUse: boolean | undefined,
+  permission: 'core.editVariables' | 'core.editFlows',
+): boolean {
   const user = useUser();
-  const permissions = api.core.permissions.useQuery();
-  return (
-    user.role === 'owner' ||
-    permissions.data?.mods['core.editFlows'] === true ||
-    modsMayUse === true
-  );
+  return usePermission(permission) || (user.role === 'mod' && modsMayUse === true);
 }
 
 function shown(value: CoreVariableValue | undefined) {
@@ -37,7 +39,7 @@ export function ValueWidget({ config }: WidgetProps<typeof variablesContract, 'v
   const variables = api.core.variables.useQuery();
   const values = api.core.variableValues.useQuery({ ids: [config.variable] });
   const variable = variables.data?.find((candidate) => candidate.id === config.variable);
-  const mayPress = useMayPress(variable?.modsMayUse);
+  const mayPress = useMayPress(variable?.modsMayUse, 'core.editVariables');
   if (variables.isPending) return <Spinner label="Loading the variable" />;
   if (variable === undefined) {
     return <p className={styles.muted}>This variable no longer exists</p>;

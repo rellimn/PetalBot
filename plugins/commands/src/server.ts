@@ -17,7 +17,7 @@ import {
   type TriggerFields,
   type Viewer,
 } from '@petalbot/sdk';
-import { chatContract, type ChatMessage } from '@petalbot-plugin/chat/contract';
+import { chatContract, panelRoleOf, type ChatMessage } from '@petalbot-plugin/chat/contract';
 import { streamContract } from '@petalbot-plugin/stream/contract';
 import { parseArgs, shortened, subcommandProblem, usageLine, type ArgDeps } from './args.ts';
 import { BUILTIN_KEY, createBuiltIn } from './builtin.ts';
@@ -373,8 +373,7 @@ export default definePlugin(commandsContract, {
       },
       find: findCommand,
       nameOf,
-      mayChange: async (badges) =>
-        badges.broadcaster || (await ctx.call('core.permissions')).mods['core.editFlows'] === true,
+      mayChange: (badges) => ctx.permissions.allows(panelRoleOf(badges), 'commands.editCommands'),
     });
 
     // Created after the built-in, which only reads it when it runs.
@@ -702,12 +701,12 @@ export default definePlugin(commandsContract, {
 
     // ---- RPCs --------------------------------------------------------------------------------
 
-    const mayWrite = async (meta: RpcMeta): Promise<boolean> => {
+    const mayWrite = (meta: RpcMeta): boolean => {
       // The core's flow engine (the step "Turn command on/off").
       if (meta.caller === 'core') return true;
       if (meta.caller !== 'client' || meta.client?.kind !== 'panel') return false;
-      if (meta.client.user.role === 'owner') return true;
-      return (await ctx.call('core.permissions')).mods['core.editFlows'] === true;
+      // The gateway checked already; checked again for callers that skip it.
+      return ctx.permissions.allows(meta.client.user.role, 'commands.editCommands');
     };
     const refused = () => fail(notAllowed, {}, "The owner hasn't allowed mods to change commands");
     const tooMany = () =>
@@ -748,7 +747,7 @@ export default definePlugin(commandsContract, {
     };
 
     const create = async (input: Omit<OwnCommand, 'id'>, meta: RpcMeta) => {
-      if (!(await mayWrite(meta))) return { failure: refused() } as const;
+      if (!mayWrite(meta)) return { failure: refused() } as const;
       const result = await addOwn(input);
       if ('taken' in result) return { failure: nameTaken(result.taken) } as const;
       if ('full' in result) return { failure: tooMany() } as const;
@@ -800,7 +799,7 @@ export default definePlugin(commandsContract, {
         },
 
         update: async (input, meta) => {
-          if (!(await mayWrite(meta))) return refused();
+          if (!mayWrite(meta)) return refused();
           if (store.get(input.id) === undefined) return notFound(input.id);
           const taken = takenName([input.name, ...input.aliases], input.id);
           if (taken !== undefined) return nameTaken(taken);
@@ -810,14 +809,14 @@ export default definePlugin(commandsContract, {
         },
 
         remove: async ({ id }, meta) => {
-          if (!(await mayWrite(meta))) return refused();
+          if (!mayWrite(meta)) return refused();
           if (!store.remove(id)) return notFound(id);
           await changed();
           return ok({});
         },
 
         updatePlugin: async ({ key, overrides: changes }, meta) => {
-          if (!(await mayWrite(meta))) return refused();
+          if (!mayWrite(meta)) return refused();
           const command = pluginCommand(key);
           if (command === undefined) return notFound(key);
           const name = changes.name ?? command.info.name;
@@ -834,7 +833,7 @@ export default definePlugin(commandsContract, {
         },
 
         setEnabled: async ({ command: key, enabled }, meta) => {
-          if (!(await mayWrite(meta))) return refused();
+          if (!mayWrite(meta)) return refused();
           const own = store.get(key);
           if (own !== undefined) {
             store.update({ ...own, enabled });

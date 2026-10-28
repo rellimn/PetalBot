@@ -28,19 +28,26 @@ async function value(
   const ui = renderPluginUi(<ValueWidget config={config} instanceId="w1" />, {
     ...(options.user ? { user: options.user } : {}),
   });
+  const asMod = options.user?.role === 'mod';
   await waitFor(() => {
     expect(ui.server.calls('core.variables')).toHaveLength(1);
     expect(ui.server.calls('core.variableValues')).toHaveLength(1);
-    expect(ui.server.calls('core.permissions')).toHaveLength(1);
+    expect(ui.server.calls('core.permissions')).toHaveLength(asMod ? 1 : 0);
   });
   act(() => {
     ui.server.answer('core.variables', [variable]);
     ui.server.answer('core.variableValues', {
       [variable.id as string]: { name: variable.name, value: options.current ?? 99 },
     });
-    ui.server.answer('core.permissions', {
-      mods: { 'core.editFlows': options.modsMayEdit ?? false },
-    });
+    if (asMod) {
+      ui.server.answer('core.permissions', {
+        mods: {
+          'core.editVariables': options.modsMayEdit ?? false,
+          // Edit flows doesn't cover variables.
+          'core.editFlows': true,
+        },
+      });
+    }
   });
   await screen.findByText(String(options.current ?? 99));
   return ui;
@@ -132,7 +139,7 @@ describe('Variable widget', () => {
     expect(screen.getByRole('button', { name: 'Reset' })).toHaveProperty('disabled', true);
   });
 
-  it('lets a mod press when mods may edit', async () => {
+  it('lets a mod press with Edit variables', async () => {
     await value(base, { user: mod, variable: { ...number, modsMayUse: false }, modsMayEdit: true });
     expect(screen.getByRole('button', { name: '+1' })).toHaveProperty('disabled', false);
   });
@@ -176,13 +183,11 @@ describe('Run flow widget', () => {
     const ui = renderPluginUi(<RunFlowWidget config={config} instanceId="w2" />);
     await waitFor(() => {
       expect(ui.server.calls('core.manualFlows')).toHaveLength(1);
-      expect(ui.server.calls('core.permissions')).toHaveLength(1);
     });
     act(() => {
       ui.server.answer('core.manualFlows', [
         { id: 'F', name: 'Socials', enabled: true, modsMayUse: false },
       ]);
-      ui.server.answer('core.permissions', { mods: { 'core.editFlows': false } });
     });
     return ui;
   }

@@ -294,7 +294,7 @@ describe('writes', () => {
     await expect(
       panel(harness, 'commands.create', textCommand('a', 'x'), modUser),
     ).resolves.toMatchObject({ ok: false, error: { code: 'not-allowed' } });
-    w.modsMayEdit = true;
+    harness.setPermission('commands.editCommands', true);
     await expect(
       panel(harness, 'commands.create', textCommand('a', 'x'), modUser),
     ).resolves.toMatchObject({ ok: true });
