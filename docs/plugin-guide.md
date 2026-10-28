@@ -204,7 +204,7 @@ The `ctx` you get in `setup`:
 | Member                                | Use                                                                                                        |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `ctx.emit(event, payload)`            | Announce something. Emit **after** the write, so handlers see the new state.                               |
-| `ctx.on(event, handler)`              | React to own and dependency events (each subscription has its own queue).                                  |
+| `ctx.on(event, handler, options?)`    | React to own and dependency events (each subscription has its own queue; `{ lanes: { of, max } }` handles events side by side, in order per lane). |
 | `ctx.call(rpc, input?)`               | Call a dependency's RPC (5 s timeout).                                                                     |
 | `ctx.hook` / `ctx.runHook`            | Tap a dependency's hook / run an own hook.                                                                 |
 | `ctx.settings.get()` / `onChange(fn)` | The current, validated settings.                                                                           |
@@ -689,6 +689,8 @@ const conn = ctx.provide('chat.platform', `twitch:${login}`, {
 });
 // Inbound: the domain adds `source` from the key and emits chat.message.
 conn.push('message', { id: msg.id, user, text, timestamp, fromBot });
+// Optional: `platformLabel` ("Twitch") and `accent` ("#9146ff") in `info` name and color the
+// platform on pages; methods `findUsers` (batch lookup) and `presentViewers` (who is in chat).
 // Info changed (e.g. another connection became the default):
 conn.update({ channel: login, displayName, isDefault: false });
 ```
@@ -900,10 +902,14 @@ ctx.provide('commands.pluginCommand', 'currency:points', {
   with your `values` plus `user` and `command`. The user can change every text on the Commands
   page, plus the name, aliases, who can use it and the limits, never what `run` does.
 - **Argument types.** `ctx.provide('commands.argumentType', 'currency:amount', { info: { label:
-  'Amount', placeholder: '<amount>', valueType: { kind: 'number', integer: true } }, methods: {
-  parse: ({ text, user, connection }) => ... } })` answers `{ ok: true, value }` or `{ ok: false,
-  problem: 'you only have 40 points' }`; the problem becomes the usage reply. Your own commands
-  and the user's can use the type.
+  'Amount', placeholder: '<amount>', valueType: { kind: 'number', integer: true }, problems: {
+  tooMuch: { label: 'More than you have', template: 'You only have {balance}.', values: ['word',
+  'balance'] } } }, methods: { parse: ({ text, user, connection }) => ... } })` answers `{ ok:
+  true, value }` or `{ ok: false, problem: 'tooMuch', values: { balance } }`. Declare every
+  problem `parse` may name: its text is an argument message the user can change (Commands page >
+  "Argument messages"), rendered with your `values` plus `word` and used as the usage reply's
+  `{problem}`. An undeclared key falls back to "I can't read ..." and logs a warning. Your own
+  commands and the user's can use the type.
 - When your plugin stops, its commands stop matching and show greyed on the Commands page; the
   user's changes are kept.
 
