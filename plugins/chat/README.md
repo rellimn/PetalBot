@@ -22,7 +22,9 @@ Depend on it with `"chat": "^2.0.0"` in `petalbot.dependencies` and
 | `chat.delete({ target, messageId })`                 | `Result`. Skips the hook.                                                                                                                                              |
 | `chat.timeout({ viewer, seconds, reason? })`         | `Result`, on `viewer.connection`. Skips the hook.                                                                                                                      |
 | `chat.findViewer({ connection, name })`              | `Result` with a `Viewer`: looks the name up on the platform (one leading `@` and case ignored), also viewers who never chatted; `viewer-not-found` when there is none. |
-| `chat.connections()`                                 | `ConnectionInfo[]`: `id`, `platform`, `channel`, `displayName`, `isDefault`, `capabilities`. Query, `mod`.                                                             |
+| `chat.presentViewers({ connection })`                | `Result` with `viewers`: everyone connected to that chat right now, as `Viewer`s with `subscriber` where known. Server only.                                           |
+| `chat.findViewers({ connection, names })`            | `Result` with `found` (`Viewer[]`) and `missing` (names lowercased, without `@`): many names at once, looked up 100 per request. Server only.                          |
+| `chat.connections()`                                 | `ConnectionInfo[]`: `id`, `platform`, `platformLabel`, `accent` (or null), `channel`, `displayName`, `isDefault`, `capabilities`. Query, `mod`.                        |
 | `chat.recent()`                                      | The last 50 messages since chat started, oldest first, `deleted` marked. Query, `mod`.                                                                                 |
 
 A target is `{ connection: 'twitch:robin' }` or `{ platform: 'twitch' }` (that platform's
@@ -37,10 +39,14 @@ anyone else none.
 
 1. `const conn = ctx.provide('chat.platform', '<platform>:<channel>', { info, methods })`. The key is
    the connection id (its platform comes from the key); `info` is `{ channel, displayName,
-isDefault }`. `methods` are `send`, `reply`, `delete`, `timeout` and `findUser` (by login, `user: null` when
-   there is none), all optional, each answering
-   a `Result`. A missing method makes the domain answer `unsupported`; a throwing one, or one that
-   takes longer than its timeout (12 s for `send`/`reply`, 5 s otherwise), `platform-error`.
+isDefault, platformLabel?, accent? }` (`platformLabel` is the platform's name on pages, the id with
+   a capital letter when missing; `accent` its marker color, `#rrggbb`). `methods` are `send`,
+   `reply`, `delete`, `timeout`, `findUser` (by login, `user: null` when there is none), `findUsers`
+   (up to 100 logins, accounts that don't exist left out) and `presentViewers` (everyone connected
+   to chat, with `subscriber` where the platform knows it), all optional, each answering a
+   `Result`. A missing method makes the domain answer `unsupported`; a throwing one, or one that
+   takes longer than its timeout (12 s for `send`/`reply`, 15 s for `findUsers`, 30 s for
+   `presentViewers`, 5 s otherwise), `platform-error`.
 2. `conn.push('message', message)` (a `ChatMessage` without `source`; chat adds it from the key) and
    `conn.push('messageDeleted', { messageId })`. A malformed push throws at once. A message id the
    domain already has for that connection is dropped (platforms may deliver twice).

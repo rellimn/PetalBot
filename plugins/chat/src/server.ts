@@ -18,6 +18,7 @@ import {
   type Actor,
   type ProviderHandle,
   type Target,
+  type Viewer,
 } from '@petalbot/sdk';
 import {
   Capability,
@@ -33,7 +34,7 @@ import {
   type ConnectionInfo,
   type RecentMessage,
 } from './contract.ts';
-import { RECENT_LIMIT } from './limits.ts';
+import { FIND_BATCH, RECENT_LIMIT } from './limits.ts';
 
 type Registration = Omit<ConnectionInfo, 'capabilities'>;
 type Platform = ProviderHandle<typeof chatContract.providers.platform>;
@@ -57,10 +58,20 @@ export default definePlugin(chatContract, {
       ctx.emit('chat.connectionsChanged', {});
     });
 
-    const toLive = (provider: Platform): Live => ({
-      info: { id: provider.key, platform: sourceOf(provider.key).platform, ...provider.info },
-      provider,
-    });
+    const toLive = (provider: Platform): Live => {
+      const { platform } = sourceOf(provider.key);
+      const { platformLabel, accent, ...info } = provider.info;
+      return {
+        info: {
+          id: provider.key,
+          platform,
+          ...info,
+          platformLabel: platformLabel ?? `${platform.charAt(0).toUpperCase()}${platform.slice(1)}`,
+          accent: accent ?? null,
+        },
+        provider,
+      };
+    };
     const liveOne = (id: string): Live | undefined => {
       const provider = providers.get(id);
       return provider ? toLive(provider) : undefined;
@@ -281,6 +292,58 @@ export default definePlugin(chatContract, {
             ...found.user,
             platform: connection.info.platform,
             connection: connection.info.id,
+          };
+        },
+
+        presentViewers: async ({ connection: id }) => {
+          const connection = resolveConnection(id);
+          if (!('provider' in connection)) return connection;
+          if (!connection.provider.has('presentViewers'))
+            return unsupported(connection, 'presentViewers', 'list the viewers in chat');
+          const present = await attempt(connection, 'presentViewers', () =>
+            connection.provider.call('presentViewers', {}),
+          );
+          if (!present.ok) return present;
+          const { platform, id: connectionId } = connection.info;
+          return {
+            ok: true as const,
+            viewers: present.viewers.map((viewer) => ({
+              ...viewer,
+              platform,
+              connection: connectionId,
+            })),
+          };
+        },
+
+        findViewers: async ({ connection: id, names }) => {
+          const connection = resolveConnection(id);
+          if (!('provider' in connection)) return connection;
+          if (!connection.provider.has('findUsers'))
+            return unsupported(connection, 'findUsers', 'look up viewers by name');
+          const logins = [
+            ...new Set(
+              names
+                .map((name) => name.trim().replace(/^@/, '').toLowerCase())
+                .filter((login) => login !== ''),
+            ),
+          ];
+          const { platform, id: connectionId } = connection.info;
+          const found: Viewer[] = [];
+          for (let start = 0; start < logins.length; start += FIND_BATCH) {
+            const batch = logins.slice(start, start + FIND_BATCH);
+            const users = await attempt(connection, 'findUsers', () =>
+              connection.provider.call('findUsers', { logins: batch }),
+            );
+            if (!users.ok) return users;
+            for (const user of users.users) {
+              found.push({ ...user, platform, connection: connectionId });
+            }
+          }
+          const known = new Set(found.map((viewer) => viewer.login.toLowerCase()));
+          return {
+            ok: true as const,
+            found,
+            missing: logins.filter((login) => !known.has(login)),
           };
         },
 

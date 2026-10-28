@@ -72,7 +72,15 @@ export const RecentMessage = ChatMessage.extend({ deleted: z.boolean() });
 export type RecentMessage = z.output<typeof RecentMessage>;
 
 /** The methods a connection's provider implements; `capabilities` lists them. */
-export const Capability = z.enum(['send', 'reply', 'delete', 'timeout', 'findUser']);
+export const Capability = z.enum([
+  'send',
+  'reply',
+  'delete',
+  'timeout',
+  'findUser',
+  'findUsers',
+  'presentViewers',
+]);
 export type Capability = z.output<typeof Capability>;
 
 /** What a platform registers its connection with (the `info` of `chat.platform`). */
@@ -82,6 +90,13 @@ export const ChatConnectionInfo = z.object({
   displayName: z.string().min(1),
   /** The connection `{ platform }` targets resolve to. */
   isDefault: z.boolean(),
+  /** The platform's name as pages show it; the platform id with a capital letter when missing. */
+  platformLabel: z.string().min(1).max(30).optional(),
+  /** The platform's color for markers on pages, `#rrggbb`. */
+  accent: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .optional(),
 });
 
 /** A connection as `chat.connections` lists it. */
@@ -89,6 +104,8 @@ export const ConnectionInfo = ChatConnectionInfo.extend({
   id: ConnectionId,
   platform: PlatformId,
   capabilities: z.array(Capability),
+  platformLabel: z.string(),
+  accent: z.string().nullable(),
 });
 export type ConnectionInfo = z.output<typeof ConnectionInfo>;
 
@@ -176,6 +193,27 @@ export const ProviderFindUserResult = Result(z.object({ user: PlatformUser.nulla
   permissionDenied,
   providerError,
 ]);
+/** A viewer connected to chat right now; `subscriber` where the platform knows it. */
+export const PresentViewer = PlatformUser.extend({ subscriber: z.boolean().optional() });
+export type PresentViewer = z.output<typeof PresentViewer>;
+
+export const ProviderPresentViewersResult = Result(z.object({ viewers: z.array(PresentViewer) }), [
+  permissionDenied,
+  providerError,
+]);
+export const ProviderFindUsersResult = Result(z.object({ users: z.array(PlatformUser) }), [
+  permissionDenied,
+  providerError,
+]);
+export const PresentViewersResult = Result(
+  z.object({ viewers: z.array(Viewer.extend({ subscriber: z.boolean().optional() })) }),
+  [connectionNotFound, unsupportedCapability, permissionDenied, providerError],
+);
+/** `missing`: names (lowercased, without `@`) the platform has no account for. */
+export const FindViewersResult = Result(
+  z.object({ found: z.array(Viewer), missing: z.array(z.string()) }),
+  [connectionNotFound, unsupportedCapability, permissionDenied, providerError],
+);
 export const FindViewerResult = Result(Viewer, [
   connectionNotFound,
   unsupportedCapability,
@@ -219,7 +257,7 @@ const ReplyTarget = z.object({ id: z.string().min(1), source: Source, user: Chat
 
 export const chatContract = defineContract({
   id: 'chat',
-  version: '4.1.0',
+  version: '4.2.0',
 
   events: {
     message: { schema: ChatMessage, expose: ['panel'], flow: { label: 'Chat message' } },
@@ -298,6 +336,20 @@ export const chatContract = defineContract({
       expose: { panel: 'mod' },
       flow: { label: 'Find viewer' },
     },
+    /** Everyone connected to a connection's chat right now (platforms with a viewer list). */
+    presentViewers: {
+      kind: 'query',
+      input: z.object({ connection: ConnectionId }),
+      output: PresentViewersResult,
+      timeoutMs: 35_000,
+    },
+    /** Many viewers by name at once, looked up in batches (e.g. for imports). */
+    findViewers: {
+      kind: 'query',
+      input: z.object({ connection: ConnectionId, names: z.array(z.string()).max(10_000) }),
+      output: FindViewersResult,
+      timeoutMs: 120_000,
+    },
     connections: { kind: 'query', output: z.array(ConnectionInfo), expose: { panel: 'mod' } },
     /** The last 50 messages since chat started, oldest first. */
     recent: { kind: 'query', output: z.array(RecentMessage), expose: { panel: 'mod' } },
@@ -336,6 +388,18 @@ export const chatContract = defineContract({
         findUser: {
           input: z.object({ login: z.string().min(1) }),
           output: ProviderFindUserResult,
+        },
+        /** Looks up to 100 logins up at once; logins without an account are left out. */
+        findUsers: {
+          input: z.object({ logins: z.array(z.string().min(1)).min(1).max(100) }),
+          output: ProviderFindUsersResult,
+          timeoutMs: 15_000,
+        },
+        /** Everyone connected to chat right now. */
+        presentViewers: {
+          input: z.object({}),
+          output: ProviderPresentViewersResult,
+          timeoutMs: 30_000,
         },
       },
       inbound: {

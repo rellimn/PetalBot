@@ -598,3 +598,130 @@ describe('finding viewers', () => {
     await harness.stop();
   });
 });
+
+describe('viewers present', () => {
+  it('lists the viewers present with platform and connection', async () => {
+    const harness = await connected({
+      presentViewers: () =>
+        Promise.resolve({
+          ok: true as const,
+          viewers: [
+            { id: 'u1', login: 'robin', displayName: 'Robin', subscriber: true },
+            { id: 'u2', login: 'kiwi', displayName: 'Kiwi' },
+          ],
+        }),
+    });
+    await expect(
+      harness.call('chat.presentViewers', { connection: 'twitch:robin' }),
+    ).resolves.toEqual({
+      ok: true,
+      viewers: [
+        {
+          id: 'u1',
+          login: 'robin',
+          displayName: 'Robin',
+          subscriber: true,
+          platform: 'twitch',
+          connection: 'twitch:robin',
+        },
+        {
+          id: 'u2',
+          login: 'kiwi',
+          displayName: 'Kiwi',
+          platform: 'twitch',
+          connection: 'twitch:robin',
+        },
+      ],
+    });
+    await harness.stop();
+  });
+
+  it('presentViewers is unsupported without the capability', async () => {
+    const harness = await connected({});
+    await expect(
+      harness.call('chat.presentViewers', { connection: 'twitch:robin' }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'unsupported-capability' } });
+    await harness.stop();
+  });
+});
+
+describe('finding many viewers', () => {
+  it('findViewers normalizes, dedupes and batches by 100', async () => {
+    const findUsers = vi.fn((input: { logins: string[] }) =>
+      Promise.resolve({
+        ok: true as const,
+        users: input.logins
+          .filter((login) => login !== 'gone' && !login.includes(' '))
+          .map((login) => ({ id: `id-${login}`, login, displayName: login })),
+      }),
+    );
+    const harness = await connected({ findUsers });
+    const names = [
+      '@Robin',
+      'robin',
+      'ROBIN',
+      'bad name!',
+      'gone',
+      ...Array.from({ length: 245 }, (_, index) => `v${String(index)}`),
+    ];
+    const result = await harness.call('chat.findViewers', { connection: 'twitch:robin', names });
+    expect(findUsers).toHaveBeenCalledTimes(3);
+    for (const [input] of findUsers.mock.calls) {
+      expect(input.logins.length).toBeLessThanOrEqual(100);
+      expect(new Set(input.logins).size).toBe(input.logins.length);
+    }
+    expect(findUsers.mock.calls.flatMap(([input]) => input.logins)).toHaveLength(248);
+    if (!result.ok) throw new Error('expected ok');
+    expect(result.missing).toEqual(['bad name!', 'gone']);
+    expect(result.found).toHaveLength(246);
+    expect(result.found[0]).toEqual({
+      id: 'id-robin',
+      login: 'robin',
+      displayName: 'robin',
+      platform: 'twitch',
+      connection: 'twitch:robin',
+    });
+    await harness.stop();
+  });
+
+  it('findViewers stops at the first failed batch', async () => {
+    let calls = 0;
+    const harness = await connected({
+      findUsers: () => {
+        calls += 1;
+        return Promise.resolve(
+          calls === 2 ? fail(permissionDenied, {}, 'nope') : { ok: true as const, users: [] },
+        );
+      },
+    });
+    const names = Array.from({ length: 250 }, (_, index) => `v${String(index)}`);
+    await expect(
+      harness.call('chat.findViewers', { connection: 'twitch:robin', names }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'permission-denied' } });
+    expect(calls).toBe(2);
+    await harness.stop();
+  });
+
+  it('findViewers is unsupported without findUsers', async () => {
+    const harness = await connected({});
+    await expect(
+      harness.call('chat.findViewers', { connection: 'twitch:robin', names: ['robin'] }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'unsupported-capability' } });
+    await harness.stop();
+  });
+});
+
+describe('platform label and accent', () => {
+  it('connections carry platform label and accent', async () => {
+    const harness = await connected({});
+    harness.addProvider('chat.platform', 'twitch:other', {
+      info: { ...other, platformLabel: 'Twitch!', accent: '#9146ff' },
+      methods: {},
+    });
+    await expect(harness.call('chat.connections')).resolves.toEqual([
+      expect.objectContaining({ id: 'twitch:robin', platformLabel: 'Twitch', accent: null }),
+      expect.objectContaining({ id: 'twitch:other', platformLabel: 'Twitch!', accent: '#9146ff' }),
+    ]);
+    await harness.stop();
+  });
+});

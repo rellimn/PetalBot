@@ -28,7 +28,13 @@ export const viewer: ChatUser = {
 /** The info of the Twitch connection `twitch:robin`. */
 export const twitch = { channel: 'robin', displayName: 'robin', isDefault: true };
 /** How `chat.connections` lists it (plus its capabilities). */
-export const twitchConnection = { ...twitch, id: 'twitch:robin', platform: 'twitch' };
+export const twitchConnection = {
+  ...twitch,
+  id: 'twitch:robin',
+  platform: 'twitch',
+  platformLabel: 'Twitch',
+  accent: null,
+};
 
 /** A message as a platform pushes it: chat adds the source from the provider's key. */
 export function inbound(id: string, overrides: Partial<InboundMessage> = {}): InboundMessage {
