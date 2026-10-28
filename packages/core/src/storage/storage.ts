@@ -1,5 +1,6 @@
 import type { Sqlite } from './database.ts';
 import { KvStore } from './kv-store.ts';
+import { PermissionStore } from './permission-store.ts';
 import { SecretStore } from './secret-store.ts';
 import { SettingsStore } from './settings-store.ts';
 
@@ -9,6 +10,7 @@ export interface KernelStorage {
   readonly settings: SettingsStore;
   readonly kv: KvStore;
   readonly secrets: SecretStore;
+  readonly permissions: PermissionStore;
 }
 
 export function createStorage(sqlite: Sqlite, secretKey: Buffer): KernelStorage {
@@ -17,5 +19,6 @@ export function createStorage(sqlite: Sqlite, secretKey: Buffer): KernelStorage 
     settings: new SettingsStore(sqlite),
     kv: new KvStore(sqlite),
     secrets: new SecretStore(sqlite, secretKey),
+    permissions: new PermissionStore(sqlite),
   };
 }

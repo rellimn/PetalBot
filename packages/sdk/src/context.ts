@@ -1,5 +1,12 @@
 import type { z } from 'zod';
-import type { ContractShape, ProviderMethodDef, ProviderSlotDef, SecretDefs } from './contract.ts';
+import type {
+  ContractShape,
+  PermissionNames,
+  ProviderMethodDef,
+  ProviderSlotDef,
+  Role,
+  SecretDefs,
+} from './contract.ts';
 import type { EventEnvelope } from './envelope.ts';
 import type { HttpApi } from './http.ts';
 import type { Logger } from './logger.ts';
@@ -198,6 +205,20 @@ export interface ProviderView<Slot extends ProviderSlotDef> {
  * The API a plugin's `setup` (and its RPC implementations) receive. Types are derived from the
  * plugin's own contract (Own), its dependencies (Deps, Opt) and its declared storage.
  */
+/** Permission checks for chat commands and per-item grants. Owners always pass. */
+export interface PermissionsApi<Name extends string> {
+  /** Owners always; mods while the permission is granted to mods; nobody else (no role). */
+  allows(role: Role | undefined, name: Name): boolean;
+  /**
+   * A per-item grant: owners; mods with the item's edit `permission` (edit implies use); mods
+   * when the item itself allows mods (`modsMayUse`).
+   */
+  mayUse(
+    role: Role | undefined,
+    item: { readonly modsMayUse: boolean; readonly permission: Name },
+  ): boolean;
+}
+
 export interface PluginContext<
   Own extends ContractShape,
   Deps extends readonly ContractShape[],
@@ -217,6 +238,8 @@ export interface PluginContext<
   readonly http: HttpApi;
   /** The plugin's Drizzle database; only usable when the plugin declares `db`. */
   readonly db: [Db] extends [DbSchema] ? PluginDb<Db> : never;
+  /** Own and dependencies' permissions. RPCs and routes declare theirs instead. */
+  readonly permissions: PermissionsApi<PermissionNames<AllOf<Own, Deps, Opt>>>;
 
   on<N extends keyof ListenableEvents<Own, Deps, Opt> & string>(
     name: N,

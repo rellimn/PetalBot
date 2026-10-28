@@ -22,6 +22,7 @@ import { isInside } from './fs-paths.ts';
 import { errorMessage } from './names.ts';
 import { createPluginContext, type SettingsListener } from './plugin-context.ts';
 import { PluginHealth, type HealthListener, type PluginHealthOptions } from './plugin-health.ts';
+import { Permissions } from './permissions.ts';
 import { PluginRouteTable } from './plugin-routes.ts';
 import { PluginSecrets, type SecretListener } from './plugin-secrets.ts';
 import { currentPlugin, runInPlugin } from './plugin-scope.ts';
@@ -86,6 +87,8 @@ export class Kernel {
   /** Per running plugin: secret name -> its `onChange` listeners. */
   readonly #secretListeners = new Map<string, Map<string, Set<SecretListener>>>();
   readonly routes: PluginRouteTable;
+  /** Grants of declared permissions to mods. */
+  readonly permissions: Permissions;
   #loadCounter = 0;
 
   constructor(options: KernelOptions) {
@@ -122,7 +125,9 @@ export class Kernel {
       logger: options.logger,
       ...(options.providerTimeoutMs === undefined ? {} : { timeoutMs: options.providerTimeoutMs }),
     });
+    this.permissions = new Permissions(this.#contracts, this.#storage.permissions);
     this.routes = new PluginRouteTable({
+      permissions: this.permissions,
       onError: (pluginId, error) => {
         this.#logger.error('Plugin route failed', { plugin: pluginId, error: errorMessage(error) });
         this.#health.record(pluginId, 'route');
@@ -229,6 +234,7 @@ export class Kernel {
             },
           }),
           routes: this.routes,
+          permissions: this.permissions,
           publicUrl: this.#publicUrl,
           db,
           isRunning: (id) => this.isRunning(id),

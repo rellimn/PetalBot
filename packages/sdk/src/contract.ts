@@ -57,7 +57,15 @@ export interface RpcDef<I extends z.ZodType = z.ZodType, O extends z.ZodType = z
   /** Omit for an RPC without input: callers pass nothing, and the input must be `undefined`. */
   readonly input?: I;
   readonly output: O;
-  readonly expose?: { readonly panel?: Role; readonly overlay?: boolean };
+  /**
+   * `permission`: an own permission (its key) a mod needs besides `panel: 'mod'`; owners always
+   * pass. Checked by the gateway before the handler runs.
+   */
+  readonly expose?: {
+    readonly panel?: Role;
+    readonly overlay?: boolean;
+    readonly permission?: string;
+  };
   /** How long callers wait by default (1 to 120000 ms; default 5000). A caller's option wins. */
   readonly timeoutMs?: number;
   readonly flow?: RpcFlowDef;
@@ -137,6 +145,20 @@ export interface OverlayDef {
   readonly rpc: readonly string[];
 }
 
+/**
+ * Something owners may allow mods to do, shown on the panel's Permissions page. Mods have it
+ * unless an owner turns it off; a `dangerous` one is off for mods until an owner turns it on.
+ */
+export interface PermissionDef {
+  /** Up to 60 characters, e.g. `Edit commands`. */
+  readonly label: string;
+  /** One line, up to 200 characters; for a dangerous permission, why it is dangerous. */
+  readonly description: string;
+  readonly dangerous?: boolean;
+  /** The card it is shown in (up to 40 characters); default: the plugin's own card. */
+  readonly group?: string;
+}
+
 export interface ContractShape {
   readonly id: string;
   readonly version: string;
@@ -150,7 +172,36 @@ export interface ContractShape {
   readonly providers?: Readonly<Record<string, ProviderSlotDef>>;
   readonly widgets?: Readonly<Record<string, WidgetDef>>;
   readonly overlays?: Readonly<Record<string, OverlayDef>>;
+  /** What owners may allow mods to do. Keys follow the member-name rule (own namespace). */
+  readonly permissions?: Readonly<Record<string, PermissionDef>>;
 }
+
+/** Qualified permission names of `C`: `<id>.<key>`. */
+export type PermissionNames<C extends ContractShape> = C extends {
+  id: infer Id extends string;
+  permissions: infer P;
+}
+  ? `${Id}.${keyof P & string}`
+  : never;
+
+type PermissionKeys<C> = C extends { permissions: infer P } ? keyof P & string : never;
+type ExposedPermissions<C> = C extends { rpc: infer R }
+  ? {
+      [K in keyof R]: R[K] extends { expose: { permission: infer N extends string } } ? N : never;
+    }[keyof R]
+  : never;
+
+/** Fails `defineContract` when an `expose.permission` is not one of the own permissions. */
+export type CheckPermissions<C extends ContractShape> = [
+  Exclude<ExposedPermissions<C>, PermissionKeys<C>>,
+] extends [never]
+  ? unknown
+  : {
+      readonly 'expose.permission must name an own permission': Exclude<
+        ExposedPermissions<C>,
+        PermissionKeys<C>
+      >;
+    };
 
 type OverlayDepsOf<O> = O extends { dependencies: infer D extends readonly ContractShape[] }
   ? D[number]
@@ -274,7 +325,7 @@ const RPC_KINDS: ReadonlySet<string> = new Set<RpcKind>(['query', 'mutation']);
  * Throws like `checkContract`.
  */
 export function defineContract<const C extends ContractShape>(
-  contract: C & CheckOverlays<C> & CheckChoices<C> & CheckFailureCodes<C>,
+  contract: C & CheckOverlays<C> & CheckChoices<C> & CheckFailureCodes<C> & CheckPermissions<C>,
 ): C {
   checkContract(contract);
   return contract;
@@ -337,6 +388,7 @@ export function checkContract(shape: ContractShape): void {
   for (const [name, overlay] of Object.entries(shape.overlays ?? {})) {
     checkOverlay(shape, name, overlay);
   }
+  checkPermissions(shape);
   checkChoices(shape);
   checkChoiceCreates(shape);
   checkFailureCodes(shape);
@@ -455,6 +507,53 @@ function checkFailureCodes(contract: ContractShape): void {
         );
       }
       codes.set(definition.code, definition);
+    }
+  }
+}
+
+const PERMISSION_LIMITS = { label: 60, description: 200, group: 40 } as const;
+
+/** Declared permissions are well-formed; an RPC's `expose.permission` names one of them. */
+function checkPermissions(contract: ContractShape): void {
+  const declared = contract.permissions ?? {};
+  for (const [name, def] of Object.entries<PermissionDef>(declared)) {
+    if (!MEMBER_PATTERN.test(name)) {
+      throw new Error(`Invalid permission name "${name}" in contract "${contract.id}"`);
+    }
+    // Read as unknown: the checks exist for declarations the types would reject.
+    const raw: Partial<Readonly<Record<keyof PermissionDef, unknown>>> = def;
+    for (const field of ['label', 'description'] as const) {
+      const value = raw[field];
+      if (typeof value !== 'string' || value.trim() === '') {
+        throw new Error(`Permission "${name}" of contract "${contract.id}" needs a ${field}`);
+      }
+    }
+    for (const field of ['label', 'description', 'group'] as const) {
+      const value = raw[field];
+      if (typeof value === 'string' && value.length > PERMISSION_LIMITS[field]) {
+        throw new Error(
+          `The ${field} of permission "${name}" in contract "${contract.id}" has at most ${String(PERMISSION_LIMITS[field])} characters`,
+        );
+      }
+    }
+    if (raw.group !== undefined && typeof raw.group !== 'string') {
+      throw new Error(`Permission "${name}" of contract "${contract.id}": group must be text`);
+    }
+    if (raw.dangerous !== undefined && typeof raw.dangerous !== 'boolean') {
+      throw new Error(
+        `Permission "${name}" of contract "${contract.id}": dangerous must be true or false`,
+      );
+    }
+  }
+  for (const [member, def] of Object.entries(contract.rpc ?? {})) {
+    const permission = def.expose?.permission;
+    if (permission === undefined) continue;
+    const where = `RPC "${member}" of contract "${contract.id}"`;
+    if (!Object.hasOwn(declared, permission)) {
+      throw new Error(`${where}: permission "${permission}" is not declared`);
+    }
+    if (def.expose?.panel !== 'mod') {
+      throw new Error(`${where}: a permission needs expose.panel "mod"`);
     }
   }
 }

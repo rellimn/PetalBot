@@ -9,6 +9,7 @@ import {
   type Logger,
   type MaybePromise,
   type ProviderChange,
+  type Role,
   type ScheduleApi,
 } from '@petalbot/sdk';
 import type { DisposerScope } from './disposer-scope.ts';
@@ -17,6 +18,7 @@ import { KeyedLock } from './keyed-lock.ts';
 import type { EventBus, RawEventHandler } from './event-bus.ts';
 import type { HookRunner, RawHookHandler } from './hook-runner.ts';
 import { errorMessage, ownerOf, splitName } from './names.ts';
+import type { Permissions } from './permissions.ts';
 import { runInPlugin } from './plugin-scope.ts';
 import { isRoutePath, type PluginRouteTable } from './plugin-routes.ts';
 import type { PluginSecrets, SecretListener } from './plugin-secrets.ts';
@@ -45,6 +47,7 @@ export interface ContextServices {
   readonly settings: PluginSettings;
   readonly schedule: ScheduleApi;
   readonly routes: PluginRouteTable;
+  readonly permissions: Permissions;
   /** The instance's public URL, for `http.url`. */
   readonly publicUrl: string;
   /** The plugin's drizzle database, if it declares `db`. */
@@ -81,6 +84,13 @@ export interface RuntimeContext {
     url(path: string): string;
   };
   readonly db: unknown;
+  readonly permissions: {
+    allows(role: Role | undefined, name: string): boolean;
+    mayUse(
+      role: Role | undefined,
+      item: { readonly modsMayUse: boolean; readonly permission: string },
+    ): boolean;
+  };
   on(name: string, handler: RawEventHandler): () => void;
   emit(name: string, payload: unknown): void;
   hook(name: string, handler: RawHookHandler, options?: HookOptions): () => void;
@@ -273,6 +283,10 @@ export function createPluginContext(options: CreateContextOptions): RuntimeConte
         }
         return new URL(`/api/p/${pluginId}${path}`, services.publicUrl).href;
       },
+    },
+    permissions: {
+      allows: (role, name) => services.permissions.allows(role, name),
+      mayUse: (role, item) => services.permissions.mayUse(role, item),
     },
     get db() {
       assertLive();

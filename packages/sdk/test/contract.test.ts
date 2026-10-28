@@ -500,3 +500,70 @@ describe('trigger fields marks', () => {
     ).toBe(false);
   });
 });
+
+describe('defineContract permissions', () => {
+  const editX = { label: 'Edit X', description: 'Does X.' };
+  const withPermissions = (
+    permissions: NonNullable<ContractShape['permissions']>,
+    expose: NonNullable<ContractShape['rpc']>[string]['expose'] = {
+      panel: 'mod',
+      permission: 'editX',
+    },
+  ): ContractShape => ({
+    id: 'p',
+    version: '1.0.0',
+    permissions,
+    rpc: { doX: { output: z.object({}), expose } },
+  });
+
+  it('accepts declared permissions and an RPC that names one', () => {
+    expect(() => {
+      checkContract(withPermissions({ editX }));
+    }).not.toThrow();
+  });
+
+  it('rejects invalid permission names', () => {
+    expect(() => {
+      checkContract(withPermissions({ 'edit-x': editX }, { panel: 'mod' }));
+    }).toThrow(/Invalid permission name "edit-x"/);
+  });
+
+  it('needs a label and a description', () => {
+    expect(() => {
+      checkContract(withPermissions({ editX: { ...editX, label: ' ' } }));
+    }).toThrow(/Permission "editX" of contract "p" needs a label/);
+    expect(() => {
+      checkContract(withPermissions({ editX: { ...editX, description: '' } }));
+    }).toThrow(/Permission "editX" of contract "p" needs a description/);
+  });
+
+  it('limits label, description and group lengths', () => {
+    expect(() => {
+      checkContract(withPermissions({ editX: { ...editX, label: 'x'.repeat(61) } }));
+    }).toThrow(/label of permission "editX" .* at most 60/);
+    expect(() => {
+      checkContract(withPermissions({ editX: { ...editX, description: 'x'.repeat(201) } }));
+    }).toThrow(/description of permission "editX" .* at most 200/);
+    expect(() => {
+      checkContract(withPermissions({ editX: { ...editX, group: 'x'.repeat(41) } }));
+    }).toThrow(/group of permission "editX" .* at most 40/);
+  });
+
+  it('rejects an RPC naming an undeclared permission', () => {
+    expect(() => {
+      checkContract(withPermissions({ editX }, { panel: 'mod', permission: 'nope' }));
+    }).toThrow(/RPC "doX" of contract "p": permission "nope" is not declared/);
+  });
+
+  it('needs expose.panel "mod" next to a permission', () => {
+    expect(() => {
+      checkContract(withPermissions({ editX }, { panel: 'owner', permission: 'editX' }));
+    }).toThrow(/RPC "doX" of contract "p": a permission needs expose.panel "mod"/);
+  });
+
+  it('keeps permission names apart from member names', () => {
+    expect(() => {
+      checkContract(withPermissions({ doX: editX }, { panel: 'mod', permission: 'doX' }));
+    }).not.toThrow();
+  });
+});

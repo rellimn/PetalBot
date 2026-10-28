@@ -18,6 +18,7 @@ import type {
   MergeMaps,
   NoMembers,
   OwnedSlots,
+  PermissionNames,
   PluginDefinition,
   ProvideOptions,
   Provided,
@@ -119,6 +120,8 @@ export interface TestHarness<
     name: N,
     ...args: RpcInputArgs<OwnRpc<Own>[N]>
   ): Promise<z.output<SchemaOf<OwnRpc<Own>[N], 'output'>>>;
+  /** Grants or withholds a permission (own or a dependency's) to mods, as an owner does. */
+  setPermission(name: PermissionNames<Own | Deps[number] | Opt[number]>, mods: boolean): void;
   /** Merges `patch` into the stored settings, as the panel does, and notifies the plugin. */
   updateSettings(patch: Partial<z.input<SettingsOf<Own>>>): Promise<z.output<SettingsOf<Own>>>;
   /**
@@ -300,6 +303,9 @@ export async function createTestHarness<
     call(name, ...args) {
       if (!caller.ctx) return Promise.reject(new Error('The harness caller is not running'));
       return caller.ctx.call(name, args[0]) as Promise<never>;
+    },
+    setPermission: (name, mods) => {
+      kernel.permissions.setMods(name, mods);
     },
     updateSettings: (patch) => kernel.updateSettings(definition, patch) as Promise<never>,
     async setSecret(name: string, ...args: readonly unknown[]) {

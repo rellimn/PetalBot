@@ -19,6 +19,8 @@ export interface HttpRouteOptions {
   readonly public?: boolean;
   /** Minimum role for non-public routes. Default `'mod'`. */
   readonly role?: Role;
+  /** Own permission (its key) a mod needs; owners always pass. Non-public routes only. */
+  readonly permission?: string;
 }
 
 export interface HttpApi {

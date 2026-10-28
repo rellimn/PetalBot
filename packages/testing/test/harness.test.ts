@@ -317,3 +317,25 @@ describe('createTestHarness provider fakes', () => {
     await harness.stop();
   });
 });
+
+describe('permissions', () => {
+  const guarded = defineContract({
+    id: 'guarded',
+    version: '1.0.0',
+    permissions: { editX: { label: 'Edit X', description: 'X.' } },
+    rpc: { modsMay: { output: z.boolean() } },
+  });
+  const plugin = definePlugin(guarded, {
+    setup: (ctx) => ({
+      rpc: { modsMay: () => ctx.permissions.allows('mod', 'guarded.editX') },
+    }),
+  });
+
+  it('grants normal permissions by default and lets tests change them', async () => {
+    const harness = await createTestHarness(plugin);
+    await expect(harness.call('guarded.modsMay')).resolves.toBe(true);
+    harness.setPermission('guarded.editX', false);
+    await expect(harness.call('guarded.modsMay')).resolves.toBe(false);
+    await harness.stop();
+  });
+});

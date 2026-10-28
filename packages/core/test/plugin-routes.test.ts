@@ -10,12 +10,17 @@ const ok = () => new Response('ok');
 
 function setup() {
   const errors: string[] = [];
+  const granted = new Map<string, boolean>([['quotes.editX', true]]);
   const table = new PluginRouteTable({
     onError: (pluginId) => {
       errors.push(pluginId);
     },
+    permissions: {
+      allows: (role, name) => role === 'owner' || (role === 'mod' && granted.get(name) === true),
+      def: (name) => (name === 'quotes.editX' ? { label: 'Edit X', description: 'X.' } : undefined),
+    },
   });
-  return { table, errors };
+  return { table, errors, granted };
 }
 
 const request = (path: string, init?: RequestInit) =>
@@ -113,5 +118,29 @@ describe('PluginRouteTable', () => {
     expect(() => table.register('quotes', 'TRACE', '/x', ok)).toThrow(AccessError);
     expect(() => table.register('quotes', 'GET', 'no-slash', ok)).toThrow(AccessError);
     expect(() => table.register('quotes', 'GET', '/a', ok)).toThrow(AccessError);
+  });
+
+  it('requires the permission from mods, never from owners', async () => {
+    const { table, granted } = setup();
+    table.register('quotes', 'GET', '/x', ok, { permission: 'editX' });
+    const asMod: RouteRequestAuth = { user: mod, sameOrigin: true };
+    expect((await table.dispatch('quotes', request('/x'), asMod)).status).toBe(200);
+    granted.set('quotes.editX', false);
+    const refused = await table.dispatch('quotes', request('/x'), asMod);
+    expect(refused.status).toBe(403);
+    await expect(refused.json()).resolves.toEqual({
+      error: { code: 'forbidden', message: 'Not allowed for mods: Edit X' },
+    });
+    expect((await table.dispatch('quotes', request('/x'), asOwner)).status).toBe(200);
+  });
+
+  it('rejects undeclared permissions and permissions on public routes', () => {
+    const { table } = setup();
+    expect(() => table.register('quotes', 'GET', '/a', ok, { permission: 'nope' })).toThrow(
+      /permission "nope" is not declared by "quotes"/,
+    );
+    expect(() =>
+      table.register('quotes', 'GET', '/b', ok, { public: true, permission: 'editX' }),
+    ).toThrow(/public routes take no permission/);
   });
 });

@@ -21,6 +21,11 @@ export class ContractRegistry {
     };
   }
 
+  /** Every registered contract, in registration order. */
+  all(): ContractShape[] {
+    return [...this.#contracts.values()];
+  }
+
   get(id: string): ContractShape | undefined {
     return this.#contracts.get(id);
   }

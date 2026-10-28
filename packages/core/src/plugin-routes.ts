@@ -5,6 +5,8 @@ import {
   type HttpMethod,
   type HttpRouteOptions,
   type PanelUser,
+  type PermissionDef,
+  type Role,
 } from '@petalbot/sdk';
 import { once } from './disposer-scope.ts';
 import { runInPlugin } from './plugin-scope.ts';
@@ -34,6 +36,11 @@ interface RouteEntry {
 export interface PluginRouteTableOptions {
   /** A handler threw or returned something other than a Response. */
   readonly onError: (pluginId: string, error: unknown) => void;
+  /** Permission checks for routes that declare a `permission` (the Kernel's `Permissions`). */
+  readonly permissions: {
+    allows(role: Role | undefined, name: string): boolean;
+    def(name: string): PermissionDef | undefined;
+  };
 }
 
 type RouteApp = Hono<{ Bindings: RouteRequestAuth }>;
@@ -50,11 +57,13 @@ const errorResponse = (status: number, code: string, message: string): Response 
  */
 export class PluginRouteTable {
   readonly #onError: (pluginId: string, error: unknown) => void;
+  readonly #permissions: PluginRouteTableOptions['permissions'];
   readonly #routes = new Map<string, readonly RouteEntry[]>();
   readonly #apps = new Map<string, RouteApp>();
 
   constructor(options: PluginRouteTableOptions) {
     this.#onError = options.onError;
+    this.#permissions = options.permissions;
   }
 
   register(
@@ -67,6 +76,14 @@ export class PluginRouteTable {
     if (!isHttpMethod(method)) throw new AccessError(`Unsupported HTTP method "${method}"`);
     if (!isRoutePath(path)) {
       throw new AccessError(`Invalid route path "${path}" (must start with "/")`);
+    }
+    if (options.permission !== undefined) {
+      if (options.public === true) throw new AccessError('public routes take no permission');
+      if (this.#permissions.def(`${pluginId}.${options.permission}`) === undefined) {
+        throw new AccessError(
+          `Route ${method} ${path}: permission "${options.permission}" is not declared by "${pluginId}"`,
+        );
+      }
     }
     const routes = this.#routes.get(pluginId) ?? [];
     if (routes.some((route) => route.method === method && route.path === path)) {
@@ -121,6 +138,14 @@ export class PluginRouteTable {
       if (!auth.user) return errorResponse(401, 'unauthorized', 'Login required');
       if (!hasRole(auth.user.role, entry.options.role ?? 'mod')) {
         return errorResponse(403, 'forbidden', 'Insufficient role');
+      }
+      const permission =
+        entry.options.permission === undefined
+          ? undefined
+          : `${pluginId}.${entry.options.permission}`;
+      if (permission !== undefined && !this.#permissions.allows(auth.user.role, permission)) {
+        const label = this.#permissions.def(permission)?.label ?? permission;
+        return errorResponse(403, 'forbidden', `Not allowed for mods: ${label}`);
       }
       if (!SAFE_METHODS.has(request.method) && !auth.sameOrigin) {
         return errorResponse(403, 'forbidden', 'Origin check failed');
