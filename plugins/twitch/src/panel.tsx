@@ -200,6 +200,9 @@ function TwitchPage() {
           </Button>
         </div>
       </Card>
+      {canConnect ? null : (
+        <p className={styles.muted}>Mods can't connect accounts (Admin &gt; Permissions).</p>
+      )}
       <AccountCard kind="broadcaster" account={status.broadcaster} canConnect={canConnect} />
       <AccountCard kind="bot" account={status.bot} canConnect={canConnect}>
         <BotNotes status={status} />

@@ -105,6 +105,7 @@ describe('Twitch page', () => {
     expect(screen.getByText('Robin')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Connect bot' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Disconnect broadcaster' })).toBeNull();
+    expect(screen.getByText("Mods can't connect accounts (Admin > Permissions).")).toBeTruthy();
   });
 
   it('shows account controls to mods with Connect accounts', async () => {

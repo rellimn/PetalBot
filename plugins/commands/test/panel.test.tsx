@@ -392,6 +392,7 @@ describe('Commands page', () => {
   it('is read-only for mods without edit rights', async () => {
     await open({ user: mod, modsMayEdit: false });
     expect(screen.queryByRole('button', { name: '+ New command' })).toBeNull();
+    expect(screen.getByText("Mods can't edit commands (Admin > Permissions).")).toBeTruthy();
     await select('!discord');
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>('Name').disabled).toBe(true);

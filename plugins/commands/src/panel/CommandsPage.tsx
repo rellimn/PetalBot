@@ -163,8 +163,8 @@ export function CommandsPage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.header}>
-        {canEdit ? (
+      {canEdit ? (
+        <div className={styles.header}>
           <Button
             variant="primary"
             onClick={() => {
@@ -173,8 +173,10 @@ export function CommandsPage() {
           >
             + New command
           </Button>
-        ) : null}
-      </div>
+        </div>
+      ) : (
+        <p className={styles.muted}>Mods can't edit commands (Admin &gt; Permissions).</p>
+      )}
       <div className={styles.layout}>
         <SelectionList
           label="Commands"
