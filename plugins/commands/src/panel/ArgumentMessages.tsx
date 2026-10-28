@@ -279,7 +279,10 @@ function MessageEditor({
 }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    box.current?.querySelector('textarea')?.focus();
+    const text = box.current?.querySelector('textarea');
+    text?.focus();
+    // Typing continues the text instead of starting before it.
+    text?.setSelectionRange(text.value.length, text.value.length);
   }, []);
   const samples = Object.fromEntries(
     message.values.map((value) => [value, SAMPLES[value] ?? value]),

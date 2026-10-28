@@ -618,8 +618,9 @@ describe('Commands page fixes', () => {
   it('moves focus into an opened message and back to its line', async () => {
     await openMessages();
     await userEvent.click(message('Too small'));
-    const box = await screen.findByRole('textbox', { name: 'Too small' });
+    const box = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Too small' });
     expect(document.activeElement).toBe(box);
+    expect(box.selectionStart).toBe(box.value.length);
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('textbox', { name: 'Too small' })).toBeNull();
     expect(document.activeElement).toBe(message('Too small'));

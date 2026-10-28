@@ -244,4 +244,23 @@ describe('strict template fields', () => {
     const error = screen.getByRole('alert');
     expect(error.textContent).toBe('Unknown value {nope}. Values: user, name.');
   });
+
+  it('shows only the unknown value, not the preview saying it is missing', async () => {
+    renderWithPetal(
+      <TemplateField
+        label="Reply"
+        value="{nope}"
+        onChange={() => undefined}
+        groups={groups}
+        samples={{}}
+        strict
+      />,
+      ownerUser,
+      {},
+      apiReturning({ text: '', warnings: ['nope is missing'], errors: [] }).api,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.queryByText('nope is missing')).toBeNull();
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
 });

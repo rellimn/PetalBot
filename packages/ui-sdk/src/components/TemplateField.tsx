@@ -136,14 +136,14 @@ export function TemplateField({
           {`Unknown value ${unknown.map((expr) => `{${expr}}`).join(', ')}. Values: ${roots}.`}
         </p>
       ) : null}
-      {debounced.includes('{') && preview.data ? (
+      {unknown.length === 0 && debounced.includes('{') && preview.data ? (
         <p className={styles.preview}>
           {preview.data.errors.length > 0
             ? preview.data.errors.map((error) => error.message).join('; ')
             : `Preview: ${preview.data.text}`}
         </p>
       ) : null}
-      {preview.data?.warnings.map((warning) => (
+      {(unknown.length === 0 ? (preview.data?.warnings ?? []) : []).map((warning) => (
         <p key={warning} className={styles.muted}>
           {warning}
         </p>
