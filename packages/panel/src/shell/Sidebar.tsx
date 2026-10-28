@@ -6,6 +6,7 @@ import {
   Palette,
   Puzzle,
   ScrollText,
+  ShieldCheck,
   SlidersHorizontal,
   Variable,
   Workflow,
@@ -44,6 +45,7 @@ export function Sidebar({ open }: { readonly open: boolean }) {
   const plugins = usePlugins();
   const known = useKnownPanels();
   const entries = buildPluginNav(plugins, known, user.role);
+  const owner = user.role === 'owner';
   return (
     <nav aria-label="Main" className={styles.sidebar} data-open={open || undefined}>
       <Link to="/" className={styles.link} activeOptions={{ exact: true }}>
@@ -76,9 +78,9 @@ export function Sidebar({ open }: { readonly open: boolean }) {
           </details>
         ),
       )}
-      {user.role === 'owner' ? (
+      <p className={styles.section}>Admin</p>
+      {owner ? (
         <>
-          <p className={styles.section}>Admin</p>
           <Link to="/admin/plugins" className={styles.link}>
             <Puzzle size={16} aria-hidden />
             Plugins
@@ -87,10 +89,18 @@ export function Sidebar({ open }: { readonly open: boolean }) {
             <Layers size={16} aria-hidden />
             Overlays
           </Link>
-          <Link to="/admin/themes" className={styles.link}>
-            <Palette size={16} aria-hidden />
-            Stream themes
-          </Link>
+        </>
+      ) : null}
+      <Link to="/admin/themes" className={styles.link}>
+        <Palette size={16} aria-hidden />
+        Stream themes
+      </Link>
+      <Link to="/admin/permissions" className={styles.link}>
+        <ShieldCheck size={16} aria-hidden />
+        Permissions
+      </Link>
+      {owner ? (
+        <>
           <Link to="/admin/logs" className={styles.link}>
             <ScrollText size={16} aria-hidden />
             Logs

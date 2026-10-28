@@ -42,16 +42,36 @@ const openTheme = async (name: string) => {
 };
 
 describe('stream themes page', () => {
-  it('shows Stream themes in the admin sidebar for owners only', async () => {
+  it('shows Stream themes in the admin sidebar', async () => {
     await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list() } });
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Stream themes' })).toBeTruthy();
   });
 
-  it('hides the link from mods', async () => {
-    await renderApp({ path: '/', user: modUser });
-    const nav = await screen.findByRole('navigation', { name: 'Main' });
-    expect(within(nav).queryByRole('link', { name: 'Stream themes' })).toBeNull();
+  it('shows mods without Edit themes the themes read-only', async () => {
+    await renderApp({
+      path: '/admin/themes',
+      user: modUser,
+      routes: { 'GET /api/themes': () => list() },
+    });
+    await openTheme('Halloween');
+    expect(await screen.findByText("Mods can't edit themes (Admin > Permissions).")).toBeTruthy();
+    for (const name of ['Make active', 'Duplicate', 'Rename', 'Delete', 'Save', 'Add token']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+  });
+
+  it('lets mods with Edit themes edit', async () => {
+    await renderApp({
+      path: '/admin/themes',
+      user: modUser,
+      permissions: { 'core.editThemes': true },
+      routes: { 'GET /api/themes': () => list() },
+    });
+    await openTheme('Halloween');
+    expect(await screen.findByRole('button', { name: 'Delete' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
+    expect(screen.queryByText("Mods can't edit themes (Admin > Permissions).")).toBeNull();
   });
 
   it('lists themes with the active one marked', async () => {

@@ -38,8 +38,18 @@ export class FakeSocket implements SocketLike {
     return socket;
   }
 
+  /** RPCs answered right away, by name (e.g. `core.permissions`). */
+  readonly autoAnswer = new Map<string, () => unknown>();
+
   send(data: string): void {
-    this.sent.push(JSON.parse(data) as Record<string, unknown> & { type: string });
+    const message = JSON.parse(data) as Record<string, unknown> & { type: string; id?: string };
+    this.sent.push(message);
+    const answer = message.type === 'rpc' ? this.autoAnswer.get(String(message.name)) : undefined;
+    if (answer !== undefined) {
+      queueMicrotask(() => {
+        this.receive({ type: 'reply', id: message.id, result: answer() });
+      });
+    }
   }
 
   close(): void {
@@ -131,6 +141,8 @@ export interface HarnessOptions {
   readonly panels?: Readonly<Record<string, PanelDefinition | (() => Promise<unknown>)>>;
   /** `"METHOD /path"` -> handler; returns the JSON body, a `reply(...)`, or undefined for 204. */
   readonly routes?: Readonly<Record<string, Handler>>;
+  /** What mods may do (`core.permissions`), answered over the socket. Default: nothing. */
+  readonly permissions?: Readonly<Record<string, boolean>>;
 }
 
 const json = (status: number, body: unknown): Response =>
@@ -191,6 +203,8 @@ export async function renderApp(options: HarnessOptions = {}) {
   registerConnection(connection);
   connection.start();
   const socket = FakeSocket.latest();
+  let permissions = { ...options.permissions };
+  socket.autoAnswer.set('core.permissions', () => ({ mods: permissions }));
   const registry = new PanelRegistry({
     importModule: (url) => {
       const id = url.split('/')[2] ?? '';
@@ -230,6 +244,23 @@ export async function renderApp(options: HarnessOptions = {}) {
     history,
     queryClient,
     left,
+    /** Changes what mods may do and announces it, as an owner's change would. */
+    setPermissions(next: Readonly<Record<string, boolean>>) {
+      permissions = { ...next };
+      act(() => {
+        socket.receive({
+          type: 'event',
+          envelope: {
+            id: `perm-${String(Date.now())}`,
+            name: 'core.permissionsChanged',
+            payload: {},
+            source: 'core',
+            timestamp: 1,
+            depth: 0,
+          },
+        });
+      });
+    },
     /** Changes a plugin as the server would announce it. */
     setPlugin(info: PluginInfo) {
       plugins = [...plugins.filter((plugin) => plugin.id !== info.id), info];

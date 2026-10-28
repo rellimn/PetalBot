@@ -27,7 +27,7 @@ import {
 } from '../flows/api.ts';
 import { useFlowsData } from '../flows/FlowsPage.tsx';
 import { useFlowsLive } from '../flows/live.ts';
-import { useCanEditFlows } from '../flows/rights.ts';
+import { useCanEditVariables } from '../flows/rights.ts';
 import flowStyles from '../flows/flows.module.css';
 import { InUseDialog } from '../flows/InUseDialog.tsx';
 import { SetValueDialog } from './SetValueDialog.tsx';
@@ -47,7 +47,7 @@ const shownValue = (value: unknown): string =>
 
 export function VariablesPage() {
   useFlowsLive();
-  const canEdit = useCanEditFlows();
+  const canEdit = useCanEditVariables();
   const { list } = useFlowsData();
   const [tab, setTab] = useState<'global' | 'viewer'>('global');
   const [editing, setEditing] = useState<Variable | 'new' | null>(null);
@@ -97,6 +97,9 @@ export function VariablesPage() {
           </Button>
         ) : null}
       </header>
+      {canEdit ? null : (
+        <p className={flowStyles.muted}>Mods can't edit variables (Admin &gt; Permissions).</p>
+      )}
       <div role="tablist" aria-label="Scope" className={styles.tabs}>
         {(['global', 'viewer'] as const).map((scope) => (
           <button

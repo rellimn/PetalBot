@@ -138,7 +138,6 @@ export const flowsKeys = {
   all: ['flows'] as const,
   list: ['flows', 'list'] as const,
   catalog: ['flows', 'catalog'] as const,
-  settings: ['flows', 'settings'] as const,
   flow: (id: string) => ['flows', 'flow', id] as const,
   runs: (id: string) => ['flows', 'runs', id] as const,
   run: (runId: string) => ['flows', 'run', runId] as const,
@@ -200,12 +199,6 @@ export const loadRun = async (api: Api, runId: string) =>
 
 export const loadRecentEvents = async (api: Api, trigger: Trigger) =>
   ((await api.post('/api/flows/recent-events', { trigger })) as { events: RecentEvent[] }).events;
-
-export const loadFlowSettings = async (api: Api) =>
-  (await api.get('/api/flows/settings')) as { modsMayEdit: boolean };
-
-export const saveFlowSettings = async (api: Api, modsMayEdit: boolean) =>
-  (await api.put('/api/flows/settings', { modsMayEdit })) as { modsMayEdit: boolean };
 
 export const exportFlows = async (
   api: Api,

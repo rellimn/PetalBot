@@ -104,3 +104,33 @@
   align-items: center;
   gap: var(--pb-space-2);
 }
+
+.permissionCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  gap: var(--pb-space-3);
+}
+
+.permission {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--pb-space-3);
+}
+
+.permission + .permission {
+  padding-top: var(--pb-space-2);
+  border-top: 1px solid var(--pb-border);
+}
+
+.permissionLabel {
+  margin-right: var(--pb-space-2);
+  font-weight: var(--pb-font-weight-medium);
+}
+
+.permissionHelp {
+  margin: 0;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}

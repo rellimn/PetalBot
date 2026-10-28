@@ -20,13 +20,19 @@ const reply = step('rep1', 'chat.reply', { text: text('Hi {message.user.displayN
 
 async function renderFlow(
   stored: Flow,
-  options: { user?: typeof modUser; state?: Partial<FlowsServer>; path?: string } = {},
+  options: {
+    user?: typeof modUser;
+    state?: Partial<FlowsServer>;
+    path?: string;
+    permissions?: Record<string, boolean>;
+  } = {},
 ) {
   const state = server({ flows: [stored], ...options.state });
   const harness = await renderApp({
     path: options.path ?? `/flows/${stored.id}`,
     plugins: [pluginInfo('counter', { panel: undefined })],
     ...(options.user ? { user: options.user } : {}),
+    ...(options.permissions ? { permissions: options.permissions } : {}),
     routes: flowRoutes(state),
   });
   await screen.findByRole('heading', { level: 1, name: stored.name });
@@ -282,7 +288,7 @@ describe('Flow page, mods switch', () => {
   });
 
   it('shows the mods switch disabled to mods', async () => {
-    await renderFlow(manual, { user: modUser, state: { modsMayEdit: true } });
+    await renderFlow(manual, { user: modUser, permissions: { 'core.editFlows': true } });
     expect(screen.getByRole('switch', { name: 'Mods may use this from widgets' })).toHaveProperty(
       'disabled',
       true,

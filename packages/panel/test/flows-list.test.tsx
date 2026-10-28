@@ -18,10 +18,14 @@ const raidFlow = flow({
   triggers: [{ type: 'event', event: 'stream.raid', major: 2, filter: {} }],
 });
 
-async function renderList(state: FlowsServer, options: { user?: typeof modUser } = {}) {
+async function renderList(
+  state: FlowsServer,
+  options: { user?: typeof modUser; permissions?: Record<string, boolean> } = {},
+) {
   const harness = await renderApp({
     path: '/flows',
     ...(options.user ? { user: options.user } : {}),
+    ...(options.permissions ? { permissions: options.permissions } : {}),
     routes: {
       ...flowRoutes(state),
       [`PUT /api/flows/${FLOW_ID}/enabled`]: ({ body }) => ({
@@ -183,27 +187,22 @@ describe('Flows list', () => {
     localStorage.clear();
   });
 
-  it('lets the owner allow mods to edit', async () => {
-    const harness = await renderList(server());
-    await userEvent.click(await screen.findByRole('switch', { name: 'Mods may edit flows' }));
-    await waitFor(() => {
-      expect(harness.requests).toContainEqual({
-        method: 'PUT',
-        path: '/api/flows/settings',
-        body: { modsMayEdit: true },
-      });
-    });
-  });
-
-  it('hides the setting from mods', async () => {
-    await renderList(server({ modsMayEdit: true }), { user: modUser });
+  it('has no mods switch: permissions live on their own page', async () => {
+    await renderList(server());
     expect(await screen.findByRole('button', { name: 'New flow' })).toBeTruthy();
     expect(screen.queryByRole('switch', { name: 'Mods may edit flows' })).toBeNull();
   });
 
-  it('hides edit controls from view-only mods', async () => {
+  it('lets mods with Edit flows create flows', async () => {
+    await renderList(server(), { user: modUser, permissions: { 'core.editFlows': true } });
+    expect(await screen.findByRole('button', { name: 'New flow' })).toBeTruthy();
+    expect(screen.queryByText("Mods can't edit flows (Admin > Permissions).")).toBeNull();
+  });
+
+  it('hides edit controls from mods without Edit flows', async () => {
     await renderList(server({ flows: [raidFlow] }), { user: modUser });
     const row = await screen.findByRole('row', { name: /Raid thanks/ });
+    expect(screen.getByText("Mods can't edit flows (Admin > Permissions).")).toBeTruthy();
     expect(within(row).getByText('Off')).toBeTruthy();
     expect(within(row).queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('button', { name: 'New flow' })).toBeNull();

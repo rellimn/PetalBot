@@ -11,6 +11,7 @@ import {
   SelectionList,
   Spinner,
   useApi,
+  usePermission,
   useToast,
 } from '@petalbot/ui-sdk';
 import {
@@ -21,19 +22,15 @@ import {
   updateTheme,
   type ThemeInfo,
 } from '../app/endpoints.ts';
-import { OwnerOnly } from '../app/OwnerOnly.tsx';
 import { errorText } from '../plugins/actions.tsx';
 import { themesKey } from './keys.ts';
 import { NameDialog } from './NameDialog.tsx';
 import { ThemeEditor } from './ThemeEditor.tsx';
 import styles from './themes.module.css';
 
+/** Stream themes: everyone sees them; mods change them with Edit themes. */
 export function ThemesPage() {
-  return (
-    <OwnerOnly>
-      <ThemesContent />
-    </OwnerOnly>
-  );
+  return <ThemesContent />;
 }
 
 type Dialog = 'duplicate' | 'rename' | 'delete' | null;
@@ -46,6 +43,7 @@ function ThemesContent() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
+  const canEdit = usePermission('core.editThemes');
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: themesKey });
   const fail = (title: string, error: unknown): void => {
@@ -112,52 +110,57 @@ function ThemesContent() {
           <Card
             title={selected.name}
             actions={
-              <>
-                <Button
-                  size="sm"
-                  icon={Star}
-                  disabled={selected.id === activeId}
-                  onClick={() => {
-                    void makeActive(selected);
-                  }}
-                >
-                  Make active
-                </Button>
-                <Button
-                  size="sm"
-                  icon={Copy}
-                  onClick={() => {
-                    setDialog('duplicate');
-                  }}
-                >
-                  Duplicate
-                </Button>
-                {selected.builtIn ? null : (
-                  <>
-                    <Button
-                      size="sm"
-                      icon={Pencil}
-                      onClick={() => {
-                        setDialog('rename');
-                      }}
-                    >
-                      Rename
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      icon={Trash2}
-                      onClick={() => {
-                        setDialog('delete');
-                      }}
-                    >
-                      Delete
-                    </Button>
-                  </>
-                )}
-              </>
+              canEdit ? (
+                <>
+                  <Button
+                    size="sm"
+                    icon={Star}
+                    disabled={selected.id === activeId}
+                    onClick={() => {
+                      void makeActive(selected);
+                    }}
+                  >
+                    Make active
+                  </Button>
+                  <Button
+                    size="sm"
+                    icon={Copy}
+                    onClick={() => {
+                      setDialog('duplicate');
+                    }}
+                  >
+                    Duplicate
+                  </Button>
+                  {selected.builtIn ? null : (
+                    <>
+                      <Button
+                        size="sm"
+                        icon={Pencil}
+                        onClick={() => {
+                          setDialog('rename');
+                        }}
+                      >
+                        Rename
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        icon={Trash2}
+                        onClick={() => {
+                          setDialog('delete');
+                        }}
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  )}
+                </>
+              ) : undefined
             }
           >
+            {canEdit ? null : (
+              <p className={styles.muted}>Mods can't edit themes (Admin &gt; Permissions).</p>
+            )}
             {selected.usedBy.length > 0 ? (
               <p className={styles.muted}>
                 Pinned by: {selected.usedBy.map((overlay) => overlay.name).join(', ')}
@@ -168,6 +171,7 @@ function ThemesContent() {
               theme={selected}
               fixed={query.data.fixed}
               ownTokens={query.data.ownTokens}
+              canEdit={canEdit}
             />
             {dialog === 'duplicate' ? (
               <NameDialog

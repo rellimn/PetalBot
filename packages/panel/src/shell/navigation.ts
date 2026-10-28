@@ -30,7 +30,8 @@ export interface NavGroup {
 
 export type NavEntry = NavLink | NavGroup;
 
-const capitalize = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
+/** How the panel names a plugin: its id, capitalized. */
+export const pluginLabel = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
 
 /**
  * One group per plugin: its pages the role may see, plus "Settings" for owners (unless the plugin
@@ -73,7 +74,7 @@ export function buildPluginNav(
       entries.push({
         kind: 'group',
         id: info.id,
-        label: capitalize(info.id),
+        label: pluginLabel(info.id),
         disabled,
         items: links,
       });

@@ -38,13 +38,15 @@ export interface ThemeEditorProps {
   readonly theme: ThemeInfo;
   readonly fixed: readonly FixedToken[];
   readonly ownTokens: readonly OwnToken[];
+  /** False: everything shows read-only (a mod without Edit themes). */
+  readonly canEdit: boolean;
 }
 
 /**
  * One theme's token values (Save sends only the changed ones) and the own tokens, which all
  * themes share. The built-in theme is shown read-only.
  */
-export function ThemeEditor({ theme, fixed, ownTokens }: ThemeEditorProps) {
+export function ThemeEditor({ theme, fixed, ownTokens, canEdit }: ThemeEditorProps) {
   const api = useApi();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -54,7 +56,7 @@ export function ThemeEditor({ theme, fixed, ownTokens }: ThemeEditorProps) {
     { readonly kind: 'add' } | { readonly kind: 'rename' | 'remove'; readonly token: string } | null
   >(null);
   const [removing, setRemoving] = useState(false);
-  const readOnly = theme.builtIn;
+  const readOnly = theme.builtIn || !canEdit;
   const values = { ...theme.values, ...changed };
   const dirty = Object.keys(changed).length > 0;
 
@@ -125,7 +127,7 @@ export function ThemeEditor({ theme, fixed, ownTokens }: ThemeEditorProps) {
 
   return (
     <div className={styles.editor}>
-      {readOnly ? (
+      {theme.builtIn && canEdit ? (
         <Banner>
           <span>Built-in (read-only)</span>: duplicate it to make a theme of your own.
         </Banner>
@@ -155,44 +157,50 @@ export function ThemeEditor({ theme, fixed, ownTokens }: ThemeEditorProps) {
             {ownTokens.map((token) => (
               <div key={token.name} className={styles.ownToken}>
                 {valueField(token.name, token.kind)}
-                <Select
-                  aria-label={`Kind of ${token.name}`}
-                  options={KIND_OPTIONS}
-                  value={token.kind}
-                  onChange={(event) => {
-                    const kind = event.target.value as TokenKind;
-                    void tokenAction('Changing the token failed', () =>
-                      updateThemeToken(api, token.name, { kind }),
-                    );
-                  }}
-                />
-                <IconButton
-                  label={`Rename ${token.name}`}
-                  icon={Pencil}
-                  onClick={() => {
-                    setDialog({ kind: 'rename', token: token.name });
-                  }}
-                />
-                <IconButton
-                  label={`Remove ${token.name}`}
-                  icon={Trash2}
-                  onClick={() => {
-                    setDialog({ kind: 'remove', token: token.name });
-                  }}
-                />
+                {canEdit ? (
+                  <>
+                    <Select
+                      aria-label={`Kind of ${token.name}`}
+                      options={KIND_OPTIONS}
+                      value={token.kind}
+                      onChange={(event) => {
+                        const kind = event.target.value as TokenKind;
+                        void tokenAction('Changing the token failed', () =>
+                          updateThemeToken(api, token.name, { kind }),
+                        );
+                      }}
+                    />
+                    <IconButton
+                      label={`Rename ${token.name}`}
+                      icon={Pencil}
+                      onClick={() => {
+                        setDialog({ kind: 'rename', token: token.name });
+                      }}
+                    />
+                    <IconButton
+                      label={`Remove ${token.name}`}
+                      icon={Trash2}
+                      onClick={() => {
+                        setDialog({ kind: 'remove', token: token.name });
+                      }}
+                    />
+                  </>
+                ) : null}
               </div>
             ))}
-            <div>
-              <Button
-                size="sm"
-                icon={Plus}
-                onClick={() => {
-                  setDialog({ kind: 'add' });
-                }}
-              >
-                Add token
-              </Button>
-            </div>
+            {canEdit ? (
+              <div>
+                <Button
+                  size="sm"
+                  icon={Plus}
+                  onClick={() => {
+                    setDialog({ kind: 'add' });
+                  }}
+                >
+                  Add token
+                </Button>
+              </div>
+            ) : null}
           </fieldset>
           {readOnly ? null : (
             <div className={styles.actions}>

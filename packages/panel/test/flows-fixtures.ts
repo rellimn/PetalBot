@@ -126,11 +126,10 @@ export interface FlowsServer {
   flows: Flow[];
   rows?: Partial<Record<string, Partial<FlowRow>>>;
   variables: VariableRow[];
-  modsMayEdit: boolean;
   updatedAt: Record<string, number>;
 }
 
-/** Fake `/api/flows` routes over mutable state (list, catalog, settings, each flow). */
+/** Fake `/api/flows` routes over mutable state (list, catalog, each flow). */
 export function flowRoutes(state: FlowsServer): Record<string, Handler> {
   const routes: Record<string, Handler> = {
     'GET /api/flows': () => ({
@@ -138,11 +137,6 @@ export function flowRoutes(state: FlowsServer): Record<string, Handler> {
       variables: state.variables,
     }),
     'GET /api/flows/catalog': () => catalog,
-    'GET /api/flows/settings': () => ({ modsMayEdit: state.modsMayEdit }),
-    'PUT /api/flows/settings': ({ body }) => {
-      state.modsMayEdit = (body as { modsMayEdit: boolean }).modsMayEdit;
-      return { modsMayEdit: state.modsMayEdit };
-    },
   };
   for (const stored of state.flows) {
     routes[`PUT /api/flows/${stored.id}`] = ({ body }) => {
@@ -167,7 +161,6 @@ export function flowRoutes(state: FlowsServer): Record<string, Handler> {
 export const server = (overrides: Partial<FlowsServer> = {}): FlowsServer => ({
   flows: [],
   variables: [],
-  modsMayEdit: false,
   updatedAt: {},
   ...overrides,
 });

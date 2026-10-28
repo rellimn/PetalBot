@@ -46,7 +46,19 @@ describe('shell navigation', () => {
     expect(await within(nav).findByRole('link', { name: 'Queue' })).toBeTruthy();
     expect(within(nav).queryByRole('link', { name: 'Queue history' })).toBeNull();
     expect(within(nav).queryByRole('link', { name: 'Settings' })).toBeNull();
-    expect(within(nav).queryByRole('link', { name: 'Logs' })).toBeNull();
+    for (const name of ['Logs', 'Events', 'Plugins', 'Overlays']) {
+      expect(within(nav).queryByRole('link', { name })).toBeNull();
+    }
+    expect(within(nav).getByRole('link', { name: 'Stream themes' })).toBeTruthy();
+    expect(within(nav).getByRole('link', { name: 'Permissions' })).toBeTruthy();
+  });
+
+  it('links the Permissions page for owners', async () => {
+    await renderApp({ path: '/' });
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Permissions' }).getAttribute('href')).toBe(
+      '/admin/permissions',
+    );
   });
 });
 

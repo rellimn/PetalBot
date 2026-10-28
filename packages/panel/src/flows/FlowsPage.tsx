@@ -11,7 +11,6 @@ import {
   Switch,
   useApi,
   useToast,
-  useUser,
   type FlowRunSummary,
 } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
@@ -19,14 +18,13 @@ import {
   flowsKeys,
   loadCatalog,
   loadFlows,
-  saveFlowSettings,
   setFlowEnabled,
   type FlowList,
   type FlowRow,
 } from './api.ts';
 import { useFlowsLive } from './live.ts';
 import { NewFlowDialog } from './NewFlowDialog.tsx';
-import { useCanEditFlows, useFlowSettings } from './rights.ts';
+import { useCanEditFlows } from './rights.ts';
 import { ExportDialog, ImportDialog } from './TransferDialogs.tsx';
 import { triggersLabel } from './values.ts';
 import styles from './flows.module.css';
@@ -68,7 +66,6 @@ export function useFlowsData() {
 
 export function FlowsPage() {
   useFlowsLive();
-  const user = useUser();
   const canEdit = useCanEditFlows();
   const { catalog, list } = useFlowsData();
   const [creating, setCreating] = useState<'flow' | 'subflow' | null>(null);
@@ -91,7 +88,6 @@ export function FlowsPage() {
     <div className={styles.page}>
       <header className={styles.header}>
         <h1>Flows</h1>
-        {user.role === 'owner' ? <ModsMayEdit /> : null}
         <Button
           variant="ghost"
           icon={Download}
@@ -138,6 +134,9 @@ export function FlowsPage() {
           </>
         ) : null}
       </header>
+      {canEdit ? null : (
+        <p className={styles.muted}>Mods can't edit flows (Admin &gt; Permissions).</p>
+      )}
       {content}
       {transfer === 'export' && list.data ? (
         <ExportDialog
@@ -167,39 +166,6 @@ export function FlowsPage() {
         />
       ) : null}
     </div>
-  );
-}
-
-function ModsMayEdit() {
-  const api = useApi();
-  const toast = useToast();
-  const queryClient = useQueryClient();
-  const settings = useFlowSettings();
-  const change = useMutation({
-    mutationFn: (next: boolean) => saveFlowSettings(api, next),
-    onSuccess: (saved) => {
-      queryClient.setQueryData(flowsKeys.settings, saved);
-    },
-    onError: (error) => {
-      toast({
-        title: 'Changing the setting failed',
-        description: errorText(error),
-        tone: 'danger',
-      });
-    },
-  });
-  return (
-    <span className={styles.setting}>
-      <Switch
-        label="Mods may edit flows"
-        checked={change.isPending ? change.variables : settings.data?.modsMayEdit === true}
-        disabled={!settings.data || change.isPending}
-        onCheckedChange={(next) => {
-          change.mutate(next);
-        }}
-      />
-      <span aria-hidden>Mods may edit flows</span>
-    </span>
   );
 }
 

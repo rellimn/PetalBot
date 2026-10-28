@@ -13,6 +13,7 @@ async function renderVariables(
     user?: typeof modUser;
     routes?: Record<string, Handler>;
     usedByPlugins?: string[];
+    permissions?: Record<string, boolean>;
   } = {},
 ) {
   globalValue = 3;
@@ -26,6 +27,7 @@ async function renderVariables(
   const harness = await renderApp({
     path: '/variables',
     ...(options.user ? { user: options.user } : {}),
+    ...(options.permissions ? { permissions: options.permissions } : {}),
     routes: {
       ...flowRoutes(state),
       [`GET /api/flows/variables/${raids.id}/values`]: () => ({
@@ -226,9 +228,10 @@ describe('Variables page', () => {
     });
   });
 
-  it('variables are read-only for view-only mods', async () => {
-    await renderVariables({ user: modUser });
+  it('variables are read-only for mods without Edit variables, even with Edit flows', async () => {
+    await renderVariables({ user: modUser, permissions: { 'core.editFlows': true } });
     const row = await rowOf('vars.raids');
+    expect(screen.getByText("Mods can't edit variables (Admin > Permissions).")).toBeTruthy();
     expect(await within(row).findByText('3')).toBeTruthy();
     expect(within(row).queryByRole('spinbutton')).toBeNull();
     expect(within(row).queryByRole('button', { name: 'Delete raids' })).toBeNull();
@@ -344,7 +347,7 @@ describe('Variables page, mods switch', () => {
   it('shows the mods switch disabled to mods', async () => {
     await renderVariables({
       user: modUser,
-      routes: { 'GET /api/flows/settings': () => ({ modsMayEdit: true }) },
+      permissions: { 'core.editVariables': true },
     });
     const row = await rowOf('vars.raids');
     await userEvent.click(within(row).getByRole('button', { name: 'Change raids' }));

@@ -7,6 +7,7 @@ import {
 import { EventsPage } from '../admin/EventsPage.tsx';
 import { InstanceSettingsPage } from '../admin/InstanceSettingsPage.tsx';
 import { LogsPage } from '../admin/LogsPage.tsx';
+import { PermissionsPage } from '../admin/PermissionsPage.tsx';
 import { PluginsPage } from '../admin/PluginsPage.tsx';
 import { DashboardPage } from '../dashboard/DashboardPage.tsx';
 import { FlowPage } from '../flows/FlowPage.tsx';
@@ -70,6 +71,12 @@ const adminEventsRoute = createRoute({
   component: EventsPage,
 });
 
+const adminPermissionsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/admin/permissions',
+  component: PermissionsPage,
+});
+
 const adminSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/admin/settings',
@@ -130,6 +137,7 @@ export const routeTree = rootRoute.addChildren([
   adminThemesRoute,
   adminLogsRoute,
   adminEventsRoute,
+  adminPermissionsRoute,
   adminSettingsRoute,
 ]);
 
