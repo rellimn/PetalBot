@@ -32,6 +32,11 @@ export const TWITCH_ACCENT = '#9146ff';
 /** How long the broadcaster's subscriber list is reused for viewers in chat. */
 export const SUBSCRIBERS_TTL_MS = 30 * 60_000;
 
+/** What a scope lets PetalBot do, in the streamer's words (for scopes asked for later). */
+export const SCOPE_PURPOSES: Readonly<Record<string, string>> = {
+  'moderator:read:chatters': 'see who is in chat',
+};
+
 /** How long an OAuth `state` stays valid. */
 export const STATE_TTL_MS = 600_000;
 

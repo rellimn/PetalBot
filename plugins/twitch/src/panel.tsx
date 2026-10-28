@@ -31,6 +31,7 @@ import {
   type TwitchStatus,
 } from './contract.ts';
 import styles from './panel.module.css';
+import { SCOPE_PURPOSES } from './scopes.ts';
 
 const ROLE_NAME: Record<AccountKind, string> = { broadcaster: 'broadcaster', bot: 'bot' };
 const TITLE: Record<AccountKind, string> = { broadcaster: 'Broadcaster', bot: 'Bot' };
@@ -74,6 +75,25 @@ const SOCKET_TONE: Record<SocketState, StatusDotProps['tone']> = {
   connected: 'ok',
   disconnected: 'danger',
 };
+
+/** "Reconnect the bot so it can see who is in chat (moderator:read:chatters)." */
+function missingScopesText(
+  kind: AccountKind,
+  scopes: readonly string[],
+  canConnect: boolean,
+): string {
+  const parts = scopes.map((scope) => {
+    const purpose = SCOPE_PURPOSES[scope];
+    return purpose === undefined ? scope : `${purpose} (${scope})`;
+  });
+  const listed =
+    parts.length <= 1
+      ? parts.join('')
+      : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}`;
+  const why = scopes.some((scope) => scope in SCOPE_PURPOSES) ? 'so it can' : 'to allow:';
+  const ask = canConnect ? 'Reconnect' : 'Ask the streamer to reconnect';
+  return `${ask} the ${ROLE_NAME[kind]} ${why} ${listed}.`;
+}
 
 function AccountCard({
   kind,
@@ -135,9 +155,7 @@ function AccountCard({
         )}
       </div>
       {account && account.missingScopes.length > 0 ? (
-        <Banner tone="warning">
-          {`Reconnect the ${ROLE_NAME[kind]} to allow: ${account.missingScopes.join(', ')}`}
-        </Banner>
+        <Banner tone="warning">{missingScopesText(kind, account.missingScopes, canConnect)}</Banner>
       ) : null}
       {children}
       <ConfirmDialog

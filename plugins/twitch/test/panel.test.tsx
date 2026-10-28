@@ -171,7 +171,29 @@ describe('Twitch page', () => {
         },
       }),
     );
-    expect(screen.getByText('Reconnect the bot to allow: moderator:read:chatters')).toBeTruthy();
-    expect(screen.queryByText(/Reconnect the broadcaster to allow/)).toBeNull();
+    expect(
+      screen.getByText('Reconnect the bot so it can see who is in chat (moderator:read:chatters).'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Reconnect the broadcaster/)).toBeNull();
+  });
+
+  it('asks mods without Connect accounts to get the streamer to reconnect', async () => {
+    await renderPage(
+      status({
+        bot: {
+          id: '2',
+          login: 'petalbot',
+          displayName: 'PetalBot',
+          state: 'connected',
+          missingScopes: ['moderator:read:chatters', 'user:new:thing'],
+        },
+      }),
+      { user: { id: 'm', name: 'Mod', role: 'mod' } },
+    );
+    expect(
+      screen.getByText(
+        'Ask the streamer to reconnect the bot so it can see who is in chat (moderator:read:chatters) and user:new:thing.',
+      ),
+    ).toBeTruthy();
   });
 });
