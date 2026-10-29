@@ -855,7 +855,7 @@ Templates and the type language: [packages/flows](../packages/flows/README.md).
 
 A plugin can ship chat commands (`!points add @user 5`) and argument types through the
 [commands plugin](../plugins/commands/README.md)'s two provider slots. List `commands` as an
-optional dependency (`"commands": "^1.0.0"` in `petalbot.optionalDependencies`,
+optional dependency (`"commands": "^2.1.0"` in `petalbot.optionalDependencies`,
 `optionalDependencies: [commandsContract]` in `definePlugin`) and register in `setup`:
 
 ```ts
@@ -910,8 +910,17 @@ ctx.provide('commands.pluginCommand', 'currency:points', {
   "Argument messages"), rendered with your `values` plus `word` and used as the usage reply's
   `{problem}`. An undeclared key falls back to "I can't read ..." and logs a warning. Your own
   commands and the user's can use the type.
+- **Report what you used.** `run` may answer `args` (e.g. `{ amount: 120 }` for a typed `all`):
+  they replace the parsed values of the same name in the "Command used" trigger and in
+  `{command.args}`, so flows see what really happened.
+- **Lists.** For a reply like "Top: 1. Robin (1200), 2. Kim (900)", declare the per-item text as a
+  reply with `item: true` (never sent alone) and answer `lists: { list: { reply: 'place', items:
+  [{ rank: 1, viewer: 'Robin', amount: 1200 }, ...] } }`: each item renders with the user's text
+  and they are joined with `, ` into `{list}`.
 - When your plugin stops, its commands stop matching and show greyed on the Commands page; the
   user's changes are kept.
+- The [currency plugin](../plugins/currency/README.md) is a full example: `!points` with
+  subcommands, `!top` with a list, `!give`, and the Currency and Amount argument types.
 
 ## 14. Glossary
 
