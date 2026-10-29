@@ -46,7 +46,7 @@ counted from the show's start, so a restart doesn't pay twice. Extra amounts for
 chatted within the last M minutes and for subscribers add up.
 
 Who is present: the platform's viewer list (`chat.presentViewers`; on Twitch the bot needs the
-scope `moderator:read:chatters`), else the viewers who chatted within the last M minutes. A
+scope `moderator:read:chatters`), plus everyone who chatted within the last M minutes (viewer lists lag behind joins). A
 missing scope or a failing lookup falls back to chatters and logs one warning per show. The bot
 account and the names on the ignore list (default: streamelements, nightbot, streamlabs,
 moobot, fossabot) never earn.

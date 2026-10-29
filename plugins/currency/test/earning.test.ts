@@ -202,6 +202,16 @@ describe('earning', () => {
     expect(world.warnings).toHaveLength(2);
   });
 
+  it('pays an active chatter the viewer list misses', async () => {
+    const { at, amounts, chatters } = setup({
+      currencies: [currency({}, { chatterBonus: 5 })],
+    });
+    await at(1);
+    chatters.seen(message(viewer('7')), 3 * 60_000);
+    await at(5);
+    expect(amounts()).toEqual([{ 1: 10, 2: 10, 7: 15 }]);
+  });
+
   it('uses active chatters where the platform has no viewer list', async () => {
     const { world, at, amounts, chatters } = setup();
     world.present = {};

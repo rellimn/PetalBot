@@ -132,11 +132,13 @@ export class Earner {
       const viewers = new Map<string, Present>();
       for (const [connection, listed] of presence) {
         const bot = bots.get(connection);
-        const here =
-          listed ??
-          deps.chatters
+        // Viewer lists lag behind joins: who chatted recently counts as present too.
+        const here = [
+          ...(listed ?? []),
+          ...deps.chatters
             .active(connection, since)
-            .map((viewer) => ({ viewer, subscriber: undefined }));
+            .map((viewer) => ({ viewer, subscriber: undefined })),
+        ];
         for (const present of here) {
           const { viewer } = present;
           if (viewer.id === bot || ignore.has(viewer.login.toLowerCase())) continue;
