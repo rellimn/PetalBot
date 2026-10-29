@@ -135,6 +135,8 @@ export function pluginInfo(id: string, overrides: PluginOverrides = {}): PluginI
 export interface HarnessOptions {
   readonly path?: string;
   readonly user?: PanelUser;
+  /** Logged in through dev auth (the top bar offers the role switch). */
+  readonly devAuth?: boolean;
   readonly plugins?: readonly PluginInfo[];
   readonly problems?: readonly DiscoveryProblem[];
   /** Panel definitions (or module loaders) by plugin id. */
@@ -219,7 +221,7 @@ export async function renderApp(options: HarnessOptions = {}) {
   const history = createMemoryHistory({ initialEntries: [options.path ?? '/'] });
   render(
     <App
-      me={{ user, devAuth: false }}
+      me={{ user, devAuth: options.devAuth ?? false }}
       api={api}
       connection={connection}
       session={session}

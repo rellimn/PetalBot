@@ -988,6 +988,20 @@
             "description": "Same-origin path to return to. Default \"/\".",
             "name": "returnTo",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "mod"
+              ],
+              "description": "Dev auth only: log in with this role instead of PETALBOT_DEV_AUTH's."
+            },
+            "required": false,
+            "description": "Dev auth only: log in with this role instead of PETALBOT_DEV_AUTH's.",
+            "name": "role",
+            "in": "query"
           }
         ],
         "responses": {

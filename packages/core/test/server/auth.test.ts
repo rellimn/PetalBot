@@ -133,6 +133,25 @@ describe('dev auth and sessions', () => {
     await server.close();
   });
 
+  it('dev login switches roles with role=owner|mod', async () => {
+    const server = await createTestServer();
+    const roleAfter = async (query: string) => {
+      const login = await server.request(`/auth/login?${query}`, { as: 'anonymous' });
+      expect(login.status).toBe(302);
+      const me = await server.request('/api/me', {
+        as: 'anonymous',
+        headers: { cookie: `${SESSION_COOKIE}=${cookiesOf(login)[SESSION_COOKIE] ?? ''}` },
+      });
+      return ((await me.json()) as { user: { role: string } }).user.role;
+    };
+    expect(await roleAfter('role=mod&returnTo=/flows')).toBe('mod');
+    expect(await roleAfter('role=owner')).toBe('owner');
+    expect(await roleAfter('')).toBe('owner');
+    const bad = await server.request('/auth/login?role=admin', { as: 'anonymous' });
+    expect(bad.status).toBe(400);
+    await server.close();
+  });
+
   it('only returns to same-origin paths', async () => {
     const server = await createTestServer();
     const targets = [

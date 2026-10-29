@@ -67,6 +67,10 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       request: {
         query: z.object({
           returnTo: z.string().optional().describe('Same-origin path to return to. Default "/".'),
+          role: z
+            .enum(['owner', 'mod'])
+            .optional()
+            .describe("Dev auth only: log in with this role instead of PETALBOT_DEV_AUTH's."),
         }),
       },
       responses: {
@@ -75,9 +79,10 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       },
     }),
     async (c) => {
-      const returnTo = safeReturnTo(c.req.valid('query').returnTo, deps.config.publicOrigin);
+      const query = c.req.valid('query');
+      const returnTo = safeReturnTo(query.returnTo, deps.config.publicOrigin);
       if (deps.config.devAuth !== undefined) {
-        startSession(c, { id: 'dev', name: 'dev', role: deps.config.devAuth });
+        startSession(c, { id: 'dev', name: 'dev', role: query.role ?? deps.config.devAuth });
         return c.redirect(returnTo, 302);
       }
       const { url, pending } = await requireOidc(deps).start(returnTo);

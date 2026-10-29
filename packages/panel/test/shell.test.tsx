@@ -168,3 +168,17 @@ describe('top bar', () => {
     expect(harness.requests.at(-1)).toMatchObject({ method: 'POST', path: '/auth/logout' });
   });
 });
+
+describe('dev role switch', () => {
+  it('switches to mod and back through dev login, staying on the page', async () => {
+    const harness = await renderApp({ path: '/flows', devAuth: true });
+    await userEvent.click(screen.getByRole('button', { name: 'dev login: owner' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Switch to mod' }));
+    expect(harness.left.at(-1)).toBe('/auth/login?role=mod&returnTo=%2Fflows');
+  });
+
+  it('shows no switch without dev login', async () => {
+    await renderApp({ path: '/flows' });
+    expect(screen.queryByRole('button', { name: /^dev login/ })).toBeNull();
+  });
+});
