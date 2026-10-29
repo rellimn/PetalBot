@@ -55,6 +55,11 @@ const POINTS: PluginCommandInfo = {
           template: '{rank}. {viewer}',
           values: ['rank', 'viewer'],
           item: true,
+          into: 'list',
+          items: [
+            { rank: 1, viewer: 'Robin' },
+            { rank: 2, viewer: 'Kim' },
+          ],
         },
       },
     },
@@ -173,6 +178,11 @@ const card = (title: string) => {
   if (section === null) throw new Error(`no card ${title}`);
   return within(section);
 };
+/** A reply text's one-line row (a button named by its label, then its text). */
+const replyRow = (label: string, hidden = false) =>
+  screen.getByRole('button', { name: new RegExp(`^${label} `), hidden });
+const findReplyRow = async (label: string) =>
+  await screen.findByRole('button', { name: new RegExp(`^${label} `) });
 const lastInput = (calls: readonly Readonly<Record<string, unknown>>[]) => calls.at(-1)?.input;
 
 describe('Commands page', () => {
@@ -303,6 +313,7 @@ describe('Commands page', () => {
     await userEvent.click(
       card('Subcommands').getByRole('button', { name: '!points add @user <amount>' }),
     );
+    await userEvent.click(replyRow('Added'));
     const reply = await screen.findByRole('textbox', { name: 'Added' });
     expect((reply as HTMLTextAreaElement).value).toBe('Gave {amount} now.');
     await userEvent.clear(reply);
@@ -336,29 +347,30 @@ describe('Commands page', () => {
     await userEvent.click(
       card('Subcommands').getByRole('button', { name: '!commands add <name> <text...>' }),
     );
-    const added = await screen.findByRole('textbox', { name: 'Added' });
-    expect(added.closest('details')).toBeNull();
-    expect(screen.getByText('Added', { selector: 'label' })).toBeTruthy();
+    expect((await findReplyRow('Added')).closest('details')).toBeNull();
     const fold = screen.getByText('More options').closest('details');
     expect(fold?.open).toBe(false);
-    for (const name of [
-      'Name taken',
-      'Bad name',
-      'Too many commands',
-      'Not allowed',
-      'Usage reply',
-    ]) {
-      expect(screen.getByRole('textbox', { name, hidden: true }).closest('details')).toBe(fold);
+    for (const name of ['Name taken', 'Bad name', 'Too many commands', 'Not allowed']) {
+      expect(replyRow(name, true).closest('details')).toBe(fold);
     }
+    expect(
+      screen.getByRole('textbox', { name: 'Usage reply', hidden: true }).closest('details'),
+    ).toBe(fold);
+    await userEvent.click(replyRow('Added'));
+    expect(await screen.findByRole('textbox', { name: 'Added' })).toBeTruthy();
+    expect(screen.getByText('Added', { selector: 'label' })).toBeTruthy();
   });
 
   it('edits a list item text', async () => {
     const { server } = await open();
     await select('!points');
+    await userEvent.click(await findReplyRow('One place'));
     const place = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'One place' });
     expect(place.value).toBe('{rank}. {viewer}');
+    expect(screen.getByText('In the list: 1. Robin, 2. Kim')).toBeTruthy();
     await userEvent.clear(place);
     await userEvent.type(place, '#{{rank} {{viewer}');
+    expect(screen.getByText('In the list: #1 Robin, #2 Kim')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(server.calls('commands.updatePlugin')).toHaveLength(1);
@@ -371,8 +383,63 @@ describe('Commands page', () => {
   it('a reply without advanced stays visible', async () => {
     await open();
     await select('!points');
-    const balance = await screen.findByRole('textbox', { name: 'Balance' });
-    expect(balance.closest('details')).toBeNull();
+    expect((await findReplyRow('Balance')).closest('details')).toBeNull();
+  });
+
+  it('lists plugin reply texts one line each', async () => {
+    await open();
+    await select('!points');
+    await findReplyRow('Balance');
+    expect(screen.queryByRole('textbox', { name: 'Balance' })).toBeNull();
+    expect(within(replyRow('Balance')).getByText('You have {points}.')).toBeTruthy();
+    expect(within(replyRow('Balance')).queryByText('Changed')).toBeNull();
+    await userEvent.click(
+      card('Subcommands').getByRole('button', { name: '!points add @user <amount>' }),
+    );
+    expect(within(await findReplyRow('Added')).getByText('Changed').dataset.tone).toBe('neutral');
+  });
+
+  it('opening another reply text closes the first', async () => {
+    await open();
+    await select('!points');
+    await userEvent.click(await findReplyRow('Balance'));
+    expect(await screen.findByRole('textbox', { name: 'Balance' })).toBeTruthy();
+    await userEvent.click(replyRow('One place'));
+    expect(await screen.findByRole('textbox', { name: 'One place' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Balance' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'One place' })).toBeNull();
+    expect(document.activeElement).toBe(replyRow('One place'));
+  });
+
+  it('one reply text is open at a time, also under More options', async () => {
+    await open();
+    await select('!commands');
+    await userEvent.click(
+      card('Subcommands').getByRole('button', { name: '!commands add <name> <text...>' }),
+    );
+    await userEvent.click(await findReplyRow('Added'));
+    await userEvent.click(screen.getByText('More options'));
+    await userEvent.click(replyRow('Name taken'));
+    expect(await screen.findByRole('textbox', { name: 'Name taken' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Added' })).toBeNull();
+  });
+
+  it('keeps an edited reply text when its editor closes', async () => {
+    const { server } = await open();
+    await select('!points');
+    await userEvent.click(await findReplyRow('Balance'));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Balance' }), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(within(replyRow('Balance')).getByText('You have {points}.!')).toBeTruthy();
+    expect(within(replyRow('Balance')).getByText('Changed')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.updatePlugin')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.updatePlugin'))).toMatchObject({
+      overrides: { entries: { '': { replies: { balance: 'You have {points}.!' } } } },
+    });
   });
 
   it('own command text boxes have headers', async () => {

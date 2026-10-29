@@ -28,7 +28,27 @@ const NONE = {
   countAcross: 'all',
 } as const;
 
-const text = (label: string, template: string, values: string[]) => ({ label, template, values });
+/** What the Commands page's previews show for the values. */
+const SAMPLES: Readonly<Record<string, string | number>> = {
+  currency: 'Petals',
+  label: 'petals',
+  amount: 120,
+  balance: 480,
+  viewer: 'Kim',
+  word: 'abc',
+};
+
+const text = (label: string, template: string, values: string[]) => ({
+  label,
+  template,
+  values,
+  samples: Object.fromEntries(
+    values.flatMap((value) => {
+      const sample = SAMPLES[value];
+      return sample === undefined ? [] : [[value, sample]];
+    }),
+  ),
+});
 /** A reply for something that went wrong: folded on the Commands page. */
 const failure = (label: string, template: string, values: string[]) => ({
   ...text(label, template, values),
@@ -143,6 +163,12 @@ export const TOP_INFO: CommandInfo = {
             'label',
           ]),
           item: true,
+          into: 'list',
+          items: [
+            { rank: 1, viewer: 'Robin', amount: 1200, label: 'petals' },
+            { rank: 2, viewer: 'Kim', amount: 900, label: 'petals' },
+            { rank: 3, viewer: 'Sam', amount: 1, label: 'petal' },
+          ],
         },
         empty: text('Nobody yet', 'Nobody has any {label} yet.', LABELS),
       },

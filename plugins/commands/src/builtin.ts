@@ -38,12 +38,15 @@ export function listText(names: readonly string[]): string {
   return shown.join(', ');
 }
 
+/** What the Commands page's previews show for the values. */
+const SAMPLES = { name: 'hydrate', list: '!discord, !hydrate, !so' };
+
 const text = (
   label: string,
   template: string,
   values: string[] = ['name'],
   options: { readonly advanced?: true } = {},
-) => ({ label, template, values, ...options });
+) => ({ label, template, values, samples: SAMPLES, ...options });
 
 /** A reply for something that went wrong: folded on the Commands page. */
 const failure = (label: string, template: string, values: string[] = ['name']) =>

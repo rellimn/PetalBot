@@ -110,6 +110,15 @@ export const ReplyText = z.object({
   advanced: z.boolean().optional(),
   /** A list item: never sent on its own; rendered once per item into a list value of a reply. */
   item: z.boolean().optional(),
+  /** Example values for the Commands page's preview (e.g. `{ amount: 120 }`). */
+  samples: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+  /** Item texts: example items for the preview, and the value of the other replies they fill. */
+  items: z
+    .array(z.record(z.string(), z.union([z.string(), z.number()])))
+    .min(1)
+    .max(5)
+    .optional(),
+  into: z.string().optional(),
 });
 export type ReplyText = z.output<typeof ReplyText>;
 

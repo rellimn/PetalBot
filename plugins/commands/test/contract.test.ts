@@ -35,7 +35,7 @@ describe('commands contract', () => {
       petalbot: { dependencies: Record<string, string> };
     };
     expect(pkg.version).toBe(commandsContract.version);
-    expect(commandsContract.version).toBe('2.1.0');
+    expect(commandsContract.version).toBe('2.2.0');
     expect(pkg.petalbot.dependencies).toEqual({
       chat: '^4.1.0',
       stream: '^2.2.0',

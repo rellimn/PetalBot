@@ -19,7 +19,7 @@
     "dependencies": {
       "chat": "^4.3.0",
       "stream": "^2.2.0",
-      "commands": "^2.1.0",
+      "commands": "^2.2.0",
       "core": "^2.0.0"
     }
   },

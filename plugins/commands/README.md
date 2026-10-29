@@ -113,3 +113,7 @@ A plugin command's `run` answers `{ outcome, reply?, values?, args?, lists? }`:
 - `lists` builds list values from a reply text marked `item: true` (never sent on its own):
   `lists: { list: { reply: 'place', items: [{ rank: 1, viewer: 'Robin' }, ...] } }` renders each
   item with the user's "One place" text and joins them with `, ` into `{list}`.
+
+Previews on the Commands page use a reply text's `samples` (`{ amount: 120, viewer: 'Kim' }`); an
+item text's `items` are example items, rendered and joined as the value `into` (e.g. `list`) of
+the other replies' previews.

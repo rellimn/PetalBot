@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { parseTemplate, renderTemplate, type PathExpr } from '@petalbot/flows';
 import type { CoreVariableInfo } from '@petalbot/sdk';
 import {
   Banner,
@@ -23,6 +24,7 @@ import {
   type Overrides,
   type PluginCommandInfo,
   type PluginEntry,
+  type ReplyText,
   type Role,
 } from '../model.ts';
 import styles from '../panel.module.css';
@@ -32,11 +34,21 @@ import type { FlowUse } from './flows.ts';
 import { ROLE_OPTIONS, limitsSummary, namesOf, omit, roleLabel } from './labels.ts';
 import { LimitsFields } from './LimitsCard.tsx';
 import { UsedBy, usageHelp } from './OwnCommandEditor.tsx';
+import { ReplyTexts } from './ReplyTexts.tsx';
 import { previewValues, valueGroups } from './values.ts';
 
 type Draft = Omit<Overrides, 'info'>;
 
 const USAGE_VALUES = { problem: { kind: 'text' }, usage: { kind: 'text' } } as const;
+
+/** Looks a template's values up in one example item (`{rank}`, `{viewer}`). */
+const resolveIn = (item: Readonly<Record<string, unknown>>) => (expr: PathExpr) => {
+  const [root] = expr.path;
+  const value = root === undefined ? undefined : item[root];
+  return value === undefined
+    ? { ok: false as const, missing: true as const }
+    : { ok: true as const, value };
+};
 
 const effectiveRole = (entry: PluginEntry, draft: Draft): Role =>
   draft.entries[entryKey(entry.sub)]?.role ?? entry.role;
@@ -69,6 +81,8 @@ export function PluginCommandEditor({
   const [resetting, setResetting] = useState<{ readonly sub: string | null } | undefined>(
     undefined,
   );
+  // The reply text open for editing, as `<entry>/<reply>`: one at a time per command.
+  const [openedReply, setOpenedReply] = useState<string | undefined>(undefined);
   const update = api.commands.updatePlugin.useMutation({ success: 'Saved' });
   const setEnabled = api.commands.setEnabled.useMutation({
     error: 'Could not switch the command',
@@ -136,38 +150,71 @@ export function PluginCommandEditor({
     });
     const replies = Object.entries(entry.replies);
     const sub = entry.sub;
-    /** One reply text with its label as the header. */
-    const replyField = ([key, reply]: (typeof replies)[number]) => {
+    const textOf = (key: string, reply: ReplyText) => changes.replies?.[key] ?? reply.template;
+    const setText = (key: string, reply: ReplyText, text: string) => {
+      changeEntry(sub, (current) => {
+        const others = omit(current.replies ?? {}, key);
+        const next = text === reply.template ? others : { ...others, [key]: text };
+        return Object.keys(next).length === 0
+          ? omit(current, 'replies')
+          : { ...current, replies: next };
+      });
+    };
+    /** An item text rendered for its example items, joined as the list value. */
+    const listOf = (key: string, reply: ReplyText): string | undefined => {
+      if (reply.item !== true || reply.items === undefined) return undefined;
+      const parsed = parseTemplate(textOf(key, reply));
+      if (!parsed.ok) return undefined;
+      return reply.items
+        .map((item) => renderTemplate(parsed.template, resolveIn(item)).text)
+        .filter((text) => text.trim() !== '')
+        .join(', ');
+    };
+    // The list values item texts fill, so the other replies preview with the real list.
+    const lists = Object.fromEntries(
+      replies.flatMap(([key, reply]) => {
+        const list = listOf(key, reply);
+        return list === undefined || reply.into === undefined ? [] : [[reply.into, list]];
+      }),
+    );
+    const editing = (_key: string, reply: ReplyText) => {
       const extra = Object.fromEntries(
         reply.values.map((value) => [value, { kind: 'text' as const }]),
       );
-      const preview = previewValues(name, fields, extra);
-      const value = changes.replies?.[key] ?? reply.template;
-      return (
-        <Field key={key} label={reply.label}>
-          {canEdit ? (
-            <TemplateField
-              value={value}
-              onChange={(text) => {
-                changeEntry(sub, (current) => {
-                  const others = omit(current.replies ?? {}, key);
-                  const next = text === reply.template ? others : { ...others, [key]: text };
-                  return Object.keys(next).length === 0
-                    ? omit(current, 'replies')
-                    : { ...current, replies: next };
-                });
-              }}
-              groups={valueGroups(name, fields, variables, extra)}
-              samples={preview.samples}
-              types={preview.types}
-              strict
-            />
-          ) : (
-            <Input disabled value={value} />
-          )}
-        </Field>
-      );
+      // An item text previews with its first example item.
+      const first = reply.item === true ? reply.items?.[0] : undefined;
+      const preview = previewValues(name, fields, extra, { ...lists, ...reply.samples, ...first });
+      return {
+        groups: valueGroups(name, fields, variables, extra),
+        samples: preview.samples,
+        types: preview.types,
+      };
     };
+    const replyTexts = (shown: readonly (readonly [string, ReplyText])[]) => (
+      <ReplyTexts
+        key={entryKey(sub)}
+        replies={shown}
+        valueOf={(key) => {
+          const reply = entry.replies[key];
+          return reply === undefined ? '' : textOf(key, reply);
+        }}
+        onChange={(key, text) => {
+          const reply = entry.replies[key];
+          if (reply !== undefined) setText(key, reply, text);
+        }}
+        editing={editing}
+        listPreview={listOf}
+        canEdit={canEdit}
+        opened={
+          openedReply?.startsWith(`${entryKey(sub)}/`) === true
+            ? openedReply.slice(entryKey(sub).length + 1)
+            : undefined
+        }
+        onOpen={(key) => {
+          setOpenedReply(key === undefined ? undefined : `${entryKey(sub)}/${key}`);
+        }}
+      />
+    );
     entryCard = (
       <Card title={title}>
         <div className={styles.form}>
@@ -191,9 +238,9 @@ export function PluginCommandEditor({
               changeEntry(entry.sub, (current) => ({ ...current, limits }));
             }}
           />
-          {replies.filter(([, reply]) => reply.advanced !== true).map(replyField)}
+          {replyTexts(replies.filter(([, reply]) => reply.advanced !== true))}
           <MoreOptions>
-            {replies.filter(([, reply]) => reply.advanced === true).map(replyField)}
+            {replyTexts(replies.filter(([, reply]) => reply.advanced === true))}
             {canEdit ? (
               <Field label="Usage reply" help={usageHelp(usage)}>
                 <TemplateField
