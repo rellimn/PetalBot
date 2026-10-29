@@ -92,8 +92,9 @@ function TestChatPage() {
     >
       <div className={styles.page}>
         <p className={styles.muted}>
-          Messages here go to the test connection only: commands, flows and currency see them like
-          Twitch chat. It is never live, so nothing is earned while watching.
+          Commands, flows and currency see these messages like Twitch chat, and replies to them stay
+          here. Actions that target Twitch (a flow sending to Twitch, a broadcast) still go to
+          Twitch. Never live, so nothing is earned while watching.
         </p>
         {transcript.isPending ? (
           <Spinner label="Loading the test chat" />

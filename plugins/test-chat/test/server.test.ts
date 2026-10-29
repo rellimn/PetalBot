@@ -83,6 +83,34 @@ describe('test chat', () => {
     await harness.stop();
   });
 
+  it('refuses what Twitch would drop: a repeat within 30 s and over 500 characters', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) });
+    const harness = await start();
+    await expect(handle(harness).call('send', { text: 'Hi!' })).resolves.toMatchObject({
+      ok: true,
+    });
+    await expect(handle(harness).call('send', { text: 'Hi!' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'message-rejected', cause: 'duplicate' },
+    });
+    await expect(handle(harness).call('send', { text: 'x'.repeat(501) })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'message-rejected' },
+    });
+    vi.setSystemTime(Date.now() + 31_000);
+    await expect(handle(harness).call('send', { text: 'Hi!' })).resolves.toMatchObject({
+      ok: true,
+    });
+    const lines = await harness.call('test-chat.transcript');
+    expect(lines.map((line) => [line.from, line.text])).toEqual([
+      ['bot', 'Hi!'],
+      ['note', 'Twitch would drop this (same as the previous message): Hi!'],
+      ['note', `Twitch would drop this (over 500 characters): ${'x'.repeat(40)}...`],
+      ['bot', 'Hi!'],
+    ]);
+    await harness.stop();
+  });
+
   it('finds test viewers and the roster', async () => {
     const harness = await start();
     await expect(handle(harness).call('findUser', { login: 'testmod' })).resolves.toMatchObject({

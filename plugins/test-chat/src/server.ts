@@ -4,11 +4,14 @@
  * the bot's own message, as real platforms do. Kept in memory only (a dev tool).
  */
 import { randomUUID } from 'node:crypto';
-import { definePlugin, ok } from '@petalbot/sdk';
-import { chatContract, type ChatUser } from '@petalbot-plugin/chat/contract';
+import { definePlugin, fail, ok } from '@petalbot/sdk';
+import { chatContract, messageRejected, type ChatUser } from '@petalbot-plugin/chat/contract';
 import { BOT, CONNECTION, testChatContract, type Line } from './contract.ts';
 
 const MAX_LINES = 200;
+/** What Twitch refuses, so a test here fails where it would fail there. */
+const MAX_TEXT = 500;
+const DUPLICATE_MS = 30_000;
 /** Who counts as present: chatted this recently. */
 const PRESENT_MS = 10 * 60_000;
 /** Test viewers that exist before anyone typed, so `!give @testmod` finds someone. */
@@ -59,8 +62,14 @@ export default definePlugin(testChatContract, {
         bot: { ...BOT },
       },
       methods: {
-        send: ({ text }) => Promise.resolve(ok({ messageId: botSays(text) })),
-        reply: ({ text }) => Promise.resolve(ok({ messageId: botSays(text), delivery: 'native' })),
+        send: ({ text }) => {
+          const refused = dropped(text);
+          return Promise.resolve(refused ?? ok({ messageId: botSays(text) }));
+        },
+        reply: ({ text }) => {
+          const refused = dropped(text);
+          return Promise.resolve(refused ?? ok({ messageId: botSays(text), delivery: 'native' }));
+        },
         delete: () => {
           record({ from: 'note', user: null, text: 'TestBot deleted a message.' });
           return Promise.resolve(ok({}));
@@ -108,8 +117,27 @@ export default definePlugin(testChatContract, {
       },
     });
 
+    let last: { readonly text: string; readonly at: number } | undefined;
+
+    /** Twitch drops a repeat of the bot's previous message within 30 s and texts over 500. */
+    function dropped(text: string) {
+      const note = (why: string, shown: string) => {
+        record({ from: 'note', user: null, text: `Twitch would drop this (${why}): ${shown}` });
+      };
+      if (text.length > MAX_TEXT) {
+        note('over 500 characters', `${text.slice(0, 40)}...`);
+        return fail(messageRejected, {}, 'Over 500 characters');
+      }
+      if (last?.text === text && Date.now() - last.at < DUPLICATE_MS) {
+        note('same as the previous message', text);
+        return fail(messageRejected, { cause: 'duplicate' }, 'Same as the previous message');
+      }
+      return undefined;
+    }
+
     /** Records what the bot sent and echoes it back as the bot's own message. */
     function botSays(text: string): string {
+      last = { text, at: Date.now() };
       const id = randomUUID();
       record({
         from: 'bot',
