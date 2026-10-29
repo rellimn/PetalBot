@@ -14,6 +14,7 @@ import {
   IconButton,
   Input,
   Spinner,
+  Switch,
   TemplateField,
   unknownValues,
 } from '@petalbot/ui-sdk';
@@ -80,6 +81,7 @@ const matches = (group: Group, key: string, message: Message, filter: string) =>
 export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
   const query = api.commands.problemTexts.useQuery();
   const [filter, setFilter] = useState('');
+  const [onlyChanged, setOnlyChanged] = useState(false);
   const [opened, setOpened] = useState<Opened | undefined>(undefined);
   const [draft, setDraft] = useState('');
   const [switching, setSwitching] = useState<Opened | undefined>(undefined);
@@ -137,8 +139,9 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
   const shown = groups
     .map((group) => ({
       group,
-      entries: Object.entries(group.problems).filter(([key, message]) =>
-        matches(group, key, message, needle),
+      entries: Object.entries(group.problems).filter(
+        ([key, message]) =>
+          (!onlyChanged || changed(message)) && matches(group, key, message, needle),
       ),
     }))
     .filter(({ entries }) => entries.length > 0);
@@ -152,34 +155,46 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
           reply shows it as {'{problem}'}.
         </p>
       </div>
-      <div className={styles.messageFilter}>
-        <Search size={16} aria-hidden className={styles.messageFilterIcon} />
-        <Input
-          aria-label="Filter messages"
-          placeholder="Filter messages"
-          className={styles.messageFilterInput}
-          value={filter}
-          onChange={(event) => {
-            setFilter(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') setFilter('');
-          }}
-        />
-        {filter === '' ? null : (
-          <IconButton
-            label="Clear filter"
-            icon={X}
-            size="sm"
-            variant="ghost"
-            className={styles.messageFilterClear}
-            onClick={() => {
-              setFilter('');
+      <div className={styles.messageTools}>
+        <div className={styles.messageFilter}>
+          <Search size={16} aria-hidden className={styles.messageFilterIcon} />
+          <Input
+            aria-label="Filter messages"
+            placeholder="Filter messages"
+            className={styles.messageFilterInput}
+            value={filter}
+            onChange={(event) => {
+              setFilter(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setFilter('');
             }}
           />
-        )}
+          {filter === '' ? null : (
+            <IconButton
+              label="Clear filter"
+              icon={X}
+              size="sm"
+              variant="ghost"
+              className={styles.messageFilterClear}
+              onClick={() => {
+                setFilter('');
+              }}
+            />
+          )}
+        </div>
+        <label className={styles.messageToggle}>
+          <Switch label="Only changed" checked={onlyChanged} onCheckedChange={setOnlyChanged} />
+          <span aria-hidden>Only changed</span>
+        </label>
       </div>
-      {shown.length === 0 ? <EmptyState title="No messages match the filter" /> : null}
+      {shown.length === 0 ? (
+        <EmptyState
+          title={
+            onlyChanged && needle === '' ? 'No changed messages' : 'No messages match the filter'
+          }
+        />
+      ) : null}
       {shown.map(({ group, entries }) => (
         <section key={group.type} className={styles.messageGroup}>
           <h2 className={styles.messageHeading}>

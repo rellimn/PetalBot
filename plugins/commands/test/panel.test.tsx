@@ -496,6 +496,50 @@ async function openMessages(options: Options = {}) {
 const message = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label}`) });
 
 describe('Argument messages', () => {
+  it('shows only changed messages', async () => {
+    await openMessages();
+    await userEvent.click(screen.getByRole('switch', { name: 'Only changed' }));
+    expect(message('Not a number')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Too small/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Amount (plugin)' })).toBeNull();
+    await userEvent.click(screen.getByText('Only changed'));
+    expect(message('Too small')).toBeTruthy();
+  });
+
+  it('combines only changed with the filter', async () => {
+    await openMessages();
+    await userEvent.click(screen.getByRole('switch', { name: 'Only changed' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter messages' }), 'numbers');
+    expect(message('Not a number')).toBeTruthy();
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Filter messages' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter messages' }), 'small');
+    expect(screen.getByText('No messages match the filter')).toBeTruthy();
+  });
+
+  it('says when no messages are changed', async () => {
+    const ui = await openMessages();
+    const before = ui.server.calls('commands.problemTexts').length;
+    act(() => {
+      ui.server.emit('commands.changed', {});
+    });
+    await waitFor(() => {
+      expect(ui.server.calls('commands.problemTexts').length).toBeGreaterThan(before);
+    });
+    act(() => {
+      ui.server.answer(
+        'commands.problemTexts',
+        PROBLEMS.map((group) => ({
+          ...group,
+          problems: Object.fromEntries(
+            Object.entries(group.problems).map(([key, p]) => [key, { ...p, current: p.template }]),
+          ),
+        })),
+      );
+    });
+    await userEvent.click(screen.getByRole('switch', { name: 'Only changed' }));
+    expect(await screen.findByText('No changed messages')).toBeTruthy();
+  });
+
   it('lists argument messages one line each', async () => {
     await openMessages();
     expect(screen.queryByRole('textbox', { name: 'Too small' })).toBeNull();

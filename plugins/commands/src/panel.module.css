@@ -155,6 +155,26 @@
   font-weight: var(--pb-font-weight-bold);
 }
 
+.messageTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2) var(--pb-space-3);
+}
+
+.messageTools > .messageFilter {
+  flex: 1 1 16rem;
+}
+
+.messageToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+  cursor: pointer;
+}
+
 .messageFilter {
   position: relative;
   display: flex;
