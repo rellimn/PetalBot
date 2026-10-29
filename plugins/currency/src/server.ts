@@ -45,6 +45,7 @@ import {
   transfer,
   type Change,
 } from './ledger.ts';
+import { createChatCommands } from './chat-commands.ts';
 import { Chatters, Earner } from './earning.ts';
 import { CurrencySettings, DEFAULT_SETTINGS, MAX_AMOUNT } from './model.ts';
 
@@ -142,18 +143,21 @@ export default definePlugin(currencyContract, {
       if (!payload.fromBot) touchViewer(ctx.db, viewerOf(payload));
     });
 
+    /** Per connection, its bot account's user id. */
+    const bots = async () =>
+      new Map(
+        (await ctx.call('chat.connections')).flatMap((connection) =>
+          connection.bot === null ? [] : [[connection.id, connection.bot.id] as const],
+        ),
+      );
+
     /** `<show> <currency> <viewer>` already warned about as full. */
     const full = new Set<string>();
     const watching = { kind: 'plugin', pluginId: ctx.pluginId } as const;
     const earner = new Earner({
       show: async () => await ctx.call('stream.show'),
       present: async (connection) => await ctx.call('chat.presentViewers', { connection }),
-      bots: async () =>
-        new Map(
-          (await ctx.call('chat.connections')).flatMap((connection) =>
-            connection.bot === null ? [] : [[connection.id, connection.bot.id] as const],
-          ),
-        ),
+      bots,
       currencies: () => storedCurrencies(ctx.db),
       ignore: async () => new Set((await currentSettings()).ignoreNames),
       pay: (currency, showId, payments) => {
@@ -179,6 +183,31 @@ export default definePlugin(currencyContract, {
       now: () => Date.now(),
       chatters,
     });
+    // ---- chat commands ----
+
+    const shipped = createChatCommands({
+      db: ctx.db,
+      defaultCurrency: async () => (await currentSettings()).defaultCurrency,
+      findViewer: async (connection, name) => {
+        const found = await ctx.call('chat.findViewer', { connection, name });
+        if (!found.ok) return null;
+        const { id, login, displayName, platform } = found;
+        return { id, login, displayName, platform, connection: found.connection };
+      },
+      botOf: async (connection) => (await bots()).get(connection) ?? null,
+      mayAdjust: (role, currency) => mayAdjust(role ?? null, currency),
+      announce,
+    });
+    for (const [key, { info, run }] of Object.entries(shipped.commands)) {
+      ctx.provide('commands.pluginCommand', key, { info, methods: { run } });
+    }
+    for (const [key, { info, parse }] of Object.entries(shipped.types)) {
+      ctx.provide('commands.argumentType', key, {
+        info,
+        methods: { parse: (input) => Promise.resolve(parse(input)) },
+      });
+    }
+
     ctx.schedule.every(60_000, async () => {
       try {
         await earner.tick();

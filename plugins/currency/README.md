@@ -14,6 +14,62 @@ Archive is the normal way to retire a currency: it disappears from chat, pickers
 its balances and history stay, and restoring brings it back. Only an archived currency can be
 deleted, which removes its balances and history.
 
+## Balances and history
+
+Balances are whole numbers from 0 up to 9007199254740991, per currency and viewer (platform +
+user id, so a renamed viewer keeps theirs). Every change writes a history entry: who changed
+it (panel user, viewer, flow, plugin), by how much, the balance after and an optional reason.
+Earning while watching adds to one entry per viewer and show instead of one per minute.
+
+History entries are kept for the retention period (default 1 year, Currency settings). Changes
+people made (panel adjustments, `!points add/remove/set`) and imports are kept as long as the
+currency exists.
+
+## Flows and other plugins
+
+| Member                                                | What it does                                                                                                                                                                                                                                  |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `currency.add` / `spend` / `set` / `transfer`         | Steps "Add currency", "Spend currency", "Set currency", "Transfer currency". Spend fails with `not-enough` (`balance`, `needed`); a balance past the maximum fails with `too-large`; an archived currency with `currency-archived`.           |
+| `currency.balance`                                    | Value "Balance": a viewer's balance (0 when they have none).                                                                                                                                                                                  |
+| `currency.top`                                        | Value "Top list": the viewers with the most, `limit` 1 to 100.                                                                                                                                                                                |
+| `currency.balanceChanged`                             | Trigger "Balance changed", filterable by currency: `user`, `before`, `after`, `delta`, `kind` (add, spend, set, transfer-in, transfer-out, watching, import, claim), `actor`. Sent after the change is stored; a transfer sends one per side. |
+| `currency.currencies` / `currencyChoices` / `changed` | The list, the picker values and its change event.                                                                                                                                                                                             |
+
+The steps aren't callable from browsers; the panel adjusts balances with `currency.adjust`,
+which needs adjust rights for the currency (below).
+
+## Earn while watching
+
+Per currency: every viewer present gets N every M minutes (1 to 60) while at least one
+connection of the show is live (the grace period after a stream ends doesn't pay). Payments are
+counted from the show's start, so a restart doesn't pay twice. Extra amounts for viewers who
+chatted within the last M minutes and for subscribers add up.
+
+Who is present: the platform's viewer list (`chat.presentViewers`; on Twitch the bot needs the
+scope `moderator:read:chatters`), else the viewers who chatted within the last M minutes. A
+missing scope or a failing lookup falls back to chatters and logs one warning per show. The bot
+account and the names on the ignore list (default: streamelements, nightbot, streamlabs,
+moobot, fossabot) never earn.
+
+## Chat commands
+
+Shipped as plugin commands; names, aliases, who can use them, limits and every reply text can
+be changed on the Commands page. Without a currency, a command uses the default one; with no
+currencies at all, the commands don't answer.
+
+| Command                                               | Who      | Does                                                                                                                  |
+| ----------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
+| `!points`                                             | Everyone | Your balance.                                                                                                         |
+| `!points <currency>` / `!points <viewer>`             | Everyone | Yours in that currency / their balance (`@name` is always a viewer).                                                  |
+| `!points <currency> <viewer>`                         | Everyone | Their balance in that currency.                                                                                       |
+| `!points add/remove/set <viewer> <amount> [currency]` | Mods     | Needs adjust rights; `remove ... all` empties the balance.                                                            |
+| `!top [currency]`                                     | Everyone | The top five in one line (each place uses the "One place" text).                                                      |
+| `!give <viewer> <amount> [currency]`                  | Everyone | Gives from your balance; `all` gives everything. Not to yourself or the bot, and only when the currency allows gifts. |
+
+Argument types other commands can use: **Currency** (`currency:currency`: a name, singular or
+plural, ignoring case) and **Amount** (`currency:amount`: a whole number or `all`; flows always
+see the number that moved). Their problem texts are under Argument messages.
+
 ## Permissions
 
 | Permission                             | Covers                                                                                     | Mods by default |
@@ -21,3 +77,7 @@ deleted, which removes its balances and history.
 | Create currencies                      | New currencies (mod-created ones let mods adjust balances)                                 | yes             |
 | Edit and delete currencies (dangerous) | Settings of currencies, archive, restore, delete, default currency, retention, ignore list | no              |
 | Import and export (dangerous)          | Importing and exporting balances                                                           | no              |
+
+**Adjusting** balances (panel, `!points add/remove/set`) is allowed to owners, to mods with
+"Edit and delete currencies", and to mods when the currency's "Mods may adjust balances" is on.
+Chat moderators count as mods.
