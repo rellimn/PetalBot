@@ -310,6 +310,10 @@ describe('Commands page', () => {
       overrides: { entries: { add: { replies: { added: 'Plus {amount}' } } } },
     });
     await userEvent.click(screen.getByRole('button', { name: 'Reset texts to default' }));
+    const confirm = await screen.findByRole('dialog');
+    expect(within(confirm).getByText('Reset the texts of !points add?')).toBeTruthy();
+    expect(server.calls('commands.updatePlugin')).toHaveLength(1);
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Reset' }));
     await waitFor(() => {
       expect(server.calls('commands.updatePlugin')).toHaveLength(2);
     });
@@ -537,6 +541,10 @@ describe('Argument messages', () => {
     const { server } = await openMessages();
     await userEvent.click(message('Not a number'));
     await userEvent.click(await screen.findByRole('button', { name: 'Reset to default' }));
+    const confirm = await screen.findByRole('dialog');
+    expect(within(confirm).getByText('Reset "Not a number" to its default?')).toBeTruthy();
+    expect(server.calls('commands.setProblemTexts')).toHaveLength(0);
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Reset' }));
     await waitFor(() => {
       expect(server.calls('commands.setProblemTexts')).toHaveLength(1);
     });

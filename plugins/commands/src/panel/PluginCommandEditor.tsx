@@ -4,6 +4,7 @@ import {
   Banner,
   Button,
   Card,
+  ConfirmDialog,
   Field,
   Input,
   MoreOptions,
@@ -64,6 +65,10 @@ export function PluginCommandEditor({
   const [name, setName] = useState(view.name);
   const [aliases, setAliases] = useState(view.aliases.map((a) => `!${a}`).join(', '));
   const [selected, setSelected] = useState<string | null>(info.entries[0]?.sub ?? null);
+  // The entry whose texts are about to be reset (resetting saves at once, so it asks first).
+  const [resetting, setResetting] = useState<{ readonly sub: string | null } | undefined>(
+    undefined,
+  );
   const update = api.commands.updatePlugin.useMutation({ success: 'Saved' });
   const setEnabled = api.commands.setEnabled.useMutation({
     error: 'Could not switch the command',
@@ -215,7 +220,7 @@ export function PluginCommandEditor({
                 size="sm"
                 variant="ghost"
                 onClick={() => {
-                  resetTexts(entry.sub);
+                  setResetting({ sub: entry.sub });
                 }}
               >
                 Reset texts to default
@@ -325,6 +330,25 @@ export function PluginCommandEditor({
       ) : null}
 
       {entryCard}
+
+      <ConfirmDialog
+        open={resetting !== undefined}
+        title={`Reset the texts of ${
+          resetting?.sub === null || resetting === undefined
+            ? `!${name}`
+            : `!${name} ${resetting.sub}`
+        }?`}
+        message="Its reply texts and usage reply go back to the defaults and are saved right away."
+        confirmLabel="Reset"
+        tone="danger"
+        onConfirm={() => {
+          if (resetting !== undefined) resetTexts(resetting.sub);
+          setResetting(undefined);
+        }}
+        onCancel={() => {
+          setResetting(undefined);
+        }}
+      />
 
       {canEdit ? (
         <div className={styles.actions}>

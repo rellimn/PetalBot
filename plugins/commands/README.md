@@ -86,13 +86,13 @@ one group per plugin (greyed while that plugin isn't running). The editor of you
 has the name, aliases, who can use it, the on/off switch, the arguments with the usage reply,
 the limits and the response (with "Used by" for the flows that start from it). A plugin's
 command shows its subcommands; their rules, reply texts and usage reply can be changed and
-reset to the plugin's defaults. Replies for things that went wrong ("Name taken", "Not
+reset to the plugin's defaults (after a confirmation, since resetting saves at once). Replies for things that went wrong ("Name taken", "Not
 allowed") and the usage reply sit under "More options". Mods see the page read-only without the
 permission Edit commands. Saving changed arguments that flows use asks first: those flows get problems to fix.
 
 "Argument messages" in the page header shows every argument message, one line each, grouped by
 argument type (plugin types marked "(plugin)") with a filter; changed ones carry a "Changed"
-badge. Clicking a line opens it to edit, with Save, Cancel and "Reset to default"; one is open
+badge. Clicking a line opens it to edit, with Save, Cancel and "Reset to default" (which asks first: it saves at once); one is open
 at a time, and switching away from unsaved changes asks first.
 
 ## Commands from other plugins

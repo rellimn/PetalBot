@@ -83,6 +83,8 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
   const [opened, setOpened] = useState<Opened | undefined>(undefined);
   const [draft, setDraft] = useState('');
   const [switching, setSwitching] = useState<Opened | undefined>(undefined);
+  // Resetting saves at once: it asks first.
+  const [resetting, setResetting] = useState<Opened | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   // The line that gets the focus after the next render (its editor just closed).
   const focusAfter = useRef<string | undefined>(undefined);
@@ -233,7 +235,7 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
                     }}
                     onCancel={close}
                     onReset={() => {
-                      reset.mutate(textsWith(group, key, undefined));
+                      setResetting({ type: group.type, key });
                     }}
                   />
                 </li>
@@ -242,6 +244,23 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
           </ul>
         </section>
       ))}
+      <ConfirmDialog
+        open={resetting !== undefined}
+        title={`Reset "${resetting === undefined ? '' : (messageOf(resetting)?.label ?? '')}" to its default?`}
+        message="The text goes back to its default and is saved right away."
+        confirmLabel="Reset"
+        tone="danger"
+        onConfirm={() => {
+          const group = groups.find((candidate) => candidate.type === resetting?.type);
+          if (resetting !== undefined && group !== undefined) {
+            reset.mutate(textsWith(group, resetting.key, undefined));
+          }
+          setResetting(undefined);
+        }}
+        onCancel={() => {
+          setResetting(undefined);
+        }}
+      />
       <ConfirmDialog
         open={switching !== undefined}
         title="Discard changes?"
