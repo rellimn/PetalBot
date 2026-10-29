@@ -917,6 +917,9 @@ ctx.provide('commands.pluginCommand', 'currency:points', {
   reply with `item: true` (never sent alone) and answer `lists: { list: { reply: 'place', items:
   [{ rank: 1, viewer: 'Robin', amount: 1200 }, ...] } }`: each item renders with the user's text
   and they are joined with `, ` into `{list}`.
+- **Previews.** Give reply texts `samples` (`{ amount: 120, viewer: 'Kim' }`) so the Commands
+  page previews read like real replies; an item text also takes `items` (two or three example
+  items) and `into` (the list value it fills).
 - When your plugin stops, its commands stop matching and show greyed on the Commands page; the
   user's changes are kept.
 - The [currency plugin](../plugins/currency/README.md) is a full example: `!points` with
