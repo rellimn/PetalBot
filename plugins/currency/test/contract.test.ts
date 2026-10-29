@@ -16,5 +16,12 @@ describe('contract', () => {
     expect(createCurrencies).not.toHaveProperty('dangerous');
     expect(editCurrencies.dangerous).toBe(true);
     expect(transfer.dangerous).toBe(true);
+    // Descriptions say what the permission covers, then why it is dangerous.
+    expect(editCurrencies.description).toBe(
+      'Change, archive and delete currencies; adjust any balance. Deleting removes every balance and its history.',
+    );
+    expect(transfer.description).toBe(
+      'Import balances into a currency (add or replace) and export them. Replacing overwrites every balance.',
+    );
   });
 });

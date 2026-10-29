@@ -96,12 +96,14 @@ export const currencyContract = defineContract({
     },
     editCurrencies: {
       label: 'Edit and delete currencies',
-      description: 'Deleting removes every balance and the history of a currency.',
+      description:
+        'Change, archive and delete currencies; adjust any balance. Deleting removes every balance and its history.',
       dangerous: true,
     },
     transfer: {
       label: 'Import and export',
-      description: 'Replacing balances by import overwrites every balance of a currency.',
+      description:
+        'Import balances into a currency (add or replace) and export them. Replacing overwrites every balance.',
       dangerous: true,
     },
   },

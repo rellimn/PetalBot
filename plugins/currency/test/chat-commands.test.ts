@@ -159,7 +159,7 @@ describe('!points', () => {
     await createCurrency(harness, 'Main');
     const petals = await createCurrency(harness, 'Petals', PETALS);
     await harness.call('currency.add', { currency: petals, viewer: robin, amount: 1 });
-    await expect(run(harness, 'currency:points', null, { first: 'petal' })).resolves.toEqual({
+    await expect(run(harness, 'currency:points', null, { currency: 'petal' })).resolves.toEqual({
       outcome: 'done',
       reply: 'own',
       values: { currency: 'Petals', amount: 1, label: 'petal' },
@@ -171,7 +171,7 @@ describe('!points', () => {
     const harness = await begin();
     const petals = await createCurrency(harness, 'Petals', PETALS);
     await harness.call('currency.add', { currency: petals, viewer: kim, amount: 4 });
-    await expect(run(harness, 'currency:points', null, { first: 'kim' })).resolves.toEqual({
+    await expect(run(harness, 'currency:points', null, { currency: 'kim' })).resolves.toEqual({
       outcome: 'done',
       reply: 'other',
       values: { currency: 'Petals', amount: 4, label: 'petals', viewer: 'Kim' },
@@ -186,7 +186,7 @@ describe('!points', () => {
     if (name === undefined) throw new Error('fixture');
     await harness.call('currency.add', { currency: petals, viewer: name, amount: 2 });
     await expect(
-      run(harness, 'currency:points', null, { first: '@petals' }),
+      run(harness, 'currency:points', null, { currency: '@petals' }),
     ).resolves.toMatchObject({
       reply: 'other',
       values: { viewer: 'Petals', amount: 2 },
@@ -200,21 +200,21 @@ describe('!points', () => {
     const petals = await createCurrency(harness, 'Petals', PETALS);
     await harness.call('currency.add', { currency: petals, viewer: kim, amount: 9 });
     await expect(
-      run(harness, 'currency:points', null, { first: 'petals', user: kim }),
+      run(harness, 'currency:points', null, { currency: 'petals', user: kim }),
     ).resolves.toMatchObject({ reply: 'other', values: { currency: 'Petals', amount: 9 } });
     await expect(
-      run(harness, 'currency:points', null, { first: 'beans', user: kim }),
-    ).resolves.toEqual({ outcome: 'refused', reply: 'unknown', values: { first: 'beans' } });
+      run(harness, 'currency:points', null, { currency: 'beans', user: kim }),
+    ).resolves.toEqual({ outcome: 'refused', reply: 'unknown', values: { word: 'beans' } });
     await harness.stop();
   });
 
   it('an unknown word answers unknown', async () => {
     const harness = await begin();
     await createCurrency(harness, 'Petals', PETALS);
-    await expect(run(harness, 'currency:points', null, { first: 'nobody' })).resolves.toEqual({
+    await expect(run(harness, 'currency:points', null, { currency: 'nobody' })).resolves.toEqual({
       outcome: 'refused',
       reply: 'unknown',
-      values: { first: 'nobody' },
+      values: { word: 'nobody' },
     });
     await harness.stop();
   });
@@ -428,6 +428,8 @@ describe('registration', () => {
     }
     const points = harness.provider('commands.pluginCommand', 'currency:points')?.info;
     expect(points?.entries.map((entry) => entry.sub)).toEqual([null, 'add', 'remove', 'set']);
+    // The usage line viewers see: `!points [currency] [@user]`.
+    expect(points?.entries[0]?.args.map((arg) => arg.name)).toEqual(['currency', 'user']);
     await harness.stop();
   });
 

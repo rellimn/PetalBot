@@ -46,7 +46,8 @@ export const POINTS_INFO: CommandInfo = {
     {
       sub: null,
       args: [
-        { name: 'first', type: 'word', required: false },
+        // A currency or, alone, a viewer: named for the usage line `!points [currency] [@user]`.
+        { name: 'currency', type: 'word', required: false },
         { name: 'user', type: 'viewer', required: false },
       ],
       role: 'everyone',
@@ -58,8 +59,8 @@ export const POINTS_INFO: CommandInfo = {
           'amount',
           'viewer',
         ]),
-        unknown: failure('Unknown name', "I don't know a viewer or currency called {first}.", [
-          'first',
+        unknown: failure('Unknown name', "I don't know a viewer or currency called {word}.", [
+          'word',
         ]),
         archived: failure('Archived', '{currency} is archived.', ['currency']),
       },
@@ -285,9 +286,9 @@ export function createChatCommands(deps: ChatDeps): {
   const points = async ({ sub, args, user }: RunInput): Promise<RunResult> => {
     const actor: Actor = { kind: 'viewer', viewer: viewerOnly(user) };
     if (sub === null) {
-      const first = word(args.first);
+      const first = word(args.currency);
       const target = viewerArg(args.user);
-      const unknown: RunResult = { outcome: 'refused', reply: 'unknown', values: { first } };
+      const unknown: RunResult = { outcome: 'refused', reply: 'unknown', values: { word: first } };
       const own = (currency: StoredCurrency): RunResult => {
         const amount = balance(currency, viewerOnly(user));
         return { outcome: 'done', reply: 'own', values: { ...labels(currency, amount), amount } };

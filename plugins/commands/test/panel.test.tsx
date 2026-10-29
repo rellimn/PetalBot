@@ -184,7 +184,7 @@ describe('Commands page', () => {
     expect(list().getByRole('button', { name: /^!discord/ })).toBeTruthy();
     expect(list().getByRole('button', { name: /^!so/ })).toBeTruthy();
     expect(list().getByRole('button', { name: /^!commands/ })).toBeTruthy();
-    expect(screen.getByText('currency')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Currency' })).toBeTruthy();
     expect(list().getByText('flows')).toBeTruthy();
     await userEvent.type(screen.getByLabelText('Filter commands'), 'po');
     expect(list().queryByRole('button', { name: /^!discord/ })).toBeNull();

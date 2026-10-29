@@ -45,7 +45,8 @@ function groupsOf(views: readonly CommandView[]): SelectionGroup[] {
   return [
     { label: 'Your commands', items: views.filter((view) => view.source !== 'plugin').map(itemOf) },
     ...plugins.map((plugin) => ({
-      label: plugin,
+      // Named as the panel names plugins (navigation, permissions): the id, capitalized.
+      label: plugin.charAt(0).toUpperCase() + plugin.slice(1),
       items: views
         .filter((view) => view.source === 'plugin' && view.pluginId === plugin)
         .map(itemOf),
