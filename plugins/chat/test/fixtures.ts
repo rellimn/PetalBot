@@ -34,6 +34,7 @@ export const twitchConnection = {
   platform: 'twitch',
   platformLabel: 'Twitch',
   accent: null,
+  bot: null,
 };
 
 /** A message as a platform pushes it: chat adds the source from the provider's key. */

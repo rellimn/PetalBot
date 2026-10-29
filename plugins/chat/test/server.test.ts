@@ -724,4 +724,15 @@ describe('platform label and accent', () => {
     ]);
     await harness.stop();
   });
+
+  it('connections carry the bot account', async () => {
+    const harness = await connected({});
+    const bot = { id: 'b1', login: 'petalbot', displayName: 'PetalBot' };
+    harness.addProvider('chat.platform', 'twitch:other', { info: { ...other, bot }, methods: {} });
+    await expect(harness.call('chat.connections')).resolves.toEqual([
+      expect.objectContaining({ id: 'twitch:robin', bot: null }),
+      expect.objectContaining({ id: 'twitch:other', bot }),
+    ]);
+    await harness.stop();
+  });
 });

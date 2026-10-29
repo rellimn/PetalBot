@@ -30,6 +30,7 @@ describe('chat provider', () => {
       isDefault: true,
       platformLabel: 'Twitch',
       accent: '#9146ff',
+      bot: { id: '2', login: 'petalbot', displayName: 'PetalBot' },
     });
     expect([...handle.methods].sort()).toEqual([
       'delete',

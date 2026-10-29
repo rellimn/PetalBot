@@ -57,7 +57,7 @@ names the missing scopes ("Reconnect the bot to allow: ...") and the feature nee
 ## Chat
 
 - Connection key `twitch:<broadcaster login>`, the default connection for `{ platform: 'twitch' }`.
-- Platform label "Twitch", accent `#9146ff`.
+- Platform label "Twitch", accent `#9146ff`, the bot account as `bot`.
 - `presentViewers`: everyone in chat (Get Chatters as the bot), `subscriber` from the
   broadcaster's subscription list, reused for 30 minutes. `findUsers`: up to 100 logins in one
   request, cached like `findUser`.

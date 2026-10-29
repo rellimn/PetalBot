@@ -226,6 +226,7 @@ async function startChat(
       isDefault: true,
       platformLabel: 'Twitch',
       accent: TWITCH_ACCENT,
+      bot: { id: bot.id, login: bot.login, displayName: bot.displayName },
     },
     methods: createChatMethods({
       key,

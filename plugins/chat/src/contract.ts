@@ -97,6 +97,8 @@ export const ChatConnectionInfo = z.object({
     .string()
     .regex(/^#[0-9a-f]{6}$/i)
     .optional(),
+  /** The account the platform sends as; it never earns or gets gifts. */
+  bot: PlatformUser.optional(),
 });
 
 /** A connection as `chat.connections` lists it. */
@@ -106,6 +108,7 @@ export const ConnectionInfo = ChatConnectionInfo.extend({
   capabilities: z.array(Capability),
   platformLabel: z.string(),
   accent: z.string().nullable(),
+  bot: PlatformUser.nullable(),
 });
 export type ConnectionInfo = z.output<typeof ConnectionInfo>;
 
@@ -257,7 +260,7 @@ const ReplyTarget = z.object({ id: z.string().min(1), source: Source, user: Chat
 
 export const chatContract = defineContract({
   id: 'chat',
-  version: '4.2.0',
+  version: '4.3.0',
 
   events: {
     message: { schema: ChatMessage, expose: ['panel'], flow: { label: 'Chat message' } },

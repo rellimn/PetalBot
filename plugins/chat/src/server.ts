@@ -60,7 +60,7 @@ export default definePlugin(chatContract, {
 
     const toLive = (provider: Platform): Live => {
       const { platform } = sourceOf(provider.key);
-      const { platformLabel, accent, ...info } = provider.info;
+      const { platformLabel, accent, bot, ...info } = provider.info;
       return {
         info: {
           id: provider.key,
@@ -68,6 +68,7 @@ export default definePlugin(chatContract, {
           ...info,
           platformLabel: platformLabel ?? `${platform.charAt(0).toUpperCase()}${platform.slice(1)}`,
           accent: accent ?? null,
+          bot: bot ?? null,
         },
         provider,
       };
