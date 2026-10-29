@@ -6,7 +6,7 @@
  * after the write.
  */
 import { coreContract, definePlugin, fail, notAllowed, ok, type RpcMeta } from '@petalbot/sdk';
-import { chatContract } from '@petalbot-plugin/chat/contract';
+import { chatContract, type ChatMessage } from '@petalbot-plugin/chat/contract';
 import { commandsContract } from '@petalbot-plugin/commands/contract';
 import { streamContract } from '@petalbot-plugin/stream/contract';
 import {
@@ -35,14 +35,17 @@ import {
   add,
   balanceOf,
   historyOf,
+  payWatching,
   prune,
   remove,
   setBalance,
   spend,
   topOf,
+  touchViewer,
   transfer,
   type Change,
 } from './ledger.ts';
+import { Chatters, Earner } from './earning.ts';
 import { CurrencySettings, DEFAULT_SETTINGS, MAX_AMOUNT } from './model.ts';
 
 const DAY_MS = 86_400_000;
@@ -123,6 +126,66 @@ export default definePlugin(currencyContract, {
     };
     await expire();
     ctx.schedule.cron('0 4 * * *', expire);
+
+    // ---- earn while watching ----
+
+    const chatters = new Chatters();
+    const viewerOf = (message: ChatMessage) => ({
+      id: message.user.id,
+      login: message.user.login,
+      displayName: message.user.displayName,
+      platform: message.source.platform,
+      connection: message.source.connection,
+    });
+    ctx.on('chat.message', ({ payload }) => {
+      chatters.seen(payload, Date.now());
+      if (!payload.fromBot) touchViewer(ctx.db, viewerOf(payload));
+    });
+
+    /** `<show> <currency> <viewer>` already warned about as full. */
+    const full = new Set<string>();
+    const watching = { kind: 'plugin', pluginId: ctx.pluginId } as const;
+    const earner = new Earner({
+      show: async () => await ctx.call('stream.show'),
+      present: async (connection) => await ctx.call('chat.presentViewers', { connection }),
+      bots: async () =>
+        new Map(
+          (await ctx.call('chat.connections')).flatMap((connection) =>
+            connection.bot === null ? [] : [[connection.id, connection.bot.id] as const],
+          ),
+        ),
+      currencies: () => storedCurrencies(ctx.db),
+      ignore: async () => new Set((await currentSettings()).ignoreNames),
+      pay: (currency, showId, payments) => {
+        const paid = payWatching(
+          ctx.db,
+          { currency, showId, actor: watching, payments },
+          Date.now(),
+        );
+        announce(paid.changes);
+        for (const viewer of paid.skipped) {
+          const key = `${showId} ${currency} ${viewer.platform}:${viewer.id}`;
+          if (full.has(key)) continue;
+          full.add(key);
+          ctx.log.warn('A balance is full; that viewer earns nothing more', {
+            currency,
+            viewer: viewer.login,
+          });
+        }
+      },
+      warn: (message, fields) => {
+        ctx.log.warn(message, fields);
+      },
+      now: () => Date.now(),
+      chatters,
+    });
+    ctx.schedule.every(60_000, async () => {
+      try {
+        await earner.tick();
+      } catch (error) {
+        ctx.log.warn('Earning while watching skipped a minute', { error });
+      }
+    });
 
     return {
       rpc: {

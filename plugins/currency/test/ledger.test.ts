@@ -6,6 +6,7 @@ import {
   add,
   balanceOf,
   historyOf,
+  payWatching,
   prune,
   remove,
   setBalance,
@@ -203,5 +204,55 @@ describe('ledger', () => {
     touchViewer(db, renamed);
     expect(topOf(db, id, 1)[0]?.user).toEqual(renamed);
     expect(topOf(db, other.id, 1)[0]?.user).toEqual(renamed);
+  });
+
+  it('watching rolls up into one entry per show', () => {
+    const { db, id } = setup();
+    const watch = { kind: 'plugin', pluginId: 'currency' } as const;
+    const pay = (showId: string, amount: number, now: number) =>
+      payWatching(
+        db,
+        { currency: id, showId, actor: watch, payments: [{ viewer: robin, amount }] },
+        now,
+      );
+    expect(pay('s1', 10, 1).changes).toEqual([
+      {
+        currency: id,
+        user: robin,
+        before: 0,
+        after: 10,
+        delta: 10,
+        kind: 'watching',
+        actor: watch,
+      },
+    ]);
+    pay('s1', 15, 2);
+    pay('s2', 5, 3);
+    expect(entries(db).map((e) => [e.showId, e.delta, e.after, e.at, e.kind])).toEqual([
+      ['s1', 25, 25, 2, 'watching'],
+      ['s2', 5, 30, 3, 'watching'],
+    ]);
+    expect(balanceOf(db, id, 'twitch', '1')).toBe(30);
+  });
+
+  it('skips a viewer who would pass the maximum', () => {
+    const { db, id, op } = setup();
+    setBalance(db, { ...op, viewer: robin, amount: MAX_AMOUNT }, 0);
+    const paid = payWatching(
+      db,
+      {
+        currency: id,
+        showId: 's1',
+        actor,
+        payments: [
+          { viewer: robin, amount: 1 },
+          { viewer: kim, amount: 1 },
+        ],
+      },
+      1,
+    );
+    expect(paid.skipped).toEqual([robin]);
+    expect(paid.changes.map((c) => c.user.id)).toEqual(['2']);
+    expect(balanceOf(db, id, 'twitch', '1')).toBe(MAX_AMOUNT);
   });
 });

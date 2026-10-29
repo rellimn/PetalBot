@@ -65,6 +65,34 @@ export function balanceOf(db: CurrencyDb, currency: string, platform: string, us
   );
 }
 
+function upsertBalance(
+  db: CurrencyDb,
+  currency: string,
+  viewer: Viewer,
+  amount: number,
+  now: number,
+): void {
+  const names = {
+    login: viewer.login,
+    displayName: viewer.displayName,
+    connection: viewer.connection,
+  };
+  db.insert(balances)
+    .values({
+      currencyId: currency,
+      platform: viewer.platform,
+      userId: viewer.id,
+      ...names,
+      amount,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [balances.currencyId, balances.platform, balances.userId],
+      set: { ...names, amount, updatedAt: now },
+    })
+    .run();
+}
+
 /** Stores `after` for the viewer with one history entry; nothing when it doesn't change. */
 function write(
   db: CurrencyDb,
@@ -76,28 +104,7 @@ function write(
   now: number,
 ): Change[] {
   if (after === before) return [];
-  db.insert(balances)
-    .values({
-      currencyId: op.currency,
-      platform: viewer.platform,
-      userId: viewer.id,
-      login: viewer.login,
-      displayName: viewer.displayName,
-      connection: viewer.connection,
-      amount: after,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: [balances.currencyId, balances.platform, balances.userId],
-      set: {
-        login: viewer.login,
-        displayName: viewer.displayName,
-        connection: viewer.connection,
-        amount: after,
-        updatedAt: now,
-      },
-    })
-    .run();
+  upsertBalance(db, op.currency, viewer, after, now);
   db.insert(history)
     .values({
       currencyId: op.currency,
@@ -216,6 +223,80 @@ export function transfer(
       ...write(db, op, to, toBefore, toBefore + op.amount, 'transfer-in', now),
     ];
     return { ok: true, from: fromBefore - op.amount, to: toBefore + op.amount, changes } as const;
+  });
+}
+
+/** One viewer's pay for a watching tick. */
+export interface Payment {
+  readonly viewer: Viewer;
+  readonly amount: number;
+}
+
+/**
+ * Pays a watching tick in one transaction. Each viewer's watching entry for the show grows
+ * instead of adding one per tick; viewers who would pass the maximum are skipped.
+ */
+export function payWatching(
+  db: CurrencyDb,
+  input: {
+    readonly currency: string;
+    readonly showId: string;
+    readonly actor: Actor;
+    readonly payments: readonly Payment[];
+  },
+  now: number,
+): { changes: Change[]; skipped: Viewer[] } {
+  return db.transaction(() => {
+    const changes: Change[] = [];
+    const skipped: Viewer[] = [];
+    for (const { viewer, amount } of input.payments) {
+      const before = balanceOf(db, input.currency, viewer.platform, viewer.id);
+      if (before + amount > MAX_AMOUNT) {
+        skipped.push(viewer);
+        continue;
+      }
+      const after = before + amount;
+      upsertBalance(db, input.currency, viewer, after, now);
+      const entry = and(
+        eq(history.currencyId, input.currency),
+        eq(history.platform, viewer.platform),
+        eq(history.userId, viewer.id),
+        eq(history.showId, input.showId),
+        eq(history.kind, 'watching'),
+      );
+      const rolled = db
+        .update(history)
+        .set({ delta: sql`${history.delta} + ${amount}`, after, at: now })
+        .where(entry)
+        .run();
+      if (rolled.changes === 0) {
+        db.insert(history)
+          .values({
+            currencyId: input.currency,
+            platform: viewer.platform,
+            userId: viewer.id,
+            delta: amount,
+            after,
+            kind: 'watching',
+            actor: input.actor,
+            reason: null,
+            showId: input.showId,
+            kept: false,
+            at: now,
+          })
+          .run();
+      }
+      changes.push({
+        currency: input.currency,
+        user: viewer,
+        before,
+        after,
+        delta: amount,
+        kind: 'watching',
+        actor: input.actor,
+      });
+    }
+    return { changes, skipped };
   });
 }
 

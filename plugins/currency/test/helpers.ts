@@ -1,15 +1,28 @@
 /**
  * The currency plugin in a harness with fake chat, stream, commands and core.
  */
-import { createTestHarness } from '@petalbot/testing';
-import type { PanelUser, Viewer } from '@petalbot/sdk';
+import { createTestHarness, type HarnessOptions } from '@petalbot/testing';
+import type { chatContract } from '@petalbot-plugin/chat/contract';
+import type { commandsContract } from '@petalbot-plugin/commands/contract';
+import type { streamContract } from '@petalbot-plugin/stream/contract';
+import type { currencyContract } from '../src/contract.ts';
+import type { coreContract } from '@petalbot/sdk';
+import { type PanelUser, type Viewer } from '@petalbot/sdk';
 import plugin from '../src/server.ts';
 import { CurrencyInput } from '../src/model.ts';
 
 export const owner: PanelUser = { id: 'u-owner', name: 'robin', role: 'owner' };
 export const mod: PanelUser = { id: 'u-mod', name: 'mia', role: 'mod' };
 
-export const start = async () => await createTestHarness(plugin, {});
+type Options = HarnessOptions<
+  typeof currencyContract,
+  [typeof chatContract, typeof streamContract, typeof commandsContract, typeof coreContract],
+  []
+>;
+
+/** Unfaked dependency RPCs throw when called. */
+export const start = async (fakes: Options['fakes'] = {}) =>
+  await createTestHarness(plugin, { fakes });
 export type Harness = Awaited<ReturnType<typeof start>>;
 
 /** Calls an RPC as a panel user (skips the gateway, so the handler's own checks run). */
