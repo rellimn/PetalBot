@@ -738,8 +738,41 @@ export default definePlugin(commandsContract, {
         cooldowns.use(target.entryId, scope, viewerKey, target.limits);
         if (result.outcome === 'done') countUse(ctx.db, show, target.entryId, scope, viewerKey);
       }
+      // The arguments as the plugin used them (`all` resolved to an amount, say).
+      const args = { ...parsed.values };
+      for (const [name, value] of Object.entries(result.args ?? {})) {
+        if (target.args.some((arg) => arg.name === name)) args[name] = value;
+        else
+          ctx.log.warn('A plugin command resolved an unknown argument', {
+            command: target.key,
+            name,
+          });
+      }
+      const used = { ...values, command: { ...command, args } };
+      const declared = (key: string) =>
+        Object.hasOwn(entry.replies, key) ? entry.replies[key] : undefined;
+      const textOf = (key: string) =>
+        (Object.hasOwn(replies, key) ? replies[key] : undefined) ?? declared(key)?.template;
+      const lists: Record<string, string> = {};
+      for (const [name, list] of Object.entries(result.lists ?? {})) {
+        const template = declared(list.reply)?.item === true ? textOf(list.reply) : undefined;
+        if (template === undefined) {
+          ctx.log.warn('A plugin command named a list item text it does not declare', {
+            command: target.key,
+            reply: list.reply,
+          });
+          lists[name] = '';
+          continue;
+        }
+        const texts: string[] = [];
+        for (const item of list.items) {
+          const text = await render(template, { ...item, ...used }, renderTypes(fields));
+          if (text !== undefined && text.trim() !== '') texts.push(text);
+        }
+        lists[name] = texts.join(', ');
+      }
       if (result.reply !== undefined) {
-        const template = replies[result.reply] ?? entry.replies[result.reply]?.template;
+        const template = declared(result.reply)?.item === true ? undefined : textOf(result.reply);
         if (template === undefined) {
           ctx.log.warn('A plugin command named an unknown reply', {
             command: target.key,
@@ -748,11 +781,11 @@ export default definePlugin(commandsContract, {
         } else {
           await reply(
             message,
-            await render(template, { ...result.values, ...values }, renderTypes(fields)),
+            await render(template, { ...result.values, ...lists, ...used }, renderTypes(fields)),
           );
         }
       }
-      if (result.outcome === 'done') ctx.emit('commands.command', event);
+      if (result.outcome === 'done') ctx.emit('commands.command', { ...event, args });
     };
 
     // Commands run side by side; uses of one command stay in order, so its limits stay exact.

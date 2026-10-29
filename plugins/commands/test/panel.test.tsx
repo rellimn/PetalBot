@@ -50,6 +50,12 @@ const POINTS: PluginCommandInfo = {
       limits: { ...NO_LIMITS, cooldownSeconds: 10 },
       replies: {
         balance: { label: 'Balance', template: 'You have {points}.', values: ['points'] },
+        place: {
+          label: 'One place',
+          template: '{rank}. {viewer}',
+          values: ['rank', 'viewer'],
+          item: true,
+        },
       },
     },
     {
@@ -344,6 +350,22 @@ describe('Commands page', () => {
     ]) {
       expect(screen.getByRole('textbox', { name, hidden: true }).closest('details')).toBe(fold);
     }
+  });
+
+  it('edits a list item text', async () => {
+    const { server } = await open();
+    await select('!points');
+    const place = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'One place' });
+    expect(place.value).toBe('{rank}. {viewer}');
+    await userEvent.clear(place);
+    await userEvent.type(place, '#{{rank} {{viewer}');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.updatePlugin')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.updatePlugin'))).toMatchObject({
+      overrides: { entries: { '': { replies: { place: '#{rank} {viewer}' } } } },
+    });
   });
 
   it('a reply without advanced stays visible', async () => {

@@ -104,3 +104,12 @@ they do. An argument type declares its `problems` (key, label, default template,
 `parse` answers `{ ok: false, problem: '<key>', values }`; a key it didn't declare falls back
 to "I can't read \"{word}\" right now." with a warning in the log. No chat text is fixed in
 code: the user can change every one.
+
+A plugin command's `run` answers `{ outcome, reply?, values?, args?, lists? }`:
+
+- `args` replaces parsed arguments of the same name with what the command used, in the
+  `commands.command` event and in `{command.args}`: `!give robin all` can report `amount: 120`, so
+  flows always see a number.
+- `lists` builds list values from a reply text marked `item: true` (never sent on its own):
+  `lists: { list: { reply: 'place', items: [{ rank: 1, viewer: 'Robin' }, ...] } }` renders each
+  item with the user's "One place" text and joins them with `, ` into `{list}`.

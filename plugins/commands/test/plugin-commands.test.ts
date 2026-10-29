@@ -387,3 +387,119 @@ describe('plugin argument types', () => {
     await harness.stop();
   });
 });
+
+const TOP: PluginCommandInfo = {
+  label: 'Top list',
+  name: 'top',
+  aliases: [],
+  entries: [
+    {
+      sub: null,
+      args: [{ name: 'amount', type: 'word', required: false }],
+      role: 'everyone',
+      limits: {
+        cooldownSeconds: 0,
+        viewerCooldownSeconds: 0,
+        perShow: 0,
+        perViewerPerShow: 0,
+        countAcross: 'all',
+      },
+      replies: {
+        list: { label: 'Top list', template: 'Top: {list}', values: ['list'] },
+        place: {
+          label: 'One place',
+          template: '{rank}. {viewer}',
+          values: ['rank', 'viewer'],
+          item: true,
+        },
+        moved: { label: 'Moved', template: 'Moved {command.args.amount}.', values: [] },
+      },
+    },
+  ],
+};
+
+const provideTop = (harness: Harness, run: Run) =>
+  harness.addProvider('commands.pluginCommand', 'currency:top', {
+    info: TOP,
+    methods: { run: async (input) => await run(input) },
+  });
+
+const places = {
+  list: {
+    reply: 'place',
+    items: [
+      { rank: 1, viewer: 'Robin' },
+      { rank: 2, viewer: 'Kim' },
+    ],
+  },
+};
+
+describe('resolved arguments and list items', () => {
+  it('resolved args replace parsed ones in the event', async () => {
+    const w = world();
+    const harness = await start(w);
+    provideTop(harness, () => ({
+      outcome: 'done',
+      reply: 'moved',
+      args: { amount: 120, nope: 1 },
+    }));
+    await harness.idle();
+    await say(harness, '!top all');
+    expect(w.replies.at(-1)?.text).toBe('Moved 120.');
+    expect(commandEvents(harness)).toEqual([expect.objectContaining({ args: { amount: 120 } })]);
+    await harness.stop();
+  });
+
+  it('renders a list with the item text', async () => {
+    const w = world();
+    const harness = await start(w);
+    provideTop(harness, () => ({ outcome: 'done', reply: 'list', lists: places }));
+    await harness.idle();
+    await say(harness, '!top');
+    expect(w.replies.at(-1)?.text).toBe('Top: 1. Robin, 2. Kim');
+    await harness.stop();
+  });
+
+  it("uses the user's item text", async () => {
+    const w = world();
+    const harness = await start(w);
+    provideTop(harness, () => ({ outcome: 'done', reply: 'list', lists: places }));
+    await harness.idle();
+    await panel(harness, 'commands.updatePlugin', {
+      key: 'currency:top',
+      overrides: { entries: { '': { replies: { place: '#{rank} {viewer}' } } } },
+    });
+    await say(harness, '!top');
+    expect(w.replies.at(-1)?.text).toBe('Top: #1 Robin, #2 Kim');
+    await harness.stop();
+  });
+
+  it('an undeclared list reply leaves the value empty', async () => {
+    const w = world();
+    const harness = await start(w);
+    provideTop(harness, () => ({
+      outcome: 'done',
+      reply: 'list',
+      lists: { list: { reply: 'moved', items: [{ rank: 1 }] } },
+    }));
+    await harness.idle();
+    await say(harness, '!top');
+    expect(w.replies.at(-1)?.text).toBe('Top:');
+    await harness.stop();
+  });
+
+  it('an item text is never sent as the reply', async () => {
+    const w = world();
+    const harness = await start(w);
+    provideTop(harness, () => ({
+      outcome: 'done',
+      reply: 'place',
+      values: { rank: 1, viewer: 'x' },
+    }));
+    await harness.idle();
+    await say(harness, '!top');
+    expect(w.replies).toEqual([]);
+    expect(commandEvents(harness)).toHaveLength(1);
+    await harness.stop();
+  });
+});

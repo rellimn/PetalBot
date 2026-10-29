@@ -108,6 +108,8 @@ export const ReplyText = z.object({
   values: z.array(z.string()),
   /** For things that went wrong: folded under "More options" on the Commands page. */
   advanced: z.boolean().optional(),
+  /** A list item: never sent on its own; rendered once per item into a list value of a reply. */
+  item: z.boolean().optional(),
 });
 export type ReplyText = z.output<typeof ReplyText>;
 
@@ -196,6 +198,21 @@ export const RunResult = z.object({
   outcome: z.enum(['done', 'refused']),
   reply: z.string().optional(),
   values: z.record(z.string(), z.unknown()).optional(),
+  /**
+   * The arguments as the command used them (e.g. `all` resolved to an amount): they replace the
+   * parsed ones of the same name in the `commands.command` event and in `command.args`.
+   */
+  args: z.record(z.string(), z.unknown()).optional(),
+  /**
+   * List values of the reply: each item is rendered with the item reply text `reply` over the
+   * item's values, and the texts are joined with `, ` into the value of that name.
+   */
+  lists: z
+    .record(
+      z.string(),
+      z.object({ reply: z.string(), items: z.array(z.record(z.string(), z.unknown())).max(100) }),
+    )
+    .optional(),
 });
 export type RunResult = z.output<typeof RunResult>;
 
