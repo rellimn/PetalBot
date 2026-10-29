@@ -1,0 +1,65 @@
+/**
+ * The shapes currencies are stored and listed in, shared by the server, the panel and other
+ * plugins.
+ *
+ * Runs everywhere: imports only zod and @petalbot/sdk.
+ */
+import { z } from 'zod';
+
+/** Balances are whole numbers that stay exact in JavaScript. */
+export const MAX_AMOUNT = Number.MAX_SAFE_INTEGER;
+export const Amount = z.number().int().min(0).max(MAX_AMOUNT);
+
+/** Earn while watching: every viewer gets `amount` every `minutes` while the show is live. */
+export const Earning = z.object({
+  enabled: z.boolean().default(false),
+  amount: z.number().int().min(1).max(1_000_000).default(10),
+  minutes: z.number().int().min(1).max(60).default(5),
+  /** Extra for viewers who chatted within the last `minutes`. */
+  chatterBonus: z.number().int().min(0).max(1_000_000).default(0),
+  /** Extra for subscribers; adds to the chatter bonus. */
+  subscriberBonus: z.number().int().min(0).max(1_000_000).default(0),
+});
+export type Earning = z.output<typeof Earning>;
+
+/** Everything about a currency a user sets. */
+export const CurrencyInput = z.object({
+  name: z.string().trim().min(1).max(40),
+  singular: z.string().trim().min(1).max(30),
+  plural: z.string().trim().min(1).max(30),
+  /** Lists group by it; null (or empty, stored as null) means none. */
+  group: z.string().trim().max(30).nullable().default(null),
+  /** Viewers may give it with `!give`. */
+  gifts: z.boolean().default(true),
+  /** Mods may adjust balances (owners and mods with Edit and delete currencies always may). */
+  modsAdjust: z.boolean().default(false),
+  earning: Earning.prefault({}),
+});
+export type CurrencyInput = z.output<typeof CurrencyInput>;
+
+export const Currency = CurrencyInput.extend({
+  id: z.string(),
+  archived: z.boolean(),
+  /** Chat commands without a currency use it. */
+  isDefault: z.boolean(),
+  /** Viewers with a balance above 0. */
+  holders: z.number().int(),
+});
+export type Currency = z.output<typeof Currency>;
+
+export const CurrencySettings = z.object({
+  defaultCurrency: z.string().nullable(),
+  /** History entries older than this are removed, except changes people made and imports. */
+  retentionDays: z.number().int().min(7).max(3650),
+  /** Logins that never earn while watching (other bots). */
+  ignoreNames: z.array(z.string().trim().toLowerCase().min(1).max(60)).max(100),
+});
+export type CurrencySettings = z.output<typeof CurrencySettings>;
+
+export const DEFAULT_IGNORE = ['streamelements', 'nightbot', 'streamlabs', 'moobot', 'fossabot'];
+
+export const DEFAULT_SETTINGS: CurrencySettings = {
+  defaultCurrency: null,
+  retentionDays: 365,
+  ignoreNames: DEFAULT_IGNORE,
+};

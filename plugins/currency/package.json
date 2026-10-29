@@ -1,0 +1,43 @@
+{
+  "name": "@petalbot-plugin/currency",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build --watch",
+    "typecheck": "tsc -p tsconfig.json",
+    "db:generate": "drizzle-kit generate"
+  },
+  "petalbot": {
+    "id": "currency",
+    "apiVersion": 3,
+    "defaultEnabled": true,
+    "dependencies": {
+      "chat": "^4.3.0",
+      "stream": "^2.2.0",
+      "commands": "^2.0.0",
+      "core": "^2.0.0"
+    }
+  },
+  "dependencies": {
+    "@petalbot/sdk": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@petalbot-plugin/chat": "workspace:*",
+    "@petalbot-plugin/commands": "workspace:*",
+    "@petalbot-plugin/stream": "workspace:*",
+    "@petalbot/flows": "workspace:*",
+    "@petalbot/testing": "workspace:*",
+    "@petalbot/tooling": "workspace:*",
+    "@types/better-sqlite3": "^9.6.0",
+    "better-sqlite3": "^13.0.3",
+    "drizzle-kit": "^0.31.11",
+    "vite": "^8.3.4"
+  }
+}
