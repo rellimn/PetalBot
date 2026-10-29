@@ -6,8 +6,27 @@
  * @petalbot/sdk and other contracts, never server code.
  */
 import { z } from 'zod';
-import { Choices, Result, defineContract, defineFailure, notAllowed } from '@petalbot/sdk';
-import { Currency, CurrencyInput, CurrencySettings } from './model.ts';
+import {
+  Actor,
+  Choices,
+  PlatformId,
+  Result,
+  Viewer,
+  choice,
+  defineContract,
+  defineFailure,
+  notAllowed,
+} from '@petalbot/sdk';
+import {
+  Amount,
+  Currency,
+  CurrencyInput,
+  CurrencySettings,
+  HistoryEntry,
+  HistoryKind,
+  MAX_AMOUNT,
+  TopEntry,
+} from './model.ts';
 
 export const currencyNotFound = defineFailure({
   code: 'currency-not-found',
@@ -35,7 +54,35 @@ export const currencyNotArchived = defineFailure({
   details: z.object({ currency: z.string() }),
 });
 
+export const tooLarge = defineFailure({
+  code: 'too-large',
+  reason: 'custom',
+  details: z.object({ max: z.number() }),
+});
+export const notEnough = defineFailure({
+  code: 'not-enough',
+  reason: 'custom',
+  details: z.object({ balance: z.number(), needed: z.number() }),
+});
+export const sameViewer = defineFailure({
+  code: 'same-viewer',
+  reason: 'custom',
+  details: z.object({}),
+});
+
 const Id = z.object({ id: z.string() });
+
+const CurrencyRef = choice('currency.currencyChoices').describe('Currency');
+const Step = {
+  currency: CurrencyRef,
+  reason: z.string().trim().max(200).optional().describe('Reason'),
+};
+const StepAmount = z.number().int().min(1).max(MAX_AMOUNT).describe('Amount');
+const BalanceResult = Result(z.object({ balance: Amount }), [
+  currencyNotFound,
+  currencyArchived,
+  tooLarge,
+]);
 
 export const currencyContract = defineContract({
   id: 'currency',
@@ -62,6 +109,20 @@ export const currencyContract = defineContract({
   events: {
     /** Currencies or the currency settings changed: refetch. */
     changed: { schema: z.object({}), expose: ['panel'] },
+    /** A balance changed (sent after the change is stored). Transfers send one per side. */
+    balanceChanged: {
+      schema: z.object({
+        currency: CurrencyRef,
+        user: Viewer,
+        before: Amount,
+        after: Amount,
+        delta: z.number().int(),
+        kind: HistoryKind,
+        actor: Actor,
+      }),
+      expose: ['panel'],
+      flow: { label: 'Balance changed', filter: ['currency'] },
+    },
   },
 
   rpc: {
@@ -97,6 +158,101 @@ export const currencyContract = defineContract({
       output: Result(z.object({}), [currencyNotFound, currencyNotArchived, notAllowed]),
       expose: { panel: 'mod', permission: 'editCurrencies' },
     },
+    // ---- balances: steps for flows and other plugins (not callable from browsers) ----
+    add: {
+      input: z.object({ ...Step, viewer: Viewer.describe('Viewer'), amount: StepAmount }),
+      output: BalanceResult,
+      flow: { label: 'Add currency' },
+    },
+    spend: {
+      input: z.object({ ...Step, viewer: Viewer.describe('Viewer'), amount: StepAmount }),
+      output: Result(z.object({ balance: Amount }), [
+        currencyNotFound,
+        currencyArchived,
+        tooLarge,
+        notEnough,
+      ]),
+      flow: { label: 'Spend currency' },
+    },
+    set: {
+      input: z.object({
+        ...Step,
+        viewer: Viewer.describe('Viewer'),
+        amount: Amount.describe('Amount'),
+      }),
+      output: BalanceResult,
+      flow: { label: 'Set currency' },
+    },
+    transfer: {
+      input: z.object({
+        ...Step,
+        from: Viewer.describe('From'),
+        to: Viewer.describe('To'),
+        amount: StepAmount,
+      }),
+      output: Result(z.object({ from: Amount, to: Amount }), [
+        currencyNotFound,
+        currencyArchived,
+        tooLarge,
+        notEnough,
+        sameViewer,
+      ]),
+      flow: { label: 'Transfer currency' },
+    },
+    /** A panel user's change: needs adjust rights for the currency. Remove stops at 0. */
+    adjust: {
+      input: z
+        .object({
+          currency: z.string(),
+          viewer: Viewer,
+          mode: z.enum(['add', 'remove', 'set']),
+          amount: Amount,
+          reason: z.string().trim().max(200).optional(),
+        })
+        .refine((input) => input.mode === 'set' || input.amount >= 1, {
+          message: 'Add and remove need at least 1',
+          path: ['amount'],
+        }),
+      output: Result(z.object({ balance: Amount }), [
+        currencyNotFound,
+        currencyArchived,
+        tooLarge,
+        notAllowed,
+      ]),
+      expose: { panel: 'mod' },
+    },
+    /** A viewer's balance (0 when they have none); archived currencies too. */
+    balance: {
+      kind: 'query',
+      input: z.object({ currency: CurrencyRef, viewer: Viewer.describe('Viewer') }),
+      output: Result(z.object({ balance: Amount }), [currencyNotFound]),
+      expose: { panel: 'mod' },
+      flow: { label: 'Balance' },
+    },
+    /** The viewers with the most, highest first. */
+    top: {
+      kind: 'query',
+      input: z.object({
+        currency: CurrencyRef,
+        limit: z.number().int().min(1).max(100).default(10).describe('How many'),
+      }),
+      output: Result(z.object({ entries: z.array(TopEntry) }), [currencyNotFound]),
+      expose: { panel: 'mod' },
+      flow: { label: 'Top list' },
+    },
+    /** A viewer's history in one currency, newest first; `before` pages to older entries. */
+    history: {
+      kind: 'query',
+      input: z.object({
+        currency: z.string(),
+        viewer: z.object({ platform: PlatformId, id: z.string() }),
+        before: z.number().int().optional(),
+        limit: z.number().int().min(1).max(100).default(25),
+      }),
+      output: z.object({ entries: z.array(HistoryEntry), more: z.boolean() }),
+      expose: { panel: 'mod' },
+    },
+
     updateSettings: {
       input: CurrencySettings.partial(),
       output: Result(z.object({}), [currencyNotFound, currencyArchived, notAllowed]),

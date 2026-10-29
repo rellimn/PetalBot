@@ -1,0 +1,301 @@
+/**
+ * Balances and their history: synchronous, so every operation reads, checks and writes in one
+ * transaction with nothing running in between (two spends can't both pass the check). Each
+ * operation answers the changes to announce; the server emits them after it returns.
+ */
+import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
+import { Actor, type Viewer } from '@petalbot/sdk';
+import type { CurrencyDb } from './currencies.ts';
+import { balances, history } from './db/schema.ts';
+import { MAX_AMOUNT, type HistoryEntry, type HistoryKind, type TopEntry } from './model.ts';
+
+/** One balance that changed, as `currency.balanceChanged` announces it. */
+export interface Change {
+  readonly currency: string;
+  readonly user: Viewer;
+  readonly before: number;
+  readonly after: number;
+  readonly delta: number;
+  readonly kind: HistoryKind;
+  readonly actor: Actor;
+}
+
+export interface Op {
+  readonly currency: string;
+  readonly actor: Actor;
+  readonly reason?: string | undefined;
+  /** The entry survives the retention period (a change a person made, an import). */
+  readonly keep?: boolean | undefined;
+}
+
+export interface TooLarge {
+  readonly ok: false;
+  readonly error: 'too-large';
+}
+export interface NotEnough {
+  readonly ok: false;
+  readonly error: 'not-enough';
+  readonly balance: number;
+}
+export interface SameViewer {
+  readonly ok: false;
+  readonly error: 'same-viewer';
+}
+
+export interface Applied {
+  readonly ok: true;
+  readonly balance: number;
+  readonly changes: Change[];
+}
+
+const where = (currency: string, platform: string, userId: string) =>
+  and(
+    eq(balances.currencyId, currency),
+    eq(balances.platform, platform),
+    eq(balances.userId, userId),
+  );
+
+export function balanceOf(db: CurrencyDb, currency: string, platform: string, userId: string) {
+  return (
+    db
+      .select({ amount: balances.amount })
+      .from(balances)
+      .where(where(currency, platform, userId))
+      .get()?.amount ?? 0
+  );
+}
+
+/** Stores `after` for the viewer with one history entry; nothing when it doesn't change. */
+function write(
+  db: CurrencyDb,
+  op: Op,
+  viewer: Viewer,
+  before: number,
+  after: number,
+  kind: HistoryKind,
+  now: number,
+): Change[] {
+  if (after === before) return [];
+  db.insert(balances)
+    .values({
+      currencyId: op.currency,
+      platform: viewer.platform,
+      userId: viewer.id,
+      login: viewer.login,
+      displayName: viewer.displayName,
+      connection: viewer.connection,
+      amount: after,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [balances.currencyId, balances.platform, balances.userId],
+      set: {
+        login: viewer.login,
+        displayName: viewer.displayName,
+        connection: viewer.connection,
+        amount: after,
+        updatedAt: now,
+      },
+    })
+    .run();
+  db.insert(history)
+    .values({
+      currencyId: op.currency,
+      platform: viewer.platform,
+      userId: viewer.id,
+      delta: after - before,
+      after,
+      kind,
+      actor: op.actor,
+      reason: op.reason ?? null,
+      showId: null,
+      kept: op.keep === true,
+      at: now,
+    })
+    .run();
+  return [
+    {
+      currency: op.currency,
+      user: viewer,
+      before,
+      after,
+      delta: after - before,
+      kind,
+      actor: op.actor,
+    },
+  ];
+}
+
+export function add(
+  db: CurrencyDb,
+  op: Op & { readonly viewer: Viewer; readonly amount: number },
+  now: number,
+): Applied | TooLarge {
+  return db.transaction(() => {
+    const before = balanceOf(db, op.currency, op.viewer.platform, op.viewer.id);
+    if (before + op.amount > MAX_AMOUNT) return { ok: false, error: 'too-large' } as const;
+    const after = before + op.amount;
+    return {
+      ok: true,
+      balance: after,
+      changes: write(db, op, op.viewer, before, after, 'add', now),
+    };
+  });
+}
+
+export function spend(
+  db: CurrencyDb,
+  op: Op & { readonly viewer: Viewer; readonly amount: number },
+  now: number,
+): Applied | NotEnough {
+  return db.transaction(() => {
+    const before = balanceOf(db, op.currency, op.viewer.platform, op.viewer.id);
+    if (before < op.amount) return { ok: false, error: 'not-enough', balance: before } as const;
+    const after = before - op.amount;
+    return {
+      ok: true,
+      balance: after,
+      changes: write(db, op, op.viewer, before, after, 'spend', now),
+    };
+  });
+}
+
+/** Spends what there is, at most `amount` (a mod's "remove"): never below 0, never refused. */
+export function remove(
+  db: CurrencyDb,
+  op: Op & { readonly viewer: Viewer; readonly amount: number },
+  now: number,
+): Applied {
+  return db.transaction(() => {
+    const before = balanceOf(db, op.currency, op.viewer.platform, op.viewer.id);
+    const after = Math.max(0, before - op.amount);
+    return {
+      ok: true,
+      balance: after,
+      changes: write(db, op, op.viewer, before, after, 'spend', now),
+    };
+  });
+}
+
+export function setBalance(
+  db: CurrencyDb,
+  op: Op & { readonly viewer: Viewer; readonly amount: number },
+  now: number,
+): Applied {
+  return db.transaction(() => {
+    const before = balanceOf(db, op.currency, op.viewer.platform, op.viewer.id);
+    return {
+      ok: true,
+      balance: op.amount,
+      changes: write(db, op, op.viewer, before, op.amount, 'set', now),
+    };
+  });
+}
+
+export function transfer(
+  db: CurrencyDb,
+  op: Op & { readonly from: Viewer; readonly to: Viewer; readonly amount: number },
+  now: number,
+):
+  | { readonly ok: true; readonly from: number; readonly to: number; readonly changes: Change[] }
+  | TooLarge
+  | NotEnough
+  | SameViewer {
+  return db.transaction(() => {
+    const { from, to } = op;
+    if (from.platform === to.platform && from.id === to.id) {
+      return { ok: false, error: 'same-viewer' } as const;
+    }
+    const fromBefore = balanceOf(db, op.currency, from.platform, from.id);
+    if (fromBefore < op.amount)
+      return { ok: false, error: 'not-enough', balance: fromBefore } as const;
+    const toBefore = balanceOf(db, op.currency, to.platform, to.id);
+    if (toBefore + op.amount > MAX_AMOUNT) return { ok: false, error: 'too-large' } as const;
+    const changes = [
+      ...write(db, op, from, fromBefore, fromBefore - op.amount, 'transfer-out', now),
+      ...write(db, op, to, toBefore, toBefore + op.amount, 'transfer-in', now),
+    ];
+    return { ok: true, from: fromBefore - op.amount, to: toBefore + op.amount, changes } as const;
+  });
+}
+
+type BalanceRow = typeof balances.$inferSelect;
+
+const viewerOf = (row: BalanceRow): Viewer => ({
+  id: row.userId,
+  login: row.login,
+  displayName: row.displayName,
+  platform: row.platform,
+  connection: row.connection,
+});
+
+/** Highest first; on a tie, who got there first. Balances of 0 aren't listed. */
+export function topOf(db: CurrencyDb, currency: string, limit: number): TopEntry[] {
+  return db
+    .select()
+    .from(balances)
+    .where(and(eq(balances.currencyId, currency), gt(balances.amount, 0)))
+    .orderBy(desc(balances.amount), asc(balances.updatedAt))
+    .limit(limit)
+    .all()
+    .map((row, index) => ({ rank: index + 1, user: viewerOf(row), amount: row.amount }));
+}
+
+/** Newest first; `before` is an entry id (the last one of the previous page). */
+export function historyOf(
+  db: CurrencyDb,
+  currency: string,
+  platform: string,
+  userId: string,
+  before: number | undefined,
+  limit: number,
+): { entries: HistoryEntry[]; more: boolean } {
+  const rows = db
+    .select()
+    .from(history)
+    .where(
+      and(
+        eq(history.currencyId, currency),
+        eq(history.platform, platform),
+        eq(history.userId, userId),
+        before === undefined ? undefined : lt(history.id, before),
+      ),
+    )
+    .orderBy(desc(history.id))
+    .limit(limit + 1)
+    .all();
+  return {
+    entries: rows.slice(0, limit).map((row) => ({
+      id: row.id,
+      delta: row.delta,
+      after: row.after,
+      kind: row.kind as HistoryKind,
+      actor: Actor.parse(row.actor),
+      reason: row.reason,
+      at: row.at,
+    })),
+    more: rows.length > limit,
+  };
+}
+
+/** Removes expiring entries older than `olderThan`; answers how many. */
+export function prune(db: CurrencyDb, olderThan: number): number {
+  return db
+    .delete(history)
+    .where(and(eq(history.kept, false), lt(history.at, olderThan)))
+    .run().changes;
+}
+
+/** A viewer seen with new names (renamed on the platform) or on another connection. */
+export function touchViewer(db: CurrencyDb, viewer: Viewer): void {
+  db.update(balances)
+    .set({ login: viewer.login, displayName: viewer.displayName, connection: viewer.connection })
+    .where(
+      and(
+        eq(balances.platform, viewer.platform),
+        eq(balances.userId, viewer.id),
+        sql`(${balances.login} <> ${viewer.login} OR ${balances.displayName} <> ${viewer.displayName} OR ${balances.connection} <> ${viewer.connection})`,
+      ),
+    )
+    .run();
+}

@@ -2,7 +2,7 @@
  * The currency plugin in a harness with fake chat, stream, commands and core.
  */
 import { createTestHarness } from '@petalbot/testing';
-import type { PanelUser } from '@petalbot/sdk';
+import type { PanelUser, Viewer } from '@petalbot/sdk';
 import plugin from '../src/server.ts';
 import { CurrencyInput } from '../src/model.ts';
 
@@ -27,3 +27,18 @@ export const createCurrency = async (harness: Harness, name: string, patch = {})
   if (!created.ok) throw new Error(`could not create ${name}`);
   return created.id;
 };
+
+export const robin: Viewer = {
+  id: 'u1',
+  login: 'robin',
+  displayName: 'Robin',
+  platform: 'twitch',
+  connection: 'twitch:robin',
+};
+export const kim: Viewer = { ...robin, id: 'u2', login: 'kim', displayName: 'Kim' };
+
+/** The `currency.balanceChanged` payloads so far. */
+export const balanceEvents = (harness: Harness) =>
+  harness.events
+    .filter((event) => event.name === 'currency.balanceChanged')
+    .map((event) => event.payload as Record<string, unknown>);

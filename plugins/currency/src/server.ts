@@ -16,6 +16,9 @@ import {
   currencyNameTaken,
   currencyNotArchived,
   currencyNotFound,
+  notEnough,
+  sameViewer,
+  tooLarge,
 } from './contract.ts';
 import {
   createCurrency,
@@ -25,16 +28,31 @@ import {
   setArchived,
   storedCurrencies,
   updateCurrency,
+  type StoredCurrency,
 } from './currencies.ts';
 import { balances, currencies, history } from './db/schema.ts';
-import { CurrencySettings, DEFAULT_SETTINGS } from './model.ts';
+import {
+  add,
+  balanceOf,
+  historyOf,
+  prune,
+  remove,
+  setBalance,
+  spend,
+  topOf,
+  transfer,
+  type Change,
+} from './ledger.ts';
+import { CurrencySettings, DEFAULT_SETTINGS, MAX_AMOUNT } from './model.ts';
+
+const DAY_MS = 86_400_000;
 
 export default definePlugin(currencyContract, {
   dependencies: [chatContract, streamContract, commandsContract, coreContract],
   kv: { settings: CurrencySettings.partial() },
   db: { schema: { currencies, balances, history } },
 
-  setup(ctx) {
+  async setup(ctx) {
     const changed = () => {
       ctx.emit('currency.changed', {});
     };
@@ -69,6 +87,42 @@ export default definePlugin(currencyContract, {
       fail(currencyNotFound, { currency: id }, `There is no currency "${id}"`);
     const taken = (name: string) =>
       fail(currencyNameTaken, { name }, `There is a currency called ${name} already`);
+
+    /** Announces stored changes; called after the transaction returned. */
+    const announce = (changes: readonly Change[]) => {
+      for (const change of changes) ctx.emit('currency.balanceChanged', { ...change });
+    };
+
+    /** A currency balances may change in, or the failure to answer. */
+    const usable = (id: string) => {
+      const currency = findCurrency(ctx.db, id);
+      if (currency === undefined) return { failure: notFound(id) } as const;
+      if (currency.archived) {
+        return {
+          failure: fail(currencyArchived, { currency: id }, `${currency.name} is archived`),
+        } as const;
+      }
+      return { currency } as const;
+    };
+
+    const tooBig = () =>
+      fail(tooLarge, { max: MAX_AMOUNT }, 'That would be more than a balance can hold');
+    const short = (balance: number, needed: number) =>
+      fail(notEnough, { balance, needed }, `Only ${String(balance)} there`);
+
+    /** Owners; mods with Edit and delete currencies; mods when the currency lets them. */
+    const mayAdjust = (role: 'owner' | 'mod' | null, currency: StoredCurrency): boolean =>
+      ctx.permissions.mayUse(role ?? undefined, {
+        modsMayUse: currency.modsAdjust,
+        permission: 'currency.editCurrencies',
+      });
+
+    const expire = async () => {
+      const { retentionDays } = await currentSettings();
+      prune(ctx.db, Date.now() - retentionDays * DAY_MS);
+    };
+    await expire();
+    ctx.schedule.cron('0 4 * * *', expire);
 
     return {
       rpc: {
@@ -149,6 +203,79 @@ export default definePlugin(currencyContract, {
           changed();
           return ok({});
         },
+
+        add: ({ currency, viewer, amount, reason }, { actor }) => {
+          const found = usable(currency);
+          if ('failure' in found) return found.failure;
+          const done = add(ctx.db, { currency, actor, reason, viewer, amount }, Date.now());
+          if (!done.ok) return tooBig();
+          announce(done.changes);
+          return ok({ balance: done.balance });
+        },
+
+        spend: ({ currency, viewer, amount, reason }, { actor }) => {
+          const found = usable(currency);
+          if ('failure' in found) return found.failure;
+          const done = spend(ctx.db, { currency, actor, reason, viewer, amount }, Date.now());
+          if (!done.ok) return short(done.balance, amount);
+          announce(done.changes);
+          return ok({ balance: done.balance });
+        },
+
+        set: ({ currency, viewer, amount, reason }, { actor }) => {
+          const found = usable(currency);
+          if ('failure' in found) return found.failure;
+          const done = setBalance(ctx.db, { currency, actor, reason, viewer, amount }, Date.now());
+          announce(done.changes);
+          return ok({ balance: done.balance });
+        },
+
+        transfer: ({ currency, from, to, amount, reason }, { actor }) => {
+          const found = usable(currency);
+          if ('failure' in found) return found.failure;
+          const done = transfer(ctx.db, { currency, actor, reason, from, to, amount }, Date.now());
+          if (!done.ok) {
+            if (done.error === 'not-enough') return short(done.balance, amount);
+            if (done.error === 'same-viewer') {
+              return fail(sameViewer, {}, 'From and to are the same viewer');
+            }
+            return tooBig();
+          }
+          announce(done.changes);
+          return ok({ from: done.from, to: done.to });
+        },
+
+        adjust: ({ currency, viewer, mode, amount, reason }, meta) => {
+          const found = usable(currency);
+          if ('failure' in found) return found.failure;
+          if (meta.caller === 'client' && !mayAdjust(roleOf(meta), found.currency)) {
+            return fail(notAllowed, {}, `Mods can't adjust ${found.currency.name} balances`);
+          }
+          const op = { currency, actor: meta.actor, reason, viewer, amount, keep: true };
+          const now = Date.now();
+          const done =
+            mode === 'add'
+              ? add(ctx.db, op, now)
+              : mode === 'remove'
+                ? remove(ctx.db, op, now)
+                : setBalance(ctx.db, op, now);
+          if (!done.ok) return tooBig();
+          announce(done.changes);
+          return ok({ balance: done.balance });
+        },
+
+        balance: ({ currency, viewer }) => {
+          if (findCurrency(ctx.db, currency) === undefined) return notFound(currency);
+          return ok({ balance: balanceOf(ctx.db, currency, viewer.platform, viewer.id) });
+        },
+
+        top: ({ currency, limit }) => {
+          if (findCurrency(ctx.db, currency) === undefined) return notFound(currency);
+          return ok({ entries: topOf(ctx.db, currency, limit) });
+        },
+
+        history: ({ currency, viewer, before, limit }) =>
+          historyOf(ctx.db, currency, viewer.platform, viewer.id, before, limit),
 
         updateSettings: async (patch, meta) => {
           if (!mayDo(meta, 'editCurrencies')) return refused();

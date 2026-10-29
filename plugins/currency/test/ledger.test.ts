@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import type { Actor, Viewer } from '@petalbot/sdk';
+import { createCurrency } from '../src/currencies.ts';
+import { history } from '../src/db/schema.ts';
+import {
+  add,
+  balanceOf,
+  historyOf,
+  prune,
+  remove,
+  setBalance,
+  spend,
+  topOf,
+  touchViewer,
+  transfer,
+} from '../src/ledger.ts';
+import { CurrencyInput, MAX_AMOUNT } from '../src/model.ts';
+import { openDb } from './db.ts';
+
+const viewer = (id: string, login = `v${id}`): Viewer => ({
+  id,
+  login,
+  displayName: login.toUpperCase(),
+  platform: 'twitch',
+  connection: 'twitch:robin',
+});
+const robin = viewer('1', 'robin');
+const kim = viewer('2', 'kim');
+const actor: Actor = { kind: 'plugin', pluginId: 'games' };
+
+const setup = () => {
+  const db = openDb();
+  const made = createCurrency(
+    db,
+    CurrencyInput.parse({ name: 'Petals', singular: 'petal', plural: 'petals' }),
+    0,
+  );
+  if (!made.ok) throw new Error('taken');
+  const op = { currency: made.id, actor };
+  return { db, id: made.id, op };
+};
+const entries = (db: ReturnType<typeof openDb>) => db.select().from(history).all();
+
+describe('ledger', () => {
+  it('adds to a new viewer from 0', () => {
+    const { db, id, op } = setup();
+    const added = add(db, { ...op, viewer: robin, amount: 5 }, 10);
+    expect(added).toEqual({
+      ok: true,
+      balance: 5,
+      changes: [{ currency: id, user: robin, before: 0, after: 5, delta: 5, kind: 'add', actor }],
+    });
+    expect(balanceOf(db, id, 'twitch', '1')).toBe(5);
+    expect(balanceOf(db, id, 'twitch', '9')).toBe(0);
+    expect(entries(db)).toMatchObject([{ delta: 5, after: 5, kind: 'add', kept: false, at: 10 }]);
+  });
+
+  it('spend refuses more than the balance', () => {
+    const { db, op } = setup();
+    add(db, { ...op, viewer: robin, amount: 200 }, 0);
+    expect(spend(db, { ...op, viewer: robin, amount: 300 }, 0)).toEqual({
+      ok: false,
+      error: 'not-enough',
+      balance: 200,
+    });
+    expect(entries(db)).toHaveLength(1);
+  });
+
+  it("two spends can't both pass", async () => {
+    const { db, id, op } = setup();
+    add(db, { ...op, viewer: robin, amount: 300 }, 0);
+    const both = await Promise.all([
+      Promise.resolve().then(() => spend(db, { ...op, viewer: robin, amount: 200 }, 1)),
+      Promise.resolve().then(() => spend(db, { ...op, viewer: robin, amount: 200 }, 1)),
+    ]);
+    expect(both.map((result) => result.ok).sort()).toEqual([false, true]);
+    expect(balanceOf(db, id, 'twitch', '1')).toBe(100);
+    expect(entries(db).filter((entry) => entry.kind === 'spend')).toHaveLength(1);
+  });
+
+  it('add past the maximum is too-large and writes nothing', () => {
+    const { db, id, op } = setup();
+    setBalance(db, { ...op, viewer: robin, amount: MAX_AMOUNT - 1 }, 0);
+    expect(add(db, { ...op, viewer: robin, amount: 2 }, 0)).toEqual({
+      ok: false,
+      error: 'too-large',
+    });
+    expect(balanceOf(db, id, 'twitch', '1')).toBe(MAX_AMOUNT - 1);
+    expect(entries(db)).toHaveLength(1);
+  });
+
+  it('transfer to a full balance changes neither side', () => {
+    const { db, id, op } = setup();
+    add(db, { ...op, viewer: robin, amount: 10 }, 0);
+    setBalance(db, { ...op, viewer: kim, amount: MAX_AMOUNT }, 0);
+    const moved = transfer(db, { ...op, from: robin, to: kim, amount: 5 }, 0);
+    expect(moved).toEqual({ ok: false, error: 'too-large' });
+    expect(balanceOf(db, id, 'twitch', '1')).toBe(10);
+    expect(entries(db)).toHaveLength(2);
+  });
+
+  it('transfers both sides with two entries', () => {
+    const { db, id, op } = setup();
+    add(db, { ...op, viewer: robin, amount: 10 }, 0);
+    const moved = transfer(db, { ...op, from: robin, to: kim, amount: 4 }, 0);
+    expect(moved).toMatchObject({ ok: true, from: 6, to: 4 });
+    if (!moved.ok) throw new Error('refused');
+    expect(moved.changes.map((c) => [c.user.id, c.kind, c.delta, c.after])).toEqual([
+      ['1', 'transfer-out', -4, 6],
+      ['2', 'transfer-in', 4, 4],
+    ]);
+    expect(balanceOf(db, id, 'twitch', '2')).toBe(4);
+    expect(transfer(db, { ...op, from: robin, to: kim, amount: 7 }, 0)).toEqual({
+      ok: false,
+      error: 'not-enough',
+      balance: 6,
+    });
+  });
+
+  it('transfer to yourself is same-viewer', () => {
+    const { db, op } = setup();
+    add(db, { ...op, viewer: robin, amount: 10 }, 0);
+    const renamed = { ...robin, login: 'robin2' };
+    expect(transfer(db, { ...op, from: robin, to: renamed, amount: 1 }, 0)).toEqual({
+      ok: false,
+      error: 'same-viewer',
+    });
+  });
+
+  it('remove clamps at 0', () => {
+    const { db, id, op } = setup();
+    add(db, { ...op, viewer: robin, amount: 200 }, 0);
+    const removed = remove(db, { ...op, viewer: robin, amount: 500, keep: true }, 0);
+    expect(removed).toMatchObject({
+      ok: true,
+      balance: 0,
+      changes: [{ delta: -200, kind: 'spend' }],
+    });
+    expect(balanceOf(db, id, 'twitch', '1')).toBe(0);
+    expect(entries(db).at(-1)).toMatchObject({ delta: -200, kept: true });
+  });
+
+  it('set to the same amount writes nothing', () => {
+    const { db, op } = setup();
+    setBalance(db, { ...op, viewer: robin, amount: 7 }, 0);
+    expect(setBalance(db, { ...op, viewer: robin, amount: 7 }, 0)).toEqual({
+      ok: true,
+      balance: 7,
+      changes: [],
+    });
+    expect(entries(db)).toHaveLength(1);
+  });
+
+  it('top skips zero and orders ties by who got there first', () => {
+    const { db, id, op } = setup();
+    add(db, { ...op, viewer: kim, amount: 50 }, 1);
+    add(db, { ...op, viewer: robin, amount: 50 }, 2);
+    add(db, { ...op, viewer: viewer('3'), amount: 90 }, 3);
+    setBalance(db, { ...op, viewer: viewer('4'), amount: 0 }, 4);
+    add(db, { ...op, viewer: viewer('5'), amount: 1 }, 5);
+    spend(db, { ...op, viewer: viewer('5'), amount: 1 }, 6);
+    expect(topOf(db, id, 10).map((entry) => [entry.rank, entry.user.id, entry.amount])).toEqual([
+      [1, '3', 90],
+      [2, '2', 50],
+      [3, '1', 50],
+    ]);
+    expect(topOf(db, id, 1)).toHaveLength(1);
+  });
+
+  it('history pages newest first', () => {
+    const { db, id, op } = setup();
+    for (let i = 1; i <= 5; i++)
+      add(db, { ...op, viewer: robin, amount: i, reason: `r${String(i)}` }, i);
+    const first = historyOf(db, id, 'twitch', '1', undefined, 2);
+    expect(first.entries.map((entry) => entry.delta)).toEqual([5, 4]);
+    expect(first.more).toBe(true);
+    expect(first.entries[0]).toMatchObject({ kind: 'add', actor, reason: 'r5', at: 5, after: 15 });
+    const next = historyOf(db, id, 'twitch', '1', first.entries[1]?.id, 10);
+    expect(next.entries.map((entry) => entry.delta)).toEqual([3, 2, 1]);
+    expect(next.more).toBe(false);
+  });
+
+  it('prune keeps kept entries', () => {
+    const { db, op } = setup();
+    add(db, { ...op, viewer: robin, amount: 1 }, 100);
+    add(db, { ...op, viewer: robin, amount: 2, keep: true }, 100);
+    add(db, { ...op, viewer: robin, amount: 3 }, 300);
+    expect(prune(db, 200)).toBe(1);
+    expect(entries(db).map((entry) => entry.delta)).toEqual([2, 3]);
+  });
+
+  it('touchViewer updates names in every currency', () => {
+    const { db, id, op } = setup();
+    const other = createCurrency(
+      db,
+      CurrencyInput.parse({ name: 'Seeds', singular: 's', plural: 's' }),
+      0,
+    );
+    if (!other.ok) throw new Error('taken');
+    add(db, { ...op, viewer: robin, amount: 1 }, 0);
+    add(db, { ...op, currency: other.id, viewer: robin, amount: 1 }, 0);
+    const renamed = { ...robin, login: 'robyn', displayName: 'Robyn', connection: 'twitch:other' };
+    touchViewer(db, renamed);
+    expect(topOf(db, id, 1)[0]?.user).toEqual(renamed);
+    expect(topOf(db, other.id, 1)[0]?.user).toEqual(renamed);
+  });
+});

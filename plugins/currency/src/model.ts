@@ -5,6 +5,7 @@
  * Runs everywhere: imports only zod and @petalbot/sdk.
  */
 import { z } from 'zod';
+import { Actor, Viewer, time } from '@petalbot/sdk';
 
 /** Balances are whole numbers that stay exact in JavaScript. */
 export const MAX_AMOUNT = Number.MAX_SAFE_INTEGER;
@@ -63,3 +64,31 @@ export const DEFAULT_SETTINGS: CurrencySettings = {
   retentionDays: 365,
   ignoreNames: DEFAULT_IGNORE,
 };
+
+/** What a history entry records. */
+export const HistoryKind = z.enum([
+  'add',
+  'spend',
+  'set',
+  'transfer-in',
+  'transfer-out',
+  'watching',
+  'import',
+  'claim',
+]);
+export type HistoryKind = z.output<typeof HistoryKind>;
+
+export const HistoryEntry = z.object({
+  id: z.number().int(),
+  delta: z.number().int(),
+  after: Amount,
+  kind: HistoryKind,
+  actor: Actor,
+  reason: z.string().nullable(),
+  /** For watching entries: when the show last paid. */
+  at: time(),
+});
+export type HistoryEntry = z.output<typeof HistoryEntry>;
+
+export const TopEntry = z.object({ rank: z.number().int(), user: Viewer, amount: Amount });
+export type TopEntry = z.output<typeof TopEntry>;
