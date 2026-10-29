@@ -432,14 +432,17 @@ function ViewerValues({
   const [more, setMore] = useState<readonly ViewerValue[]>([]);
   const variable = variables.find((v) => v.id === chosen) ?? variables[0];
   useEffect(() => {
+    const next = search.trim();
+    // Only a changed search drops the loaded pages (this also runs once when the table opens).
+    if (next === debounced) return;
     const timer = setTimeout(() => {
-      setDebounced(search.trim());
+      setDebounced(next);
       setMore([]);
     }, 300);
     return () => {
       clearTimeout(timer);
     };
-  }, [search]);
+  }, [search, debounced]);
   const values = useQuery({
     queryKey: flowsKeys.values(variable?.id ?? '', debounced),
     queryFn: () =>

@@ -196,7 +196,8 @@ describe('stream themes page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    expect(await screen.findByText(/Pinned by: Main scene/)).toBeTruthy();
+    // Exact text: a regex also matches Radix's hidden announcement copy of the toast.
+    expect(await screen.findByText('Pinned by: Main scene')).toBeTruthy();
   });
 
   it('previews edited values in the sample', async () => {

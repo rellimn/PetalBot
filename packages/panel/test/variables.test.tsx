@@ -285,6 +285,30 @@ describe('Variables page', () => {
       expect(screen.queryByText('Viewer 0')).toBeNull();
     });
   });
+  it('keeps a page loaded right after opening while the search stays the same', async () => {
+    const viewer = (n: number) => ({
+      platform: 'twitch',
+      userId: `u${String(n)}`,
+      displayName: `Viewer ${String(n)}`,
+      value: n,
+    });
+    await renderVariables({
+      routes: {
+        [`GET /api/flows/variables/${hugs.id}/values`]: ({ url }) => {
+          const offset = Number(url.searchParams.get('offset') ?? 0);
+          const all = Array.from({ length: 51 }, (_, n) => viewer(n));
+          return { scope: 'viewer', values: all.slice(offset, offset + 50) };
+        },
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    await rowOf('Viewer 0');
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await rowOf('Viewer 50');
+    // Past the search box's debounce: the unchanged search must not drop the loaded page.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.getByText('Viewer 50')).toBeTruthy();
+  });
   it('writes nothing when a number is cleared', async () => {
     const harness = await renderVariables();
     const row = await rowOf('vars.raids');
