@@ -568,7 +568,7 @@ describe('Argument messages', () => {
     await userEvent.click(screen.getByRole('switch', { name: 'Only changed' }));
     expect(message('Not a number')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Too small/ })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Amount (plugin)' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Amount (Currency)' })).toBeNull();
     await userEvent.click(screen.getByText('Only changed'));
     expect(message('Too small')).toBeTruthy();
   });
@@ -610,7 +610,7 @@ describe('Argument messages', () => {
   it('lists argument messages one line each', async () => {
     await openMessages();
     expect(screen.queryByRole('textbox', { name: 'Too small' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Amount (plugin)' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Amount (Currency)' })).toBeTruthy();
     expect(within(message('Not a number')).getByText('Changed').dataset.tone).toBe('neutral');
     expect(within(message('Too small')).queryByText('Changed')).toBeNull();
     expect(within(message('Not a number')).getByText('Numbers only!')).toBeTruthy();

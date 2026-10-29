@@ -198,7 +198,9 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
       {shown.map(({ group, entries }) => (
         <section key={group.type} className={styles.messageGroup}>
           <h2 className={styles.messageHeading}>
-            {group.pluginId === null ? group.label : `${group.label} (plugin)`}
+            {group.pluginId === null
+              ? group.label
+              : `${group.label} (${group.pluginId.charAt(0).toUpperCase()}${group.pluginId.slice(1)})`}
           </h2>
           <ul className={styles.messages}>
             {entries.map(([key, message]) => {

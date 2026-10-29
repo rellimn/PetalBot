@@ -168,7 +168,7 @@ export const currencyContract = defineContract({
     add: {
       input: z.object({ ...Step, viewer: Viewer.describe('Viewer'), amount: StepAmount }),
       output: BalanceResult,
-      flow: { label: 'Add currency' },
+      flow: { label: 'Add to balance' },
     },
     spend: {
       input: z.object({ ...Step, viewer: Viewer.describe('Viewer'), amount: StepAmount }),
@@ -178,7 +178,7 @@ export const currencyContract = defineContract({
         tooLarge,
         notEnough,
       ]),
-      flow: { label: 'Spend currency' },
+      flow: { label: 'Spend from balance' },
     },
     set: {
       input: z.object({
@@ -187,7 +187,7 @@ export const currencyContract = defineContract({
         amount: Amount.describe('Amount'),
       }),
       output: BalanceResult,
-      flow: { label: 'Set currency' },
+      flow: { label: 'Set balance' },
     },
     transfer: {
       input: z.object({
@@ -203,7 +203,7 @@ export const currencyContract = defineContract({
         notEnough,
         sameViewer,
       ]),
-      flow: { label: 'Transfer currency' },
+      flow: { label: 'Transfer balance' },
     },
     /** A panel user's change: needs adjust rights for the currency. Remove stops at 0. */
     adjust: {

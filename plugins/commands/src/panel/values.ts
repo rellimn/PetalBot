@@ -56,6 +56,27 @@ export function valueGroups(
   ];
 }
 
+/**
+ * The values of a list item text: the item's own first (under the text's label), then the
+ * command's (`user` is whoever used the command, not the item's viewer) and variables.
+ */
+export function itemValueGroups(
+  name: string,
+  label: string,
+  fields: Fields,
+  variables: readonly CoreVariableInfo[],
+  extra: Readonly<Record<string, FlowType>>,
+): ValueGroup[] {
+  const [command, ...rest] = valueGroups(name, fields, variables, extra);
+  if (command === undefined) return rest;
+  const own = new Set(Object.keys(extra));
+  return [
+    { label, nodes: command.nodes.filter((node) => own.has(node.key)) },
+    { ...command, nodes: command.nodes.filter((node) => !own.has(node.key)) },
+    ...rest,
+  ];
+}
+
 function sampleOf(type: FlowType, now: number): unknown {
   switch (type.kind) {
     case 'text':

@@ -31,7 +31,7 @@ const NONE = {
 /** What the Commands page's previews show for the values. */
 const SAMPLES: Readonly<Record<string, string | number>> = {
   currency: 'Petals',
-  label: 'petals',
+  unit: 'petals',
   amount: 120,
   balance: 480,
   viewer: 'Kim',
@@ -55,7 +55,7 @@ const failure = (label: string, template: string, values: string[]) => ({
   advanced: true,
 });
 
-const LABELS = ['currency', 'label'];
+const BASE_VALUES = ['currency', 'unit'];
 const CURRENCY_ARG = { name: 'currency', type: 'currency:currency', required: false } as const;
 const notAllowed = failure('Not allowed', "You can't change {currency} balances.", ['currency']);
 
@@ -73,9 +73,9 @@ export const POINTS_INFO: CommandInfo = {
       role: 'everyone',
       limits: { ...NONE, viewerCooldownSeconds: 10 },
       replies: {
-        own: text('Your balance', 'You have {amount} {label}.', [...LABELS, 'amount']),
-        other: text("Someone's balance", '{viewer} has {amount} {label}.', [
-          ...LABELS,
+        own: text('Your balance', 'You have {amount} {unit}.', [...BASE_VALUES, 'amount']),
+        other: text("Someone's balance", '{viewer} has {amount} {unit}.', [
+          ...BASE_VALUES,
           'amount',
           'viewer',
         ]),
@@ -95,15 +95,15 @@ export const POINTS_INFO: CommandInfo = {
       role: 'mod',
       limits: NONE,
       replies: {
-        added: text('Added', 'Gave {amount} {label} to {viewer}. They have {balance} now.', [
-          ...LABELS,
+        added: text('Added', 'Gave {amount} {unit} to {viewer}. They have {balance} now.', [
+          ...BASE_VALUES,
           'amount',
           'viewer',
           'balance',
         ]),
         notAllowed,
-        tooLarge: failure('Too much', "{viewer} can't hold that many {label}.", [
-          ...LABELS,
+        tooLarge: failure('Too much', "{viewer} can't hold that many {unit}.", [
+          ...BASE_VALUES,
           'viewer',
         ]),
       },
@@ -118,8 +118,8 @@ export const POINTS_INFO: CommandInfo = {
       role: 'mod',
       limits: NONE,
       replies: {
-        removed: text('Removed', 'Took {amount} {label} from {viewer}. They have {balance} now.', [
-          ...LABELS,
+        removed: text('Removed', 'Took {amount} {unit} from {viewer}. They have {balance} now.', [
+          ...BASE_VALUES,
           'amount',
           'viewer',
           'balance',
@@ -137,7 +137,11 @@ export const POINTS_INFO: CommandInfo = {
       role: 'mod',
       limits: NONE,
       replies: {
-        set: text('Set', '{viewer} has {balance} {label} now.', [...LABELS, 'viewer', 'balance']),
+        set: text('Set', '{viewer} has {balance} {unit} now.', [
+          ...BASE_VALUES,
+          'viewer',
+          'balance',
+        ]),
         notAllowed,
       },
     },
@@ -156,21 +160,16 @@ export const TOP_INFO: CommandInfo = {
       replies: {
         list: text('Top list', 'Top {currency}: {list}', ['currency', 'list']),
         place: {
-          ...text('One place', '{rank}. {viewer} ({amount})', [
-            'rank',
-            'viewer',
-            'amount',
-            'label',
-          ]),
+          ...text('One place', '{rank}. {viewer} ({amount})', ['rank', 'viewer', 'amount', 'unit']),
           item: true,
           into: 'list',
           items: [
-            { rank: 1, viewer: 'Robin', amount: 1200, label: 'petals' },
-            { rank: 2, viewer: 'Kim', amount: 900, label: 'petals' },
-            { rank: 3, viewer: 'Sam', amount: 1, label: 'petal' },
+            { rank: 1, viewer: 'Robin', amount: 1200, unit: 'petals' },
+            { rank: 2, viewer: 'Kim', amount: 900, unit: 'petals' },
+            { rank: 3, viewer: 'Sam', amount: 1, unit: 'petal' },
           ],
         },
-        empty: text('Nobody yet', 'Nobody has any {label} yet.', LABELS),
+        empty: text('Nobody yet', 'Nobody has any {unit} yet.', BASE_VALUES),
       },
     },
   ],
@@ -190,20 +189,20 @@ export const GIVE_INFO: CommandInfo = {
       role: 'everyone',
       limits: NONE,
       replies: {
-        given: text('Given', 'You gave {amount} {label} to {viewer}.', [
-          ...LABELS,
+        given: text('Given', 'You gave {amount} {unit} to {viewer}.', [
+          ...BASE_VALUES,
           'amount',
           'viewer',
         ]),
-        notEnough: failure('Not enough', 'You only have {balance} {label}.', [
-          ...LABELS,
+        notEnough: failure('Not enough', 'You only have {balance} {unit}.', [
+          ...BASE_VALUES,
           'balance',
         ]),
-        giftsOff: failure('Gifts off', "{currency} can't be given.", LABELS),
-        self: failure('To yourself', "You can't give to yourself.", LABELS),
-        bot: failure('To the bot', "The bot can't take {label}.", LABELS),
-        tooLarge: failure('Too much', "{viewer} can't hold that many {label}.", [
-          ...LABELS,
+        giftsOff: failure('Gifts off', "{currency} can't be given.", BASE_VALUES),
+        self: failure('To yourself', "You can't give to yourself.", BASE_VALUES),
+        bot: failure('To the bot', "The bot can't take {unit}.", BASE_VALUES),
+        tooLarge: failure('Too much', "{viewer} can't hold that many {unit}.", [
+          ...BASE_VALUES,
           'viewer',
         ]),
       },
@@ -254,11 +253,11 @@ export interface ChatDeps {
   announce(changes: readonly Change[]): void;
 }
 
-const label = (currency: StoredCurrency, amount: number) =>
+const unitOf = (currency: StoredCurrency, amount: number) =>
   amount === 1 ? currency.singular : currency.plural;
 const labels = (currency: StoredCurrency, amount: number) => ({
   currency: currency.name,
-  label: label(currency, amount),
+  unit: unitOf(currency, amount),
 });
 const viewerOnly = ({
   id,
@@ -411,7 +410,7 @@ export function createChatCommands(deps: ChatDeps): {
             rank: entry.rank,
             viewer: entry.user.displayName,
             amount: entry.amount,
-            label: label(currency, entry.amount),
+            unit: unitOf(currency, entry.amount),
           })),
         },
       },

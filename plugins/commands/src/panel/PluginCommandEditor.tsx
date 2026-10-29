@@ -35,7 +35,7 @@ import { ROLE_OPTIONS, limitsSummary, namesOf, omit, roleLabel } from './labels.
 import { LimitsFields } from './LimitsCard.tsx';
 import { UsedBy, usageHelp } from './OwnCommandEditor.tsx';
 import { ReplyTexts } from './ReplyTexts.tsx';
-import { previewValues, valueGroups } from './values.ts';
+import { itemValueGroups, previewValues, valueGroups } from './values.ts';
 
 type Draft = Omit<Overrides, 'info'>;
 
@@ -185,7 +185,10 @@ export function PluginCommandEditor({
       const first = reply.item === true ? reply.items?.[0] : undefined;
       const preview = previewValues(name, fields, extra, { ...lists, ...reply.samples, ...first });
       return {
-        groups: valueGroups(name, fields, variables, extra),
+        groups:
+          reply.item === true
+            ? itemValueGroups(name, reply.label, fields, variables, extra)
+            : valueGroups(name, fields, variables, extra),
         samples: preview.samples,
         types: preview.types,
       };

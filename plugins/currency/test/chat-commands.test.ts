@@ -149,7 +149,7 @@ describe('!points', () => {
     await expect(run(harness, 'currency:points', null, {})).resolves.toEqual({
       outcome: 'done',
       reply: 'own',
-      values: { currency: 'Petals', amount: 0, label: 'petals' },
+      values: { currency: 'Petals', amount: 0, unit: 'petals' },
     });
     await harness.stop();
   });
@@ -162,7 +162,7 @@ describe('!points', () => {
     await expect(run(harness, 'currency:points', null, { currency: 'petal' })).resolves.toEqual({
       outcome: 'done',
       reply: 'own',
-      values: { currency: 'Petals', amount: 1, label: 'petal' },
+      values: { currency: 'Petals', amount: 1, unit: 'petal' },
     });
     await harness.stop();
   });
@@ -174,7 +174,7 @@ describe('!points', () => {
     await expect(run(harness, 'currency:points', null, { currency: 'kim' })).resolves.toEqual({
       outcome: 'done',
       reply: 'other',
-      values: { currency: 'Petals', amount: 4, label: 'petals', viewer: 'Kim' },
+      values: { currency: 'Petals', amount: 4, unit: 'petals', viewer: 'Kim' },
     });
     await harness.stop();
   });
@@ -241,11 +241,11 @@ describe('!points add/remove/set', () => {
     ).resolves.toEqual({
       outcome: 'done',
       reply: 'added',
-      values: { currency: 'Petals', amount: 5, label: 'petals', viewer: 'Kim', balance: 5 },
+      values: { currency: 'Petals', amount: 5, unit: 'petals', viewer: 'Kim', balance: 5 },
     });
     await expect(
       run(harness, 'currency:points', 'set', { user: kim, amount: 1 }, robin, 'mod'),
-    ).resolves.toMatchObject({ reply: 'set', values: { balance: 1, label: 'petal' } });
+    ).resolves.toMatchObject({ reply: 'set', values: { balance: 1, unit: 'petal' } });
     const listed = await harness.call('currency.history', {
       currency: petals,
       viewer: { platform: 'twitch', id: kim.id },
@@ -284,7 +284,7 @@ describe('!points add/remove/set', () => {
     ).resolves.toEqual({
       outcome: 'done',
       reply: 'removed',
-      values: { currency: 'Petals', amount: 30, label: 'petals', viewer: 'Kim', balance: 0 },
+      values: { currency: 'Petals', amount: 30, unit: 'petals', viewer: 'Kim', balance: 0 },
       args: { amount: 30 },
     });
     expect(await balance(harness, petals, kim)).toBe(0);
@@ -300,7 +300,7 @@ describe('!give', () => {
     await expect(run(harness, 'currency:give', null, { user: kim, amount: 4 })).resolves.toEqual({
       outcome: 'done',
       reply: 'given',
-      values: { currency: 'Petals', amount: 4, label: 'petals', viewer: 'Kim' },
+      values: { currency: 'Petals', amount: 4, unit: 'petals', viewer: 'Kim' },
       args: { amount: 4 },
     });
     expect(await balance(harness, petals, robin)).toBe(6);
@@ -315,7 +315,7 @@ describe('!give', () => {
     await expect(run(harness, 'currency:give', null, { user: kim, amount: 4 })).resolves.toEqual({
       outcome: 'refused',
       reply: 'giftsOff',
-      values: { currency: 'Petals', label: 'petals' },
+      values: { currency: 'Petals', unit: 'petals' },
     });
     await harness.stop();
   });
@@ -342,7 +342,7 @@ describe('!give', () => {
     await expect(run(harness, 'currency:give', null, { user: kim, amount: 5 })).resolves.toEqual({
       outcome: 'refused',
       reply: 'notEnough',
-      values: { currency: 'Petals', label: 'petal', balance: 1 },
+      values: { currency: 'Petals', unit: 'petal', balance: 1 },
     });
     await expect(
       run(harness, 'currency:give', null, { user: robin, amount: 'all' }, kim),
@@ -399,7 +399,7 @@ describe('!top', () => {
         rank: index + 1,
         viewer: `V${String(amount)}`,
         amount,
-        label: 'petals',
+        unit: 'petals',
       })),
     });
     await harness.stop();
@@ -411,7 +411,7 @@ describe('!top', () => {
     await expect(run(harness, 'currency:top', null, {})).resolves.toEqual({
       outcome: 'done',
       reply: 'empty',
-      values: { currency: 'Petals', label: 'petals' },
+      values: { currency: 'Petals', unit: 'petals' },
     });
     await harness.stop();
   });
