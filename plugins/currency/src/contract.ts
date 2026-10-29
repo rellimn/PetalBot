@@ -73,6 +73,10 @@ export const sameViewer = defineFailure({
 const Id = z.object({ id: z.string() });
 
 const CurrencyRef = choice('currency.currencyChoices').describe('Currency');
+/** Values read the default currency when none is chosen. */
+const DefaultRef = choice('currency.currencyChoices')
+  .optional()
+  .describe('Currency (default if empty)');
 const Step = {
   currency: CurrencyRef,
   reason: z.string().trim().max(200).optional().describe('Reason'),
@@ -226,7 +230,7 @@ export const currencyContract = defineContract({
     /** A viewer's balance (0 when they have none); archived currencies too. */
     balance: {
       kind: 'query',
-      input: z.object({ currency: CurrencyRef, viewer: Viewer.describe('Viewer') }),
+      input: z.object({ currency: DefaultRef, viewer: Viewer.describe('Viewer') }),
       output: Result(z.object({ balance: Amount }), [currencyNotFound]),
       expose: { panel: 'mod' },
       flow: { label: 'Balance' },
@@ -235,7 +239,7 @@ export const currencyContract = defineContract({
     top: {
       kind: 'query',
       input: z.object({
-        currency: CurrencyRef,
+        currency: DefaultRef,
         limit: z.number().int().min(1).max(100).default(10).describe('How many'),
       }),
       output: Result(z.object({ entries: z.array(TopEntry) }), [currencyNotFound]),

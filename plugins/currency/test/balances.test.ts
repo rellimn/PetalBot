@@ -162,6 +162,24 @@ describe('balances', () => {
     await harness.stop();
   });
 
+  it('balance and top without a currency use the default', async () => {
+    const harness = await start();
+    await expect(harness.call('currency.balance', { viewer: robin })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'currency-not-found' },
+    });
+    const petals = await createCurrency(harness, 'Petals');
+    await createCurrency(harness, 'Seeds');
+    await harness.call('currency.add', { currency: petals, viewer: robin, amount: 4 });
+    await expect(harness.call('currency.balance', { viewer: robin })).resolves.toEqual({
+      ok: true,
+      balance: 4,
+    });
+    const top = await harness.call('currency.top', {});
+    expect(top).toMatchObject({ ok: true, entries: [{ user: robin, amount: 4 }] });
+    await harness.stop();
+  });
+
   it('lists the top viewers', async () => {
     const harness = await start();
     const petals = await createCurrency(harness, 'Petals');

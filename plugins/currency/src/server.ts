@@ -88,7 +88,11 @@ export default definePlugin(currencyContract, {
     const refused = () =>
       fail(notAllowed, {}, "The owner hasn't allowed mods to change currencies");
     const notFound = (id: string) =>
-      fail(currencyNotFound, { currency: id }, `There is no currency "${id}"`);
+      fail(
+        currencyNotFound,
+        { currency: id },
+        id === '' ? 'There are no currencies yet' : `There is no currency "${id}"`,
+      );
     const taken = (name: string) =>
       fail(currencyNameTaken, { name }, `There is a currency called ${name} already`);
 
@@ -356,14 +360,16 @@ export default definePlugin(currencyContract, {
           return ok({ balance: done.balance });
         },
 
-        balance: ({ currency, viewer }) => {
-          if (findCurrency(ctx.db, currency) === undefined) return notFound(currency);
-          return ok({ balance: balanceOf(ctx.db, currency, viewer.platform, viewer.id) });
+        balance: async ({ currency, viewer }) => {
+          const id = currency ?? (await currentSettings()).defaultCurrency;
+          if (id === null || findCurrency(ctx.db, id) === undefined) return notFound(id ?? '');
+          return ok({ balance: balanceOf(ctx.db, id, viewer.platform, viewer.id) });
         },
 
-        top: ({ currency, limit }) => {
-          if (findCurrency(ctx.db, currency) === undefined) return notFound(currency);
-          return ok({ entries: topOf(ctx.db, currency, limit) });
+        top: async ({ currency, limit }) => {
+          const id = currency ?? (await currentSettings()).defaultCurrency;
+          if (id === null || findCurrency(ctx.db, id) === undefined) return notFound(id ?? '');
+          return ok({ entries: topOf(ctx.db, id, limit) });
         },
 
         history: ({ currency, viewer, before, limit }) =>
