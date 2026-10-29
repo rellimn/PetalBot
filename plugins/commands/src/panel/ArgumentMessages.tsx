@@ -198,7 +198,7 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
                     {broken(message, message.current) ? (
                       <Badge tone="warning">Unknown value</Badge>
                     ) : null}
-                    {changed(message) ? <Badge tone="accent">Changed</Badge> : null}
+                    {changed(message) ? <Badge>Changed</Badge> : null}
                   </span>
                 </>
               );

@@ -478,7 +478,7 @@ describe('Argument messages', () => {
     await openMessages();
     expect(screen.queryByRole('textbox', { name: 'Too small' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Amount (plugin)' })).toBeTruthy();
-    expect(within(message('Not a number')).getByText('Changed')).toBeTruthy();
+    expect(within(message('Not a number')).getByText('Changed').dataset.tone).toBe('neutral');
     expect(within(message('Too small')).queryByText('Changed')).toBeNull();
     expect(within(message('Not a number')).getByText('Numbers only!')).toBeTruthy();
   });
