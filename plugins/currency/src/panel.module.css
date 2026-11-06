@@ -228,3 +228,20 @@
   align-items: flex-start;
   gap: var(--pb-space-2);
 }
+
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  height: var(--pb-control-height);
+  padding: 0 var(--pb-space-3);
+  border: 1px solid var(--pb-border);
+  border-radius: var(--pb-radius-sm);
+  background: var(--pb-surface-3);
+  color: var(--pb-text);
+  font-weight: var(--pb-font-weight-medium);
+  text-decoration: none;
+}
+
+.linkButton:hover {
+  background: var(--pb-surface-2);
+}

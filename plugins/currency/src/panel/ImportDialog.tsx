@@ -1,0 +1,235 @@
+/**
+ * Import balances into one currency: the file is read in the browser, uploaded, previewed
+ * (names looked up on the platform, with progress), then added or used to replace the balances.
+ */
+import { useState } from 'react';
+import { Button, ConfirmDialog, Dialog, Field, Input, toast, useApi } from '@petalbot/ui-sdk';
+import { api } from '../client.ts';
+import { CurrencyFile, type Currency, type ImportPreview } from '../model.ts';
+import styles from '../panel.module.css';
+import { useSettled } from './BalancesPage.tsx';
+import { amountText } from './format.ts';
+
+type Step =
+  | { readonly kind: 'choose'; readonly problem?: string }
+  | { readonly kind: 'uploading' }
+  | { readonly kind: 'preview'; readonly id: string };
+
+export function ImportDialog({
+  currency,
+  onClose,
+}: {
+  readonly currency: Currency;
+  readonly onClose: () => void;
+}) {
+  const http = useApi();
+  const [step, setStep] = useState<Step>({ kind: 'choose' });
+  const read = async (file: File) => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch {
+      setStep({ kind: 'choose', problem: "This file isn't JSON." });
+      return;
+    }
+    if (!CurrencyFile.safeParse(parsed).success) {
+      setStep({
+        kind: 'choose',
+        problem: 'This is not a currency file (petalbot-currency, version 1).',
+      });
+      return;
+    }
+    setStep({ kind: 'uploading' });
+    try {
+      const answer = (await http.post(`/api/p/currency/import/${currency.id}`, parsed)) as {
+        readonly id: string;
+      };
+      setStep({ kind: 'preview', id: answer.id });
+    } catch (error) {
+      setStep({
+        kind: 'choose',
+        problem: error instanceof Error ? error.message : 'The upload failed.',
+      });
+    }
+  };
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={`Import into ${currency.name}`}
+    >
+      <div className={styles.form}>
+        <Field label="File" error={step.kind === 'choose' ? step.problem : undefined}>
+          <Input
+            type="file"
+            accept="application/json,.json"
+            disabled={step.kind === 'uploading'}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file !== undefined) void read(file);
+            }}
+          />
+        </Field>
+        {step.kind === 'uploading' ? <p className={styles.muted}>Uploading...</p> : null}
+        {step.kind === 'preview' ? (
+          <PreviewStep key={step.id} id={step.id} currency={currency} onDone={onClose} />
+        ) : null}
+      </div>
+    </Dialog>
+  );
+}
+
+function PreviewStep({
+  id,
+  currency,
+  onDone,
+}: {
+  readonly id: string;
+  readonly currency: Currency;
+  readonly onDone: () => void;
+}) {
+  const [skip, setSkip] = useState('');
+  const [mode, setMode] = useState<'add' | 'replace'>('add');
+  const [confirming, setConfirming] = useState(false);
+  const settledSkip = useSettled(skip);
+  const skipBelow = settledSkip === '' ? 0 : Math.max(0, Math.trunc(Number(settledSkip)) || 0);
+  const [polling, setPolling] = useState(true);
+  const preview = api.currency.importPreview.useQuery(
+    { id, ...(skipBelow > 0 ? { skipBelow } : {}) },
+    polling ? { refetchInterval: 500 } : {},
+  );
+  const apply = api.currency.importApply.useMutation();
+  const answer = preview.data;
+  const fresh: ImportPreview | undefined = answer?.ok === true ? answer.preview : undefined;
+  // While new counts (another "skip below") load, the last ones stay on screen.
+  const [last, setLast] = useState<ImportPreview | undefined>(undefined);
+  if (fresh !== undefined && fresh !== last) setLast(fresh);
+  const state = fresh ?? last;
+  // Poll only while names are looked up (state adjusted during render, as React allows).
+  const settled = answer !== undefined && (!answer.ok || answer.preview.phase !== 'looking-up');
+  if (polling && settled) setPolling(false);
+  if (answer !== undefined && !answer.ok) {
+    return <p className={styles.muted}>This preview expired; choose the file again.</p>;
+  }
+  if (state === undefined) return <p className={styles.muted}>Reading the file...</p>;
+  if (state.phase === 'failed') return <p className={styles.muted}>{state.message}</p>;
+  if (state.phase === 'looking-up') {
+    return (
+      <Field label="Looking up names">
+        <div className={styles.form}>
+          <progress className={styles.progress} value={state.done} max={Math.max(state.total, 1)} />
+          <span className={styles.muted}>
+            {`${amountText(state.done)} of ${amountText(state.total)} names`}
+          </span>
+        </div>
+      </Field>
+    );
+  }
+  const count = state.matched + state.unclaimed;
+  const run = () => {
+    apply.mutate(
+      { id, mode, ...(skipBelow > 0 ? { skipBelow } : {}) },
+      {
+        onSuccess: (result) => {
+          if (!result.ok) return;
+          toast({ title: `Imported ${amountText(result.imported)} balances.`, tone: 'success' });
+          onDone();
+        },
+      },
+    );
+  };
+  return (
+    <div className={styles.form}>
+      <div className={styles.stats}>
+        <div className={styles.stat}>
+          <strong>{amountText(state.matched)}</strong>matched
+        </div>
+        <div className={`${styles.stat ?? ''} ${styles.warn ?? ''}`}>
+          <strong>{amountText(state.unclaimed)}</strong>unclaimed
+        </div>
+        <div className={styles.stat}>
+          <strong>{amountText(state.skipped)}</strong>skipped
+        </div>
+        <div className={`${styles.stat ?? ''} ${styles.warn ?? ''}`}>
+          <strong>{amountText(state.invalid)}</strong>invalid
+        </div>
+      </div>
+      <Field label="Skip balances below">
+        <Input
+          type="number"
+          min={0}
+          value={skip}
+          onChange={(event) => {
+            setSkip(event.target.value);
+          }}
+        />
+      </Field>
+      {state.invalidLines.length > 0 ? (
+        <Field label="Invalid entries">
+          <pre className={styles.lines}>{state.invalidLines.join('\n')}</pre>
+        </Field>
+      ) : null}
+      <fieldset className={styles.form}>
+        <legend className={styles.muted}>Mode</legend>
+        <label className={styles.radio}>
+          <input
+            type="radio"
+            name="mode"
+            checked={mode === 'add'}
+            onChange={() => {
+              setMode('add');
+            }}
+          />
+          <span>Add to balances</span>
+        </label>
+        <label className={styles.radio}>
+          <input
+            type="radio"
+            name="mode"
+            checked={mode === 'replace'}
+            onChange={() => {
+              setMode('replace');
+            }}
+          />
+          <span>
+            Replace balances
+            <span className={styles.muted}>
+              {` Clears every ${currency.name} balance and unclaimed one first.`}
+            </span>
+          </span>
+        </label>
+      </fieldset>
+      <div className={styles.inline}>
+        <span className={styles.grow} />
+        <Button
+          variant="primary"
+          disabled={count === 0}
+          loading={apply.isPending}
+          onClick={() => {
+            if (mode === 'replace') setConfirming(true);
+            else run();
+          }}
+        >
+          {`Import ${amountText(count)} balances`}
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirming}
+        title={`Replace every ${currency.name} balance?`}
+        message={`Every balance and unclaimed balance of ${currency.name} is replaced by the file's.`}
+        confirmLabel="Replace"
+        tone="danger"
+        requireText={currency.name}
+        onConfirm={() => {
+          setConfirming(false);
+          run();
+        }}
+        onCancel={() => {
+          setConfirming(false);
+        }}
+      />
+    </div>
+  );
+}

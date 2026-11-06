@@ -36,7 +36,7 @@ function useCurrencyParam(): [string | undefined, (id: string) => void] {
 }
 
 /** The text after a short pause in typing (the filter searches on the server). */
-function useSettled(text: string, ms = 250): string {
+export function useSettled(text: string, ms = 250): string {
   const [settled, setSettled] = useState(text);
   useEffect(() => {
     const timer = setTimeout(() => {

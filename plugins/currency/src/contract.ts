@@ -111,7 +111,7 @@ const BalanceResult = Result(z.object({ balance: Amount }), [
 export const currencyContract = defineContract({
   id: 'currency',
   // Must equal the package.json version. A breaking change to this contract is a major bump.
-  version: '1.0.0',
+  version: '1.1.0',
 
   permissions: {
     createCurrencies: {
