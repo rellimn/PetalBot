@@ -111,3 +111,51 @@ export const UnclaimedRow = z.object({
   since: time(),
 });
 export type UnclaimedRow = z.output<typeof UnclaimedRow>;
+
+/** One balance in an import file: `id` or `login` on its platform. */
+export const ImportEntry = z
+  .object({
+    platform: PlatformId,
+    id: z.string().min(1).optional(),
+    login: z.string().trim().min(1).max(60).optional(),
+    displayName: z.string().trim().max(60).optional(),
+    amount: Amount,
+  })
+  .refine((entry) => entry.id !== undefined || entry.login !== undefined, {
+    message: 'needs an id or a login',
+  });
+export type ImportEntry = z.output<typeof ImportEntry>;
+
+/** The import and export file (entries are checked one by one). */
+export const CurrencyFile = z.object({
+  format: z.literal('petalbot-currency'),
+  version: z.literal(1),
+  currency: z.object({
+    name: z.string(),
+    singular: z.string(),
+    plural: z.string(),
+    group: z.string().nullable().optional(),
+  }),
+  balances: z.array(z.unknown()).max(200_000),
+});
+export type CurrencyFile = z.output<typeof CurrencyFile>;
+
+/** What an import would do, while names are looked up and after. */
+export const ImportPreview = z.discriminatedUnion('phase', [
+  z.object({
+    phase: z.literal('looking-up'),
+    done: z.number().int(),
+    total: z.number().int(),
+  }),
+  z.object({ phase: z.literal('failed'), message: z.string() }),
+  z.object({
+    phase: z.literal('ready'),
+    matched: z.number().int(),
+    unclaimed: z.number().int(),
+    skipped: z.number().int(),
+    invalid: z.number().int(),
+    /** The first few invalid entries: `entry 812: ...`. */
+    invalidLines: z.array(z.string()).max(5),
+  }),
+]);
+export type ImportPreview = z.output<typeof ImportPreview>;

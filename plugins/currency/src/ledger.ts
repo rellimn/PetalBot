@@ -100,7 +100,7 @@ function upsertBalance(
 }
 
 /** Stores `after` for the viewer with one history entry; nothing when it doesn't change. */
-function write(
+export function writeChange(
   db: CurrencyDb,
   op: Op,
   viewer: Viewer,
@@ -151,7 +151,7 @@ export function add(
     return {
       ok: true,
       balance: after,
-      changes: write(db, op, op.viewer, before, after, 'add', now),
+      changes: writeChange(db, op, op.viewer, before, after, 'add', now),
     };
   });
 }
@@ -168,7 +168,7 @@ export function spend(
     return {
       ok: true,
       balance: after,
-      changes: write(db, op, op.viewer, before, after, 'spend', now),
+      changes: writeChange(db, op, op.viewer, before, after, 'spend', now),
     };
   });
 }
@@ -185,7 +185,7 @@ export function remove(
     return {
       ok: true,
       balance: after,
-      changes: write(db, op, op.viewer, before, after, 'spend', now),
+      changes: writeChange(db, op, op.viewer, before, after, 'spend', now),
     };
   });
 }
@@ -200,7 +200,7 @@ export function setBalance(
     return {
       ok: true,
       balance: op.amount,
-      changes: write(db, op, op.viewer, before, op.amount, 'set', now),
+      changes: writeChange(db, op, op.viewer, before, op.amount, 'set', now),
     };
   });
 }
@@ -225,8 +225,8 @@ export function transfer(
     const toBefore = balanceOf(db, op.currency, to.platform, to.id);
     if (toBefore + op.amount > MAX_AMOUNT) return { ok: false, error: 'too-large' } as const;
     const changes = [
-      ...write(db, op, from, fromBefore, fromBefore - op.amount, 'transfer-out', now),
-      ...write(db, op, to, toBefore, toBefore + op.amount, 'transfer-in', now),
+      ...writeChange(db, op, from, fromBefore, fromBefore - op.amount, 'transfer-out', now),
+      ...writeChange(db, op, to, toBefore, toBefore + op.amount, 'transfer-in', now),
     ];
     return { ok: true, from: fromBefore - op.amount, to: toBefore + op.amount, changes } as const;
   });

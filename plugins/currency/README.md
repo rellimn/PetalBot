@@ -79,6 +79,43 @@ Argument types other commands can use: **Currency** (`currency:currency`: a name
 plural, ignoring case) and **Amount** (`currency:amount`: a whole number or `all`; flows always
 see the number that moved). Their problem texts are under Argument messages.
 
+## Import and export
+
+Currency > Settings > a currency > Import and export (permission "Import and export"). Export
+downloads `<name>-<YYYY-MM-DD>.json`; import reads the same format, so balances from other bots
+can be converted with a small script:
+
+```json
+{
+  "format": "petalbot-currency",
+  "version": 1,
+  "currency": { "name": "Points", "singular": "point", "plural": "points", "group": null },
+  "balances": [
+    {
+      "platform": "twitch",
+      "id": "12345",
+      "login": "robin",
+      "displayName": "Robin",
+      "amount": 120
+    },
+    { "platform": "twitch", "login": "kim", "amount": 40 }
+  ]
+}
+```
+
+- Each balance needs an `id` or a `login` on its platform; `amount` is a whole number. An entry
+  with an `id` is used as is. Logins alone are looked up on the platform (ignoring case); the
+  ones that aren't found, or whose platform isn't connected, become unclaimed balances.
+- Entries for the same viewer are added together; entries of 0 are left out.
+- Import shows a preview first (matched, unclaimed, skipped, invalid entries) and can skip
+  balances below an amount. **Add** adds to the balances as they are when you import;
+  **Replace** first empties every balance and unclaimed balance of the currency.
+- Imports are kept in the history (kind `import`) and don't send "Balance changed" (no flow runs
+  for thousands of balances). The file's `currency` is informational: import into an existing
+  currency.
+- Uploads may be up to 10 MiB (`POST /api/p/currency/import/<currency id>`); the export is
+  `GET /api/p/currency/export/<currency id>`.
+
 ## Permissions
 
 | Permission                             | Covers                                                                                     | Mods by default |

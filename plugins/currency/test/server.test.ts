@@ -167,3 +167,132 @@ describe('page rules', () => {
     await harness.stop();
   });
 });
+
+describe('import routes', () => {
+  const kimViewer = {
+    id: 'u2',
+    login: 'kim',
+    displayName: 'Kim',
+    platform: 'twitch',
+    connection: 'twitch:robin',
+  };
+  const begin = async () =>
+    await start({
+      chat: {
+        rpc: {
+          connections: () => [
+            {
+              id: 'twitch:robin',
+              platform: 'twitch',
+              channel: 'robin',
+              displayName: 'Robin',
+              isDefault: true,
+              capabilities: [],
+              platformLabel: 'Twitch',
+              accent: null,
+              bot: null,
+            },
+          ],
+          findViewers: ({ names }) => ({
+            ok: true,
+            found: names.includes('kim') ? [kimViewer] : [],
+            missing: names.filter((name) => name !== 'kim'),
+          }),
+        },
+      },
+    });
+  const upload = async (
+    harness: Awaited<ReturnType<typeof begin>>,
+    currency: string,
+    body: string,
+    user = owner,
+  ) =>
+    await harness.kernel.routes.dispatch(
+      'currency',
+      new Request(`http://localhost:8080/api/p/currency/import/${currency}`, {
+        method: 'POST',
+        body,
+        headers: { 'content-type': 'application/json' },
+      }),
+      { user, sameOrigin: true },
+    );
+  const file = (balances: unknown[]) =>
+    JSON.stringify({
+      format: 'petalbot-currency',
+      version: 1,
+      currency: { name: 'Points', singular: 'point', plural: 'points' },
+      balances,
+    });
+
+  it('import needs Import and export', async () => {
+    const harness = await begin();
+    const petals = await createCurrency(harness, 'Petals');
+    expect((await upload(harness, petals, file([]), mod)).status).toBe(403);
+    await harness.stop();
+  });
+
+  it('refuses an import over 10 MiB', async () => {
+    const harness = await begin();
+    const petals = await createCurrency(harness, 'Petals');
+    expect((await upload(harness, petals, 'x'.repeat(10 * 1024 * 1024 + 1))).status).toBe(413);
+    await harness.stop();
+  });
+
+  it('refuses a file that is not a currency file', async () => {
+    const harness = await begin();
+    const petals = await createCurrency(harness, 'Petals');
+    const response = await upload(harness, petals, JSON.stringify({ format: 'other' }));
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'invalid-file' } });
+    await harness.stop();
+  });
+
+  it('previews, applies, and a first chat claims the rest', async () => {
+    const harness = await begin();
+    const petals = await createCurrency(harness, 'Petals');
+    const response = await upload(
+      harness,
+      petals,
+      file([
+        { platform: 'twitch', login: 'kim', amount: 10 },
+        { platform: 'twitch', login: 'sam', amount: 4 },
+      ]),
+    );
+    const { id } = (await response.json()) as { id: string };
+    let preview: unknown;
+    for (let tries = 0; tries < 20; tries += 1) {
+      preview = await panel(harness, 'currency.importPreview', { id });
+      if ((preview as { preview?: { phase: string } }).preview?.phase === 'ready') break;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(preview).toMatchObject({ ok: true, preview: { matched: 1, unclaimed: 1 } });
+    await expect(panel(harness, 'currency.importApply', { id, mode: 'add' })).resolves.toEqual({
+      ok: true,
+      imported: 2,
+    });
+    expect(harness.events.filter((e) => e.name === 'currency.balanceChanged')).toEqual([]);
+    harness.emit('chat.message', {
+      id: 'm1',
+      source: { platform: 'twitch', connection: 'twitch:robin' },
+      user: {
+        id: 'u3',
+        login: 'Sam',
+        displayName: 'Sam',
+        badges: { broadcaster: false, moderator: false, vip: false, subscriber: false },
+      },
+      text: 'hi',
+      fromBot: false,
+      timestamp: 0,
+    });
+    await harness.idle();
+    expect(
+      harness.events
+        .filter((e) => e.name === 'currency.balanceChanged')
+        .map((e) => e.payload as { kind: string; delta: number }),
+    ).toMatchObject([{ kind: 'claim', delta: 4 }]);
+    await expect(
+      panel(harness, 'currency.importApply', { id, mode: 'add' }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'import-expired' } });
+    await harness.stop();
+  });
+});

@@ -17,6 +17,7 @@ import {
   currencyNotArchived,
   currencyNotFound,
   defaultRequired,
+  importExpired,
   notEnough,
   sameViewer,
   tooLarge,
@@ -52,7 +53,8 @@ import {
 import { assignUnclaimed, claimFor, listUnclaimed, removeUnclaimed } from './unclaimed.ts';
 import { createChatCommands } from './chat-commands.ts';
 import { Chatters, Earner } from './earning.ts';
-import { CurrencySettings, DEFAULT_SETTINGS, MAX_AMOUNT } from './model.ts';
+import { CurrencyFile, CurrencySettings, DEFAULT_SETTINGS, MAX_AMOUNT } from './model.ts';
+import { applyImport, exportFile, exportFileName, ImportPreviews } from './transfer.ts';
 
 const DAY_MS = 86_400_000;
 
@@ -232,6 +234,67 @@ export default definePlugin(currencyContract, {
         methods: { parse: (input) => Promise.resolve(parse(input)) },
       });
     }
+
+    // ---- import and export ----
+
+    const previews = new ImportPreviews({
+      connections: async () => await ctx.call('chat.connections'),
+      findViewers: async (connection, names) => {
+        const answer = await ctx.call('chat.findViewers', { connection, names: [...names] });
+        if (answer.ok) return { kind: 'found', viewers: answer.found };
+        if (answer.error.code === 'unsupported-capability') return { kind: 'unsupported' };
+        return {
+          kind: 'failed',
+          message: answer.message ?? `Looking up names failed (${answer.error.code})`,
+        };
+      },
+      now: () => Date.now(),
+    });
+    const problem = (status: number, code: string, message: string) =>
+      Response.json({ error: { code, message } }, { status });
+
+    ctx.http.route(
+      'POST',
+      '/import/:currency',
+      async (request, { params }) => {
+        const currency = findCurrency(ctx.db, params.currency ?? '');
+        if (currency === undefined) return problem(404, 'currency-not-found', 'No such currency');
+        if (currency.archived) {
+          return problem(409, 'currency-archived', `${currency.name} is archived`);
+        }
+        let body: unknown;
+        try {
+          body = await request.json();
+        } catch {
+          return problem(400, 'invalid-file', 'The file is not JSON');
+        }
+        const file = CurrencyFile.safeParse(body);
+        if (!file.success) {
+          return problem(400, 'invalid-file', 'Not a petalbot-currency file (version 1)');
+        }
+        return Response.json({ id: previews.start(currency.id, file.data.balances) });
+      },
+      { permission: 'transfer', maxBodyBytes: 10 * 1024 * 1024 },
+    );
+
+    ctx.http.route(
+      'GET',
+      '/export/:currency',
+      (_request, { params }) => {
+        const currency = findCurrency(ctx.db, params.currency ?? '');
+        if (currency === undefined) return problem(404, 'currency-not-found', 'No such currency');
+        const name = exportFileName(currency.name, Date.now());
+        return new Response(JSON.stringify(exportFile(ctx.db, currency), null, 2), {
+          headers: {
+            'content-type': 'application/json',
+            'content-disposition': `attachment; filename="${name}"`,
+          },
+        });
+      },
+      { permission: 'transfer' },
+    );
+
+    const expired = () => fail(importExpired, {}, 'This preview expired; choose the file again');
 
     ctx.schedule.every(60_000, async () => {
       try {
@@ -440,6 +503,35 @@ export default definePlugin(currencyContract, {
           }
           changed();
           return ok({});
+        },
+
+        importPreview: ({ id, skipBelow }) => {
+          const preview = previews.get(id, skipBelow);
+          return preview === undefined ? expired() : ok({ preview });
+        },
+
+        importApply: ({ id, mode, skipBelow }, { actor }) => {
+          const currencyId = previews.currencyOf(id);
+          const plan = previews.plan(id);
+          if (currencyId === undefined || plan === undefined) return expired();
+          const found = usable(currencyId);
+          if ('failure' in found) return found.failure;
+          const done = applyImport(
+            ctx.db,
+            plan,
+            { currency: currencyId, mode, actor, skipBelow },
+            Date.now(),
+          );
+          if (!done.ok) {
+            return fail(
+              tooLarge,
+              { max: MAX_AMOUNT },
+              `${done.viewer} would have more than a balance can hold`,
+            );
+          }
+          previews.drop(id);
+          changed();
+          return ok({ imported: done.imported });
         },
 
         updateSettings: async (patch, meta) => {

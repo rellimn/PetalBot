@@ -25,6 +25,7 @@ import {
   CurrencySettings,
   HistoryEntry,
   HistoryKind,
+  ImportPreview,
   MAX_AMOUNT,
   TopEntry,
   UnclaimedRow,
@@ -81,6 +82,12 @@ export const unclaimedNotFound = defineFailure({
   code: 'unclaimed-not-found',
   reason: 'not-found',
   details: z.object({ platform: z.string(), login: z.string() }),
+});
+
+export const importExpired = defineFailure({
+  code: 'import-expired',
+  reason: 'not-found',
+  details: z.object({}),
 });
 
 const Id = z.object({ id: z.string() });
@@ -334,6 +341,33 @@ export const currencyContract = defineContract({
       input: z.object({ currency: z.string(), platform: PlatformId, login: z.string() }),
       output: Result(z.object({}), [currencyNotFound, unclaimedNotFound, notAllowed]),
       expose: { panel: 'mod' },
+    },
+
+    /**
+     * An import's preview (started by uploading the file to `POST /api/p/currency/import/<id>`):
+     * looking up names, failed, or ready with its counts; `skipBelow` leaves smaller ones out.
+     */
+    importPreview: {
+      kind: 'query',
+      input: z.object({ id: z.string(), skipBelow: z.number().int().min(0).optional() }),
+      output: Result(z.object({ preview: ImportPreview }), [importExpired]),
+      expose: { panel: 'mod', permission: 'transfer' },
+    },
+    /** Writes a ready preview: add to the balances, or replace them. */
+    importApply: {
+      input: z.object({
+        id: z.string(),
+        mode: z.enum(['add', 'replace']),
+        skipBelow: z.number().int().min(0).optional(),
+      }),
+      output: Result(z.object({ imported: z.number().int() }), [
+        importExpired,
+        currencyNotFound,
+        currencyArchived,
+        tooLarge,
+        notAllowed,
+      ]),
+      expose: { panel: 'mod', permission: 'transfer' },
     },
 
     updateSettings: {
