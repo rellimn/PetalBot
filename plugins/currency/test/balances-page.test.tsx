@@ -1,0 +1,281 @@
+// @vitest-environment happy-dom
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { PanelUser } from '@petalbot/sdk';
+import { renderPluginUi } from '@petalbot/testing/ui';
+import panel from '../src/panel.tsx';
+
+const Page = panel.pages.find((page) => page.path === 'balances')?.component ?? (() => null);
+
+const earning = {
+  enabled: false,
+  amount: 10,
+  minutes: 5,
+  chatterBonus: 0,
+  subscriberBonus: 0,
+};
+const currency = (id: string, name: string, more = {}) => ({
+  id,
+  name,
+  singular: name.toLowerCase().replace(/s$/, ''),
+  plural: name.toLowerCase(),
+  group: null,
+  gifts: true,
+  modsAdjust: false,
+  earning,
+  archived: false,
+  isDefault: false,
+  holders: 2,
+  ...more,
+});
+const PETALS = currency('c1', 'Petals', { isDefault: true });
+const SEEDS = currency('c2', 'Seeds');
+const viewer = (id: string, login: string) => ({
+  id,
+  login,
+  displayName: login.charAt(0).toUpperCase() + login.slice(1),
+  platform: 'twitch',
+  connection: 'twitch:robin',
+});
+const KIM = viewer('u2', 'kim');
+const ROBIN = viewer('u1', 'robin');
+const connection = {
+  id: 'twitch:robin',
+  platform: 'twitch',
+  channel: 'robin',
+  displayName: 'Robin',
+  isDefault: true,
+  capabilities: [],
+  platformLabel: 'Twitch',
+  accent: '#a970ff',
+  bot: null,
+};
+const page = (more = {}) => ({
+  ok: true,
+  entries: [
+    { rank: 1, user: ROBIN, amount: 1200, updatedAt: Date.now() - 120_000 },
+    { rank: 2, user: KIM, amount: 300, updatedAt: Date.now() - 3_600_000 },
+  ],
+  holders: 2,
+  total: 1500,
+  more: false,
+  ...more,
+});
+
+const mod: PanelUser = { id: 'u-mod', name: 'mia', role: 'mod' };
+
+async function open(
+  options: { user?: PanelUser; unclaimed?: number; currencies?: unknown[]; more?: boolean } = {},
+) {
+  const ui = renderPluginUi(<Page />, options.user ? { user: options.user } : {});
+  const { server } = ui;
+  const answer = async (name: string, value: unknown) => {
+    await waitFor(() => {
+      expect(server.calls(name)).toHaveLength(1);
+    });
+    act(() => {
+      server.answer(name, value);
+    });
+  };
+  await answer('currency.currencies', options.currencies ?? [PETALS, SEEDS]);
+  if (options.user?.role === 'mod') await answer('core.permissions', { mods: {} });
+  await answer('currency.balances', page({ more: options.more ?? false }));
+  await answer('currency.unclaimed', {
+    ok: true,
+    entries: [],
+    count: options.unclaimed ?? 0,
+    more: false,
+  });
+  await answer('chat.connections', [connection]);
+  await screen.findByText('Robin');
+  return ui;
+}
+
+const table = () => screen.getByRole('table', { name: 'Balances' });
+
+async function selectKim(server: Awaited<ReturnType<typeof open>>['server']) {
+  await userEvent.click(within(table()).getByRole('button', { name: 'Kim' }));
+  await waitFor(() => {
+    expect(server.calls('currency.balance')).toHaveLength(1);
+  });
+  act(() => {
+    server.answer('currency.balance', { ok: true, balance: 300 });
+    server.answer('currency.viewerCurrencies', [
+      { currency: 'c1', name: 'Petals', amount: 300 },
+      { currency: 'c2', name: 'Seeds', amount: 4 },
+    ]);
+    server.answer('currency.history', {
+      entries: [
+        {
+          id: 9,
+          delta: 500,
+          after: 300,
+          kind: 'add',
+          actor: { kind: 'user', user: { id: 'u-owner', name: 'robin', role: 'owner' } },
+          reason: 'raffle win',
+          at: Date.now(),
+        },
+      ],
+      more: true,
+    });
+  });
+  await screen.findByText(/raffle win/);
+  return screen.getByRole('region', { name: 'Kim' });
+}
+
+describe('Balances page', () => {
+  beforeEach(() => {
+    // The page keeps its currency in the URL.
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('lists balances with rank, platform and the total', async () => {
+    const { server } = await open();
+    expect(server.calls('currency.balances')[0]?.input).toEqual({ currency: 'c1', limit: 50 });
+    const robin = within(table()).getAllByRole('row')[1] ?? document.body;
+    expect(within(robin).getByText('1')).toBeTruthy();
+    expect(await within(robin).findByRole('img', { name: 'Twitch' })).toBeTruthy();
+    expect(within(robin).getByText('1,200')).toBeTruthy();
+    expect(screen.getByText('2 viewers - 1,500 petals in total')).toBeTruthy();
+  });
+
+  it('loads 50 more', async () => {
+    const { server } = await open({ more: true });
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await waitFor(() => {
+      expect(server.calls('currency.balances').at(-1)?.input).toEqual({
+        currency: 'c1',
+        limit: 100,
+      });
+    });
+  });
+
+  it('filters on the server', async () => {
+    const { server } = await open();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter viewers' }), 'kim');
+    await waitFor(() => {
+      expect(server.calls('currency.balances').at(-1)?.input).toEqual({
+        currency: 'c1',
+        search: 'kim',
+        limit: 50,
+      });
+    });
+  });
+
+  it('shows Adjust only with adjust rights', async () => {
+    const asMod = await open({ user: mod });
+    await selectKim(asMod.server);
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    asMod.unmount();
+    const asOwner = await open();
+    await selectKim(asOwner.server);
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeTruthy();
+  });
+
+  it('adjusts with mode, amount and reason', async () => {
+    const { server } = await open();
+    const card = await selectKim(server);
+    await userEvent.selectOptions(within(card).getByRole('combobox', { name: 'Change' }), 'set');
+    await userEvent.type(within(card).getByRole('spinbutton', { name: 'Amount' }), '42');
+    await userEvent.type(within(card).getByRole('textbox', { name: 'Reason' }), 'fix');
+    await userEvent.click(within(card).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => {
+      expect(server.calls('currency.adjust')).toHaveLength(1);
+    });
+    expect(server.calls('currency.adjust')[0]?.input).toEqual({
+      currency: 'c1',
+      viewer: KIM,
+      mode: 'set',
+      amount: 42,
+      reason: 'fix',
+    });
+  });
+
+  it('switches to another currency the viewer holds', async () => {
+    const { server } = await open();
+    const card = await selectKim(server);
+    await userEvent.click(await within(card).findByRole('button', { name: /Seeds/ }));
+    await waitFor(() => {
+      expect(server.calls('currency.balances').at(-1)?.input).toEqual({
+        currency: 'c2',
+        limit: 50,
+      });
+    });
+  });
+
+  it('pages the history with Older', async () => {
+    const { server } = await open();
+    await selectKim(server);
+    const history = screen.getByRole('region', { name: 'History' });
+    expect(within(history).getByText('Added by robin - "raffle win"')).toBeTruthy();
+    await userEvent.click(within(history).getByRole('button', { name: 'Older' }));
+    await waitFor(() => {
+      expect(server.calls('currency.history').at(-1)?.input).toMatchObject({ before: 9 });
+    });
+  });
+
+  it('offers unclaimed balances only while there are any', async () => {
+    const without = await open();
+    expect(screen.queryByRole('button', { name: /Unclaimed/ })).toBeNull();
+    without.unmount();
+    const { server } = await open({ unclaimed: 3 });
+    await userEvent.click(screen.getByRole('button', { name: /Unclaimed/ }));
+    await waitFor(() => {
+      expect(server.calls('currency.unclaimed').at(-1)?.input).toEqual({
+        currency: 'c1',
+        limit: 50,
+      });
+    });
+    act(() => {
+      server.answer('currency.unclaimed', {
+        ok: true,
+        entries: [
+          { platform: 'twitch', login: 'oldname', displayName: null, amount: 40, since: 0 },
+        ],
+        count: 3,
+        more: false,
+      });
+    });
+    expect(await screen.findByText('oldname')).toBeTruthy();
+  });
+
+  it('assigns an unclaimed balance to a viewer found by name', async () => {
+    const { server } = await open({ unclaimed: 1 });
+    await userEvent.click(screen.getByRole('button', { name: /Unclaimed/ }));
+    await waitFor(() => {
+      expect(server.calls('currency.unclaimed').length).toBeGreaterThan(1);
+    });
+    act(() => {
+      server.answer('currency.unclaimed', {
+        ok: true,
+        entries: [
+          { platform: 'twitch', login: 'oldname', displayName: null, amount: 40, since: 0 },
+        ],
+        count: 1,
+        more: false,
+      });
+    });
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Assign oldname to' }), 'kim');
+    await userEvent.click(screen.getByRole('button', { name: 'Assign' }));
+    await waitFor(() => {
+      expect(server.calls('chat.findViewer')).toHaveLength(1);
+    });
+    expect(server.calls('chat.findViewer')[0]?.input).toEqual({
+      connection: 'twitch:robin',
+      name: 'kim',
+    });
+    act(() => {
+      server.answer('chat.findViewer', { ok: true, ...KIM });
+    });
+    await waitFor(() => {
+      expect(server.calls('currency.assignUnclaimed')).toHaveLength(1);
+    });
+    expect(server.calls('currency.assignUnclaimed')[0]?.input).toEqual({
+      currency: 'c1',
+      platform: 'twitch',
+      login: 'oldname',
+      viewer: KIM,
+    });
+  });
+});

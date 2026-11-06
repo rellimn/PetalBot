@@ -1,0 +1,276 @@
+/**
+ * Currency > Balances: the chosen currency's balances (or its unclaimed ones), highest first,
+ * and the selected viewer's card with Adjust, their other currencies and history.
+ */
+import { useEffect, useState } from 'react';
+import { Button, Card, EmptyState, Input, Spinner } from '@petalbot/ui-sdk';
+import type { Viewer } from '@petalbot/sdk';
+import { api } from '../client.ts';
+import type { Currency } from '../model.ts';
+import styles from '../panel.module.css';
+import { CurrencyPicker } from './CurrencyPicker.tsx';
+import { ago, amountText } from './format.ts';
+import { useRights } from './rights.ts';
+import { UnclaimedTable } from './UnclaimedTable.tsx';
+import { ViewerCard } from './ViewerCard.tsx';
+
+const PAGE = 50;
+const MAX_ROWS = 500;
+
+/** The `?currency=` of the page's URL, kept as the user switches. */
+function useCurrencyParam(): [string | undefined, (id: string) => void] {
+  const [id, setId] = useState(
+    () => new URLSearchParams(window.location.search).get('currency') ?? undefined,
+  );
+  const choose = (next: string) => {
+    setId(next);
+    const params = new URLSearchParams(window.location.search);
+    params.set('currency', next);
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}?${params.toString()}${window.location.hash}`,
+    );
+  };
+  return [id, choose];
+}
+
+/** The text after a short pause in typing (the filter searches on the server). */
+function useSettled(text: string, ms = 250): string {
+  const [settled, setSettled] = useState(text);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSettled(text);
+    }, ms);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [text, ms]);
+  return settled;
+}
+
+/** Per platform: its label and marker color, from the chat connections. */
+export function usePlatforms(): ReadonlyMap<string, { label: string; accent: string | null }> {
+  const connections = api.chat.connections.useQuery();
+  return new Map(
+    (connections.data ?? []).map((connection) => [
+      connection.platform,
+      { label: connection.platformLabel, accent: connection.accent },
+    ]),
+  );
+}
+
+export function PlatformMarker({ platform }: { readonly platform: string }) {
+  const known = usePlatforms().get(platform);
+  return (
+    <span
+      role="img"
+      aria-label={known?.label ?? platform}
+      title={known?.label ?? platform}
+      className={styles.marker}
+      style={known?.accent ? { background: known.accent } : undefined}
+    />
+  );
+}
+
+export function BalancesPage() {
+  const currencies = api.currency.currencies.useQuery();
+  const [wanted, setWanted] = useCurrencyParam();
+  if (currencies.data === undefined) return <Spinner label="Loading currencies" />;
+  const usable = currencies.data.filter((currency) => !currency.archived);
+  const current =
+    usable.find((currency) => currency.id === wanted) ??
+    usable.find((currency) => currency.isDefault) ??
+    usable[0];
+  if (current === undefined) {
+    return <EmptyState title="No currencies yet">Create one on Currency &gt; Settings.</EmptyState>;
+  }
+  return (
+    <div className={styles.page}>
+      <div className={styles.header}>
+        <span className={styles.muted}>Currency</span>
+        <CurrencyPicker currencies={currencies.data} selected={current} onSelect={setWanted} />
+      </div>
+      <CurrencyBalances key={current.id} currency={current} onSwitch={setWanted} />
+    </div>
+  );
+}
+
+function CurrencyBalances({
+  currency,
+  onSwitch,
+}: {
+  readonly currency: Currency;
+  readonly onSwitch: (id: string) => void;
+}) {
+  const rights = useRights();
+  const [view, setView] = useState<'accounts' | 'unclaimed'>('accounts');
+  const [filter, setFilter] = useState('');
+  const search = useSettled(filter.trim());
+  const [limit, setLimit] = useState(PAGE);
+  const [selected, setSelected] = useState<Viewer | undefined>(undefined);
+  const waiting = api.currency.unclaimed.useQuery({ currency: currency.id, limit: 1 });
+  const unclaimedCount = waiting.data?.ok === true ? waiting.data.count : 0;
+  const showing = unclaimedCount > 0 ? view : 'accounts';
+  return (
+    <div className={styles.layout}>
+      <Card>
+        <div className={styles.form}>
+          <div className={styles.inline}>
+            <Input
+              className={styles.grow}
+              aria-label="Filter viewers"
+              placeholder="Filter viewers"
+              value={filter}
+              onChange={(event) => {
+                setFilter(event.target.value);
+                setLimit(PAGE);
+              }}
+            />
+            {unclaimedCount > 0 ? (
+              <span className={styles.segmented}>
+                <Button
+                  size="sm"
+                  aria-pressed={showing === 'accounts'}
+                  className={showing === 'accounts' ? styles.pressed : undefined}
+                  onClick={() => {
+                    setView('accounts');
+                  }}
+                >
+                  Accounts
+                </Button>
+                <Button
+                  size="sm"
+                  aria-pressed={showing === 'unclaimed'}
+                  className={showing === 'unclaimed' ? styles.pressed : undefined}
+                  onClick={() => {
+                    setView('unclaimed');
+                  }}
+                >
+                  Unclaimed ({amountText(unclaimedCount)})
+                </Button>
+              </span>
+            ) : null}
+          </div>
+          {showing === 'unclaimed' ? (
+            <UnclaimedTable
+              currency={currency}
+              search={search}
+              mayAdjust={rights.adjust(currency)}
+            />
+          ) : (
+            <BalanceTable
+              currency={currency}
+              search={search}
+              limit={limit}
+              selected={selected}
+              onSelect={setSelected}
+              onMore={() => {
+                setLimit(Math.min(limit + PAGE, MAX_ROWS));
+              }}
+            />
+          )}
+        </div>
+      </Card>
+      <div className={styles.side}>
+        {selected === undefined ? null : (
+          <ViewerCard
+            key={`${selected.platform}:${selected.id}`}
+            currency={currency}
+            viewer={selected}
+            mayAdjust={rights.adjust(currency)}
+            onSwitch={onSwitch}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BalanceTable({
+  currency,
+  search,
+  limit,
+  selected,
+  onSelect,
+  onMore,
+}: {
+  readonly currency: Currency;
+  readonly search: string;
+  readonly limit: number;
+  readonly selected: Viewer | undefined;
+  readonly onSelect: (viewer: Viewer) => void;
+  readonly onMore: () => void;
+}) {
+  const balances = api.currency.balances.useQuery({
+    currency: currency.id,
+    ...(search === '' ? {} : { search }),
+    limit,
+  });
+  const data = balances.data;
+  if (data === undefined) return <Spinner label="Loading balances" />;
+  if (!data.ok) return <p className={styles.muted}>This currency no longer exists.</p>;
+  return (
+    <>
+      {data.entries.length === 0 ? (
+        <p className={styles.muted}>
+          {search === '' ? `Nobody has any ${currency.plural} yet.` : 'No viewer matches.'}
+        </p>
+      ) : (
+        <div className={styles.scroller}>
+          <table className={styles.table} aria-label="Balances">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Viewer</th>
+                <th className={styles.number}>{currency.name}</th>
+                <th>Last change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.entries.map((row) => {
+                const isSelected =
+                  selected?.platform === row.user.platform && selected.id === row.user.id;
+                return (
+                  <tr
+                    key={`${row.user.platform}:${row.user.id}`}
+                    className={isSelected ? styles.selectedRow : undefined}
+                    aria-selected={isSelected}
+                  >
+                    <td className={styles.muted}>{row.rank}</td>
+                    <td>
+                      <span className={styles.inline}>
+                        <PlatformMarker platform={row.user.platform} />
+                        <button
+                          type="button"
+                          className={styles.rowButton}
+                          onClick={() => {
+                            onSelect(row.user);
+                          }}
+                        >
+                          {row.user.displayName}
+                        </button>
+                      </span>
+                    </td>
+                    <td className={styles.number}>{amountText(row.amount)}</td>
+                    <td className={styles.muted}>{ago(row.updatedAt)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className={styles.inline}>
+        <span className={[styles.muted, styles.grow].join(' ')}>
+          {`${amountText(data.holders)} ${data.holders === 1 ? 'viewer' : 'viewers'} - ${amountText(data.total)} ${currency.plural} in total`}
+        </span>
+        {data.more && limit < MAX_ROWS ? (
+          <Button size="sm" onClick={onMore}>
+            Load more
+          </Button>
+        ) : null}
+      </div>
+    </>
+  );
+}

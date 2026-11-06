@@ -1,0 +1,230 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-4);
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--pb-space-3);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: var(--pb-space-4);
+  align-items: start;
+}
+
+.settingsLayout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: var(--pb-space-4);
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .layout,
+  .settingsLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.side,
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-4);
+  min-width: 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-3);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--pb-space-3);
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.muted {
+  margin: 0;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.big {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: var(--pb-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.scroller {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--pb-font-size-sm);
+}
+
+.table th {
+  padding: var(--pb-space-1) var(--pb-space-2);
+  color: var(--pb-text-muted);
+  font-weight: var(--pb-font-weight-medium);
+  text-align: left;
+}
+
+.table td {
+  padding: var(--pb-space-1) var(--pb-space-2);
+  border-top: 1px solid var(--pb-border);
+  vertical-align: middle;
+}
+
+.table .number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.selectedRow td {
+  background: var(--pb-surface-3);
+}
+
+.rowButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pb-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rowButton:hover {
+  text-decoration: underline;
+}
+
+.marker {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--pb-text-muted);
+}
+
+.segmented {
+  display: inline-flex;
+  gap: var(--pb-space-1);
+}
+
+.pressed {
+  background: var(--pb-accent);
+  border-color: var(--pb-accent);
+  color: var(--pb-accent-fg);
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--pb-font-size-sm);
+}
+
+.history li {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  gap: var(--pb-space-2);
+  padding: var(--pb-space-1) 0;
+  border-top: 1px solid var(--pb-border);
+}
+
+.plus {
+  color: var(--pb-success);
+  font-weight: var(--pb-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.minus {
+  color: var(--pb-danger);
+  font-weight: var(--pb-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.picker {
+  width: min(300px, calc(100vw - 64px));
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: var(--pb-space-2);
+}
+
+.stat {
+  padding: var(--pb-space-2) var(--pb-space-3);
+  border-radius: var(--pb-radius-md);
+  background: var(--pb-surface-2);
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.stat strong {
+  display: block;
+  color: var(--pb-text);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.warn strong {
+  color: var(--pb-warning);
+}
+
+.lines {
+  margin: 0;
+  padding: var(--pb-space-2) var(--pb-space-3);
+  border-radius: var(--pb-radius-md);
+  background: var(--pb-surface-2);
+  color: var(--pb-text-muted);
+  font-family: ui-monospace, monospace;
+  font-size: var(--pb-font-size-sm);
+  white-space: pre-wrap;
+}
+
+.progress {
+  width: 100%;
+  accent-color: var(--pb-accent);
+}
+
+.radio {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pb-space-2);
+}
