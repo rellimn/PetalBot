@@ -4,7 +4,7 @@
  */
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { ClientError } from './client/errors.ts';
-import { useDeclaredQuery } from './client/plugin-client.ts';
+import { useDeclaredQueries, useDeclaredQuery } from './client/plugin-client.ts';
 
 /** One value a `choice()` field may take, as its RPC lists it. */
 export interface ChoiceOption {
@@ -25,4 +25,17 @@ export function useChoices(
     readonly ChoiceOption[],
     ClientError
   >;
+}
+
+/** The options of several choice lists (by choice RPC); lists still loading are left out. */
+export function useChoiceLists(
+  rpcs: readonly string[],
+): ReadonlyMap<string, readonly ChoiceOption[]> {
+  const results = useDeclaredQueries(rpcs);
+  const lists = new Map<string, readonly ChoiceOption[]>();
+  rpcs.forEach((rpc, index) => {
+    const data = results[index];
+    if (Array.isArray(data)) lists.set(rpc, data as readonly ChoiceOption[]);
+  });
+  return lists;
 }

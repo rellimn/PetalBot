@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
-import type { Block, Catalog, Flow } from '@petalbot/flows';
+import { choiceRpcs, type Block, type Catalog, type Flow } from '@petalbot/flows';
+import { useChoiceLists } from '@petalbot/ui-sdk/host';
 import { Badge, Button, EmptyState, Spinner, useApi, useToast } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import {
@@ -272,10 +273,11 @@ function TraceCanvas({
 }) {
   const [iterations, setIterations] = useState<ReadonlyMap<string, number>>(new Map());
   const trace = traceIndex(entries, iterations);
+  const choices = useChoiceLists(choiceRpcs(catalog));
   return (
     <Canvas
       flow={flow}
-      context={contextOf(catalog, list)}
+      context={contextOf(catalog, list, choices)}
       problems={[]}
       trace={trace}
       {...(label === undefined ? {} : { label })}

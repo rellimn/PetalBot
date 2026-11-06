@@ -7,6 +7,7 @@ import {
   Flow,
   Trigger,
   Variable,
+  choiceRpcs,
   normalizeFlow,
   parseTemplate,
   templateWithIds,
@@ -15,6 +16,7 @@ import {
   rewriteReferences,
   upgradeExportFile,
   walkBlocks,
+  type ChoiceOption,
   type FlowContext,
   type PathExpr,
   type Problem,
@@ -145,11 +147,35 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
     requirePermission(c, permissions, 'core.editVariables');
   const actorOf = (session: Session): Actor => ({ kind: 'user', user: session.user });
 
-  const context = (): FlowContext => ({
+  const context = (choices?: FlowContext['choices']): FlowContext => ({
     catalog: engine.catalog(),
     flows: flows.list().map((stored) => stored.flow),
     variables: variables.list(),
+    ...(choices === undefined ? {} : { choices }),
   });
+
+  /** The options of the choice lists flow values take; lists that can't be read are left out. */
+  const loadChoices = async (session: Session): Promise<Map<string, ChoiceOption[]>> => {
+    const loaded = await Promise.all(
+      choiceRpcs(engine.catalog()).map(async (rpc) => {
+        try {
+          const list = await deps.kernel.callAsCore(rpc, undefined, {
+            actor: actorOf(session),
+            via: { kind: 'flow', flowId: 'editor', name: 'Flow editor', runId: 'editor' },
+          });
+          if (!Array.isArray(list)) return undefined;
+          const options = (list as { value?: unknown; label?: unknown }[]).map((item) => ({
+            value: String(item.value),
+            label: String(item.label ?? item.value),
+          }));
+          return [rpc, options] as const;
+        } catch {
+          return undefined;
+        }
+      }),
+    );
+    return new Map(loaded.filter((entry) => entry !== undefined));
+  };
 
   const findFlow = (id: string) => {
     const stored = flows.get(id);
@@ -186,8 +212,8 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       .map((stored) => stored.flow.id);
   };
 
-  const save = (flow: Flow) => {
-    const { flow: normalized, problems } = normalizeFlow(flow, context());
+  const save = (flow: Flow, choices?: FlowContext['choices']) => {
+    const { flow: normalized, problems } = normalizeFlow(flow, context(choices));
     const stored = flows.save(normalized);
     if (stored.enabled && errorsOf(problems).length > 0) {
       flows.setEnabled(normalized.id, false, 'Saved with problems');
@@ -759,10 +785,11 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           : variable.name;
         variables.save({ ...variable, id, name });
       });
+      const loaded = await loadChoices(session);
       bound.forEach((flow, index) => {
         const id = flowIds[index] ?? flow.id;
         const renamed = rewriteReferences({ ...flow, id }, renames, catalog);
-        save(renamed);
+        save(renamed, loaded);
         flows.setEnabled(id, false, null);
       });
       engine.notifyChanged();
@@ -811,14 +838,15 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       request: { body: jsonBody(flowInput) },
       responses: { 201: json(savedBody, 'The stored flow'), ...errors(400, 401, 403) },
     }),
-    (c) => {
-      requireEdit(c);
+    async (c) => {
+      const session = requireEdit(c);
       const flow = parse(
         Flow,
         { inputs: [], outputs: [], ...c.req.valid('json'), schemaVersion: 2, id: ulid() },
         'flow',
       );
-      return c.json(save(flow) as unknown as z.input<typeof savedBody>, 201);
+      const saved = save(flow, await loadChoices(session));
+      return c.json(saved as unknown as z.input<typeof savedBody>, 201);
     },
   );
 
@@ -861,8 +889,8 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       request: { params: flowParams, body: jsonBody(looseObject) },
       responses: { 200: json(savedBody, 'The stored flow'), ...errors(400, 401, 403, 404) },
     }),
-    (c) => {
-      requireEdit(c);
+    async (c) => {
+      const session = requireEdit(c);
       const { id } = c.req.valid('param');
       const stored = findFlow(id);
       const flow = parse(Flow, { ...c.req.valid('json'), id }, 'flow');
@@ -876,7 +904,8 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           },
         ]);
       }
-      return c.json(save(flow) as unknown as z.input<typeof savedBody>, 200);
+      const saved = save(flow, await loadChoices(session));
+      return c.json(saved as unknown as z.input<typeof savedBody>, 200);
     },
   );
 
@@ -1042,7 +1071,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       },
       responses: { 200: testStarted, ...errors(400, 401, 403, 404, 409) },
     }),
-    (c) => {
+    async (c) => {
       const session = requireEdit(c);
       const { id } = c.req.valid('param');
       const stored = findFlow(id);
@@ -1062,7 +1091,10 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
             },
           ]);
         }
-        const { flow: normalized, problems } = normalizeFlow(draft, context());
+        const { flow: normalized, problems } = normalizeFlow(
+          draft,
+          context(await loadChoices(session)),
+        );
         const first = errorsOf(problems)[0];
         if (first !== undefined)
           throw new ApiError(409, 'invalid_flow', `Fix the flow first: ${first.message}`);

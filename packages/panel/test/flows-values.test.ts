@@ -105,6 +105,20 @@ describe('value tree', () => {
     expect(typeLabel({ kind: 'text' }, true)).toBe('text, optional');
   });
 
+  it('shows choice values as their current labels', () => {
+    const renamed: FlowContext = {
+      ...context,
+      choices: new Map([['counter.options', [{ value: 'c1', label: 'Autumn Petals' }]]]),
+    };
+    const shown = flow({ blocks: [reply] });
+    expect(displayExpr("counter.get counter='c1'", shown, renamed)).toBe(
+      "counter.get counter='Autumn Petals'",
+    );
+    expect(displayExpr("counter.get counter='gone'", shown, renamed)).toBe(
+      "counter.get counter='gone'",
+    );
+  });
+
   it('shows step outputs by name', () => {
     const named: Flow = flow({ blocks: [{ ...increment, name: 'Charge redeemer' }, reply] });
     expect(displayExpr('steps.#inc1.counter.value', named, context)).toBe(

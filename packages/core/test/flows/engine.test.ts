@@ -156,6 +156,7 @@ async function setup(options: { manualSleep?: boolean } = {}) {
         });
         return {
           rpc: {
+            options: () => [],
             get: ({ counter: name }) => (counters.has(name) ? counter(name) : null),
             increment: ({ counter: name }, { actor }) => {
               if (!counters.has(name)) {
@@ -664,6 +665,7 @@ describe('FlowEngine', () => {
     t.definitions.counter = definePlugin(defineContract({ ...counterContract, version: '5.0.0' }), {
       setup: () => ({
         rpc: {
+          options: () => [],
           get: () => null,
           increment: () => ({
             ok: true as const,

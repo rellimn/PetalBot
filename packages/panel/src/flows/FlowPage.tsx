@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { FlaskConical, Pencil, Play, Save, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
+import { choiceRpcs, normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
+import { useChoiceLists } from '@petalbot/ui-sdk/host';
 import {
   Badge,
   Banner,
@@ -87,7 +88,8 @@ function FlowView({
   const [testing, setTesting] = useState(false);
   const [running, setRunning] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const context = contextOf(catalog, list);
+  const choices = useChoiceLists(choiceRpcs(catalog));
+  const context = contextOf(catalog, list, choices);
   const drafts = useDraft(detail.flow.id, detail, context);
   const draft = drafts.draft;
   const editing = mode === 'edit' && draft !== undefined && canEdit;

@@ -25,6 +25,7 @@ Templates only produce text; inserted values are never parsed again.
 | `{user.displayName}`                               | a trigger value, or a field of one                                 |
 | `{counter.get.value counter='main'}`               | an inline plugin value (a query) with an argument                  |
 | `{stream.isLive connection=raid.from.connection}`  | the same, rebound to another value                                 |
+| `{counter.get counter='Deaths'}`                   | a choice argument by its label; stored as the option's value       |
 | `{steps.Charge redeemer.newBalance}`               | a step output; typed by name, stored as `steps.#<id>.newBalance`   |
 | `{vars.hugs}`                                      | a variable (per viewer: of `user` unless `viewer=` says otherwise) |
 | `{reward.input ?? 'nothing'}`                      | a fallback when missing or failing                                 |
@@ -36,6 +37,11 @@ Templates only produce text; inserted values are never parsed again.
 
 A missing value renders its fallback or empty text with a warning; a failing plugin value without
 `??` fails the step that uses it.
+
+A choice argument is typed by its label and stored by its value, like step and variable names:
+`normalizeFlow` rewrites it when the context has the choice lists (`FlowContext.choices`, filled
+for the lists `choiceRpcs(catalog)` names) and reports a label that matches no option. Renaming
+the option changes nothing stored; editors show the current label.
 
 `formatsFor(type)` lists the formats that fit a value's type (what the value picker offers), and
 `appendFormat(expr, name, args)` adds one to an expression with its arguments quoted.

@@ -664,3 +664,38 @@ describe('Only when', () => {
     expect(firstFailing(all(a), () => true)).toBeUndefined();
   });
 });
+
+describe('choice arguments', () => {
+  const options = new Map([
+    ['counter.options', [{ value: 'c1', label: 'Spring Petals' }]],
+  ] as const);
+  const withChoices: FlowContext = { ...context, choices: options };
+  const send = (template: string) =>
+    flow({ blocks: [step('snd1', 'chat.send', { text: text(template) })] });
+
+  it('stores a choice label as its value', () => {
+    const result = check(send("Got {counter.get counter='spring petals'}"), withChoices);
+    expect(result.problems).toEqual([]);
+    expect(settingsOf(result.flow.blocks[0])?.text).toEqual(text("Got {counter.get counter='c1'}"));
+  });
+
+  it('keeps a choice value', () => {
+    const result = check(send("Got {counter.get counter='c1'}"), withChoices);
+    expect(result.problems).toEqual([]);
+    expect(settingsOf(result.flow.blocks[0])?.text).toEqual(text("Got {counter.get counter='c1'}"));
+  });
+
+  it('reports a choice that matches no option', () => {
+    expect(
+      errors(send("Got {counter.get counter='Old name'}"), withChoices).map((p) => p.message),
+    ).toEqual(['Counter of Counter: no option "Old name"']);
+  });
+
+  it('leaves the text unchecked while the options are unknown', () => {
+    const result = check(send("Got {counter.get counter='Old name'}"));
+    expect(result.problems).toEqual([]);
+    expect(settingsOf(result.flow.blocks[0])?.text).toEqual(
+      text("Got {counter.get counter='Old name'}"),
+    );
+  });
+});

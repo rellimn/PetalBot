@@ -63,10 +63,15 @@ export function triggersLabel(
 
 /**
  * What the checker needs to know besides the flow: the catalog, the subflows (their inputs and
- * outputs, as the list has them) and the variables.
+ * outputs, as the list has them), the variables and the choice lists flow values use.
  */
-export function contextOf(catalog: Catalog, list: FlowList): FlowContext {
+export function contextOf(
+  catalog: Catalog,
+  list: FlowList,
+  choices?: FlowContext['choices'],
+): FlowContext {
   return {
+    ...(choices === undefined ? {} : { choices }),
     catalog,
     flows: list.flows
       .filter((row) => row.kind === 'subflow')
@@ -414,11 +419,32 @@ export function triggerValueTree(flow: Flow, context: FlowContext, index: number
   return groups;
 }
 
-/** Ids -> names in an expression's path (`steps.#ab12` -> `steps.Charge redeemer`). */
+/** Choice values -> their current labels in a plugin value's fixed arguments. */
+function labelled<E extends Expr>(expr: E, context: FlowContext): E {
+  if (expr.kind !== 'path' || context.choices === undefined) return expr;
+  const [root, second] = expr.path;
+  const value = context.catalog.values.find((v) => v.plugin === root && v.member === second);
+  if (value === undefined) return expr;
+  const args = Object.fromEntries(
+    Object.entries(expr.args).map(([name, arg]) => {
+      const input = Object.hasOwn(value.inputs, name) ? value.inputs[name] : undefined;
+      const rpc = input?.type.kind === 'text' ? input.type.choice : undefined;
+      if (arg.kind !== 'literal' || rpc === undefined) return [name, arg];
+      const label = context.choices?.get(rpc)?.find((o) => o.value === String(arg.value))?.label;
+      return [name, label === undefined ? arg : { ...arg, value: label }];
+    }),
+  );
+  return { ...expr, args };
+}
+
+/**
+ * Ids -> names in an expression's path (`steps.#ab12` -> `steps.Charge redeemer`), and choice
+ * values -> labels in its arguments.
+ */
 function named<E extends Expr>(expr: E, flow: Flow, context: FlowContext): E {
   if (expr.kind !== 'path') return expr;
   const [root, second, ...rest] = expr.path;
-  if (second?.startsWith('#') !== true) return expr;
+  if (second?.startsWith('#') !== true) return labelled(expr, context);
   const id = second.slice(1);
   let name: string | undefined;
   if (root === 'steps') name = findBlock(flow.blocks, id)?.name;

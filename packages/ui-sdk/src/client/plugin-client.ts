@@ -1,6 +1,7 @@
 import {
   hashKey,
   useMutation as useTanstackMutation,
+  useQueries as useTanstackQueries,
   useQuery as useTanstackQuery,
   useQueryClient,
   type UseMutationResult,
@@ -366,6 +367,21 @@ export function useDeclaredQuery(
     owner: false,
   };
   return useLiveRpc(declared, name, input, options);
+}
+
+/**
+ * Several input-less RPC queries by name at once (choice lists), sharing the cache of
+ * `useDeclaredQuery`. Not live; the panel uses it for labels it shows in flows.
+ */
+export function useDeclaredQueries(names: readonly string[]): readonly unknown[] {
+  const connection = useConnection();
+  return useTanstackQueries({
+    queries: names.map((name) => ({
+      queryKey: rpcQueryKey(name, undefined),
+      queryFn: () =>
+        request(declaredQueries.get(name)?.schemas ?? NO_SCHEMAS, connection, name, undefined),
+    })),
+  }).map((result) => result.data);
 }
 
 function queryHandle(

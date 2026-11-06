@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { useChoices } from '../src/host.ts';
+import { useChoiceLists, useChoices } from '../src/host.ts';
 import { renderWithPetal } from './render.tsx';
 
 function Picker({ rpc }: { readonly rpc: string | undefined }) {
@@ -24,5 +24,34 @@ describe('useChoices', () => {
       socket.answer('rpc', [{ value: 'a', label: 'Deaths' }]);
     });
     expect(await screen.findByText('choices: Deaths')).toBeTruthy();
+  });
+});
+
+function Lists({ rpcs }: { readonly rpcs: readonly string[] }) {
+  const lists = useChoiceLists(rpcs);
+  return (
+    <p>
+      lists:{' '}
+      {[...lists.entries()]
+        .map(([rpc, options]) => `${rpc}=${options.map((o) => o.label).join('+')}`)
+        .join(' ')}
+    </p>
+  );
+}
+
+describe('useChoiceLists', () => {
+  it('loads several choice lists into one map', async () => {
+    const { socket } = renderWithPetal(<Lists rpcs={['a.options', 'b.options']} />);
+    await waitFor(() => {
+      expect(socket.ofType('rpc')).toHaveLength(2);
+    });
+    act(() => {
+      socket.answer('rpc', [{ value: 'b1', label: 'Bee' }], (sent) => sent.name === 'b.options');
+    });
+    act(() => {
+      socket.answer('rpc', [{ value: 'a1', label: 'Ay' }], (sent) => sent.name === 'a.options');
+    });
+    expect(await screen.findByText(/a\.options=Ay/)).toBeTruthy();
+    expect(screen.getByText(/b\.options=Bee/)).toBeTruthy();
   });
 });

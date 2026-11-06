@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import {
+  Choices,
   ConnectionId,
   PlatformUser,
   Result,
@@ -129,5 +130,6 @@ export const counterContract = defineContract({
       output: Result(z.object({ counter: Counter }), [counterNotFound]),
       flow: { label: 'Increment counter' },
     },
+    options: { kind: 'query', output: Choices },
   },
 });

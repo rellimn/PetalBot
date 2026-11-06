@@ -42,6 +42,39 @@ export interface FlowContext {
   /** Other flows (subflows are looked up here). */
   readonly flows: readonly Flow[];
   readonly variables: readonly Variable[];
+  /**
+   * The options of choice lists (choice RPC -> options), when known. Fixed arguments of choice
+   * inputs are typed by label and stored by value; without the options they stay as typed.
+   */
+  readonly choices?: ReadonlyMap<string, readonly ChoiceOption[]>;
+}
+
+/** One option of a choice list. */
+export interface ChoiceOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+/** The choice RPCs the catalog's values take inputs from. */
+export function choiceRpcs(catalog: Catalog): string[] {
+  const rpcs = new Set<string>();
+  for (const value of catalog.values) {
+    for (const input of Object.values(value.inputs)) {
+      if (input.type.kind === 'text' && input.type.choice !== undefined)
+        rpcs.add(input.type.choice);
+    }
+  }
+  return [...rpcs].toSorted();
+}
+
+/**
+ * A choice argument as stored: the option whose value equals `text`, else whose label equals it
+ * ignoring case. `undefined`: no option matches.
+ */
+export function choiceValue(options: readonly ChoiceOption[], text: string): string | undefined {
+  if (options.some((option) => option.value === text)) return text;
+  const lower = text.toLowerCase();
+  return options.find((option) => option.label.toLowerCase() === lower)?.value;
 }
 
 export interface Problem {
@@ -813,7 +846,39 @@ class Checker {
         this.#problem({ blockId, field: key, message: `Unknown variable "${second}"` });
       else path = ['vars', `#${variable.id}`, ...rest];
     }
-    return { ...expr, path, args };
+    return { ...expr, path, args: this.#choiceArgs(path, args, blockId, key) };
+  }
+
+  /** Fixed arguments of choice inputs, typed by label, stored by value. */
+  #choiceArgs<A extends Readonly<Record<string, PathExpr | Literal>>>(
+    path: readonly string[],
+    args: A,
+    blockId: string,
+    key: string,
+  ): A {
+    const [root, second] = path;
+    const value = this.#context.catalog.values.find(
+      (v) => v.plugin === root && v.member === second,
+    );
+    const choices = this.#context.choices;
+    if (value === undefined || choices === undefined) return args;
+    const next: Record<string, PathExpr | Literal> = { ...args };
+    for (const [name, arg] of Object.entries(args)) {
+      const input = Object.hasOwn(value.inputs, name) ? value.inputs[name] : undefined;
+      if (arg.kind !== 'literal' || input?.type.kind !== 'text') continue;
+      const rpc = input.type.choice;
+      const options = rpc === undefined ? undefined : choices.get(rpc);
+      if (options === undefined) continue;
+      const stored = choiceValue(options, String(arg.value));
+      if (stored === undefined) {
+        this.#problem({
+          blockId,
+          field: key,
+          message: `${input.label} of ${value.label}: no option "${String(arg.value)}"`,
+        });
+      } else next[name] = { ...arg, value: stored };
+    }
+    return next as A;
   }
 
   #type(expr: Expr, env: Env): Typed {

@@ -21,6 +21,10 @@ const counter = definePlugin(counterContract, {
   setup: () => ({
     rpc: {
       get: ({ counter: id }) => (id === 'main' ? { id, name: 'Main', value: 7, step: 1 } : null),
+      options: () => [
+        { value: 'main', label: 'Main Counter' },
+        { value: 'theirs', label: 'Their Counter' },
+      ],
       increment: ({ counter: id }) => ({
         ok: true as const,
         counter: { id, name: 'Main', value: 8, step: 1 },
@@ -64,6 +68,27 @@ async function create(server: TestServer, body: unknown = manualFlow()) {
 }
 
 describe('flows API', () => {
+  it('stores a choice argument typed by its label as its value', async () => {
+    const server = await setup();
+    const { flow, problems } = (await create(
+      server,
+      manualFlow([sendBlock("Count: {counter.get counter='main counter'}")]),
+    )) as { flow: { id: string; blocks: { settings: { text: unknown } }[] }; problems: unknown[] };
+    expect(problems).toEqual([]);
+    expect(flow.blocks[0]?.settings.text).toEqual({
+      kind: 'text',
+      template: "Count: {counter.get counter='main'}",
+    });
+    const unknown = await create(
+      server,
+      manualFlow([sendBlock("Count: {counter.get counter='Old name'}")]),
+    );
+    expect((unknown.problems as { message: string }[]).map((p) => p.message)).toEqual([
+      'Counter of Counter: no option "Old name"',
+    ]);
+    await server.close();
+  });
+
   it('creates, reads, updates and deletes flows', async () => {
     const server = await setup();
     const { flow } = await create(server);
