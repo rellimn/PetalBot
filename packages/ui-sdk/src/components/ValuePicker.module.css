@@ -112,6 +112,20 @@
   flex: 1 1 100px;
 }
 
+.inputRow {
+  display: grid;
+  grid-template-columns: minmax(64px, auto) minmax(0, 1fr);
+  gap: var(--pb-space-2);
+  align-items: center;
+  font-size: var(--pb-font-size-sm);
+}
+
+.inputActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--pb-space-2);
+}
+
 .picker[hidden] {
   display: none;
 }

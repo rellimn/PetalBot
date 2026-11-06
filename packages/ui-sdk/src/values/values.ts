@@ -18,6 +18,18 @@ export interface ValueNode {
   readonly typeName?: string;
   /** Shown after the type, e.g. "shortcut for message.user". */
   readonly note?: string;
+  /** What the value needs (Balance: a viewer, a currency): picking it asks for these first. */
+  readonly inputs?: readonly ValueInput[];
+}
+
+/** An input a value needs, as the picker's input step asks for it. */
+export interface ValueInput {
+  readonly name: string;
+  readonly label: string;
+  readonly type: FlowType;
+  readonly optional: boolean;
+  /** What the row starts with when it can be guessed (`user`), as an expression. */
+  readonly initial?: string;
 }
 
 export interface ValueGroup {

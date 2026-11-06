@@ -1,17 +1,27 @@
 import { ArrowLeft, ChevronDown, ChevronRight, Wand } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { FORMAT_ARITY, formatsFor, type FormatName } from '@petalbot/flows';
+import {
+  FORMAT_ARITY,
+  formatsFor,
+  parseExpr,
+  printExpr,
+  type FormatName,
+  type Literal,
+  type PathExpr,
+} from '@petalbot/flows';
+import { useChoices } from '../host.ts';
 import {
   filterTree,
   fitsType,
   typeLabel,
   type Fits,
   type ValueGroup,
+  type ValueInput,
   type ValueNode,
 } from '../values/values.ts';
 import { Button } from './Button.tsx';
 import { IconButton } from './IconButton.tsx';
-import { Input } from './Input.tsx';
+import { Input, Select } from './Input.tsx';
 import { Popover } from './Popover.tsx';
 import styles from './ValuePicker.module.css';
 
@@ -61,19 +71,21 @@ export function ValuePicker({
   const [open, setOpen] = useState(defaultOpen);
   const [search, setSearch] = useState('');
   const [formatting, setFormatting] = useState<ValueNode | undefined>(undefined);
-  // The Format button that opened the format step gets focus back on Back.
+  const [asking, setAsking] = useState<ValueNode | undefined>(undefined);
+  // The button that opened the format or input step gets focus back on Back.
   const opener = useRef<HTMLElement | null>(null);
   const returning = useRef(false);
   useEffect(() => {
-    if (formatting !== undefined || !returning.current) return;
+    if (formatting !== undefined || asking !== undefined || !returning.current) return;
     returning.current = false;
     opener.current?.focus();
-  }, [formatting]);
+  }, [formatting, asking]);
   const fitting = filterTree(groups, type);
   const close = () => {
     setOpen(false);
     setSearch('');
     setFormatting(undefined);
+    setAsking(undefined);
   };
   const pick = (expr: string, format?: PickedFormat) => {
     close();
@@ -85,6 +97,15 @@ export function ValuePicker({
         setFormatting(node);
       }
     : undefined;
+  const onInputs = (node: ValueNode, button: HTMLElement) => {
+    opener.current = button;
+    setAsking(node);
+  };
+  const back = () => {
+    returning.current = true;
+    setFormatting(undefined);
+    setAsking(undefined);
+  };
   const query = search.trim().toLowerCase();
   return (
     <Popover
@@ -101,16 +122,31 @@ export function ValuePicker({
         <FormatStep
           node={formatting}
           shown={display(formatting.expr)}
-          onBack={() => {
-            returning.current = true;
-            setFormatting(undefined);
-          }}
+          onBack={back}
           onPick={(format) => {
             pick(formatting.expr, format);
           }}
         />
       )}
-      <div className={styles.picker} hidden={formatting !== undefined}>
+      {asking === undefined || formatting !== undefined ? null : (
+        <InputStep
+          node={asking}
+          groups={groups}
+          display={display}
+          onBack={back}
+          onPick={(expr) => {
+            pick(expr);
+          }}
+          onFormat={
+            formats && formatsFor(asking.type).length > 0
+              ? (expr) => {
+                  setFormatting({ ...asking, expr });
+                }
+              : undefined
+          }
+        />
+      )}
+      <div className={styles.picker} hidden={formatting !== undefined || asking !== undefined}>
         <Input
           aria-label="Search values"
           placeholder="Search"
@@ -136,6 +172,7 @@ export function ValuePicker({
                     type={type}
                     onPick={pick}
                     onFormat={onFormat}
+                    onInputs={onInputs}
                     display={display}
                   />
                 ))}
@@ -151,7 +188,12 @@ export function ValuePicker({
               )
               .map((node) => (
                 <li key={node.expr} className={styles.treeRow}>
-                  <PickButton node={node} label={display(node.expr)} onPick={pick} />
+                  <PickButton
+                    node={node}
+                    label={display(node.expr)}
+                    onPick={pick}
+                    onInputs={onInputs}
+                  />
                   <FormatButton node={node} label={display(node.expr)} onFormat={onFormat} />
                 </li>
               ))}
@@ -178,20 +220,31 @@ function PickButton({
   node,
   label,
   onPick,
+  onInputs,
 }: {
   readonly node: ValueNode;
   readonly label: string;
   readonly onPick: (expr: string, format?: PickedFormat) => void;
+  readonly onInputs: (node: ValueNode, button: HTMLElement) => void;
 }) {
+  const inputs = node.inputs ?? [];
   return (
     <button
       type="button"
       className={styles.pick}
-      onClick={() => {
-        onPick(node.expr);
+      onClick={(event) => {
+        if (inputs.length > 0) onInputs(node, event.currentTarget);
+        else onPick(node.expr);
       }}
     >
-      <span className={styles.pickKey}>{label}</span>{' '}
+      <span className={styles.pickKey}>{inputs.length > 0 ? `${label}...` : label}</span>{' '}
+      {inputs.length > 0 ? (
+        <>
+          <span className={styles.pickNote}>
+            {inputs.map((input) => input.label).join(', ')}
+          </span>{' '}
+        </>
+      ) : null}
       <span className={styles.muted}>{node.typeName ?? typeLabel(node.type, node.optional)}</span>
       {node.note === undefined ? null : <span className={styles.pickNote}> {node.note}</span>}
     </button>
@@ -208,7 +261,9 @@ function FormatButton({
   readonly label: string;
   readonly onFormat: ((node: ValueNode, button: HTMLElement) => void) | undefined;
 }) {
-  if (onFormat === undefined || formatsFor(node.type).length === 0) return null;
+  // A value with inputs is formatted from its input step.
+  if (onFormat === undefined || node.inputs !== undefined || formatsFor(node.type).length === 0)
+    return null;
   return (
     <IconButton
       label={`Format ${label}`}
@@ -312,12 +367,14 @@ function TreeNode({
   type,
   onPick,
   onFormat,
+  onInputs,
   display,
 }: {
   readonly node: ValueNode;
   readonly type: Fits;
   readonly onPick: (expr: string, format?: PickedFormat) => void;
   readonly onFormat: ((node: ValueNode, button: HTMLElement) => void) | undefined;
+  readonly onInputs: (node: ValueNode, button: HTMLElement) => void;
   readonly display: (expr: string) => string;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -352,7 +409,7 @@ function TreeNode({
         )}
         {fits ? (
           <>
-            <PickButton node={node} label={node.key} onPick={onPick} />
+            <PickButton node={node} label={node.key} onPick={onPick} onInputs={onInputs} />
             <FormatButton node={node} label={node.key} onFormat={onFormat} />
           </>
         ) : (
@@ -380,11 +437,187 @@ function TreeNode({
               type={type}
               onPick={onPick}
               onFormat={onFormat}
+              onInputs={onInputs}
               display={display}
             />
           ))}
         </ul>
       ) : null}
     </li>
+  );
+}
+
+/** The value an input row holds: an expression, a choice's label, or '' (none, the default). */
+type Chosen = Readonly<Record<string, string>>;
+
+/** The node's expression with the chosen inputs that differ from their start as arguments. */
+function withInputs(node: ValueNode, chosen: Chosen): string {
+  const parsed = parseExpr(node.expr);
+  if (!parsed.ok || parsed.expr.kind !== 'path') return node.expr;
+  const args: Record<string, PathExpr | Literal> = { ...parsed.expr.args };
+  for (const input of node.inputs ?? []) {
+    const value = chosen[input.name] ?? '';
+    if (value === '' || value === (input.initial ?? '')) continue;
+    args[input.name] = isChoice(input)
+      ? { kind: 'literal', value }
+      : { kind: 'path', path: value.split('.'), args: {}, formats: [] };
+  }
+  return printExpr({ ...parsed.expr, args });
+}
+
+const isChoice = (input: ValueInput): boolean =>
+  input.type.kind === 'text' && input.type.choice !== undefined;
+
+/** Asks for a value's inputs, one row each, before inserting it. */
+function InputStep({
+  node,
+  groups,
+  display,
+  onBack,
+  onPick,
+  onFormat,
+}: {
+  readonly node: ValueNode;
+  readonly groups: readonly ValueGroup[];
+  readonly display: (expr: string) => string;
+  readonly onBack: () => void;
+  readonly onPick: (expr: string) => void;
+  readonly onFormat: ((expr: string) => void) | undefined;
+}) {
+  const inputs = node.inputs ?? [];
+  const [chosen, setChosen] = useState<Chosen>(() =>
+    Object.fromEntries(inputs.map((input) => [input.name, input.initial ?? ''])),
+  );
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+  const missing = inputs.some((input) => !input.optional && (chosen[input.name] ?? '') === '');
+  const choose = (name: string, value: string) => {
+    setChosen({ ...chosen, [name]: value });
+  };
+  return (
+    <form
+      className={styles.picker}
+      onSubmit={(event) => {
+        event.preventDefault();
+        // React events cross the popover's portal: keep this from submitting an outer form.
+        event.stopPropagation();
+        if (!missing) onPick(withInputs(node, chosen));
+      }}
+    >
+      <div className={styles.formatHead}>
+        <IconButton label="Back" icon={ArrowLeft} size="sm" variant="ghost" onClick={onBack} />
+        <h4 ref={heading} tabIndex={-1}>
+          {display(node.expr)}
+        </h4>
+      </div>
+      {inputs.map((input) =>
+        isChoice(input) ? (
+          <ChoiceRow
+            key={input.name}
+            input={input}
+            value={chosen[input.name] ?? ''}
+            onChange={(value) => {
+              choose(input.name, value);
+            }}
+          />
+        ) : (
+          <ValueRow
+            key={input.name}
+            input={input}
+            groups={groups}
+            display={display}
+            value={chosen[input.name] ?? ''}
+            onChange={(value) => {
+              choose(input.name, value);
+            }}
+          />
+        ),
+      )}
+      <div className={styles.inputActions}>
+        {onFormat === undefined ? null : (
+          <Button
+            size="sm"
+            disabled={missing}
+            onClick={() => {
+              onFormat(withInputs(node, chosen));
+            }}
+          >
+            Format...
+          </Button>
+        )}
+        <Button type="submit" size="sm" variant="primary" disabled={missing}>
+          Insert
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** One input filled with a value of the flow (viewers, connections, ...). */
+function ValueRow({
+  input,
+  groups,
+  display,
+  value,
+  onChange,
+}: {
+  readonly input: ValueInput;
+  readonly groups: readonly ValueGroup[];
+  readonly display: (expr: string) => string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}) {
+  const candidates = flatten(groups)
+    .filter((node) => node.inputs === undefined && fitsType(node.type, input.type))
+    .map((node) => node.expr);
+  if (input.initial !== undefined && !candidates.includes(input.initial)) {
+    candidates.unshift(input.initial);
+  }
+  const empty = input.optional ? 'None' : `Pick a ${typeLabel(input.type)}`;
+  return (
+    <label className={styles.inputRow}>
+      <span>{input.label}</span>
+      <Select
+        aria-label={input.label}
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+        options={[
+          { value: '', label: empty },
+          ...candidates.map((expr) => ({ value: expr, label: display(expr) })),
+        ]}
+      />
+    </label>
+  );
+}
+
+/** One input filled from a plugin's choices (currencies, counters): written by its label. */
+function ChoiceRow({
+  input,
+  value,
+  onChange,
+}: {
+  readonly input: ValueInput;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}) {
+  const choices = useChoices(input.type.kind === 'text' ? input.type.choice : undefined);
+  const labels = (choices.data ?? []).map((choice) => choice.label);
+  const empty = input.optional ? 'Default' : `Pick a ${input.label.toLowerCase()}`;
+  return (
+    <label className={styles.inputRow}>
+      <span>{input.label}</span>
+      <Select
+        aria-label={input.label}
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+        options={[{ value: '', label: empty }, ...labels.map((label) => ({ value: label, label }))]}
+      />
+    </label>
   );
 }

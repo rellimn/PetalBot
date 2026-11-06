@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { Button, ValuePicker, type ValueGroup, type ValuePickerProps } from '../src/index.ts';
+import { renderWithPetal } from './render.tsx';
 
 const leaf = (expr: string, type: ValueGroup['nodes'][number]['type']) => ({
   expr,
@@ -113,5 +114,139 @@ describe('ValuePicker', () => {
     await userEvent.keyboard('sub');
     await userEvent.type(within(picker).getByRole('textbox', { name: 'Other' }), 'subs{Enter}');
     expect(onPick).toHaveBeenCalledWith('count', { name: 'plural', args: ['sub', 'subs'] });
+  });
+});
+
+describe('ValuePicker input step', () => {
+  const balance = (initial?: string) => ({
+    ...leaf('currency.balance', { kind: 'number', integer: true }),
+    key: 'balance',
+    inputs: [
+      {
+        name: 'viewer',
+        label: 'Viewer',
+        type: { kind: 'viewer' } as const,
+        optional: false,
+        ...(initial === undefined ? {} : { initial }),
+      },
+      {
+        name: 'currency',
+        label: 'Currency',
+        type: { kind: 'text', choice: 'currency.currencyChoices' } as const,
+        optional: true,
+      },
+    ],
+  });
+  const withInputs = (initial?: string): ValueGroup[] => [
+    {
+      label: 'Trigger',
+      nodes: [
+        leaf('raid.from', { kind: 'viewer' }),
+        leaf('user', { kind: 'viewer' }),
+        leaf('raid.viewers', { kind: 'number', integer: true }),
+      ],
+    },
+    { label: 'Currency', nodes: [balance(initial)] },
+  ];
+
+  async function openWithInputs(initial?: string, formats = false) {
+    const onPick = vi.fn();
+    const { socket } = renderWithPetal(
+      <ValuePicker
+        formats={formats}
+        groups={withInputs(initial)}
+        type={() => true}
+        display={(expr) => expr}
+        onPick={onPick}
+        trigger={<Button>Insert value</Button>}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
+    const picker = await screen.findByRole('dialog', { name: 'Values' });
+    return { onPick, picker, socket };
+  }
+
+  it('lists values with inputs and opens their input step', async () => {
+    const { picker } = await openWithInputs();
+    const row = within(picker).getByRole('button', { name: /^balance\.\.\. Viewer, Currency/ });
+    await userEvent.click(row);
+    expect(within(picker).getByRole('heading', { name: 'currency.balance' })).toBeTruthy();
+    expect(within(picker).getByRole('combobox', { name: 'Viewer' })).toBeTruthy();
+    expect(within(picker).getByRole('combobox', { name: 'Currency' })).toBeTruthy();
+  });
+
+  it('starts rows with what the picker can guess', async () => {
+    const { onPick, picker } = await openWithInputs('user');
+    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.click(within(picker).getByRole('button', { name: 'Insert' }));
+    expect(onPick).toHaveBeenCalledWith('currency.balance', undefined);
+  });
+
+  it('inserts the chosen inputs, choices by label', async () => {
+    const { onPick, picker, socket } = await openWithInputs('user');
+    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    act(() => {
+      socket.answer('rpc', [{ value: 'c1', label: 'Spring Petals' }]);
+    });
+    await userEvent.selectOptions(
+      within(picker).getByRole('combobox', { name: 'Viewer' }),
+      'raid.from',
+    );
+    await within(picker).findByRole('option', { name: 'Spring Petals' });
+    await userEvent.selectOptions(
+      within(picker).getByRole('combobox', { name: 'Currency' }),
+      'Spring Petals',
+    );
+    await userEvent.click(within(picker).getByRole('button', { name: 'Insert' }));
+    expect(onPick).toHaveBeenCalledWith(
+      "currency.balance viewer=raid.from currency='Spring Petals'",
+      undefined,
+    );
+  });
+
+  it('formats a value with its chosen inputs', async () => {
+    const { onPick, picker } = await openWithInputs('user', true);
+    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.selectOptions(
+      within(picker).getByRole('combobox', { name: 'Viewer' }),
+      'raid.from',
+    );
+    await userEvent.click(within(picker).getByRole('button', { name: 'Format...' }));
+    await userEvent.click(within(picker).getByRole('button', { name: /^number 1,234/ }));
+    expect(onPick).toHaveBeenCalledWith('currency.balance viewer=raid.from', {
+      name: 'number',
+      args: [],
+    });
+  });
+
+  it('keeps Insert disabled while a required input has no value', async () => {
+    const { picker } = await openWithInputs();
+    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    expect(within(picker).getByRole('button', { name: 'Insert' })).toHaveProperty('disabled', true);
+  });
+
+  it('offers only values of the input type', async () => {
+    const { picker } = await openWithInputs();
+    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    const viewer = within(picker).getByRole('combobox', { name: 'Viewer' });
+    const options = within(viewer)
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+    expect(options).toEqual(['Pick a viewer', 'raid.from', 'user']);
+  });
+
+  it('goes back to the list with the search kept and focus on the value', async () => {
+    const { picker } = await openWithInputs();
+    await userEvent.type(within(picker).getByRole('textbox', { name: 'Search values' }), 'bal');
+    const row = within(picker).getByRole('button', { name: /^currency\.balance\.\.\./ });
+    await userEvent.click(row);
+    await userEvent.click(within(picker).getByRole('button', { name: 'Back' }));
+    expect(within(picker).getByRole('textbox', { name: 'Search values' })).toHaveProperty(
+      'value',
+      'bal',
+    );
+    expect(document.activeElement).toBe(
+      within(picker).getByRole('button', { name: /^currency\.balance\.\.\./ }),
+    );
   });
 });

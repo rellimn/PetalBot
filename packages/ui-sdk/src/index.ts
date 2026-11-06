@@ -78,6 +78,7 @@ export {
   unknownValues,
   type Fits,
   type ValueGroup,
+  type ValueInput,
   type ValueNode,
 } from './values/values.ts';
 export { StatusDot, type StatusDotProps } from './components/StatusDot.tsx';
