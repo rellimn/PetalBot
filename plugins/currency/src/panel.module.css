@@ -80,6 +80,8 @@
 }
 
 .scroller {
+  /* Positioned, so absolutely placed parts of rows (button status texts) stay inside. */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
 }

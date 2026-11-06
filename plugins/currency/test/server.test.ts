@@ -145,7 +145,7 @@ describe('page rules', () => {
     await harness.call('currency.archive', { id: old });
     expect(await harness.call('currency.currencyChoices')).toEqual([
       { value: petals, label: 'Petals' },
-      { value: old, label: 'Old', hidden: true },
+      { value: old, label: 'Old (archived)', hidden: true },
     ]);
     await harness.stop();
   });

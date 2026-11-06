@@ -4,12 +4,12 @@
  * deleted.
  */
 import { useState } from 'react';
-import { Button, ConfirmButton, Input, Spinner, toast } from '@petalbot/ui-sdk';
+import { Button, ConfirmDialog, Input, Spinner, toast } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import type { Currency, UnclaimedRow } from '../model.ts';
 import styles from '../panel.module.css';
 import { PlatformMarker } from './BalancesPage.tsx';
-import { ago, amountText } from './format.ts';
+import { ago, amountText, unitOf } from './format.ts';
 
 const PAGE = 50;
 
@@ -90,6 +90,7 @@ export function UnclaimedTable({
 function Actions({ currency, row }: { readonly currency: Currency; readonly row: UnclaimedRow }) {
   const [name, setName] = useState('');
   const [finding, setFinding] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const connections = api.chat.connections.useQuery();
   const assign = api.currency.assignUnclaimed.useMutation();
   const remove = api.currency.removeUnclaimed.useMutation();
@@ -142,16 +143,36 @@ function Actions({ currency, row }: { readonly currency: Currency; readonly row:
       >
         Assign
       </Button>
-      <ConfirmButton
+      <Button
         size="sm"
         variant="ghost"
-        confirmLabel="Delete?"
-        onConfirm={() => {
-          remove.mutate({ currency: currency.id, platform: row.platform, login: row.login });
+        onClick={() => {
+          setDeleting(true);
         }}
       >
         Delete
-      </ConfirmButton>
+      </Button>
+      <ConfirmDialog
+        open={deleting}
+        title={`Delete ${amountText(row.amount)} ${unitOf(currency, row.amount)} waiting for ${row.login}?`}
+        message="It can't be brought back."
+        confirmLabel="Delete"
+        tone="danger"
+        busy={remove.isPending}
+        onConfirm={() => {
+          remove.mutate(
+            { currency: currency.id, platform: row.platform, login: row.login },
+            {
+              onSettled: () => {
+                setDeleting(false);
+              },
+            },
+          );
+        }}
+        onCancel={() => {
+          setDeleting(false);
+        }}
+      />
     </form>
   );
 }

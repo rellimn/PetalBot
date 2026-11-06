@@ -576,6 +576,16 @@ function ValueRow({
     candidates.unshift(input.initial);
   }
   const empty = input.optional ? 'None' : `Pick a ${typeLabel(input.type)}`;
+  if (candidates.length === 0 && !input.optional) {
+    return (
+      <div className={styles.inputRow}>
+        <span>{input.label}</span>
+        <span
+          className={styles.muted}
+        >{`This flow has no ${typeLabel(input.type)} to use here.`}</span>
+      </div>
+    );
+  }
   return (
     <label className={styles.inputRow}>
       <span>{input.label}</span>

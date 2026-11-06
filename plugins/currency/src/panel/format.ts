@@ -32,13 +32,15 @@ const KIND_TEXT: Readonly<Record<HistoryEntry['kind'], string>> = {
   'transfer-in': 'Received',
   'transfer-out': 'Given',
   watching: 'Watching',
-  import: 'Import',
+  import: 'Imported',
   claim: 'Claimed',
 };
 
-/** `Added by robin - "raffle win"`; watching and imports name no one. */
+/** `Added by robin - "raffle win"`; watching and plugins name no one. */
 export function historyText(entry: Pick<HistoryEntry, 'kind' | 'actor' | 'reason'>): string {
-  const what = KIND_TEXT[entry.kind];
+  // A person taking balance away (panel Remove, `!points remove`) removed it; flows spend.
+  const person = entry.actor.kind === 'user' || entry.actor.kind === 'viewer';
+  const what = entry.kind === 'spend' && person ? 'Removed' : KIND_TEXT[entry.kind];
   const quiet = entry.kind === 'watching' || entry.actor.kind === 'plugin';
   const who = quiet ? '' : ` by ${describeActor(entry.actor)}`;
   return `${what}${who}${entry.reason === null ? '' : ` - "${entry.reason}"`}`;

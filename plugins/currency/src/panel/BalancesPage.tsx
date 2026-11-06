@@ -3,7 +3,7 @@
  * and the selected viewer's card with Adjust, their other currencies and history.
  */
 import { useEffect, useState } from 'react';
-import { Button, Card, EmptyState, Input, Spinner } from '@petalbot/ui-sdk';
+import { Button, Card, EmptyState, Input, Spinner, toast } from '@petalbot/ui-sdk';
 import type { Viewer } from '@petalbot/sdk';
 import { api } from '../client.ts';
 import type { Currency } from '../model.ts';
@@ -70,6 +70,49 @@ export function PlatformMarker({ platform }: { readonly platform: string }) {
       className={styles.marker}
       style={known?.accent ? { background: known.accent } : undefined}
     />
+  );
+}
+
+/** Finds a viewer who holds none of the currency yet, so they can be given some. */
+function LookUp({
+  name,
+  onFound,
+}: {
+  readonly name: string;
+  readonly onFound: (viewer: Viewer) => void;
+}) {
+  const connections = api.chat.connections.useQuery();
+  const [finding, setFinding] = useState(false);
+  // The default connection first, then the others, until one knows the name.
+  const list = [...(connections.data ?? [])].sort(
+    (a, b) => Number(b.isDefault) - Number(a.isDefault),
+  );
+  if (list.length === 0) return null;
+  const typed = name.replace(/^@/, '');
+  const find = async () => {
+    for (const connection of list) {
+      const found = await api.chat.findViewer.call({ connection: connection.id, name: typed });
+      if (found.ok) {
+        const { id, login, displayName, platform } = found;
+        onFound({ id, login, displayName, platform, connection: found.connection });
+        return;
+      }
+    }
+    toast({ title: `No viewer called ${typed}`, tone: 'warning' });
+  };
+  return (
+    <Button
+      size="sm"
+      loading={finding}
+      onClick={() => {
+        setFinding(true);
+        void find().finally(() => {
+          setFinding(false);
+        });
+      }}
+    >
+      {`Look up ${typed}`}
+    </Button>
   );
 }
 
@@ -224,9 +267,12 @@ function BalanceTable({
   return (
     <>
       {data.entries.length === 0 ? (
-        <p className={styles.muted}>
-          {search === '' ? `Nobody has any ${currency.plural} yet.` : 'No viewer matches.'}
-        </p>
+        <div className={styles.inline}>
+          <span className={styles.muted}>
+            {search === '' ? `Nobody has any ${currency.plural} yet.` : 'No viewer matches.'}
+          </span>
+          {search === '' ? null : <LookUp name={search} onFound={onSelect} />}
+        </div>
       ) : (
         <div className={styles.scroller}>
           <table className={styles.table} aria-label="Balances">

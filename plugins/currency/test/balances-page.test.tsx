@@ -167,6 +167,11 @@ describe('Balances page', () => {
     const asMod = await open({ user: mod });
     await selectKim(asMod.server);
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    expect(
+      screen.getByText("Mods can't adjust Petals balances (Currency > Settings).", {
+        exact: false,
+      }),
+    ).toBeTruthy();
     asMod.unmount();
     const asOwner = await open();
     await selectKim(asOwner.server);
@@ -220,6 +225,117 @@ describe('Balances page', () => {
     await userEvent.click(within(history).getByRole('button', { name: 'Older' }));
     await waitFor(() => {
       expect(server.calls('currency.history').at(-1)?.input).toMatchObject({ before: 9 });
+    });
+  });
+
+  it('looks up a viewer who has none yet', async () => {
+    const { server } = await open();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter viewers' }), 'newbie');
+    await waitFor(() => {
+      expect(server.calls('currency.balances').at(-1)?.input).toMatchObject({ search: 'newbie' });
+    });
+    act(() => {
+      server.answer('currency.balances', page({ entries: [] }));
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Look up newbie' }));
+    await waitFor(() => {
+      expect(server.calls('chat.findViewer')).toHaveLength(1);
+    });
+    expect(server.calls('chat.findViewer')[0]?.input).toEqual({
+      connection: 'twitch:robin',
+      name: 'newbie',
+    });
+    act(() => {
+      server.answer('chat.findViewer', { ok: true, ...viewer('u9', 'newbie') });
+    });
+    expect(await screen.findByRole('region', { name: 'Newbie' })).toBeTruthy();
+  });
+
+  it('looks a viewer up on every connection until one has them', async () => {
+    const { server } = await open();
+    act(() => {
+      server.emit('chat.connectionsChanged', {});
+    });
+    await waitFor(() => {
+      expect(server.calls('chat.connections').length).toBeGreaterThan(1);
+    });
+    act(() => {
+      server.answer('chat.connections', [
+        connection,
+        {
+          ...connection,
+          id: 'test:chat',
+          platform: 'test',
+          isDefault: false,
+          platformLabel: 'Test chat',
+        },
+      ]);
+    });
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter viewers' }), 'testsub');
+    await waitFor(() => {
+      expect(server.calls('currency.balances').at(-1)?.input).toMatchObject({ search: 'testsub' });
+    });
+    act(() => {
+      server.answer('currency.balances', page({ entries: [] }));
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Look up testsub' }));
+    await waitFor(() => {
+      expect(server.calls('chat.findViewer')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('chat.findViewer', {
+        ok: false,
+        reason: 'not-found',
+        error: { code: 'viewer-not-found', name: 'testsub' },
+      });
+    });
+    await waitFor(() => {
+      expect(server.calls('chat.findViewer')).toHaveLength(2);
+    });
+    expect(server.calls('chat.findViewer')[1]?.input).toEqual({
+      connection: 'test:chat',
+      name: 'testsub',
+    });
+  });
+
+  it('says what a removal took', async () => {
+    const { server } = await open();
+    const card = await selectKim(server);
+    await userEvent.selectOptions(within(card).getByRole('combobox', { name: 'Change' }), 'remove');
+    await userEvent.type(within(card).getByRole('spinbutton', { name: 'Amount' }), '500');
+    await userEvent.click(within(card).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => {
+      expect(server.calls('currency.adjust')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.adjust', { ok: true, balance: 0 });
+    });
+    expect(await screen.findByText('Removed 300 petals from Kim (all they had)')).toBeTruthy();
+  });
+
+  it('deletes an unclaimed balance after asking', async () => {
+    const { server } = await open({ unclaimed: 1 });
+    await userEvent.click(screen.getByRole('button', { name: /Unclaimed/ }));
+    await waitFor(() => {
+      expect(server.calls('currency.unclaimed').length).toBeGreaterThan(1);
+    });
+    act(() => {
+      server.answer('currency.unclaimed', {
+        ok: true,
+        entries: [
+          { platform: 'twitch', login: 'oldname', displayName: null, amount: 40, since: 0 },
+        ],
+        count: 1,
+        more: false,
+      });
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Delete 40 petals waiting for oldname?',
+    });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(server.calls('currency.removeUnclaimed')).toHaveLength(1);
     });
   });
 

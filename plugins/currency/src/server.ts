@@ -312,8 +312,9 @@ export default definePlugin(currencyContract, {
         currencyChoices: () =>
           storedCurrencies(ctx.db).map((currency) => ({
             value: currency.id,
-            label: currency.name,
-            ...(currency.archived ? { hidden: true } : {}),
+            ...(currency.archived
+              ? { label: `${currency.name} (archived)`, hidden: true }
+              : { label: currency.name }),
           })),
 
         settings: currentSettings,

@@ -3,13 +3,13 @@
  * currencies they hold and their history in this currency.
  */
 import { useState } from 'react';
-import { Button, Card, Field, Input, Select, Spinner } from '@petalbot/ui-sdk';
+import { Button, Card, Field, Input, Select, Spinner, toast } from '@petalbot/ui-sdk';
 import type { Viewer } from '@petalbot/sdk';
 import { api } from '../client.ts';
 import type { Currency } from '../model.ts';
 import styles from '../panel.module.css';
 import { PlatformMarker, usePlatforms } from './BalancesPage.tsx';
-import { ago, amountText, historyText } from './format.ts';
+import { ago, amountText, historyText, unitOf } from './format.ts';
 
 type Mode = 'add' | 'remove' | 'set';
 
@@ -53,7 +53,13 @@ export function ViewerCard({
             <p className={styles.muted}>{currency.name}</p>
             <p className={styles.big}>{amount === undefined ? '-' : amountText(amount)}</p>
           </div>
-          {mayAdjust ? <Adjust currency={currency} viewer={viewer} /> : null}
+          {mayAdjust ? (
+            <Adjust currency={currency} viewer={viewer} balance={amount} />
+          ) : (
+            <p className={styles.muted}>
+              {`Mods can't adjust ${currency.name} balances (Currency > Settings).`}
+            </p>
+          )}
           {otherRows.length > 0 ? (
             <div className={styles.form}>
               <span className={styles.muted}>Other currencies</span>
@@ -86,7 +92,16 @@ export function ViewerCard({
   );
 }
 
-function Adjust({ currency, viewer }: { readonly currency: Currency; readonly viewer: Viewer }) {
+function Adjust({
+  currency,
+  viewer,
+  balance,
+}: {
+  readonly currency: Currency;
+  readonly viewer: Viewer;
+  /** The balance shown, to say what a removal took. */
+  readonly balance: number | undefined;
+}) {
   const [mode, setMode] = useState<Mode>('add');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -108,6 +123,13 @@ function Adjust({ currency, viewer }: { readonly currency: Currency; readonly vi
           if (!result.ok) return;
           setAmount('');
           setReason('');
+          if (mode === 'remove' && balance !== undefined) {
+            const taken = balance - result.balance;
+            toast({
+              title: `Removed ${amountText(taken)} ${unitOf(currency, taken)} from ${viewer.displayName}${taken < value ? ' (all they had)' : ''}`,
+              tone: 'success',
+            });
+          }
         },
       },
     );

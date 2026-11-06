@@ -229,6 +229,22 @@ describe('ValuePicker input step', () => {
     expect(within(picker).getByRole('button', { name: 'Insert' })).toHaveProperty('disabled', true);
   });
 
+  it('says when the flow has nothing of the input type', async () => {
+    renderWithPetal(
+      <ValuePicker
+        groups={[{ label: 'Currency', nodes: [balance()] }]}
+        type={() => true}
+        display={(expr) => expr}
+        onPick={vi.fn()}
+        trigger={<Button>Insert value</Button>}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
+    const picker = await screen.findByRole('dialog', { name: 'Values' });
+    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    expect(within(picker).getByText('This flow has no viewer to use here.')).toBeTruthy();
+  });
+
   it('offers only values of the input type', async () => {
     const { picker } = await openWithInputs();
     await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
