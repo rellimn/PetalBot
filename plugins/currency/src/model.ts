@@ -5,7 +5,7 @@
  * Runs everywhere: imports only zod and @petalbot/sdk.
  */
 import { z } from 'zod';
-import { Actor, Viewer, time } from '@petalbot/sdk';
+import { Actor, PlatformId, Viewer, time } from '@petalbot/sdk';
 
 /** Balances are whole numbers that stay exact in JavaScript. */
 export const MAX_AMOUNT = Number.MAX_SAFE_INTEGER;
@@ -92,3 +92,22 @@ export type HistoryEntry = z.output<typeof HistoryEntry>;
 
 export const TopEntry = z.object({ rank: z.number().int(), user: Viewer, amount: Amount });
 export type TopEntry = z.output<typeof TopEntry>;
+
+/** A row of the Balances page: the rank is the viewer's place in the whole currency. */
+export const BalanceRow = z.object({
+  rank: z.number().int(),
+  user: Viewer,
+  amount: Amount,
+  updatedAt: time(),
+});
+export type BalanceRow = z.output<typeof BalanceRow>;
+
+/** An imported balance waiting for its viewer's first chat. */
+export const UnclaimedRow = z.object({
+  platform: PlatformId,
+  login: z.string(),
+  displayName: z.string().nullable(),
+  amount: Amount,
+  since: time(),
+});
+export type UnclaimedRow = z.output<typeof UnclaimedRow>;

@@ -36,6 +36,7 @@ const SAMPLES: Readonly<Record<string, string | number>> = {
   balance: 480,
   viewer: 'Kim',
   word: 'abc',
+  max: MAX_AMOUNT,
 };
 
 const text = (label: string, template: string, values: string[]) => ({
@@ -82,7 +83,6 @@ export const POINTS_INFO: CommandInfo = {
         unknown: failure('Unknown name', "I don't know a viewer or currency called {word}.", [
           'word',
         ]),
-        archived: failure('Archived', '{currency} is archived.', ['currency']),
       },
     },
     {
@@ -124,6 +124,7 @@ export const POINTS_INFO: CommandInfo = {
           'viewer',
           'balance',
         ]),
+        nothing: failure('Nothing to take', '{viewer} has no {unit}.', [...BASE_VALUES, 'viewer']),
         notAllowed,
       },
     },
@@ -213,9 +214,9 @@ export const GIVE_INFO: CommandInfo = {
 /** Every reply each entry's `run` may name (checked against the infos by a test). */
 export const REPLIES_USED: Record<string, Record<string, string[]>> = {
   'currency:points': {
-    '': ['own', 'other', 'unknown', 'archived'],
+    '': ['own', 'other', 'unknown'],
     add: ['added', 'notAllowed', 'tooLarge'],
-    remove: ['removed', 'notAllowed'],
+    remove: ['removed', 'nothing', 'notAllowed'],
     set: ['set', 'notAllowed'],
   },
   'currency:top': { '': ['list', 'place', 'empty'] },
@@ -227,7 +228,7 @@ export const CURRENCY_TYPE: TypeInfo = {
   placeholder: '<currency>',
   valueType: { kind: 'text' },
   problems: {
-    unknown: text('Unknown', "There's no currency {word}.", ['word']),
+    unknown: text('Not found', 'There\'s no currency "{word}".', ['word']),
     archived: text('Archived', '{currency} is archived.', ['word', 'currency']),
   },
 };
@@ -237,8 +238,8 @@ export const AMOUNT_TYPE: TypeInfo = {
   placeholder: '<amount>',
   valueType: { kind: 'number', integer: true },
   problems: {
-    notAnAmount: text('Not an amount', "{word} isn't an amount.", ['word']),
-    tooLarge: text('Too much', '{word} is too much.', ['word']),
+    notAnAmount: text('Not an amount', '"{word}" isn\'t an amount.', ['word']),
+    tooLarge: text('Too large', '"{word}" is more than {max}.', ['word', 'max']),
   },
 };
 
@@ -321,7 +322,12 @@ export function createChatCommands(deps: ChatDeps): {
       const named =
         first === undefined || first.startsWith('@') ? undefined : matchCurrency(db, first);
       if (named?.kind === 'archived') {
-        return { outcome: 'refused', reply: 'archived', values: { currency: named.currency.name } };
+        // The Currency type's text: one "{currency} is archived." to edit.
+        return {
+          outcome: 'refused',
+          problem: { type: 'currency:currency', key: 'archived' },
+          values: { word: first, currency: named.currency.name },
+        };
       }
       if (target !== undefined) {
         // Two words: the currency, then the viewer.
@@ -368,6 +374,13 @@ export function createChatCommands(deps: ChatDeps): {
         return done('added', Number(args.amount), added.balance);
       }
       case 'remove': {
+        if (balance(currency, target) === 0) {
+          return {
+            outcome: 'refused',
+            reply: 'nothing',
+            values: { ...labels(currency, 0), viewer: target.displayName },
+          };
+        }
         const typed = amountArg(args.amount);
         const removed = remove(db, { ...op, amount: typed === 'all' ? MAX_AMOUNT : typed }, now);
         deps.announce(removed.changes);
@@ -490,7 +503,7 @@ export function createChatCommands(deps: ChatDeps): {
           if (!/^[1-9]\d*$/.test(typed)) return { ok: false, problem: 'notAnAmount' };
           const amount = Number(typed);
           return amount > MAX_AMOUNT
-            ? { ok: false, problem: 'tooLarge' }
+            ? { ok: false, problem: 'tooLarge', values: { max: MAX_AMOUNT } }
             : { ok: true, value: amount };
         },
       },

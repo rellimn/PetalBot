@@ -125,6 +125,7 @@ describe('argument types', () => {
     await expect(parse(harness, 'currency:amount', '99999999999999999')).resolves.toEqual({
       ok: false,
       problem: 'tooLarge',
+      values: { max: Number.MAX_SAFE_INTEGER },
     });
     await harness.stop();
   });
@@ -444,6 +445,52 @@ describe('registration', () => {
           expect(entry?.replies, `${key} ${sub} ${reply}`).toHaveProperty(reply);
       }
     }
+    await harness.stop();
+  });
+});
+
+describe('deferred fixes', () => {
+  it('removing from nothing says so', async () => {
+    const harness = await begin();
+    await createCurrency(harness, 'Petals', PETALS);
+    await expect(
+      run(harness, 'currency:points', 'remove', { user: kim, amount: 5 }, robin, 'broadcaster'),
+    ).resolves.toEqual({
+      outcome: 'refused',
+      reply: 'nothing',
+      values: { currency: 'Petals', unit: 'petals', viewer: 'Kim' },
+    });
+    await harness.stop();
+  });
+
+  it('an archived currency answers with the Currency problem text', async () => {
+    const harness = await begin();
+    await createCurrency(harness, 'Main');
+    const seeds = await createCurrency(harness, 'Seeds');
+    await harness.call('currency.archive', { id: seeds });
+    await expect(run(harness, 'currency:points', null, { currency: 'seeds' })).resolves.toEqual({
+      outcome: 'refused',
+      problem: { type: 'currency:currency', key: 'archived' },
+      values: { word: 'seeds', currency: 'Seeds' },
+    });
+    await harness.stop();
+  });
+
+  it('amount and currency problems read like the built-ins', async () => {
+    const harness = await begin();
+    const info = (key: string) => harness.provider('commands.argumentType', key)?.info;
+    expect(info('currency:amount')?.problems).toMatchObject({
+      notAnAmount: { label: 'Not an amount', template: '"{word}" isn\'t an amount.' },
+      tooLarge: { label: 'Too large', template: '"{word}" is more than {max}.' },
+    });
+    expect(info('currency:currency')?.problems).toMatchObject({
+      unknown: { label: 'Not found', template: 'There\'s no currency "{word}".' },
+    });
+    await expect(parse(harness, 'currency:amount', '99999999999999999999')).resolves.toMatchObject({
+      ok: false,
+      problem: 'tooLarge',
+      values: { max: Number.MAX_SAFE_INTEGER },
+    });
     await harness.stop();
   });
 });

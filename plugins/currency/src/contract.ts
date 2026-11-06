@@ -19,6 +19,7 @@ import {
 } from '@petalbot/sdk';
 import {
   Amount,
+  BalanceRow,
   Currency,
   CurrencyInput,
   CurrencySettings,
@@ -26,6 +27,7 @@ import {
   HistoryKind,
   MAX_AMOUNT,
   TopEntry,
+  UnclaimedRow,
 } from './model.ts';
 
 export const currencyNotFound = defineFailure({
@@ -68,6 +70,17 @@ export const sameViewer = defineFailure({
   code: 'same-viewer',
   reason: 'custom',
   details: z.object({}),
+});
+
+export const defaultRequired = defineFailure({
+  code: 'default-required',
+  reason: 'custom',
+  details: z.object({}),
+});
+export const unclaimedNotFound = defineFailure({
+  code: 'unclaimed-not-found',
+  reason: 'not-found',
+  details: z.object({ platform: z.string(), login: z.string() }),
 });
 
 const Id = z.object({ id: z.string() });
@@ -259,9 +272,78 @@ export const currencyContract = defineContract({
       expose: { panel: 'mod' },
     },
 
+    /** The Balances page: ranks in the whole currency, also while filtered. */
+    balances: {
+      kind: 'query',
+      input: z.object({
+        currency: z.string(),
+        search: z.string().trim().max(60).optional(),
+        limit: z.number().int().min(1).max(500).default(50),
+      }),
+      output: Result(
+        z.object({
+          entries: z.array(BalanceRow),
+          holders: z.number().int(),
+          total: z.number(),
+          more: z.boolean(),
+        }),
+        [currencyNotFound],
+      ),
+      expose: { panel: 'mod' },
+    },
+    /** The other currencies a viewer holds (not archived, above 0), by name. */
+    viewerCurrencies: {
+      kind: 'query',
+      input: z.object({ viewer: z.object({ platform: PlatformId, id: z.string() }) }),
+      output: z.array(z.object({ currency: z.string(), name: z.string(), amount: Amount })),
+      expose: { panel: 'mod' },
+    },
+    /** Imported balances waiting for their viewer; `count` is the whole currency's. */
+    unclaimed: {
+      kind: 'query',
+      input: z.object({
+        currency: z.string(),
+        search: z.string().trim().max(60).optional(),
+        limit: z.number().int().min(1).max(500).default(50),
+      }),
+      output: Result(
+        z.object({ entries: z.array(UnclaimedRow), count: z.number().int(), more: z.boolean() }),
+        [currencyNotFound],
+      ),
+      expose: { panel: 'mod' },
+    },
+    /** Gives an unclaimed balance to a viewer (needs adjust rights). */
+    assignUnclaimed: {
+      input: z.object({
+        currency: z.string(),
+        platform: PlatformId,
+        login: z.string(),
+        viewer: Viewer,
+      }),
+      output: Result(z.object({ balance: Amount }), [
+        currencyNotFound,
+        currencyArchived,
+        unclaimedNotFound,
+        tooLarge,
+        notAllowed,
+      ]),
+      expose: { panel: 'mod' },
+    },
+    /** Deletes an unclaimed balance (needs adjust rights). */
+    removeUnclaimed: {
+      input: z.object({ currency: z.string(), platform: PlatformId, login: z.string() }),
+      output: Result(z.object({}), [currencyNotFound, unclaimedNotFound, notAllowed]),
+      expose: { panel: 'mod' },
+    },
+
     updateSettings: {
       input: CurrencySettings.partial(),
-      output: Result(z.object({}), [currencyNotFound, currencyArchived, notAllowed]),
+      output: Result(z.object({}), [
+        currencyNotFound,
+        currencyArchived,
+        defaultRequired,
+        notAllowed,
+      ]),
       expose: { panel: 'mod', permission: 'editCurrencies' },
     },
   },

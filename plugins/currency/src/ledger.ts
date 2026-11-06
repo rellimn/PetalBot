@@ -3,11 +3,17 @@
  * transaction with nothing running in between (two spends can't both pass the check). Each
  * operation answers the changes to announce; the server emits them after it returns.
  */
-import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 import { Actor, type Viewer } from '@petalbot/sdk';
 import type { CurrencyDb } from './currencies.ts';
-import { balances, history } from './db/schema.ts';
-import { MAX_AMOUNT, type HistoryEntry, type HistoryKind, type TopEntry } from './model.ts';
+import { balances, currencies, history } from './db/schema.ts';
+import {
+  MAX_AMOUNT,
+  type BalanceRow,
+  type HistoryEntry,
+  type HistoryKind,
+  type TopEntry,
+} from './model.ts';
 
 /** One balance that changed, as `currency.balanceChanged` announces it. */
 export interface Change {
@@ -249,6 +255,13 @@ export function payWatching(
   return db.transaction(() => {
     const changes: Change[] = [];
     const skipped: Viewer[] = [];
+    // Archived or deleted while the tick waited for the viewer list: pay nothing.
+    const target = db
+      .select({ archivedAt: currencies.archivedAt })
+      .from(currencies)
+      .where(eq(currencies.id, input.currency))
+      .get();
+    if (target?.archivedAt !== null) return { changes, skipped };
     for (const { viewer, amount } of input.payments) {
       const before = balanceOf(db, input.currency, viewer.platform, viewer.id);
       if (before + amount > MAX_AMOUNT) {
@@ -300,9 +313,9 @@ export function payWatching(
   });
 }
 
-type BalanceRow = typeof balances.$inferSelect;
+type StoredBalance = typeof balances.$inferSelect;
 
-const viewerOf = (row: BalanceRow): Viewer => ({
+const viewerOf = (row: StoredBalance): Viewer => ({
   id: row.userId,
   login: row.login,
   displayName: row.displayName,
@@ -379,4 +392,84 @@ export function touchViewer(db: CurrencyDb, viewer: Viewer): void {
       ),
     )
     .run();
+}
+
+/** `%text%` for LIKE, with LIKE's wildcards in `text` taken literally (escape `\\`). */
+export const likeText = (text: string): string =>
+  `%${text.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+
+/**
+ * The Balances page: balances above 0, highest first (ties: who got there first), each with its
+ * rank in the whole currency, also while `search` filters by login or display name. `holders`
+ * and `total` count the whole currency.
+ */
+export function balancesOf(
+  db: CurrencyDb,
+  currency: string,
+  search: string | undefined,
+  limit: number,
+): { entries: BalanceRow[]; holders: number; total: number; more: boolean } {
+  const ranked = sql`(SELECT *, ROW_NUMBER() OVER (ORDER BY ${balances.amount} DESC, ${balances.updatedAt} ASC) AS rank
+    FROM ${balances} WHERE ${balances.currencyId} = ${currency} AND ${balances.amount} > 0)`;
+  const filter =
+    search === undefined || search.trim() === ''
+      ? sql``
+      : sql` WHERE lower(login) LIKE ${likeText(search.trim())} ESCAPE '\\' OR lower(display_name) LIKE ${likeText(search.trim())} ESCAPE '\\'`;
+  const rows = db.all<{
+    user_id: string;
+    platform: string;
+    login: string;
+    display_name: string;
+    connection: string;
+    amount: number;
+    updated_at: number;
+    rank: number;
+  }>(sql`SELECT * FROM ${ranked}${filter} ORDER BY rank LIMIT ${limit + 1}`);
+  const totals = db
+    .select({
+      holders: sql<number>`count(*)`,
+      total: sql<number>`coalesce(sum(${balances.amount}), 0)`,
+    })
+    .from(balances)
+    .where(and(eq(balances.currencyId, currency), gt(balances.amount, 0)))
+    .get();
+  return {
+    entries: rows.slice(0, limit).map((row) => ({
+      rank: row.rank,
+      user: {
+        id: row.user_id,
+        login: row.login,
+        displayName: row.display_name,
+        platform: row.platform,
+        connection: row.connection,
+      },
+      amount: row.amount,
+      updatedAt: row.updated_at,
+    })),
+    holders: totals?.holders ?? 0,
+    total: totals?.total ?? 0,
+    more: rows.length > limit,
+  };
+}
+
+/** The non-archived currencies a viewer holds more than 0 of, by name. */
+export function viewerCurrencies(
+  db: CurrencyDb,
+  platform: string,
+  userId: string,
+): { currency: string; name: string; amount: number }[] {
+  return db
+    .select({ currency: currencies.id, name: currencies.name, amount: balances.amount })
+    .from(balances)
+    .innerJoin(currencies, eq(currencies.id, balances.currencyId))
+    .where(
+      and(
+        eq(balances.platform, platform),
+        eq(balances.userId, userId),
+        gt(balances.amount, 0),
+        isNull(currencies.archivedAt),
+      ),
+    )
+    .all()
+    .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
 }

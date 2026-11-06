@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Actor, Viewer } from '@petalbot/sdk';
-import { createCurrency } from '../src/currencies.ts';
+import { createCurrency, setArchived } from '../src/currencies.ts';
 import { history } from '../src/db/schema.ts';
 import {
   add,
   balanceOf,
+  balancesOf,
   historyOf,
   payWatching,
   prune,
@@ -14,6 +15,7 @@ import {
   topOf,
   touchViewer,
   transfer,
+  viewerCurrencies,
 } from '../src/ledger.ts';
 import { CurrencyInput, MAX_AMOUNT } from '../src/model.ts';
 import { openDb } from './db.ts';
@@ -254,5 +256,82 @@ describe('ledger', () => {
     expect(paid.skipped).toEqual([robin]);
     expect(paid.changes.map((c) => c.user.id)).toEqual(['2']);
     expect(balanceOf(db, id, 'twitch', '1')).toBe(MAX_AMOUNT);
+  });
+});
+
+describe('pages', () => {
+  const five = () => {
+    const { db, id, op } = setup();
+    const people = [
+      viewer('1', 'robin'),
+      viewer('2', 'otto'),
+      viewer('3', 'kim'),
+      viewer('4', 'lotte'),
+      viewer('5', 'sam'),
+    ];
+    people.forEach((person, index) => {
+      add(db, { ...op, viewer: person, amount: 50 - index * 10 }, index);
+    });
+    return { db, id, op };
+  };
+
+  it('ranks the whole currency while filtered', () => {
+    const { db, id } = five();
+    const page = balancesOf(db, id, 'ot', 50);
+    expect(page.entries.map((row) => [row.rank, row.user.login])).toEqual([
+      [2, 'otto'],
+      [4, 'lotte'],
+    ]);
+  });
+
+  it('hides zero balances', () => {
+    const { db, id, op } = five();
+    setBalance(db, { ...op, viewer: viewer('5', 'sam'), amount: 0 }, 9);
+    expect(balancesOf(db, id, undefined, 50).entries.map((row) => row.user.login)).not.toContain(
+      'sam',
+    );
+  });
+
+  it('counts holders and the total of the whole currency', () => {
+    const { db, id } = five();
+    expect(balancesOf(db, id, 'kim', 1)).toMatchObject({ holders: 5, total: 150, more: false });
+    expect(balancesOf(db, id, undefined, 2)).toMatchObject({ more: true });
+  });
+
+  it('lists other currencies without archived and zero ones', () => {
+    const { db, id, op } = setup();
+    const make = (name: string) => {
+      const made = createCurrency(
+        db,
+        CurrencyInput.parse({ name, singular: name, plural: name }),
+        0,
+      );
+      if (!made.ok) throw new Error('taken');
+      return made.id;
+    };
+    const seeds = make('Seeds');
+    const old = make('Old');
+    const empty = make('Empty');
+    add(db, { ...op, viewer: robin, amount: 3 }, 1);
+    add(db, { ...op, currency: seeds, viewer: robin, amount: 4 }, 1);
+    add(db, { ...op, currency: old, viewer: robin, amount: 5 }, 1);
+    setBalance(db, { ...op, currency: empty, viewer: robin, amount: 0 }, 1);
+    setArchived(db, old, true, 2);
+    expect(viewerCurrencies(db, 'twitch', robin.id)).toEqual([
+      { currency: id, name: 'Petals', amount: 3 },
+      { currency: seeds, name: 'Seeds', amount: 4 },
+    ]);
+  });
+
+  it('pays nothing into an archived currency', () => {
+    const { db, id } = setup();
+    setArchived(db, id, true, 1);
+    const paid = payWatching(
+      db,
+      { currency: id, showId: 's1', actor, payments: [{ viewer: robin, amount: 5 }] },
+      2,
+    );
+    expect(paid.changes).toEqual([]);
+    expect(balanceOf(db, id, 'twitch', robin.id)).toBe(0);
   });
 });

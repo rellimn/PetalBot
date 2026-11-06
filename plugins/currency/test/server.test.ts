@@ -136,3 +136,34 @@ describe('currencies', () => {
     await harness.stop();
   });
 });
+
+describe('page rules', () => {
+  it("the default can't be cleared while currencies exist", async () => {
+    const harness = await start();
+    await createCurrency(harness, 'Petals');
+    await expect(
+      panel(harness, 'currency.updateSettings', { defaultCurrency: null }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'default-required' } });
+    await harness.stop();
+  });
+
+  it('unclaimed changes need adjust rights', async () => {
+    const harness = await start();
+    const petals = await createCurrency(harness, 'Petals', { modsAdjust: false });
+    const row = { currency: petals, platform: 'twitch', login: 'kim' };
+    await expect(panel(harness, 'currency.removeUnclaimed', row, mod)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'not-allowed' },
+    });
+    await panel(harness, 'currency.update', {
+      ...currencyInput('Petals'),
+      id: petals,
+      modsAdjust: true,
+    });
+    await expect(panel(harness, 'currency.removeUnclaimed', row, mod)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'unclaimed-not-found' },
+    });
+    await harness.stop();
+  });
+});

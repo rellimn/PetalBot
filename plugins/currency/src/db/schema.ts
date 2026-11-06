@@ -78,3 +78,21 @@ export const history = sqliteTable(
       .where(sql`${table.kind} = 'watching'`),
   ],
 );
+
+/** Imported balances whose viewer wasn't found: claimed when that login first chats. */
+export const unclaimed = sqliteTable(
+  'currency_unclaimed',
+  {
+    currencyId: text('currency_id').notNull(),
+    platform: text('platform').notNull(),
+    /** Lowercased. */
+    login: text('login').notNull(),
+    displayName: text('display_name'),
+    amount: integer('amount').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.currencyId, table.platform, table.login] }),
+    index('currency_unclaimed_login').on(table.platform, table.login),
+  ],
+);

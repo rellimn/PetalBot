@@ -25,6 +25,13 @@ History entries are kept for the retention period (default 1 year, Currency sett
 people made (panel adjustments, `!points add/remove/set`) and imports are kept as long as the
 currency exists.
 
+### Unclaimed balances
+
+An imported balance whose viewer can't be found by name is kept as an unclaimed balance (per
+currency, platform and login). When a viewer with that login first chats, it moves to their
+balance (history kind `claim`); a currency that is archived keeps it until it is restored. Mods
+with adjust rights can assign one to a viewer or delete it on the Balances page.
+
 ## Flows and other plugins
 
 | Member                                                | What it does                                                                                                                                                                                                                                  |
@@ -65,6 +72,8 @@ currencies at all, the commands don't answer.
 | `!points add/remove/set <viewer> <amount> [currency]` | Mods     | Needs adjust rights; `remove ... all` empties the balance.                                                            |
 | `!top [currency]`                                     | Everyone | The top five in one line (each place uses the "One place" text).                                                      |
 | `!give <viewer> <amount> [currency]`                  | Everyone | Gives from your balance; `all` gives everything. Not to yourself or the bot, and only when the currency allows gifts. |
+
+Currency names with spaces need quotes in chat: `!give @kim 5 "Spring Petals"`.
 
 Argument types other commands can use: **Currency** (`currency:currency`: a name, singular or
 plural, ignoring case) and **Amount** (`currency:amount`: a whole number or `all`; flows always

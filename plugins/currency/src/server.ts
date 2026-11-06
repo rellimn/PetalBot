@@ -16,9 +16,11 @@ import {
   currencyNameTaken,
   currencyNotArchived,
   currencyNotFound,
+  defaultRequired,
   notEnough,
   sameViewer,
   tooLarge,
+  unclaimedNotFound,
 } from './contract.ts';
 import {
   createCurrency,
@@ -30,10 +32,11 @@ import {
   updateCurrency,
   type StoredCurrency,
 } from './currencies.ts';
-import { balances, currencies, history } from './db/schema.ts';
+import { balances, currencies, history, unclaimed } from './db/schema.ts';
 import {
   add,
   balanceOf,
+  balancesOf,
   historyOf,
   payWatching,
   prune,
@@ -43,8 +46,10 @@ import {
   topOf,
   touchViewer,
   transfer,
+  viewerCurrencies,
   type Change,
 } from './ledger.ts';
+import { assignUnclaimed, claimFor, listUnclaimed, removeUnclaimed } from './unclaimed.ts';
 import { createChatCommands } from './chat-commands.ts';
 import { Chatters, Earner } from './earning.ts';
 import { CurrencySettings, DEFAULT_SETTINGS, MAX_AMOUNT } from './model.ts';
@@ -54,7 +59,7 @@ const DAY_MS = 86_400_000;
 export default definePlugin(currencyContract, {
   dependencies: [chatContract, streamContract, commandsContract, coreContract],
   kv: { settings: CurrencySettings.partial() },
-  db: { schema: { currencies, balances, history } },
+  db: { schema: { currencies, balances, history, unclaimed } },
 
   async setup(ctx) {
     const changed = () => {
@@ -142,9 +147,25 @@ export default definePlugin(currencyContract, {
       platform: message.source.platform,
       connection: message.source.connection,
     });
+    /** `<currency> <platform>:<login>` already warned about as full. */
+    const fullClaims = new Set<string>();
+    const claims = { kind: 'plugin', pluginId: ctx.pluginId } as const;
     ctx.on('chat.message', ({ payload }) => {
       chatters.seen(payload, Date.now());
-      if (!payload.fromBot) touchViewer(ctx.db, viewerOf(payload));
+      if (payload.fromBot) return;
+      const viewer = viewerOf(payload);
+      touchViewer(ctx.db, viewer);
+      const claimed = claimFor(ctx.db, viewer, claims, Date.now());
+      announce(claimed.changes);
+      for (const currency of claimed.full) {
+        const key = `${currency} ${viewer.platform}:${viewer.login}`;
+        if (fullClaims.has(key)) continue;
+        fullClaims.add(key);
+        ctx.log.warn('A balance is full; an unclaimed amount stays unclaimed', {
+          currency,
+          viewer: viewer.login,
+        });
+      }
     });
 
     /** Per connection, its bot account's user id. */
@@ -375,8 +396,62 @@ export default definePlugin(currencyContract, {
         history: ({ currency, viewer, before, limit }) =>
           historyOf(ctx.db, currency, viewer.platform, viewer.id, before, limit),
 
+        balances: ({ currency, search, limit }) => {
+          if (findCurrency(ctx.db, currency) === undefined) return notFound(currency);
+          return ok(balancesOf(ctx.db, currency, search, limit));
+        },
+
+        viewerCurrencies: ({ viewer }) => viewerCurrencies(ctx.db, viewer.platform, viewer.id),
+
+        unclaimed: ({ currency, search, limit }) => {
+          if (findCurrency(ctx.db, currency) === undefined) return notFound(currency);
+          return ok(listUnclaimed(ctx.db, currency, search, limit));
+        },
+
+        assignUnclaimed: ({ currency, platform, login, viewer }, meta) => {
+          const found = usable(currency);
+          if ('failure' in found) return found.failure;
+          if (meta.caller === 'client' && !mayAdjust(roleOf(meta), found.currency)) {
+            return fail(notAllowed, {}, `Mods can't adjust ${found.currency.name} balances`);
+          }
+          const done = assignUnclaimed(
+            ctx.db,
+            { currency, platform, login, viewer, actor: meta.actor },
+            Date.now(),
+          );
+          if (!done.ok) {
+            return done.error === 'not-found'
+              ? fail(unclaimedNotFound, { platform, login }, `Nothing waits for ${login}`)
+              : tooBig();
+          }
+          announce(done.changes);
+          changed();
+          return ok({ balance: done.balance });
+        },
+
+        removeUnclaimed: ({ currency, platform, login }, meta) => {
+          const found = findCurrency(ctx.db, currency);
+          if (found === undefined) return notFound(currency);
+          if (meta.caller === 'client' && !mayAdjust(roleOf(meta), found)) {
+            return fail(notAllowed, {}, `Mods can't adjust ${found.name} balances`);
+          }
+          if (!removeUnclaimed(ctx.db, currency, platform, login)) {
+            return fail(unclaimedNotFound, { platform, login }, `Nothing waits for ${login}`);
+          }
+          changed();
+          return ok({});
+        },
+
         updateSettings: async (patch, meta) => {
           if (!mayDo(meta, 'editCurrencies')) return refused();
+          const usableNow = storedCurrencies(ctx.db).some((currency) => !currency.archived);
+          if (patch.defaultCurrency === null && usableNow) {
+            return fail(
+              defaultRequired,
+              {},
+              'Choose a default currency; chat commands without one use it',
+            );
+          }
           const chosen = patch.defaultCurrency;
           if (chosen !== undefined && chosen !== null) {
             const currency = findCurrency(ctx.db, chosen);
@@ -389,7 +464,13 @@ export default definePlugin(currencyContract, {
               );
             }
           }
-          await ctx.kv.update('settings', (stored) => ({ ...stored, ...patch }));
+          // A default repaired on read (none stored, or archived) is stored with the change.
+          const repaired = (await currentSettings()).defaultCurrency;
+          await ctx.kv.update('settings', (stored) => ({
+            ...stored,
+            defaultCurrency: repaired,
+            ...patch,
+          }));
           changed();
           return ok({});
         },

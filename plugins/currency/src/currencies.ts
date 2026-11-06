@@ -5,13 +5,14 @@
 import { randomUUID } from 'node:crypto';
 import { eq, gt, sql } from 'drizzle-orm';
 import type { PluginDb } from '@petalbot/sdk';
-import { balances, currencies, history } from './db/schema.ts';
+import { balances, currencies, history, unclaimed } from './db/schema.ts';
 import { Earning, type Currency, type CurrencyInput } from './model.ts';
 
 export type CurrencyDb = PluginDb<{
   currencies: typeof currencies;
   balances: typeof balances;
   history: typeof history;
+  unclaimed: typeof unclaimed;
 }>;
 
 /** A currency as stored, without what lists add (default, holders). */
@@ -131,6 +132,7 @@ export function deleteCurrency(db: CurrencyDb, id: string): boolean {
     if (removed.changes === 0) return false;
     db.delete(balances).where(eq(balances.currencyId, id)).run();
     db.delete(history).where(eq(history.currencyId, id)).run();
+    db.delete(unclaimed).where(eq(unclaimed.currencyId, id)).run();
     return true;
   });
 }
