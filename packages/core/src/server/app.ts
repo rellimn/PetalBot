@@ -1,5 +1,6 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { bodyLimit } from 'hono/body-limit';
+import type { MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { ValidationError } from '@petalbot/sdk';
 import { errorMessage } from '../names.ts';
@@ -46,13 +47,19 @@ export function createApp(deps: AppDeps): OpenAPIHono<AppEnv> {
     name: SESSION_COOKIE,
     description: 'Session cookie set by /auth/callback (or /auth/login under dev auth).',
   });
-  app.use(
-    '*',
-    bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: (c) => c.json(errorBody('too_large', 'The request body exceeds 1 MiB'), 413),
-    }),
-  );
+  const coreLimit: MiddlewareHandler<AppEnv> = bodyLimit({
+    maxSize: MAX_BODY_BYTES,
+    onError: (c) => c.json(errorBody('too_large', 'The request body exceeds 1 MiB'), 413),
+  });
+  // Plugin routes apply their own limit (`maxBodyBytes`).
+  const limit: MiddlewareHandler<AppEnv> = async (c, next) => {
+    if (c.req.path.startsWith('/api/p/')) {
+      await next();
+      return;
+    }
+    return await coreLimit(c, next);
+  };
+  app.use('*', limit);
   app.use('*', originCheck(deps.config.publicOrigin));
   app.use('*', sessionMiddleware(deps.sessions));
 

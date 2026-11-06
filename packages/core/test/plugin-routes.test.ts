@@ -27,6 +27,52 @@ const request = (path: string, init?: RequestInit) =>
   new Request(`http://bot.test/api/p/quotes${path}`, init);
 
 describe('PluginRouteTable', () => {
+  const MiB = 1024 * 1024;
+  const post = (size: number) => request('/upload', { method: 'POST', body: 'x'.repeat(size) });
+  const echo = async (req: Request) => Response.json({ bytes: (await req.text()).length });
+
+  it("takes bodies up to a route's own limit", async () => {
+    const { table } = setup();
+    table.register('quotes', 'POST', '/upload', echo, { maxBodyBytes: 2 * MiB });
+    const response = await table.dispatch('quotes', post(1.5 * MiB), asOwner);
+    expect(response.status).toBe(200);
+  });
+
+  it("refuses bodies past a route's limit", async () => {
+    const { table } = setup();
+    let called = false;
+    table.register(
+      'quotes',
+      'POST',
+      '/upload',
+      () => {
+        called = true;
+        return ok();
+      },
+      { maxBodyBytes: 2 * MiB },
+    );
+    const response = await table.dispatch('quotes', post(2.5 * MiB), asOwner);
+    expect(response.status).toBe(413);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'too_large' } });
+    expect(called).toBe(false);
+  });
+
+  it('keeps 1 MiB for routes without a limit', async () => {
+    const { table } = setup();
+    table.register('quotes', 'POST', '/upload', echo);
+    expect((await table.dispatch('quotes', post(1.5 * MiB), asOwner)).status).toBe(413);
+  });
+
+  it('refuses invalid limits at registration', () => {
+    const { table } = setup();
+    expect(() => table.register('quotes', 'POST', '/a', ok, { maxBodyBytes: 0 })).toThrow(
+      AccessError,
+    );
+    expect(() => table.register('quotes', 'POST', '/b', ok, { maxBodyBytes: 17 * MiB })).toThrow(
+      AccessError,
+    );
+  });
+
   it('routes requests with path params and the user', async () => {
     const { table } = setup();
     table.register('quotes', 'GET', '/items/:id', (req, info) =>

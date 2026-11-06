@@ -21,7 +21,14 @@ export interface HttpRouteOptions {
   readonly role?: Role;
   /** Own permission (its key) a mod needs; owners always pass. Non-public routes only. */
   readonly permission?: string;
+  /** Largest request body this route accepts. Default 1 MiB, at most `MAX_ROUTE_BODY_BYTES`. */
+  readonly maxBodyBytes?: number;
 }
+
+/** The request body limit of a route without `maxBodyBytes`. */
+export const DEFAULT_ROUTE_BODY_BYTES = 1024 * 1024;
+/** The largest `maxBodyBytes` a route may ask for (16 MiB). */
+export const MAX_ROUTE_BODY_BYTES = 16 * 1024 * 1024;
 
 export interface HttpApi {
   /**

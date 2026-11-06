@@ -87,6 +87,12 @@ export function alertsPlugin(options: AlertsOptions = {}) {
       );
       ctx.http.route('GET', '/secret', () => new Response('owner only'), { role: 'owner' });
       ctx.http.route('POST', '/save', () => new Response('saved'));
+      ctx.http.route(
+        'POST',
+        '/upload',
+        async (request) => Response.json({ bytes: (await request.text()).length }),
+        { maxBodyBytes: 2 * 1024 * 1024 },
+      );
       options.onSetup?.({
         shown: (text) => {
           ctx.emit('alerts.shown', { text });

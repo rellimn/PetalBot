@@ -1,6 +1,9 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import {
   AccessError,
+  DEFAULT_ROUTE_BODY_BYTES,
+  MAX_ROUTE_BODY_BYTES,
   type HttpHandler,
   type HttpMethod,
   type HttpRouteOptions,
@@ -77,6 +80,15 @@ export class PluginRouteTable {
     if (!isRoutePath(path)) {
       throw new AccessError(`Invalid route path "${path}" (must start with "/")`);
     }
+    const limit = options.maxBodyBytes;
+    if (
+      limit !== undefined &&
+      (!Number.isInteger(limit) || limit < 1 || limit > MAX_ROUTE_BODY_BYTES)
+    ) {
+      throw new AccessError(
+        `Route ${method} ${path}: maxBodyBytes must be 1..${String(MAX_ROUTE_BODY_BYTES)}`,
+      );
+    }
     if (options.permission !== undefined) {
       if (options.public === true) throw new AccessError('public routes take no permission');
       if (this.#permissions.def(`${pluginId}.${options.permission}`) === undefined) {
@@ -119,8 +131,20 @@ export class PluginRouteTable {
     }
     const app: RouteApp = new Hono<{ Bindings: RouteRequestAuth }>().basePath(`/api/p/${pluginId}`);
     for (const entry of routes) {
-      app.on(entry.method, entry.path, (c) =>
-        this.#run(pluginId, entry, c.req.raw, c.env, c.req.param()),
+      const maxSize = entry.options.maxBodyBytes ?? DEFAULT_ROUTE_BODY_BYTES;
+      app.on(
+        entry.method,
+        entry.path,
+        bodyLimit({
+          maxSize,
+          onError: () =>
+            errorResponse(
+              413,
+              'too_large',
+              `The request body exceeds ${String(Math.round((maxSize / 1024 / 1024) * 10) / 10)} MiB`,
+            ),
+        }),
+        (c) => this.#run(pluginId, entry, c.req.raw, c.env, c.req.param()),
       );
     }
     app.notFound(() => errorResponse(404, 'not_found', 'No such route'));

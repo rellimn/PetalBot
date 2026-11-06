@@ -308,6 +308,24 @@ describe('event log API', () => {
 });
 
 describe('plugin routes', () => {
+  it('leaves plugin routes to their own body limit', async () => {
+    const { server } = await setup();
+    await server.request('/api/plugins/alerts/enable', { method: 'POST' });
+    const big = 'x'.repeat(1.5 * 1024 * 1024);
+    const upload = await server.request('/api/p/alerts/upload', { method: 'POST', rawBody: big });
+    expect(upload.status).toBe(200);
+    expect(await body(upload)).toEqual({ bytes: big.length });
+    const save = await server.request('/api/p/alerts/save', { method: 'POST', rawBody: big });
+    expect(save.status).toBe(413);
+    const core = await server.request('/api/plugins/alerts/enable', {
+      method: 'POST',
+      rawBody: big,
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(core.status).toBe(413);
+    await server.close();
+  });
+
   it('forwards to ctx.http routes with their own auth rules', async () => {
     const { server } = await setup();
     const stopped = await server.request('/api/p/alerts/webhook', { method: 'POST' });
