@@ -186,13 +186,17 @@ describe('ValuePicker input step', () => {
     const { onPick, picker, socket } = await openWithInputs('user');
     await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
     act(() => {
-      socket.answer('rpc', [{ value: 'c1', label: 'Spring Petals' }]);
+      socket.answer('rpc', [
+        { value: 'c1', label: 'Spring Petals' },
+        { value: 'c9', label: 'Old Petals', hidden: true },
+      ]);
     });
     await userEvent.selectOptions(
       within(picker).getByRole('combobox', { name: 'Viewer' }),
       'raid.from',
     );
     await within(picker).findByRole('option', { name: 'Spring Petals' });
+    expect(within(picker).queryByRole('option', { name: 'Old Petals' })).toBeNull();
     await userEvent.selectOptions(
       within(picker).getByRole('combobox', { name: 'Currency' }),
       'Spring Petals',

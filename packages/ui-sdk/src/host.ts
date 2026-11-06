@@ -10,6 +10,18 @@ import { useDeclaredQueries, useDeclaredQuery } from './client/plugin-client.ts'
 export interface ChoiceOption {
   readonly value: string;
   readonly label: string;
+  /** Not offered in pickers; kept so stored values still show their label. */
+  readonly hidden?: boolean;
+}
+
+/** The options a picker offers: hidden ones only when one is the current value. */
+export function offeredChoices(
+  options: readonly ChoiceOption[],
+  current: string,
+): { value: string; label: string }[] {
+  return options
+    .filter((option) => option.hidden !== true || option.value === current)
+    .map(({ value, label }) => ({ value, label }));
 }
 
 /**

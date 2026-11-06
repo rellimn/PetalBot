@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { useChoiceLists, useChoices } from '../src/host.ts';
+import { offeredChoices, useChoiceLists, useChoices } from '../src/host.ts';
 import { renderWithPetal } from './render.tsx';
 
 function Picker({ rpc }: { readonly rpc: string | undefined }) {
@@ -53,5 +53,21 @@ describe('useChoiceLists', () => {
     });
     expect(await screen.findByText(/a\.options=Ay/)).toBeTruthy();
     expect(screen.getByText(/b\.options=Bee/)).toBeTruthy();
+  });
+});
+
+describe('offeredChoices', () => {
+  const options = [
+    { value: 'a', label: 'Petals' },
+    { value: 'b', label: 'Old', hidden: true },
+  ];
+  it('leaves hidden options out', () => {
+    expect(offeredChoices(options, '')).toEqual([{ value: 'a', label: 'Petals' }]);
+  });
+  it('keeps a hidden option that is the current value', () => {
+    expect(offeredChoices(options, 'b')).toEqual([
+      { value: 'a', label: 'Petals' },
+      { value: 'b', label: 'Old' },
+    ]);
   });
 });

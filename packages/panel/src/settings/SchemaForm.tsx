@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Banner, Checkbox, Field, Input, Select, Textarea } from '@petalbot/ui-sdk';
-import { useChoices } from '@petalbot/ui-sdk/host';
+import { offeredChoices, useChoices } from '@petalbot/ui-sdk/host';
 import { isJson, type FieldSpec, type FormValues } from './schema.ts';
 import styles from './settings.module.css';
 
@@ -234,7 +234,7 @@ function ChoiceControl({
 }) {
   const choices = useChoices(field.rpc);
   const current = typeof value === 'string' ? value : '';
-  const list = choices.data ?? [];
+  const list = offeredChoices(choices.data ?? [], current);
   const known = list.some((choice) => choice.value === current);
   const options = [
     ...(current === '' || !field.required ? [{ value: '', label: '-' }] : []),

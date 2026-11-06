@@ -104,7 +104,7 @@ export function Uses() {
   expectTypeOf(one.data).toEqualTypeOf<CounterRow | null | undefined>();
   // A query without a definition is a plain query.
   expectTypeOf(api.counter.options.useQuery().data).toEqualTypeOf<
-    { value: string; label: string }[] | undefined
+    { value: string; label: string; hidden?: boolean | undefined }[] | undefined
   >();
   expectTypeOf(api.chat.recent.useQuery().data).toEqualTypeOf<string[] | undefined>();
   const increment = api.counter.increment.useMutation({ error: 'Could not count' });

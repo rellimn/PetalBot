@@ -605,7 +605,10 @@ function ChoiceRow({
   readonly onChange: (value: string) => void;
 }) {
   const choices = useChoices(input.type.kind === 'text' ? input.type.choice : undefined);
-  const labels = (choices.data ?? []).map((choice) => choice.label);
+  // Hidden options (an archived currency) are only for showing stored values.
+  const labels = (choices.data ?? [])
+    .filter((choice) => choice.hidden !== true)
+    .map((choice) => choice.label);
   const empty = input.optional ? 'Default' : `Pick a ${input.label.toLowerCase()}`;
   return (
     <label className={styles.inputRow}>

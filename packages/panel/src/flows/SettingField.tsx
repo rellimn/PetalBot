@@ -21,7 +21,7 @@ import {
   type Fits,
   type ValueGroup,
 } from '@petalbot/ui-sdk';
-import { useChoices } from '@petalbot/ui-sdk/host';
+import { offeredChoices, useChoices } from '@petalbot/ui-sdk/host';
 import {
   displayExpr,
   editableTemplate,
@@ -343,7 +343,7 @@ function ChoiceEditor({
 }) {
   const choices = useChoices(rpc);
   const current = typeof value === 'string' ? value : '';
-  const options = choices.data ?? [];
+  const options = offeredChoices(choices.data ?? [], current);
   const known = options.some((option) => option.value === current);
   return (
     <Select

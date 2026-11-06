@@ -308,10 +308,13 @@ export default definePlugin(currencyContract, {
       rpc: {
         currencies: async () => listCurrencies(ctx.db, (await currentSettings()).defaultCurrency),
 
+        // Archived ones are hidden: not offered, but stored flow values keep their label.
         currencyChoices: () =>
-          storedCurrencies(ctx.db)
-            .filter((currency) => !currency.archived)
-            .map((currency) => ({ value: currency.id, label: currency.name })),
+          storedCurrencies(ctx.db).map((currency) => ({
+            value: currency.id,
+            label: currency.name,
+            ...(currency.archived ? { hidden: true } : {}),
+          })),
 
         settings: currentSettings,
 

@@ -12,7 +12,17 @@ declare const choiceRpc: unique symbol;
 export type Choice<Rpc extends string = string> = z.ZodString & { readonly [choiceRpc]: Rpc };
 
 /** Output schema of an RPC named by {@link choice}: `[{ value, label }]`. */
-export const Choices = z.array(z.object({ value: z.string(), label: z.string() }));
+export const Choices = z.array(
+  z.object({
+    value: z.string(),
+    label: z.string(),
+    /**
+     * Kept for values already stored (an archived currency): labels still show, pickers don't
+     * offer it.
+     */
+    hidden: z.boolean().optional(),
+  }),
+);
 export type ChoiceList = z.output<typeof Choices>;
 
 /**

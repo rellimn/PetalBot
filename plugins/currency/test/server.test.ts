@@ -28,7 +28,7 @@ describe('currencies', () => {
     const seeds = await createCurrency(harness, 'Seeds');
     await expect(harness.call('currency.archive', { id: seeds })).resolves.toEqual({ ok: true });
     const choices = await harness.call('currency.currencyChoices');
-    expect(choices.map((c) => c.label)).toEqual(['Petals']);
+    expect(choices.filter((c) => c.hidden !== true).map((c) => c.label)).toEqual(['Petals']);
     await harness.stop();
   });
 
@@ -138,6 +138,18 @@ describe('currencies', () => {
 });
 
 describe('page rules', () => {
+  it('lists archived currencies as hidden choices', async () => {
+    const harness = await start();
+    const petals = await createCurrency(harness, 'Petals');
+    const old = await createCurrency(harness, 'Old');
+    await harness.call('currency.archive', { id: old });
+    expect(await harness.call('currency.currencyChoices')).toEqual([
+      { value: petals, label: 'Petals' },
+      { value: old, label: 'Old', hidden: true },
+    ]);
+    await harness.stop();
+  });
+
   it("the default can't be cleared while currencies exist", async () => {
     const harness = await start();
     await createCurrency(harness, 'Petals');
