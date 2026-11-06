@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { rootsOf, type Block, type Flow, type FlowContext, type FlowField } from '@petalbot/flows';
+import { chatContract } from '../../../plugins/chat/src/contract.ts';
+import { currencyContract } from '../../../plugins/currency/src/contract.ts';
+import { streamContract } from '../../../plugins/stream/src/contract.ts';
+import {
+  buildCatalog,
+  rootsOf,
+  type Block,
+  type Flow,
+  type FlowContext,
+  type FlowField,
+} from '@petalbot/flows';
 import {
   displayExpr,
   editableTemplate,
+  foldsAway,
   isFolded,
   shortcutFor,
   templateParts,
@@ -42,6 +53,59 @@ const inputOf = (call: string, key: string): FlowField => {
   return found;
 };
 
+const withCurrency = buildCatalog([
+  { contract: chatContract, running: true },
+  { contract: streamContract, running: true },
+  { contract: currencyContract, running: true },
+]);
+const currencyContext: FlowContext = { catalog: withCurrency, flows: [], variables: [hugs, raids] };
+const raidTrigger = withCurrency.triggers.find((t) => t.id === 'stream.raid');
+const raidFlow = flow({
+  triggers: [{ type: 'event', event: 'stream.raid', major: raidTrigger?.major ?? 0, filter: {} }],
+});
+const balanceIn = (groups: ValueGroup[]) =>
+  groups.find((g) => g.label === 'Currency')?.nodes.find((n) => n.expr === 'currency.balance');
+
+describe('value inputs', () => {
+  it("lists values whose inputs the flow can't guess", () => {
+    const balance = balanceIn(valueTree(raidFlow, currencyContext, undefined));
+    expect(balance?.inputs).toEqual([
+      expect.objectContaining({ name: 'currency', optional: true }),
+      { name: 'viewer', label: 'Viewer', type: { kind: 'viewer' }, optional: false },
+    ]);
+  });
+
+  it("starts inputs on the flow's defaults", () => {
+    const balance = balanceIn(valueTree(flow(), currencyContext, undefined));
+    expect(balance?.inputs?.find((input) => input.name === 'viewer')?.initial).toBe('user');
+  });
+
+  it('asks per-viewer variables for their viewer', () => {
+    const groups = valueTree(raidFlow, currencyContext, undefined);
+    const hugsNode = groups
+      .find((g) => g.label === 'Variables')
+      ?.nodes.find((n) => n.expr === `vars.#${hugs.id}`);
+    expect(hugsNode?.inputs).toEqual([
+      { name: 'viewer', label: 'Viewer', type: { kind: 'viewer' }, optional: false },
+    ]);
+    expect(hugsNode?.note).toBeUndefined();
+  });
+
+  it('names plugin groups by the plugin', () => {
+    const labels = valueTree(raidFlow, currencyContext, undefined).map((g) => g.label);
+    expect(labels).toContain('Currency');
+    expect(labels).not.toContain('currency');
+  });
+
+  it('never folds a viewer input', () => {
+    const viewer = { type: { kind: 'viewer' }, optional: false, label: 'Viewer' } as const;
+    const greeterBlock = { ...increment };
+    expect(foldsAway(greeterBlock, viewer, value('user'), greeter, context)).toBe(false);
+    const reasonField = { type: { kind: 'text' }, optional: true, label: 'Reason' } as const;
+    expect(foldsAway(greeterBlock, reasonField, undefined, greeter, context)).toBe(true);
+  });
+});
+
 describe('value tree', () => {
   it('groups shortcuts, trigger, steps, plugins, time, variables', () => {
     const groups = valueTree(greeter, context, 'rep1');
@@ -49,7 +113,9 @@ describe('value tree', () => {
       'Shortcuts',
       'Trigger: Chat message',
       'Steps',
-      'stream',
+      'Chat',
+      'Stream',
+      'Counter',
       'Time',
       'Variables',
     ]);
@@ -60,7 +126,10 @@ describe('value tree', () => {
     ]);
     expect(groups[1]?.nodes.map((n) => [n.key, n.typeName])).toEqual([['message', 'Chat message']]);
     expect(find(groups, 'stream.isLive')?.type).toEqual({ kind: 'yesno' });
-    expect(groups[5]?.nodes.map((n) => n.expr)).toEqual([`vars.#${hugs.id}`, `vars.#${raids.id}`]);
+    expect(groups.find((g) => g.label === 'Variables')?.nodes.map((n) => n.expr)).toEqual([
+      `vars.#${hugs.id}`,
+      `vars.#${raids.id}`,
+    ]);
   });
 
   it('shows only earlier steps', () => {
@@ -103,6 +172,13 @@ describe('value tree', () => {
     expect(typeLabel({ kind: 'target' })).toBe('channel');
     expect(typeLabel({ kind: 'yesno' })).toBe('yes/no');
     expect(typeLabel({ kind: 'text' }, true)).toBe('text, optional');
+  });
+
+  it('shows names inside arguments too', () => {
+    const named: Flow = flow({ blocks: [{ ...increment, name: 'Charge redeemer' }, reply] });
+    expect(displayExpr(`vars.#${hugs.id} viewer=steps.#inc1.user`, named, context)).toBe(
+      'vars.hugs viewer=steps.Charge redeemer.user',
+    );
   });
 
   it('shows choice values as their current labels', () => {

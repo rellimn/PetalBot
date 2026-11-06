@@ -74,7 +74,7 @@ describe('Adding and editing blocks', () => {
     await userEvent.click(within(canvas()).getByRole('button', { name: 'Add to the flow' }));
     const menu = await screen.findByRole('dialog', { name: 'Add' });
     expect(within(menu).getByRole('heading', { name: 'Actions' })).toBeTruthy();
-    expect(within(menu).getByRole('heading', { name: 'chat' })).toBeTruthy();
+    expect(within(menu).getByRole('heading', { name: 'Chat' })).toBeTruthy();
     expect(within(menu).getByRole('heading', { name: 'Control flow' })).toBeTruthy();
     expect(within(menu).getByRole('button', { name: 'If' })).toBeTruthy();
     expect(within(menu).queryByRole('button', { name: 'Set output' })).toBeNull();

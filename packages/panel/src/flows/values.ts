@@ -24,7 +24,8 @@ import {
   type Trigger,
   type Variable,
 } from '@petalbot/flows';
-import type { ValueGroup, ValueNode } from '@petalbot/ui-sdk';
+import type { ValueGroup, ValueInput, ValueNode } from '@petalbot/ui-sdk';
+import { pluginLabel } from '../shell/navigation.ts';
 import type { FlowList } from './api.ts';
 import { enclosingLoops, findBlock, stepsBefore } from './blocks.ts';
 
@@ -95,7 +96,7 @@ function nodeOf(
   key: string,
   type: FlowType,
   optional: boolean,
-  extra: Pick<ValueNode, 'typeName' | 'note'> = {},
+  extra: Pick<ValueNode, 'typeName' | 'note' | 'inputs'> = {},
 ): ValueNode {
   // Lists are leaves: For each takes the whole list.
   const fields = type.kind === 'list' ? {} : fieldsOfType(type);
@@ -312,34 +313,51 @@ export function valueTree(
     if (nodes.length > 0) groups.push({ label: 'Steps', nodes });
   }
 
+  /** An input as the picker's input step asks for it, starting on its default. */
+  const inputOf = (name: string, field: FlowField): ValueInput => {
+    const initial = defaultExpr(field.type, roots);
+    return {
+      name,
+      label: field.label,
+      type: field.type,
+      optional: field.optional,
+      ...(initial === undefined ? {} : { initial }),
+    };
+  };
+
   const byPlugin = new Map<string, ValueNode[]>();
   for (const value of context.catalog.values) {
-    const usable = Object.values(value.inputs).every(
-      (input) => input.optional || defaultExpr(input.type, roots) !== undefined,
-    );
-    if (!usable) continue;
+    const inputs = Object.entries(value.inputs).map(([name, field]) => inputOf(name, field));
     const node = nodeOf(
       `${value.plugin}.${value.member}`,
       value.member,
       value.output,
       value.mayBeMissing,
+      inputs.length === 0 ? {} : { inputs },
     );
     byPlugin.set(value.plugin, [...(byPlugin.get(value.plugin) ?? []), node]);
   }
-  for (const [plugin, nodes] of byPlugin) groups.push({ label: plugin, nodes });
+  for (const [plugin, nodes] of byPlugin) groups.push({ label: pluginLabel(plugin), nodes });
 
   groups.push({ label: 'Time', nodes: [nodeOf('now', 'now', { kind: 'time' }, false)] });
 
-  const variables = context.variables.filter(
-    (variable) => variable.scope === 'global' || roots.types.has('user'),
-  );
+  const variables = context.variables;
   if (variables.length > 0) {
+    const viewer = inputOf('viewer', {
+      type: { kind: 'viewer' },
+      optional: false,
+      label: 'Viewer',
+    });
     groups.push({
       label: 'Variables',
       nodes: variables.map((variable) =>
-        nodeOf(`vars.#${variable.id}`, variable.name, variableType(variable.type), false, {
-          ...(variable.scope === 'viewer' ? { note: 'per viewer: for user' } : {}),
-        }),
+        nodeOf(
+          `vars.#${variable.id}`,
+          variable.name,
+          variableType(variable.type),
+          false,
+          variable.scope === 'viewer' ? { inputs: [viewer] } : {},
+        ),
       ),
     });
   }
@@ -443,13 +461,20 @@ function labelled<E extends Expr>(expr: E, context: FlowContext): E {
  */
 function named<E extends Expr>(expr: E, flow: Flow, context: FlowContext): E {
   if (expr.kind !== 'path') return expr;
+  const args = Object.fromEntries(
+    Object.entries(expr.args).map(([key, arg]) => [
+      key,
+      arg.kind === 'path' ? named(arg, flow, context) : arg,
+    ]),
+  );
+  const withArgs = labelled({ ...expr, args }, context);
   const [root, second, ...rest] = expr.path;
-  if (second?.startsWith('#') !== true) return labelled(expr, context);
+  if (second?.startsWith('#') !== true) return withArgs;
   const id = second.slice(1);
   let name: string | undefined;
   if (root === 'steps') name = findBlock(flow.blocks, id)?.name;
   if (root === 'vars') name = context.variables.find((v) => v.id === id)?.name;
-  return name === undefined ? expr : { ...expr, path: [root ?? '', name, ...rest] };
+  return name === undefined ? withArgs : { ...withArgs, path: [root ?? '', name, ...rest] };
 }
 
 /** An expression as people read it: paths with step and variable names. */
@@ -507,6 +532,8 @@ export function foldsAway(
   flow: Flow,
   context: FlowContext,
 ): boolean {
+  // Who a step acts on is always shown.
+  if (field.type.kind === 'viewer') return false;
   return block.type === 'step' && isFolded(field, setting, flow, context);
 }
 
