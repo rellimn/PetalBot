@@ -202,6 +202,14 @@ describe('Balances page', () => {
         limit: 50,
       });
     });
+    // The same viewer stays selected, now in Seeds.
+    expect(screen.getByRole('region', { name: 'Kim' })).toBeTruthy();
+    await waitFor(() => {
+      expect(server.calls('currency.balance').at(-1)?.input).toEqual({
+        currency: 'c2',
+        viewer: KIM,
+      });
+    });
   });
 
   it('pages the history with Older', async () => {

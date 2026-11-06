@@ -5,7 +5,7 @@
  * Applying writes exactly what the preview found, in one transaction.
  */
 import { randomUUID } from 'node:crypto';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, desc, eq, gt } from 'drizzle-orm';
 import type { Actor, Viewer } from '@petalbot/sdk';
 import type { CurrencyDb, StoredCurrency } from './currencies.ts';
 import { balances, unclaimed } from './db/schema.ts';
@@ -108,7 +108,13 @@ export class ImportPreviews {
       state: { phase: 'looking-up', done: 0, total: lookups },
       invalid,
       settled: Promise.resolve().then(async () => {
-        kept.state = await this.#plan(entries, kept);
+        try {
+          kept.state = await this.#plan(entries, kept);
+        } catch (error) {
+          // A lookup that timed out or a chat plugin that stopped: the preview ends, never hangs.
+          const why = error instanceof Error ? error.message : String(error);
+          kept.state = { phase: 'failed', message: `Looking up names failed: ${why}` };
+        }
       }),
     };
     this.#kept.set(id, kept);
@@ -271,7 +277,9 @@ export function applyImport(
   | { readonly ok: false; readonly error: 'too-large'; readonly viewer: string } {
   const skipBelow = input.skipBelow ?? 0;
   const op = { currency: input.currency, actor: input.actor, keep: true };
-  const imported = [...plan.balances.values()].filter((entry) => entry.amount >= skipBelow);
+  const imported = [...plan.balances.values()]
+    .filter((entry) => entry.amount >= skipBelow)
+    .map((entry) => ({ ...entry, viewer: knownViewer(db, entry.viewer) }));
   const waiting = [...plan.unclaimed.values()].filter((entry) => entry.amount >= skipBelow);
   return db.transaction(() => {
     const replace = input.mode === 'replace';
@@ -310,6 +318,25 @@ export function applyImport(
     addUnclaimed(db, input.currency, waiting, now);
     return { ok: true, imported: imported.length + waiting.length } as const;
   });
+}
+
+/**
+ * The viewer with the names the bot already knows for them (their newest balance row in any
+ * currency): a file's names may be outdated or only an id.
+ */
+function knownViewer(db: CurrencyDb, viewer: Viewer): Viewer {
+  const row = db
+    .select({
+      login: balances.login,
+      displayName: balances.displayName,
+      connection: balances.connection,
+    })
+    .from(balances)
+    .where(and(eq(balances.platform, viewer.platform), eq(balances.userId, viewer.id)))
+    .orderBy(desc(balances.updatedAt))
+    .limit(1)
+    .get();
+  return row === undefined ? viewer : { ...viewer, ...row };
 }
 
 /** The export file of a currency: balances above 0, then unclaimed ones (by login). */

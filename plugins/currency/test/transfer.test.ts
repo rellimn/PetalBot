@@ -11,6 +11,8 @@ import {
   type PreviewDeps,
 } from '../src/transfer.ts';
 import { addUnclaimed, listUnclaimed } from '../src/unclaimed.ts';
+import { eq } from 'drizzle-orm';
+import { balances } from '../src/db/schema.ts';
 import { openDb } from './db.ts';
 
 const viewer = (id: string, login: string): Viewer => ({
@@ -167,6 +169,17 @@ describe('import preview', () => {
     expect(previews.get(id)).toEqual({ phase: 'failed', message: 'Twitch is down' });
   });
 
+  it('a lookup that throws fails the preview', async () => {
+    const previews = new ImportPreviews(
+      fakes({ findViewers: () => Promise.reject(new Error('timed out')) }).deps,
+    );
+    const id = await preview(previews, [{ platform: 'twitch', login: 'kim', amount: 5 }]);
+    expect(previews.get(id)).toEqual({
+      phase: 'failed',
+      message: 'Looking up names failed: timed out',
+    });
+  });
+
   it('a platform without lookups leaves its names unclaimed', async () => {
     const previews = new ImportPreviews(
       fakes({ findViewers: () => Promise.resolve({ kind: 'unsupported' }) }).deps,
@@ -217,6 +230,35 @@ describe('applying an import', () => {
       delta: 10,
       actor: mod,
     });
+  });
+
+  it('keeps the names the bot already knows', async () => {
+    const { db, petals } = setup();
+    const seeds = createCurrency(
+      db,
+      CurrencyInput.parse({ name: 'Seeds', singular: 'seed', plural: 'seeds' }),
+      0,
+    );
+    if (!seeds.ok) throw new Error('taken');
+    add(db, { currency: petals, actor: mod, viewer: viewer('2', 'kim'), amount: 5 }, 1);
+    add(db, { currency: seeds.id, actor: mod, viewer: viewer('3', 'sam'), amount: 5 }, 1);
+    const plan = await planned([
+      { platform: 'twitch', id: '2', login: 'oldkim', amount: 1 },
+      { platform: 'twitch', id: '3', amount: 1 },
+      { platform: 'twitch', id: '4', login: 'newbie', displayName: 'Newbie', amount: 1 },
+    ]);
+    applyImport(db, plan, { currency: petals, mode: 'add', actor: mod }, 2);
+    const names = db
+      .select({ id: balances.userId, login: balances.login, name: balances.displayName })
+      .from(balances)
+      .where(eq(balances.currencyId, petals))
+      .all()
+      .sort((a, b) => a.id.localeCompare(b.id));
+    expect(names).toEqual([
+      { id: '2', login: 'kim', name: 'KIM' },
+      { id: '3', login: 'sam', name: 'SAM' },
+      { id: '4', login: 'newbie', name: 'Newbie' },
+    ]);
   });
 
   it('replace clears balances and unclaimed rows first, with history', async () => {

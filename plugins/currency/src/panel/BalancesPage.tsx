@@ -76,6 +76,8 @@ export function PlatformMarker({ platform }: { readonly platform: string }) {
 export function BalancesPage() {
   const currencies = api.currency.currencies.useQuery();
   const [wanted, setWanted] = useCurrencyParam();
+  // Kept across currencies: "Other currencies" switches the page but stays on the viewer.
+  const [selected, setSelected] = useState<Viewer | undefined>(undefined);
   if (currencies.data === undefined) return <Spinner label="Loading currencies" />;
   const usable = currencies.data.filter((currency) => !currency.archived);
   const current =
@@ -91,16 +93,26 @@ export function BalancesPage() {
         <span className={styles.muted}>Currency</span>
         <CurrencyPicker currencies={currencies.data} selected={current} onSelect={setWanted} />
       </div>
-      <CurrencyBalances key={current.id} currency={current} onSwitch={setWanted} />
+      <CurrencyBalances
+        key={current.id}
+        currency={current}
+        selected={selected}
+        onSelect={setSelected}
+        onSwitch={setWanted}
+      />
     </div>
   );
 }
 
 function CurrencyBalances({
   currency,
+  selected,
+  onSelect,
   onSwitch,
 }: {
   readonly currency: Currency;
+  readonly selected: Viewer | undefined;
+  readonly onSelect: (viewer: Viewer) => void;
   readonly onSwitch: (id: string) => void;
 }) {
   const rights = useRights();
@@ -108,7 +120,6 @@ function CurrencyBalances({
   const [filter, setFilter] = useState('');
   const search = useSettled(filter.trim());
   const [limit, setLimit] = useState(PAGE);
-  const [selected, setSelected] = useState<Viewer | undefined>(undefined);
   const waiting = api.currency.unclaimed.useQuery({ currency: currency.id, limit: 1 });
   const unclaimedCount = waiting.data?.ok === true ? waiting.data.count : 0;
   const showing = unclaimedCount > 0 ? view : 'accounts';
@@ -164,7 +175,7 @@ function CurrencyBalances({
               search={search}
               limit={limit}
               selected={selected}
-              onSelect={setSelected}
+              onSelect={onSelect}
               onMore={() => {
                 setLimit(Math.min(limit + PAGE, MAX_ROWS));
               }}
