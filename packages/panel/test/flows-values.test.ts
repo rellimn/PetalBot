@@ -75,6 +75,12 @@ describe('value inputs', () => {
     ]);
   });
 
+  it('fields of a value with inputs ask for the same inputs', () => {
+    const balance = balanceIn(valueTree(raidFlow, currencyContext, undefined));
+    const field = balance?.children.find((child) => child.expr === 'currency.balance.balance');
+    expect(field?.inputs?.map((input) => input.name)).toEqual(['currency', 'viewer']);
+  });
+
   it("starts inputs on the flow's defaults", () => {
     const balance = balanceIn(valueTree(flow(), currencyContext, undefined));
     expect(balance?.inputs?.find((input) => input.name === 'viewer')?.initial).toBe('user');

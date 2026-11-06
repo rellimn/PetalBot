@@ -105,8 +105,15 @@ function nodeOf(
     key,
     type,
     optional,
+    // Fields of a value with inputs need the same inputs (`currency.balance.balance viewer=...`).
     children: Object.entries(fields).map(([name, field]) =>
-      nodeOf(`${expr}.${name}`, name, field.type, field.optional),
+      nodeOf(
+        `${expr}.${name}`,
+        name,
+        field.type,
+        field.optional,
+        extra.inputs === undefined ? {} : { inputs: extra.inputs },
+      ),
     ),
     ...extra,
   };
