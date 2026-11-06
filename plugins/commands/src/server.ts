@@ -771,7 +771,19 @@ export default definePlugin(commandsContract, {
         }
         lists[name] = texts.join(', ');
       }
-      if (result.reply !== undefined) {
+      if (result.problem !== undefined) {
+        const problem = { ...result.problem, values: result.values ?? {} };
+        const types = Object.fromEntries(registry.types().map((type) => [type.id, type.problems]));
+        if (!problemTemplate(problem, types, {}).known) {
+          ctx.log.warn('A plugin command named an unknown problem text', {
+            command: target.key,
+            type: problem.type,
+            problem: problem.key,
+          });
+        } else {
+          await reply(message, await renderProblem(problem));
+        }
+      } else if (result.reply !== undefined) {
         const template = declared(result.reply)?.item === true ? undefined : textOf(result.reply);
         if (template === undefined) {
           ctx.log.warn('A plugin command named an unknown reply', {

@@ -78,6 +78,21 @@ const POINTS: PluginCommandInfo = {
   ],
 };
 
+const TOP: PluginCommandInfo = {
+  label: 'Top list',
+  name: 'top',
+  aliases: [],
+  entries: [
+    {
+      sub: null,
+      args: [{ name: 'currency', type: 'word', required: false }],
+      role: 'everyone',
+      limits: NO_LIMITS,
+      replies: { list: { label: 'Top list', template: 'Top: {list}', values: ['list'] } },
+    },
+  ],
+};
+
 const plugin = (
   key: string,
   info: PluginCommandInfo,
@@ -117,6 +132,7 @@ const LIST: CommandView[] = [
   plugin('currency:points', POINTS, {
     overrides: { entries: { add: { replies: { added: 'Gave {amount} now.' } } } },
   }),
+  plugin('currency:top', TOP),
 ];
 
 interface Options {
@@ -300,6 +316,12 @@ describe('Commands page', () => {
     await open();
     await select('!so');
     expect(await screen.findByText('No flow uses this command')).toBeTruthy();
+  });
+
+  it('plugin commands with one entry show their usage', async () => {
+    await open();
+    await select('!top');
+    expect(await screen.findByText('Usage: !top [currency]')).toBeTruthy();
   });
 
   it('edits a plugin command entry and resets its texts', async () => {

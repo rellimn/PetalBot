@@ -206,6 +206,11 @@ export type ParseResult = z.output<typeof ParseResult>;
 export const RunResult = z.object({
   outcome: z.enum(['done', 'refused']),
   reply: z.string().optional(),
+  /**
+   * Answer with an argument type's problem text (the current one, edits included) instead of a
+   * reply, over `values`; `reply` is ignored then.
+   */
+  problem: z.object({ type: z.string(), key: z.string() }).optional(),
   values: z.record(z.string(), z.unknown()).optional(),
   /**
    * The arguments as the command used them (e.g. `all` resolved to an amount): they replace the

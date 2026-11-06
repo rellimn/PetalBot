@@ -503,3 +503,55 @@ describe('resolved arguments and list items', () => {
     await harness.stop();
   });
 });
+
+describe('problem replies', () => {
+  const provideCurrencyType = (harness: Harness) =>
+    harness.addProvider('commands.argumentType', 'currency:currency', {
+      info: {
+        label: 'Currency',
+        placeholder: '<currency>',
+        valueType: { kind: 'text' },
+        problems: {
+          archived: {
+            label: 'Archived',
+            template: '{currency} is archived.',
+            values: ['currency'],
+          },
+        },
+      },
+      methods: { parse: () => Promise.resolve({ ok: true as const, value: 'x' }) },
+    });
+
+  it('a plugin command can answer with a problem text', async () => {
+    const w = world();
+    const harness = await start(w);
+    provideCurrencyType(harness);
+    providePoints(harness, () => ({
+      outcome: 'refused',
+      problem: { type: 'currency:currency', key: 'archived' },
+      values: { currency: 'Petals' },
+    }));
+    await harness.idle();
+    await panel(harness, 'commands.setProblemTexts', {
+      type: 'currency:currency',
+      texts: { archived: 'Archived: {currency}' },
+    });
+    await say(harness, '!points');
+    expect(w.replies.at(-1)?.text).toBe('Archived: Petals');
+    await harness.stop();
+  });
+
+  it('an unknown problem sends nothing', async () => {
+    const w = world();
+    const harness = await start(w);
+    providePoints(harness, () => ({
+      outcome: 'refused',
+      problem: { type: 'currency:currency', key: 'nope' },
+      values: {},
+    }));
+    await harness.idle();
+    await say(harness, '!points');
+    expect(w.replies).toEqual([]);
+    await harness.stop();
+  });
+});

@@ -282,6 +282,9 @@ export function PluginCommandEditor({
     );
   }
 
+  // A command without subcommands shows its usage here (the Subcommands table does otherwise).
+  const only =
+    info.entries.length === 1 && info.entries[0]?.sub === null ? info.entries[0] : undefined;
   return (
     <div className={styles.detail}>
       <Card
@@ -329,6 +332,9 @@ export function PluginCommandEditor({
           <p className={styles.note}>
             {`The ${plugin} plugin decides what this command does. You can change its name, who can use it, limits and reply texts.`}
           </p>
+          {only !== undefined && only.args.length > 0 ? (
+            <p className={styles.usage}>Usage: {usageLine(name, null, only.args, placeholder)}</p>
+          ) : null}
           {view.running ? null : (
             <Banner tone="warning">{`The ${plugin} plugin isn't running: the command is off until it runs again.`}</Banner>
           )}

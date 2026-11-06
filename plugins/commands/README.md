@@ -105,7 +105,7 @@ they do. An argument type declares its `problems` (key, label, default template,
 to "I can't read \"{word}\" right now." with a warning in the log. No chat text is fixed in
 code: the user can change every one.
 
-A plugin command's `run` answers `{ outcome, reply?, values?, args?, lists? }`:
+A plugin command's `run` answers `{ outcome, reply?, problem?, values?, args?, lists? }`:
 
 - `args` replaces parsed arguments of the same name with what the command used, in the
   `commands.command` event and in `{command.args}`: `!give robin all` can report `amount: 120`, so
@@ -113,6 +113,9 @@ A plugin command's `run` answers `{ outcome, reply?, values?, args?, lists? }`:
 - `lists` builds list values from a reply text marked `item: true` (never sent on its own):
   `lists: { list: { reply: 'place', items: [{ rank: 1, viewer: 'Robin' }, ...] } }` renders each
   item with the user's "One place" text and joins them with `, ` into `{list}`.
+- `problem: { type, key }` answers with an argument type's problem text (the user's version) over
+  `values` instead of a reply, so one text serves both (`!points <archived currency>` answers with
+  the Currency type's "{currency} is archived."). An undeclared problem sends nothing.
 
 Previews on the Commands page use a reply text's `samples` (`{ amount: 120, viewer: 'Kim' }`); an
 item text's `items` are example items, rendered and joined as the value `into` (e.g. `list`) of
