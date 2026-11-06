@@ -214,7 +214,7 @@ The `ctx` you get in `setup`:
 | `ctx.secrets`                         | Declared credentials (contract `secrets`), encrypted; user-settable ones are entered on the settings page. |
 | `ctx.http.url(path)`                  | Absolute URL of an own route (OAuth redirect URLs).                                                        |
 | `ctx.schedule.after/every/cron`       | Timers, disposed on stop.                                                                                  |
-| `ctx.http.route(…)`                   | HTTP routes under `/api/p/<id>/` (webhooks, OAuth callbacks).                                              |
+| `ctx.http.route(…)`                   | HTTP routes under `/api/p/<id>/` (webhooks, OAuth callbacks, uploads with `maxBodyBytes`).                 |
 | `ctx.onDispose(fn)`                   | Custom teardown. Everything registered through `ctx` is cleaned up automatically.                          |
 | `ctx.log`                             | A logger tagged with the plugin.                                                                           |
 
@@ -383,7 +383,11 @@ export default definePanel(counterContract, {
 ```
 
 - **Pages** live under `/p/<id>/<path>` and appear in the sidebar. `minRole` is `'owner'` by
-  default; the server still checks every RPC.
+  default; the server still checks every RPC. A plugin with several pages gets a group in the
+  sidebar named after the plugin (Currency > Balances, Currency > Settings).
+- **Files.** A page that uploads a file (an import) posts it with `useApi()` to an own
+  `ctx.http.route`, which may raise its body limit with `maxBodyBytes` (up to 16 MiB; WebSocket
+  messages stay at 64 KiB). Downloads are plain links (`<a href download>`) to a `GET` route.
 - **Widgets** are keyed like the contract's `widgets`. Users can place the same widget several
   times; each instance has its own `config` and `instanceId`. A widget whose config has a
   required field opens a configure dialog when it's added, and a stored config that no longer
