@@ -139,6 +139,8 @@ export function createServices(options: ServicesOptions): Services {
       pluginUses: flows.pluginUses,
       call: (name, input, callOptions) => kernel.callAsCore(name, input, callOptions),
     }),
+    // Its only flow step is "Switch stream theme"; "Stream" is the stream plugin's name.
+    { name: 'Stream themes' },
   );
   const gateway = new ClientGateway({
     kernel,

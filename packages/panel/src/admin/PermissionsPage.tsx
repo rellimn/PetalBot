@@ -9,6 +9,7 @@ import {
   useApi,
   usePermissionGrants,
   usePlugins,
+  type PluginInfo,
   useToast,
   useUser,
   type Api,
@@ -38,10 +39,10 @@ const savePermission = async (api: Api, name: string, mods: boolean) =>
   (await api.put(`/api/permissions/${encodeURIComponent(name)}`, { mods })) as PermissionEntry;
 
 /** Cards in list order: a card per group, or per plugin for permissions without one. */
-function cardsOf(entries: readonly PermissionEntry[]) {
+function cardsOf(entries: readonly PermissionEntry[], names: ReadonlyMap<string, PluginInfo>) {
   const cards = new Map<string, { title: string; entries: PermissionEntry[] }>();
   for (const entry of entries) {
-    const title = entry.group ?? pluginLabel(entry.plugin);
+    const title = entry.group ?? names.get(entry.plugin)?.name ?? pluginLabel(entry.plugin);
     const id = `${entry.plugin}\n${title}`;
     const card = cards.get(id) ?? { title, entries: [] };
     card.entries.push(entry);
@@ -87,7 +88,7 @@ export function PermissionsPage() {
   } else {
     content = (
       <div className={styles.permissionCards}>
-        {cardsOf(list.data).map(([id, card]) => (
+        {cardsOf(list.data, plugins).map(([id, card]) => (
           <Card key={id} title={card.title}>
             {card.entries.map((entry) => (
               <div key={entry.name} className={styles.permission}>

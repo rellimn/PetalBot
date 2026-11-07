@@ -595,6 +595,7 @@ describe('PluginManager built-in plugins', () => {
           return { rpc: { ping: () => 'pong' } };
         },
       }),
+      { name: 'Base things' },
     );
     return { manager, kernel, stops, answers };
   }
@@ -635,6 +636,17 @@ describe('PluginManager built-in plugins', () => {
     ]);
     expect(manager.builtinIds()).toEqual(['base']);
     expect(manager.list().map((info) => info.id)).toEqual(['user']);
+  });
+
+  it('names plugins by their manifest, else by the capitalized id', async () => {
+    const { manager } = await withBuiltin();
+    await manager.start();
+    expect(manager.list().map((info) => [info.id, info.name])).toEqual([['user', 'User']]);
+    const { sources } = await manager.contracts();
+    expect(sources.map((source) => [source.contract.id, source.name])).toEqual([
+      ['base', 'Base things'],
+      ['user', 'User'],
+    ]);
   });
 
   it('takes built-in plugins only before start', async () => {

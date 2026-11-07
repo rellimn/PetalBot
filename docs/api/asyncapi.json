@@ -897,6 +897,10 @@
                     "id": {
                       "type": "string"
                     },
+                    "name": {
+                      "type": "string",
+                      "description": "The manifest's display name, else the id capitalized"
+                    },
                     "version": {
                       "type": "string"
                     },
@@ -973,6 +977,7 @@
                   },
                   "required": [
                     "id",
+                    "name",
                     "version",
                     "dir",
                     "state",

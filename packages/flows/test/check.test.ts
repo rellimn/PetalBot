@@ -605,7 +605,7 @@ describe('Only when', () => {
           },
         },
       ],
-      plugins: [...catalog.plugins, { id: 'x', version: '1.0.0', running: true }],
+      plugins: [...catalog.plugins, { id: 'x', name: 'X', version: '1.0.0', running: true }],
     } as const satisfies FlowContext['catalog'];
     const typedContext: FlowContext = { ...context, catalog: typedCatalog };
     const using = (filter: Record<string, unknown>) =>

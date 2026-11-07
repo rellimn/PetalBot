@@ -114,6 +114,7 @@ export type PluginOverrides = { readonly [K in keyof PluginInfo]?: PluginInfo[K]
 export function pluginInfo(id: string, overrides: PluginOverrides = {}): PluginInfo {
   const merged = {
     id,
+    name: id.charAt(0).toUpperCase() + id.slice(1),
     version: '1.0.0',
     dir: `/srv/plugins/${id}`,
     state: 'running',

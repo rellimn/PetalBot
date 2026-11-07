@@ -10,6 +10,7 @@ export const panelUserSchema = z.object({
 
 export const pluginInfoSchema = z.object({
   id: z.string(),
+  name: z.string().describe("The manifest's display name, else the id capitalized"),
   version: z.string(),
   dir: z.string(),
   state: z.enum(['disabled', 'starting', 'running', 'stopping', 'failed']),

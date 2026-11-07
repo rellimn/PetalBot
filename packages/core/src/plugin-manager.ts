@@ -34,6 +34,8 @@ export interface OverlayBundleInfo {
 
 export interface PluginInfo {
   readonly id: string;
+  /** The manifest's display name, else the id capitalized. */
+  readonly name: string;
   readonly version: string;
   readonly dir: string;
   readonly state: PluginState;
@@ -51,6 +53,9 @@ export interface PluginInfo {
   /** The panel bundle, while the plugin runs and its bundle could be read. */
   readonly panel?: PanelBundleInfo;
 }
+
+/** A plugin's name in the panel when its manifest gives none: the id, capitalized. */
+export const displayName = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
 
 /** The action needs the user's confirmation because it affects other plugins. */
 export class DependencyActionRequired extends Error {
@@ -110,6 +115,7 @@ export class PluginManager {
   readonly #removedListeners = new Set<(pluginId: string) => void>();
   /** Plugins the core itself provides: started first, stopped last, never listed. */
   readonly #builtins = new Map<string, AnyPluginDefinition>();
+  readonly #builtinNames = new Map<string, string>();
   #started = false;
   readonly #unsubscribeHealth: () => void;
 
@@ -131,11 +137,12 @@ export class PluginManager {
    * Adds a plugin the core provides (e.g. the `core` contract). It starts before every discovered
    * plugin, which may depend on it like on any plugin; it is never listed, enabled or disabled.
    */
-  addBuiltin(definition: AnyPluginDefinition): void {
+  addBuiltin(definition: AnyPluginDefinition, options: { readonly name?: string } = {}): void {
     if (this.#started) throw new Error('Add built-in plugins before start()');
     const id = definition.contract.id;
     if (this.#builtins.has(id)) throw new Error(`Built-in plugin "${id}" was added twice`);
     this.#builtins.set(id, definition);
+    if (options.name !== undefined) this.#builtinNames.set(id, options.name);
   }
 
   /** Starts the built-in plugins, then every enabled plugin, dependencies first. */
@@ -250,14 +257,22 @@ export class PluginManager {
    * load are named.
    */
   contracts(): Promise<{
-    readonly sources: { readonly contract: ContractShape; readonly running: boolean }[];
+    readonly sources: {
+      readonly contract: ContractShape;
+      readonly running: boolean;
+      readonly name: string;
+    }[];
     readonly unloadable: string[];
   }> {
     return this.#serialize(async () => {
-      const sources: { contract: ContractShape; running: boolean }[] = [];
+      const sources: { contract: ContractShape; running: boolean; name: string }[] = [];
       const unloadable: string[] = [];
       for (const [pluginId, definition] of this.#builtins) {
-        sources.push({ contract: definition.contract, running: this.#kernel.isRunning(pluginId) });
+        sources.push({
+          contract: definition.contract,
+          running: this.#kernel.isRunning(pluginId),
+          name: this.#builtinNames.get(pluginId) ?? displayName(pluginId),
+        });
       }
       for (const [pluginId, plugin] of [...this.#plugins].sort(([a], [b]) => a.localeCompare(b))) {
         try {
@@ -265,6 +280,7 @@ export class PluginManager {
           sources.push({
             contract: definition.contract,
             running: this.#kernel.isRunning(pluginId),
+            name: plugin.manifest.name ?? displayName(pluginId),
           });
         } catch {
           unloadable.push(pluginId);
@@ -646,6 +662,7 @@ export class PluginManager {
     const base = bundle ? `/plugins/${pluginId}/${bundle.hash}/` : '';
     return {
       id: pluginId,
+      name: plugin.manifest.name ?? displayName(pluginId),
       version: plugin.version,
       dir: plugin.dir,
       state: status.state,

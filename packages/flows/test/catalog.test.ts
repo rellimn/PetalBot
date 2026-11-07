@@ -16,6 +16,17 @@ const step = (id: string) => catalog.steps.find((s) => s.id === id);
 const value = (id: string) => catalog.values.find((v) => v.id === id);
 
 describe('buildCatalog', () => {
+  it('names plugins, by default by the capitalized id', () => {
+    const named = buildCatalog([
+      { contract: chatContract, running: true, name: 'Chat things' },
+      { contract: counterContract, running: true },
+    ]);
+    expect(named.plugins.map((plugin) => [plugin.id, plugin.name])).toEqual([
+      ['chat', 'Chat things'],
+      ['counter', 'Counter'],
+    ]);
+  });
+
   it('offers flow-marked events as triggers under their member name', () => {
     expect(trigger('stream.raid')).toMatchObject({
       plugin: 'stream',
@@ -76,9 +87,9 @@ describe('buildCatalog', () => {
 
   it('lists the plugins with their versions', () => {
     expect(catalog.plugins).toEqual([
-      { id: 'chat', version: '4.3.0', running: true },
-      { id: 'stream', version: '2.2.0', running: true },
-      { id: 'counter', version: '4.2.2', running: false },
+      { id: 'chat', name: 'Chat', version: '4.3.0', running: true },
+      { id: 'stream', name: 'Stream', version: '2.2.0', running: true },
+      { id: 'counter', name: 'Counter', version: '4.2.2', running: false },
     ]);
   });
 

@@ -13,6 +13,7 @@
   },
   "petalbot": {
     "id": "stream",
+    "name": "Stream",
     "apiVersion": 3
   },
   "dependencies": {

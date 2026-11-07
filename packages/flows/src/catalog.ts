@@ -76,6 +76,8 @@ export interface Catalog {
   readonly values: readonly CatalogValue[];
   readonly plugins: readonly {
     readonly id: string;
+    /** How the panel names the plugin (flow editor groups). */
+    readonly name: string;
     readonly version: string;
     readonly running: boolean;
   }[];
@@ -86,6 +88,8 @@ export interface Catalog {
 export interface CatalogSource {
   readonly contract: ContractShape;
   readonly running: boolean;
+  /** Default: the id, capitalized. */
+  readonly name?: string;
 }
 
 export function majorOf(version: string): number {
@@ -204,8 +208,9 @@ export function buildCatalog(sources: readonly CatalogSource[]): Catalog {
     triggers,
     steps,
     values,
-    plugins: sources.map(({ contract, running }) => ({
+    plugins: sources.map(({ contract, running, name }) => ({
       id: contract.id,
+      name: name ?? contract.id.charAt(0).toUpperCase() + contract.id.slice(1),
       version: contract.version,
       running,
     })),

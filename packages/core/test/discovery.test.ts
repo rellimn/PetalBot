@@ -58,6 +58,25 @@ describe('discoverPlugins', () => {
     });
   });
 
+  it('reads an optional display name', async () => {
+    const dir = await root();
+    await writePackage(dir, 'quotes', manifest('quotes', { name: 'Quote board' }));
+    const result = await discoverPlugins([dir]);
+    expect(result.plugins.get('quotes')?.manifest.name).toBe('Quote board');
+  });
+
+  it('refuses an empty or long display name', async () => {
+    const dir = await root();
+    await writePackage(dir, 'empty', manifest('empty', { name: '' }));
+    await writePackage(dir, 'long', manifest('long', { name: 'x'.repeat(41) }));
+    const result = await discoverPlugins([dir]);
+    expect([...result.plugins.keys()]).toEqual([]);
+    expect(result.problems.map((problem) => problem.message)).toEqual([
+      expect.stringContaining('name'),
+      expect.stringContaining('name'),
+    ]);
+  });
+
   it('accepts API 3 and rejects API 2 explicitly', async () => {
     const dir = await root();
     const legacy = await writePackage(dir, 'legacy', manifest('legacy', { apiVersion: 2 }));

@@ -13,6 +13,7 @@
   },
   "petalbot": {
     "id": "variables",
+    "name": "Overlays",
     "apiVersion": 3,
     "defaultEnabled": true,
     "dependencies": {

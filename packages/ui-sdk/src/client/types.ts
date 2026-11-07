@@ -10,6 +10,8 @@ export interface PanelBundleInfo {
 /** A plugin as `GET /api/plugins` and `plugin.state` describe it. */
 export interface PluginInfo {
   readonly id: string;
+  /** How the panel names the plugin: the manifest's name, else the id capitalized. */
+  readonly name: string;
   readonly version: string;
   readonly dir: string;
   readonly state: PluginState;

@@ -10,6 +10,7 @@ import { FakeSocket } from './fake-socket.ts';
 
 const plugin = (id: string, state: PluginInfo['state'] = 'running'): PluginInfo => ({
   id,
+  name: id,
   version: '1.0.0',
   dir: `/plugins/${id}`,
   state,

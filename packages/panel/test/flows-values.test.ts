@@ -97,6 +97,18 @@ describe('value inputs', () => {
     expect(hugsNode?.note).toBeUndefined();
   });
 
+  it('names plugin groups by the catalog name', () => {
+    const named = buildCatalog([
+      { contract: chatContract, running: true },
+      { contract: streamContract, running: true },
+      { contract: currencyContract, running: true, name: 'Points and coins' },
+    ]);
+    const labels = valueTree(raidFlow, { ...currencyContext, catalog: named }, undefined).map(
+      (g) => g.label,
+    );
+    expect(labels).toContain('Points and coins');
+  });
+
   it('names plugin groups by the plugin', () => {
     const labels = valueTree(raidFlow, currencyContext, undefined).map((g) => g.label);
     expect(labels).toContain('Currency');

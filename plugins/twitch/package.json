@@ -13,6 +13,7 @@
   },
   "petalbot": {
     "id": "twitch",
+    "name": "Twitch",
     "apiVersion": 3,
     "dependencies": {
       "chat": "^4.3.0",

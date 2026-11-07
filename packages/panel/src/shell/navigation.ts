@@ -74,7 +74,7 @@ export function buildPluginNav(
       entries.push({
         kind: 'group',
         id: info.id,
-        label: pluginLabel(info.id),
+        label: info.name,
         disabled,
         items: links,
       });

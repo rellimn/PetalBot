@@ -31,6 +31,8 @@ export const manifestSchema = z.object({
       error: '"entries" is no longer used: the build writes them to dist/build.json. Remove it',
     })
     .optional(),
+  /** Shown in the panel (sidebar, flow editor, permissions); default: the id, capitalized. */
+  name: z.string().trim().min(1).max(40).optional(),
   dependencies: dependencyMap,
   optionalDependencies: dependencyMap,
   /** Loaded only when the config's `devOnlyPlugins` is on (default: in dev). Examples, test tools. */

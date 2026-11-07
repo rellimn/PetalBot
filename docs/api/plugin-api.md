@@ -17,6 +17,7 @@ A plugin is a workspace package. `package.json` names the plugin and its depende
   "scripts": { "build": "vite build", "dev": "vite build --watch" },
   "petalbot": {
     "id": "alerts", // ^[a-z][a-z0-9-]*$, not "core" or "petalbot"
+    "name": "Alerts", // optional, 1-40 characters: how the panel names the plugin
     "apiVersion": 3,
     "dependencies": { "stream": "^1.0.0" }, // ranges match dependency contract versions
     "optionalDependencies": {},
@@ -32,6 +33,10 @@ overlay the contract declares needs a built `src/overlays/<name>.tsx`, or the pl
 start.
 
 The ids listed under `dependencies` and `optionalDependencies` must match the contracts passed to `definePlugin`.
+
+`name` is what the panel shows: sidebar groups, Admin > Permissions and the flow editor's groups
+of steps and values. Without it the panel shows the id, capitalized ("test-chat" -> "Test-chat").
+`PluginInfo.name` and the flow catalog's `plugins[].name` carry it.
 
 `devOnly` is for examples and test tools (the counter): with `devOnlyPlugins: false` in the
 config the core doesn't even list them. Admin > Plugins marks them "Dev only".

@@ -29,6 +29,11 @@ import { pluginLabel } from '../shell/navigation.ts';
 import type { FlowList } from './api.ts';
 import { enclosingLoops, findBlock, stepsBefore } from './blocks.ts';
 
+/** A plugin as the flow editor names it: its catalog name, else the id capitalized. */
+export function pluginName(catalog: Catalog, id: string): string {
+  return catalog.plugins.find((plugin) => plugin.id === id)?.name ?? pluginLabel(id);
+}
+
 /** What starts a flow, as the list and the trigger petal show it. */
 export function triggerLabel(
   trigger: Trigger | undefined,
@@ -344,7 +349,9 @@ export function valueTree(
     );
     byPlugin.set(value.plugin, [...(byPlugin.get(value.plugin) ?? []), node]);
   }
-  for (const [plugin, nodes] of byPlugin) groups.push({ label: pluginLabel(plugin), nodes });
+  for (const [plugin, nodes] of byPlugin) {
+    groups.push({ label: pluginName(context.catalog, plugin), nodes });
+  }
 
   groups.push({ label: 'Time', nodes: [nodeOf('now', 'now', { kind: 'time' }, false)] });
 

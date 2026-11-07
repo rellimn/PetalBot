@@ -49,6 +49,15 @@ describe('buildPluginNav', () => {
     ]);
   });
 
+  it('names groups by the plugin name', () => {
+    const entries = buildPluginNav(
+      map(pluginInfo('queue', { name: 'Request queue' })),
+      known(queue),
+      'owner',
+    );
+    expect(entries.map((entry) => entry.label)).toEqual(['Request queue']);
+  });
+
   it('shows mods only their pages and never settings', () => {
     const nav = buildPluginNav(
       map(pluginInfo('queue'), pluginInfo('twitch', { hasPanel: false, panel: undefined })),

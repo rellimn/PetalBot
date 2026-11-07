@@ -13,6 +13,7 @@
   },
   "petalbot": {
     "id": "chat",
+    "name": "Chat",
     "apiVersion": 3
   },
   "dependencies": {

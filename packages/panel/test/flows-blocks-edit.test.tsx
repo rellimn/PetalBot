@@ -166,7 +166,7 @@ describe('Adding and editing blocks', () => {
           filter: { item },
         },
       ],
-      plugins: [...retryable.plugins, { id: 'x', version: '1.0.0', running: true }],
+      plugins: [...retryable.plugins, { id: 'x', name: 'X', version: '1.0.0', running: true }],
     };
     const harness = await edit(
       flow({ triggers: [{ type: 'event', event: 'x.used', major: 1, filter: {} }] }),

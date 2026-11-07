@@ -4,7 +4,7 @@ import { rootsOf, type Block, type Flow, type FlowContext } from '@petalbot/flow
 import { Input, Popover } from '@petalbot/ui-sdk';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
 import { CONTROL_LABELS, newControl, newStep, type ControlType, type LaneRef } from './blocks.ts';
-import { pluginLabel } from '../shell/navigation.ts';
+import { pluginName } from './values.ts';
 import styles from './flows.module.css';
 
 const LANE_NAMES: Readonly<Record<LaneRef['lane'], string>> = {
@@ -129,7 +129,7 @@ export function AddMenu({
               <h4>Actions</h4>
               {actionGroups.map(([plugin, entries]) => (
                 <div key={plugin} className={styles.addPlugin}>
-                  <h5>{pluginLabel(plugin)}</h5>
+                  <h5>{pluginName(context.catalog, plugin)}</h5>
                   {list(entries)}
                 </div>
               ))}

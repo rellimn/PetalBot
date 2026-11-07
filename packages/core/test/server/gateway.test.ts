@@ -406,6 +406,7 @@ describe('ClientGateway', () => {
     const other = connect(otherOverlay);
     const info: PluginInfo = {
       id: 'alerts',
+      name: 'Alerts',
       version: '1.0.0',
       dir: '/plugins/alerts',
       state: 'stopping',
