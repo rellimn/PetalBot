@@ -79,7 +79,8 @@ export function buildPluginNav(
         items: links,
       });
   }
-  return entries;
+  // In the order people read them: by what each entry shows (a plugin name or a page title).
+  return entries.sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }));
 }
 
 export interface Health {

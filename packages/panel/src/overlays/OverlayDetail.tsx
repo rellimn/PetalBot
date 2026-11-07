@@ -49,7 +49,9 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
   const toast = useToast();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const pluginRunning = usePlugin(instance.pluginId)?.state === 'running';
+  const plugin = usePlugin(instance.pluginId);
+  const pluginRunning = plugin?.state === 'running';
+  const pluginName = plugin?.name ?? instance.pluginId;
   const editable = pluginRunning && declared !== undefined;
   const fields = settingsFields(declared?.schema ?? null);
   // The plugin's own configure form, from its panel bundle (replaces the generated fields).
@@ -145,15 +147,14 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
   if (!pluginRunning) {
     configuration = (
       <Banner>
-        {instance.pluginId} is not running. The configuration and the preview are available while it
-        runs.
+        {pluginName} is not running. The configuration and the preview are available while it runs.
       </Banner>
     );
   } else if (!declared) {
     configuration = (
       <Banner tone="warning">
-        {instance.pluginId} no longer declares the overlay &quot;{instance.overlay}&quot;. Revoke
-        this instance or update the plugin.
+        {pluginName} no longer declares the overlay &quot;{instance.overlay}&quot;. Revoke this
+        instance or update the plugin.
       </Banner>
     );
   } else if (custom !== undefined) {
@@ -213,7 +214,7 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
       }
     >
       <p className={styles.meta}>
-        {instance.pluginId} {'>'} {instance.overlay}
+        {pluginName} {'>'} {instance.overlay}
       </p>
       <form
         className={styles.form}
@@ -250,8 +251,7 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
       <OverlayTheme key={instance.id} instance={instance} />
       {editable && !declared.hasBundle ? (
         <Banner tone="warning">
-          {instance.pluginId} has no built bundle for this overlay, so it shows nothing. Build the
-          plugin.
+          {pluginName} has no built bundle for this overlay, so it shows nothing. Build the plugin.
         </Banner>
       ) : null}
       {editable ? (

@@ -56,9 +56,9 @@ describe('Admin > Overlays', () => {
     const box = await screen.findByRole('region', { name: 'alerts > box' });
     expect(within(box).getByRole('link', { name: /Gaming/ })).toBeTruthy();
     expect(within(box).getByRole('link', { name: /Chatting/ })).toBeTruthy();
-    expect(within(box).getAllByRole('img', { name: 'alerts is running' })).toHaveLength(2);
+    expect(within(box).getAllByRole('img', { name: 'Alerts is running' })).toHaveLength(2);
     const ticker = screen.getByRole('region', { name: 'quotes > ticker' });
-    expect(within(ticker).getByRole('img', { name: 'quotes is not running' })).toBeTruthy();
+    expect(within(ticker).getByRole('img', { name: 'Quotes is not running' })).toBeTruthy();
     expect(screen.getByText('Select an instance')).toBeTruthy();
   });
 

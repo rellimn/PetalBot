@@ -23,15 +23,15 @@ export function OverlayList({
   const groups: SelectionGroup[] = groupsOf(instances).map(([label, items]) => ({
     label,
     items: items.map((instance) => {
-      const running = plugins.get(instance.pluginId)?.state === 'running';
+      const plugin = plugins.get(instance.pluginId);
+      const running = plugin?.state === 'running';
+      const name = plugin?.name ?? instance.pluginId;
       return {
         id: instance.id,
         label: instance.name,
         status: {
           tone: running ? 'ok' : 'idle',
-          label: running
-            ? `${instance.pluginId} is running`
-            : `${instance.pluginId} is not running`,
+          label: running ? `${name} is running` : `${name} is not running`,
         },
       };
     }),

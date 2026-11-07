@@ -36,7 +36,7 @@ export function HealthDot({ showConnection = false }: { readonly showConnection?
         <ul className={styles.problems}>
           {health.problems.map((plugin) => (
             <li key={plugin.id}>
-              {plugin.id}:{' '}
+              {plugin.name}:{' '}
               {plugin.state === 'failed'
                 ? (plugin.error ?? 'failed')
                 : 'degraded (many errors recently)'}

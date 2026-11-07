@@ -5,6 +5,7 @@ import {
   createStore,
   useApi,
   useConnection,
+  usePlugins,
   useStore,
   useToast,
   type PetalConnection,
@@ -109,6 +110,8 @@ export function usePluginActions(): {
   const requested = useStore(store, (state) => state.byId);
   const confirmation = useStore(store, (state) => state.confirmation);
   const [busy, setBusy] = useState<string | null>(null);
+  const plugins = usePlugins();
+  const nameOf = (id: string) => plugins.get(id)?.name ?? id;
 
   const change = (id: string, edit: (request: Requested | undefined) => Requested | undefined) => {
     update(store, connection, id, edit);
@@ -160,11 +163,11 @@ export function usePluginActions(): {
     confirmation === null ? null : (
       <ConfirmDialog
         open
-        title={`${confirmation.action === 'enable' ? 'Enable' : 'Disable'} ${confirmation.id}?`}
+        title={`${confirmation.action === 'enable' ? 'Enable' : 'Disable'} ${nameOf(confirmation.id)}?`}
         message={
           confirmation.action === 'enable'
-            ? `It needs these plugins, which will be enabled too: ${confirmation.plugins.join(', ')}.`
-            : `These plugins depend on it and will be disabled too: ${confirmation.plugins.join(', ')}.`
+            ? `It needs these plugins, which will be enabled too: ${confirmation.plugins.map(nameOf).join(', ')}.`
+            : `These plugins depend on it and will be disabled too: ${confirmation.plugins.map(nameOf).join(', ')}.`
         }
         confirmLabel={`${confirmation.action === 'enable' ? 'Enable' : 'Disable'} all ${String(
           confirmation.plugins.length + 1,

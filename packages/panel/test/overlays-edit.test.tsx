@@ -121,7 +121,7 @@ describe('editing an overlay instance', () => {
     });
     expect(
       await screen.findByText(
-        'alerts is not running. The configuration and the preview are available while it runs.',
+        'Alerts is not running. The configuration and the preview are available while it runs.',
       ),
     ).toBeTruthy();
     expect(screen.queryByLabelText('Duration ms')).toBeNull();
@@ -179,7 +179,7 @@ describe('editing an overlay instance', () => {
     });
     expect(
       await screen.findByText(
-        'alerts has no built bundle for this overlay, so it shows nothing. Build the plugin.',
+        'Alerts has no built bundle for this overlay, so it shows nothing. Build the plugin.',
       ),
     ).toBeTruthy();
   });

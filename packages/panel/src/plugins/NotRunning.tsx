@@ -8,7 +8,7 @@ export function NotRunning({ info }: { readonly info: PluginInfo }) {
   return (
     <>
       <EmptyState
-        title={`${info.id} is not running`}
+        title={`${info.name} is not running`}
         action={
           canEnable ? (
             <Button

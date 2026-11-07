@@ -141,7 +141,7 @@ describe('top bar', () => {
       panels: { queue },
     });
     await userEvent.click(await screen.findByRole('button', { name: '1 plugin needs attention' }));
-    expect(await screen.findByText('quotes: Setup timed out')).toBeTruthy();
+    expect(await screen.findByText('Quotes: Setup timed out')).toBeTruthy();
   });
 
   it('changes the appearance from the user menu and logs out', async () => {

@@ -43,7 +43,7 @@ describe('plugin pages', () => {
     harness.setPlugin(
       pluginInfo('quotes', { state: 'disabled', enabled: false, panel: undefined }),
     );
-    expect(await screen.findByText('quotes is not running')).toBeTruthy();
+    expect(await screen.findByText('Quotes is not running')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Enable' }));
     expect(harness.requests.at(-1)).toMatchObject({
       method: 'POST',
@@ -67,7 +67,7 @@ describe('plugin pages', () => {
       },
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Enable' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Enable quotes?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Enable Quotes?' });
     expect(dialog.textContent).toContain('chat');
     await userEvent.click(screen.getByRole('button', { name: 'Enable all 2' }));
     await waitFor(() => {
@@ -86,7 +86,7 @@ describe('plugin pages', () => {
     harness.setPlugin(
       pluginInfo('quotes', { state: 'disabled', enabled: false, panel: undefined }),
     );
-    expect(await screen.findByText('quotes is not running')).toBeTruthy();
+    expect(await screen.findByText('Quotes is not running')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Enable' })).toBeNull();
   });
 

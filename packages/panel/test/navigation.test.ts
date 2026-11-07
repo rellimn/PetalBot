@@ -49,6 +49,18 @@ describe('buildPluginNav', () => {
     ]);
   });
 
+  it('sorts entries by what they show', () => {
+    const entries = buildPluginNav(
+      map(
+        pluginInfo('queue', { name: 'Request queue' }),
+        pluginInfo('quotes', { name: 'Alpha quotes', hasSettings: false }),
+      ),
+      known(queue, quotes),
+      'owner',
+    );
+    expect(entries.map((entry) => entry.label)).toEqual(['Quotes', 'Request queue']);
+  });
+
   it('names groups by the plugin name', () => {
     const entries = buildPluginNav(
       map(pluginInfo('queue', { name: 'Request queue' })),
