@@ -2,7 +2,7 @@
  * Currency > Balances: the chosen currency's balances (or its unclaimed ones), highest first,
  * and the selected viewer's card with Adjust, their other currencies and history.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Card, EmptyState, Input, Spinner, toast } from '@petalbot/ui-sdk';
 import type { Viewer } from '@petalbot/sdk';
 import { api } from '../client.ts';
@@ -12,7 +12,11 @@ import { CurrencyPicker } from './CurrencyPicker.tsx';
 import { ago, amountText } from './format.ts';
 import { useRights } from './rights.ts';
 import { UnclaimedTable } from './UnclaimedTable.tsx';
+import { SummaryCard } from './SummaryCard.tsx';
 import { ViewerCard } from './ViewerCard.tsx';
+
+/** What `currency.balances` answers. */
+type BalancesAnswer = ReturnType<typeof api.currency.balances.useQuery>['data'];
 
 const PAGE = 50;
 const MAX_ROWS = 500;
@@ -132,13 +136,12 @@ export function BalancesPage() {
   }
   return (
     <div className={styles.page}>
-      <div className={styles.header}>
-        <span className={styles.muted}>Currency</span>
-        <CurrencyPicker currencies={currencies.data} selected={current} onSelect={setWanted} />
-      </div>
       <CurrencyBalances
         key={current.id}
         currency={current}
+        picker={
+          <CurrencyPicker currencies={currencies.data} selected={current} onSelect={setWanted} />
+        }
         selected={selected}
         onSelect={setSelected}
         onSwitch={setWanted}
@@ -149,11 +152,14 @@ export function BalancesPage() {
 
 function CurrencyBalances({
   currency,
+  picker,
   selected,
   onSelect,
   onSwitch,
 }: {
   readonly currency: Currency;
+  /** The currency picker, first in the table card. */
+  readonly picker: ReactNode;
   readonly selected: Viewer | undefined;
   readonly onSelect: (viewer: Viewer) => void;
   readonly onSwitch: (id: string) => void;
@@ -166,11 +172,19 @@ function CurrencyBalances({
   const waiting = api.currency.unclaimed.useQuery({ currency: currency.id, limit: 1 });
   const unclaimedCount = waiting.data?.ok === true ? waiting.data.count : 0;
   const showing = unclaimedCount > 0 ? view : 'accounts';
+  const balances = api.currency.balances.useQuery({
+    currency: currency.id,
+    ...(search === '' ? {} : { search }),
+    limit,
+  });
+  // Holders and total are the whole currency's, whatever the filter.
+  const whole = balances.data?.ok === true ? balances.data : undefined;
   return (
     <div className={styles.layout}>
       <Card>
         <div className={styles.form}>
           <div className={styles.inline}>
+            {picker}
             <Input
               className={styles.grow}
               aria-label="Filter viewers"
@@ -215,6 +229,7 @@ function CurrencyBalances({
           ) : (
             <BalanceTable
               currency={currency}
+              data={balances.data}
               search={search}
               limit={limit}
               selected={selected}
@@ -227,7 +242,9 @@ function CurrencyBalances({
         </div>
       </Card>
       <div className={styles.side}>
-        {selected === undefined ? null : (
+        {selected === undefined ? (
+          <SummaryCard currency={currency} holders={whole?.holders} total={whole?.total} />
+        ) : (
           <ViewerCard
             key={`${selected.platform}:${selected.id}`}
             currency={currency}
@@ -243,6 +260,7 @@ function CurrencyBalances({
 
 function BalanceTable({
   currency,
+  data,
   search,
   limit,
   selected,
@@ -250,18 +268,13 @@ function BalanceTable({
   onMore,
 }: {
   readonly currency: Currency;
+  readonly data: BalancesAnswer | undefined;
   readonly search: string;
   readonly limit: number;
   readonly selected: Viewer | undefined;
   readonly onSelect: (viewer: Viewer) => void;
   readonly onMore: () => void;
 }) {
-  const balances = api.currency.balances.useQuery({
-    currency: currency.id,
-    ...(search === '' ? {} : { search }),
-    limit,
-  });
-  const data = balances.data;
   if (data === undefined) return <Spinner label="Loading balances" />;
   if (!data.ok) return <p className={styles.muted}>This currency no longer exists.</p>;
   return (
@@ -318,16 +331,13 @@ function BalanceTable({
           </table>
         </div>
       )}
-      <div className={styles.inline}>
-        <span className={[styles.muted, styles.grow].join(' ')}>
-          {`${amountText(data.holders)} ${data.holders === 1 ? 'viewer' : 'viewers'} - ${amountText(data.total)} ${currency.plural} in total`}
-        </span>
-        {data.more && limit < MAX_ROWS ? (
+      {data.more && limit < MAX_ROWS ? (
+        <div className={styles.inline}>
           <Button size="sm" onClick={onMore}>
             Load more
           </Button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </>
   );
 }

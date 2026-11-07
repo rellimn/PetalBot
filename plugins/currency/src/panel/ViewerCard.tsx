@@ -142,9 +142,10 @@ function Adjust({
         apply();
       }}
     >
-      <span className={styles.muted}>Adjust {currency.plural}</span>
-      <div className={styles.inline}>
+      <span className={styles.label}>Adjust {currency.plural}</span>
+      <div className={styles.adjustRow}>
         <Select
+          className={styles.fit}
           aria-label="Change"
           value={mode}
           onChange={(event) => {
@@ -157,7 +158,7 @@ function Adjust({
           type="number"
           min={mode === 'set' ? 0 : 1}
           step={1}
-          className={styles.grow}
+          placeholder="Amount"
           value={amount}
           onChange={(event) => {
             setAmount(event.target.value);

@@ -260,3 +260,19 @@
 .linkButton:hover {
   background: var(--pb-surface-2);
 }
+
+.label {
+  font-weight: var(--pb-font-weight-medium);
+}
+
+/* Change, amount and Apply on one line. */
+.adjustRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--pb-space-2);
+  align-items: center;
+}
+
+.fit {
+  width: auto;
+}

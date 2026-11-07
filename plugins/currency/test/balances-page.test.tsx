@@ -137,7 +137,7 @@ describe('Balances page', () => {
     expect(within(robin).getByText('1')).toBeTruthy();
     expect(await within(robin).findByRole('img', { name: 'Twitch' })).toBeTruthy();
     expect(within(robin).getByText('1,200')).toBeTruthy();
-    expect(screen.getByText('2 viewers - 1,500 petals in total')).toBeTruthy();
+    expect(screen.queryByText(/viewers - .* in total/)).toBeNull();
   });
 
   it('loads 50 more', async () => {
@@ -329,7 +329,8 @@ describe('Balances page', () => {
         more: false,
       });
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Assign...' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete...' }));
     const dialog = await screen.findByRole('dialog', {
       name: 'Delete 40 petals waiting for oldname?',
     });
@@ -337,6 +338,93 @@ describe('Balances page', () => {
     await waitFor(() => {
       expect(server.calls('currency.removeUnclaimed')).toHaveLength(1);
     });
+  });
+
+  it('keeps the currency picker in the table card', async () => {
+    await open();
+    const card = table().closest('section') ?? document.createElement('section');
+    expect(within(card).getByRole('button', { name: 'Currency: Petals' })).toBeTruthy();
+  });
+
+  it('sums the currency up until a viewer is selected', async () => {
+    const { server } = await open();
+    const summary = screen.getByRole('region', { name: /Petals/ });
+    expect(within(summary).getByText('Default')).toBeTruthy();
+    expect(within(summary).getByText('2 viewers')).toBeTruthy();
+    expect(within(summary).getByText('1,500 petals in total')).toBeTruthy();
+    expect(within(summary).getByText('Earn while watching: off')).toBeTruthy();
+    await selectKim(server);
+    expect(screen.queryByRole('region', { name: /Petals/ })).toBeNull();
+  });
+
+  it('the summary follows the currency', async () => {
+    const { server } = await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Currency: Petals' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Seeds' }));
+    await waitFor(() => {
+      expect(server.calls('currency.balances').at(-1)?.input).toMatchObject({ currency: 'c2' });
+    });
+    act(() => {
+      server.answer('currency.balances', page({ holders: 7, total: 70 }));
+    });
+    const summary = await screen.findByRole('region', { name: /Seeds/ });
+    expect(await within(summary).findByText('7 viewers')).toBeTruthy();
+    expect(within(summary).queryByText('Default')).toBeNull();
+  });
+
+  it('assigns from the row popover and says so', async () => {
+    const { server } = await open({ unclaimed: 1 });
+    await userEvent.click(screen.getByRole('button', { name: /Unclaimed/ }));
+    await waitFor(() => {
+      expect(server.calls('currency.unclaimed').length).toBeGreaterThan(1);
+    });
+    act(() => {
+      server.answer('currency.unclaimed', {
+        ok: true,
+        entries: [
+          { platform: 'twitch', login: 'oldname', displayName: null, amount: 40, since: 0 },
+        ],
+        count: 1,
+        more: false,
+      });
+    });
+    expect(screen.queryByRole('textbox', { name: 'Assign oldname to' })).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: 'Assign...' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Assign oldname to' }), 'nobody');
+    await userEvent.click(screen.getByRole('button', { name: 'Assign' }));
+    await waitFor(() => {
+      expect(server.calls('chat.findViewer')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('chat.findViewer', {
+        ok: false,
+        reason: 'not-found',
+        error: { code: 'viewer-not-found', name: 'nobody' },
+      });
+    });
+    expect(await screen.findByText('No viewer called nobody')).toBeTruthy();
+    // The popover stays with the typed name.
+    expect(screen.getByRole('textbox', { name: 'Assign oldname to' })).toHaveProperty(
+      'value',
+      'nobody',
+    );
+    const name = screen.getByRole('textbox', { name: 'Assign oldname to' });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'kim');
+    await userEvent.click(screen.getByRole('button', { name: 'Assign' }));
+    await waitFor(() => {
+      expect(server.calls('chat.findViewer')).toHaveLength(2);
+    });
+    act(() => {
+      server.answer('chat.findViewer', { ok: true, ...KIM });
+    });
+    await waitFor(() => {
+      expect(server.calls('currency.assignUnclaimed')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.assignUnclaimed', { ok: true, balance: 340 });
+    });
+    expect(await screen.findByText('Assigned 40 petals to Kim')).toBeTruthy();
   });
 
   it('offers unclaimed balances only while there are any', async () => {
@@ -380,6 +468,7 @@ describe('Balances page', () => {
         more: false,
       });
     });
+    await userEvent.click(await screen.findByRole('button', { name: 'Assign...' }));
     await userEvent.type(await screen.findByRole('textbox', { name: 'Assign oldname to' }), 'kim');
     await userEvent.click(screen.getByRole('button', { name: 'Assign' }));
     await waitFor(() => {

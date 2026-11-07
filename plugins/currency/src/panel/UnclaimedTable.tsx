@@ -4,7 +4,7 @@
  * deleted.
  */
 import { useState } from 'react';
-import { Button, ConfirmDialog, Input, Spinner, toast } from '@petalbot/ui-sdk';
+import { Button, ConfirmDialog, Input, Popover, Spinner, toast } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import type { Currency, UnclaimedRow } from '../model.ts';
 import styles from '../panel.module.css';
@@ -91,6 +91,7 @@ function Actions({ currency, row }: { readonly currency: Currency; readonly row:
   const [name, setName] = useState('');
   const [finding, setFinding] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [open, setOpen] = useState(false);
   const connections = api.chat.connections.useQuery();
   const assign = api.currency.assignUnclaimed.useMutation();
   const remove = api.currency.removeUnclaimed.useMutation();
@@ -108,50 +109,83 @@ function Actions({ currency, row }: { readonly currency: Currency; readonly row:
         return;
       }
       const { id, login, displayName, platform } = found;
-      assign.mutate({
-        currency: currency.id,
-        platform: row.platform,
-        login: row.login,
-        viewer: { id, login, displayName, platform, connection: found.connection },
-      });
+      assign.mutate(
+        {
+          currency: currency.id,
+          platform: row.platform,
+          login: row.login,
+          viewer: { id, login, displayName, platform, connection: found.connection },
+        },
+        {
+          onSuccess: (result) => {
+            if (!result.ok) return;
+            setOpen(false);
+            toast({
+              title: `Assigned ${amountText(row.amount)} ${unitOf(currency, row.amount)} to ${displayName}`,
+              tone: 'success',
+            });
+          },
+        },
+      );
     } finally {
       setFinding(false);
     }
   };
   return (
-    <form
-      className={styles.inline}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
-      <Input
-        aria-label={`Assign ${row.login} to`}
-        placeholder="Viewer name"
-        value={name}
-        disabled={connection === undefined}
-        onChange={(event) => {
-          setName(event.target.value);
-        }}
-      />
-      <Button
-        type="submit"
-        size="sm"
-        loading={finding || assign.isPending}
-        disabled={name.trim() === '' || connection === undefined}
+    <>
+      <Popover
+        label={`Assign ${row.login}`}
+        align="end"
+        open={open}
+        onOpenChange={setOpen}
+        trigger={
+          <Button size="sm" variant="ghost">
+            Assign...
+          </Button>
+        }
       >
-        Assign
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() => {
-          setDeleting(true);
-        }}
-      >
-        Delete
-      </Button>
+        <form
+          className={styles.form}
+          onSubmit={(event) => {
+            event.preventDefault();
+            // React events cross the popover's portal: keep this from submitting an outer form.
+            event.stopPropagation();
+            void submit();
+          }}
+        >
+          <Input
+            aria-label={`Assign ${row.login} to`}
+            placeholder="Viewer name"
+            value={name}
+            disabled={connection === undefined}
+            onChange={(event) => {
+              setName(event.target.value);
+            }}
+          />
+          <div className={styles.inline}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setOpen(false);
+                setDeleting(true);
+              }}
+            >
+              Delete...
+            </Button>
+            <span className={styles.grow} />
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              loading={finding || assign.isPending}
+              disabled={name.trim() === '' || connection === undefined}
+            >
+              Assign
+            </Button>
+          </div>
+        </form>
+      </Popover>
       <ConfirmDialog
         open={deleting}
         title={`Delete ${amountText(row.amount)} ${unitOf(currency, row.amount)} waiting for ${row.login}?`}
@@ -173,6 +207,6 @@ function Actions({ currency, row }: { readonly currency: Currency; readonly row:
           setDeleting(false);
         }}
       />
-    </form>
+    </>
   );
 }
