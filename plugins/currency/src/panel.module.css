@@ -231,6 +231,19 @@
   gap: var(--pb-space-2);
 }
 
+.radio input {
+  accent-color: var(--pb-accent);
+}
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .linkButton {
   display: inline-flex;
   align-items: center;

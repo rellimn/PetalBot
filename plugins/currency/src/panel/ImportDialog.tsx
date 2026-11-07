@@ -3,6 +3,7 @@
  * (names looked up on the platform, with progress), then added or used to replace the balances.
  */
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button, ConfirmDialog, Dialog, Field, Input, toast, useApi } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import { CurrencyFile, type Currency, type ImportPreview } from '../model.ts';
@@ -24,6 +25,7 @@ export function ImportDialog({
 }) {
   const http = useApi();
   const [step, setStep] = useState<Step>({ kind: 'choose' });
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
   const read = async (file: File) => {
     let parsed: unknown;
     try {
@@ -59,6 +61,14 @@ export function ImportDialog({
         if (!open) onClose();
       }}
       title={`Import into ${currency.name}`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <span ref={setFooter} className={styles.inline} />
+        </>
+      }
     >
       <div className={styles.form}>
         <Field label="File" error={step.kind === 'choose' ? step.problem : undefined}>
@@ -74,7 +84,13 @@ export function ImportDialog({
         </Field>
         {step.kind === 'uploading' ? <p className={styles.muted}>Uploading...</p> : null}
         {step.kind === 'preview' ? (
-          <PreviewStep key={step.id} id={step.id} currency={currency} onDone={onClose} />
+          <PreviewStep
+            key={step.id}
+            id={step.id}
+            currency={currency}
+            footer={footer}
+            onDone={onClose}
+          />
         ) : null}
       </div>
     </Dialog>
@@ -84,8 +100,11 @@ export function ImportDialog({
 function PreviewStep({
   id,
   currency,
+  footer,
   onDone,
 }: {
+  /** Where the Import button goes: the dialog's footer. */
+  readonly footer: HTMLElement | null;
   readonly id: string;
   readonly currency: Currency;
   readonly onDone: () => void;
@@ -134,7 +153,11 @@ function PreviewStep({
       {
         onSuccess: (result) => {
           if (!result.ok) return;
-          toast({ title: `Imported ${amountText(result.imported)} balances.`, tone: 'success' });
+          const waiting = Math.min(state.unclaimed, result.imported);
+          toast({
+            title: `Imported ${amountText(result.imported)} ${result.imported === 1 ? 'balance' : 'balances'}${waiting > 0 ? ` (${amountText(waiting)} unclaimed)` : ''}`,
+            tone: 'success',
+          });
           onDone();
         },
       },
@@ -171,7 +194,7 @@ function PreviewStep({
           <pre className={styles.lines}>{state.invalidLines.join('\n')}</pre>
         </Field>
       ) : null}
-      <fieldset className={styles.form}>
+      <fieldset className={styles.fieldset}>
         <legend className={styles.muted}>Mode</legend>
         <label className={styles.radio}>
           <input
@@ -201,20 +224,22 @@ function PreviewStep({
           </span>
         </label>
       </fieldset>
-      <div className={styles.inline}>
-        <span className={styles.grow} />
-        <Button
-          variant="primary"
-          disabled={count === 0}
-          loading={apply.isPending}
-          onClick={() => {
-            if (mode === 'replace') setConfirming(true);
-            else run();
-          }}
-        >
-          {`Import ${amountText(count)} balances`}
-        </Button>
-      </div>
+      {footer === null
+        ? null
+        : createPortal(
+            <Button
+              variant="primary"
+              disabled={count === 0}
+              loading={apply.isPending}
+              onClick={() => {
+                if (mode === 'replace') setConfirming(true);
+                else run();
+              }}
+            >
+              {`Import ${amountText(count)} ${count === 1 ? 'balance' : 'balances'}`}
+            </Button>,
+            footer,
+          )}
       <ConfirmDialog
         open={confirming}
         title={`Replace every ${currency.name} balance?`}

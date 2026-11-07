@@ -101,6 +101,7 @@ describe('Currency settings page', () => {
 
   it('offers no "None" default while currencies exist', async () => {
     await open();
+    await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
     const options = within(screen.getByRole('combobox', { name: 'Default currency' }))
       .getAllByRole('option')
       .map((option) => option.textContent);
@@ -109,6 +110,7 @@ describe('Currency settings page', () => {
 
   it('saves the page-wide settings', async () => {
     const { server } = await open();
+    await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
     const days = screen.getByRole('spinbutton', { name: 'Keep history (days)' });
     await userEvent.clear(days);
     await userEvent.type(days, '30');
@@ -138,6 +140,53 @@ describe('Currency settings page', () => {
       expect(server.calls('currency.remove')).toHaveLength(1);
     });
     expect(server.calls('currency.remove')[0]?.input).toEqual({ id: 'c3' });
+  });
+
+  it('lists "All currencies" first and shows only the page-wide settings there', async () => {
+    await open();
+    const buttons = within(list()).getAllByRole('button');
+    expect(buttons[0]?.textContent).toContain('All currencies');
+    expect(screen.queryByRole('combobox', { name: 'Default currency' })).toBeNull();
+    await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
+    expect(screen.getByRole('combobox', { name: 'Default currency' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
+  });
+
+  it('asks before leaving unsaved edits for All currencies', async () => {
+    await open();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'x');
+    await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
+    expect(await screen.findByText('Discard changes?')).toBeTruthy();
+  });
+
+  it('shows what One and Many are for', async () => {
+    await open();
+    expect(screen.getByText('"1 petals"')).toBeTruthy();
+    expect(screen.getByText('"5 petalss"')).toBeTruthy();
+    expect(screen.getByText('Pick or type a new one')).toBeTruthy();
+  });
+
+  it('says earning pays only while live', async () => {
+    await open();
+    await userEvent.click(screen.getByRole('switch', { name: 'Earn while watching' }));
+    expect(screen.getByText(/^Only while live\./)).toBeTruthy();
+  });
+
+  it('explains Archive and confirms it with a toast', async () => {
+    const { server } = await open();
+    await userEvent.click(within(list()).getByRole('button', { name: /Seeds/ }));
+    const archive = screen.getByRole('button', { name: 'Archive' });
+    expect(archive.getAttribute('title')).toBe(
+      'Hide it from chat and pickers; archived currencies can be restored or deleted.',
+    );
+    await userEvent.click(archive);
+    await waitFor(() => {
+      expect(server.calls('currency.archive')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.archive', { ok: true });
+    });
+    expect(await screen.findByText('Archived Seeds')).toBeTruthy();
   });
 
   it("can't archive the default currency", async () => {

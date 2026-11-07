@@ -15,6 +15,7 @@ import {
   SelectionList,
   Spinner,
   Textarea,
+  toast,
   useUser,
 } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
@@ -25,6 +26,9 @@ import { currencyGroups } from './CurrencyPicker.tsx';
 import { amountText } from './format.ts';
 import { ImportDialog } from './ImportDialog.tsx';
 import { useRights } from './rights.ts';
+
+/** The list item for the settings of all currencies (currency ids are UUIDs). */
+const ALL = 'all';
 
 const draftOf = (currency: Currency): CurrencyDraft => ({
   name: currency.name,
@@ -61,9 +65,11 @@ export function SettingsPage() {
     return <Spinner label="Loading currencies" />;
   }
   const list = currencies.data;
+  const showAll = selected === ALL;
   const chosen = list.find((currency) => currency.id === selected);
   // A currency just created shows once the list has it.
-  const waiting = selected !== undefined && chosen === undefined && currencies.isFetching;
+  const waiting =
+    selected !== undefined && !showAll && chosen === undefined && currencies.isFetching;
   const current = chosen ?? list[0];
   return (
     <div className={styles.page}>
@@ -93,12 +99,15 @@ export function SettingsPage() {
           <SelectionList
             label="Currencies"
             filterLabel="Filter currencies"
-            groups={currencyGroups(list, (currency) => ({
-              id: currency.id,
-              label: currency.name,
-              hint: amountText(currency.holders),
-            }))}
-            selected={current?.id}
+            groups={[
+              { items: [{ id: ALL, label: 'All currencies' }] },
+              ...currencyGroups(list, (currency) => ({
+                id: currency.id,
+                label: currency.name,
+                hint: amountText(currency.holders),
+              })),
+            ]}
+            selected={showAll ? ALL : current?.id}
             onSelect={(id) => {
               leave(() => {
                 setSelected(id);
@@ -106,7 +115,14 @@ export function SettingsPage() {
             }}
           />
           <div className={styles.detail}>
-            {waiting || current === undefined ? (
+            {showAll ? (
+              <PageSettings
+                key={JSON.stringify(settings.data)}
+                settings={settings.data}
+                currencies={list}
+                canEdit={rights.edit}
+              />
+            ) : waiting || current === undefined ? (
               <Spinner label="Loading the currency" />
             ) : (
               <CurrencyEditor
@@ -119,12 +135,6 @@ export function SettingsPage() {
                 onDirty={setDirty}
               />
             )}
-            <PageSettings
-              key={JSON.stringify(settings.data)}
-              settings={settings.data}
-              currencies={list}
-              canEdit={rights.edit}
-            />
           </div>
         </div>
       )}
@@ -185,6 +195,10 @@ function CurrencyEditor({
   const restore = api.currency.restore.useMutation();
   const remove = api.currency.remove.useMutation();
   const changed = !sameDraft(draft, draftOf(currency));
+  /** A success toast once the change went through. */
+  const done = (title: string) => (result: { readonly ok: boolean }) => {
+    if (result.ok) toast({ title, tone: 'success' });
+  };
   const parsed = CurrencyInput.safeParse(draft);
   const change = (next: CurrencyDraft) => {
     setDraft(next);
@@ -213,7 +227,10 @@ function CurrencyEditor({
                   size="sm"
                   loading={restore.isPending}
                   onClick={() => {
-                    restore.mutate({ id: currency.id });
+                    restore.mutate(
+                      { id: currency.id },
+                      { onSuccess: done(`Restored ${currency.name}`) },
+                    );
                   }}
                 >
                   Restore
@@ -236,11 +253,14 @@ function CurrencyEditor({
                 title={
                   currency.isDefault
                     ? "The default currency can't be archived; make another one the default first."
-                    : undefined
+                    : 'Hide it from chat and pickers; archived currencies can be restored or deleted.'
                 }
                 loading={archive.isPending}
                 onClick={() => {
-                  archive.mutate({ id: currency.id });
+                  archive.mutate(
+                    { id: currency.id },
+                    { onSuccess: done(`Archived ${currency.name}`) },
+                  );
                 }}
               >
                 Archive
@@ -327,6 +347,7 @@ function CurrencyEditor({
           remove.mutate(
             { id: currency.id },
             {
+              onSuccess: done(`Deleted ${currency.name}`),
               onSettled: () => {
                 setDeleting(false);
               },

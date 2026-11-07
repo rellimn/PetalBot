@@ -50,7 +50,7 @@ export function CurrencyForm({
             }}
           />
         </Field>
-        <Field label="One">
+        <Field label="One" help={`"1 ${value.singular}"`}>
           <Input
             value={value.singular}
             maxLength={30}
@@ -60,7 +60,7 @@ export function CurrencyForm({
             }}
           />
         </Field>
-        <Field label="Many">
+        <Field label="Many" help={`"5 ${value.plural}"`}>
           <Input
             value={value.plural}
             maxLength={30}
@@ -70,7 +70,7 @@ export function CurrencyForm({
             }}
           />
         </Field>
-        <Field label="Group">
+        <Field label="Group" help="Pick or type a new one">
           <Input
             value={value.group ?? ''}
             maxLength={30}
@@ -122,6 +122,12 @@ export function CurrencyForm({
         />
         <span>Earn while watching</span>
       </label>
+      {earning.enabled ? (
+        <p className={styles.muted}>
+          Only while live. Twitch: everyone connected to chat. Platforms without a viewer list:
+          active chatters only.
+        </p>
+      ) : null}
       {earning.enabled ? (
         <div className={styles.grid}>
           <Field label="Every viewer gets">

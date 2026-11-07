@@ -51,7 +51,7 @@ async function choose(text: string) {
   await userEvent.upload(input, new File([text], 'points.json', { type: 'application/json' }));
 }
 
-async function previewReady(server: ReturnType<typeof open>['server']) {
+async function previewReady(server: ReturnType<typeof open>['server'], preview = ready) {
   await waitFor(() => {
     expect(server.calls('currency.importPreview')).toHaveLength(1);
   });
@@ -69,12 +69,34 @@ async function previewReady(server: ReturnType<typeof open>['server']) {
     { timeout: 2000 },
   );
   act(() => {
-    server.answer('currency.importPreview', { ok: true, preview: ready });
+    server.answer('currency.importPreview', { ok: true, preview });
   });
-  await screen.findByText('3,880');
+  await screen.findByText('matched', { exact: false });
 }
 
 describe('Import dialog', () => {
+  it('keeps its buttons in the footer and counts one balance', async () => {
+    const { server } = open();
+    await choose(FILE);
+    await previewReady(server, { ...ready, matched: 1, unclaimed: 0 });
+    const button = await screen.findByRole('button', { name: 'Import 1 balance' });
+    expect(button.closest('footer')).not.toBeNull();
+  });
+
+  it('says how many went to unclaimed', async () => {
+    const { server } = open();
+    await choose(FILE);
+    await previewReady(server);
+    await userEvent.click(screen.getByRole('button', { name: 'Import 4,272 balances' }));
+    await waitFor(() => {
+      expect(server.calls('currency.importApply')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.importApply', { ok: true, imported: 4272 });
+    });
+    expect(await screen.findByText('Imported 4,272 balances (392 unclaimed)')).toBeTruthy();
+  });
+
   it('refuses a broken file in the browser', async () => {
     const { posts } = open();
     await choose('{not json');
