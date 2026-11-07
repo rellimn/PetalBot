@@ -159,6 +159,17 @@ describe('Currency settings page', () => {
     expect(await screen.findByText('Discard changes?')).toBeTruthy();
   });
 
+  it('asks before leaving unsaved page-wide settings', async () => {
+    await open();
+    await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
+    const days = screen.getByRole('spinbutton', { name: 'Keep history (days)' });
+    await userEvent.clear(days);
+    await userEvent.type(days, '30');
+    await userEvent.click(within(list()).getByRole('button', { name: /Seeds/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText("Your changes aren't saved.")).toBeTruthy();
+  });
+
   it('shows what One and Many are for', async () => {
     await open();
     expect(screen.getByText('"1 petals"')).toBeTruthy();

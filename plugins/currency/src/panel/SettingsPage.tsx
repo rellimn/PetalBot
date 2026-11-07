@@ -121,6 +121,7 @@ export function SettingsPage() {
                 settings={settings.data}
                 currencies={list}
                 canEdit={rights.edit}
+                onDirty={setDirty}
               />
             ) : waiting || current === undefined ? (
               <Spinner label="Loading the currency" />
@@ -155,7 +156,7 @@ export function SettingsPage() {
       <ConfirmDialog
         open={leaving !== undefined}
         title="Discard changes?"
-        message="The currency you were editing isn't saved."
+        message="Your changes aren't saved."
         confirmLabel="Discard"
         tone="danger"
         onConfirm={() => {
@@ -366,15 +367,43 @@ function PageSettings({
   settings,
   currencies,
   canEdit,
+  onDirty,
 }: {
   readonly settings: CurrencySettings;
   readonly currencies: readonly Currency[];
   readonly canEdit: boolean;
+  readonly onDirty: (dirty: boolean) => void;
 }) {
   const usable = currencies.filter((currency) => !currency.archived);
-  const [defaultCurrency, setDefault] = useState(settings.defaultCurrency ?? usable[0]?.id ?? '');
-  const [days, setDays] = useState(String(settings.retentionDays));
-  const [ignore, setIgnore] = useState(settings.ignoreNames.join('\n'));
+  const initial = {
+    defaultCurrency: settings.defaultCurrency ?? usable[0]?.id ?? '',
+    days: String(settings.retentionDays),
+    ignore: settings.ignoreNames.join('\n'),
+  };
+  const [defaultCurrency, setDefaultValue] = useState(initial.defaultCurrency);
+  const [days, setDaysValue] = useState(initial.days);
+  const [ignore, setIgnoreValue] = useState(initial.ignore);
+  /** Changes a field and tells the page whether anything differs from the stored settings. */
+  const changed = (next: { defaultCurrency?: string; days?: string; ignore?: string }) => {
+    const all = { defaultCurrency, days, ignore, ...next };
+    onDirty(
+      all.defaultCurrency !== initial.defaultCurrency ||
+        all.days !== initial.days ||
+        all.ignore !== initial.ignore,
+    );
+  };
+  const setDefault = (value: string) => {
+    setDefaultValue(value);
+    changed({ defaultCurrency: value });
+  };
+  const setDays = (value: string) => {
+    setDaysValue(value);
+    changed({ days: value });
+  };
+  const setIgnore = (value: string) => {
+    setIgnoreValue(value);
+    changed({ ignore: value });
+  };
   const save = api.currency.updateSettings.useMutation();
   const retentionDays = Math.trunc(Number(days));
   const validDays = days !== '' && retentionDays >= 7 && retentionDays <= 3650;
@@ -389,11 +418,18 @@ function PageSettings({
         onSubmit={(event) => {
           event.preventDefault();
           if (!validDays) return;
-          save.mutate({
-            ...(defaultCurrency === '' ? {} : { defaultCurrency }),
-            retentionDays,
-            ignoreNames: [...new Set(ignoreNames)],
-          });
+          save.mutate(
+            {
+              ...(defaultCurrency === '' ? {} : { defaultCurrency }),
+              retentionDays,
+              ignoreNames: [...new Set(ignoreNames)],
+            },
+            {
+              onSuccess: (result) => {
+                if (result.ok) onDirty(false);
+              },
+            },
+          );
         }}
       >
         <div className={styles.grid}>
