@@ -6,6 +6,8 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import type { ClientError } from './client/errors.ts';
 import { useDeclaredQueries, useDeclaredQuery } from './client/plugin-client.ts';
 
+export { useLeaveConfirmation } from './components/UnsavedChanges.tsx';
+
 /** One value a `choice()` field may take, as its RPC lists it. */
 export interface ChoiceOption {
   readonly value: string;

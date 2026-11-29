@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useConnectionStatus } from '@petalbot/ui-sdk';
 import { FocusContext } from './focus.ts';
 import { ReconnectBanner } from './ReconnectBanner.tsx';
+import { RouteLeaveGuard } from './RouteLeaveGuard.tsx';
 import { SessionNotice } from './SessionNotice.tsx';
 import styles from './Shell.module.css';
 import { Sidebar } from './Sidebar.tsx';
@@ -39,6 +40,7 @@ export function Shell() {
 
   return (
     <FocusContext value={{ focused, setFocused }}>
+      <RouteLeaveGuard />
       <div className={styles.shell} data-focus={focused || undefined}>
         {focused ? null : (
           <TopBar

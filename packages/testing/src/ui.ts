@@ -7,6 +7,7 @@ import {
   PetalConnection,
   PetalProvider,
   Toaster,
+  UnsavedChangesProvider,
   createApi,
   registerConnection,
   type SocketLike,
@@ -136,7 +137,9 @@ export function renderPluginUi(
       client: queryClient,
       children: createElement(PetalProvider, {
         value: { connection, api, user },
-        children: createElement(Toaster, { children: ui }),
+        children: createElement(Toaster, {
+          children: createElement(UnsavedChangesProvider, { children: ui }),
+        }),
       }),
     }),
   );

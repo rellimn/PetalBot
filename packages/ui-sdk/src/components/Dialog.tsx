@@ -50,6 +50,8 @@ export interface ConfirmDialogProps {
   readonly title: string;
   readonly message: ReactNode;
   readonly confirmLabel: string;
+  /** Default "Cancel". */
+  readonly cancelLabel?: string;
   readonly tone?: 'danger' | 'primary';
   readonly busy?: boolean;
   /** The user must type this text before confirming (destructive actions). */
@@ -63,6 +65,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel,
+  cancelLabel = 'Cancel',
   tone = 'primary',
   busy = false,
   requireText,
@@ -91,7 +94,7 @@ export function ConfirmDialog({
               onCancel();
             }}
           >
-            Cancel
+            {cancelLabel}
           </Button>
           <Button
             variant={tone}

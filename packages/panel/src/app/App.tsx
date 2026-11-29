@@ -1,7 +1,14 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { RouterProvider, type RouterHistory } from '@tanstack/react-router';
 import { useState } from 'react';
-import { PetalProvider, Toaster, type Api, type Me, type PetalConnection } from '@petalbot/ui-sdk';
+import {
+  PetalProvider,
+  Toaster,
+  UnsavedChangesProvider,
+  type Api,
+  type Me,
+  type PetalConnection,
+} from '@petalbot/ui-sdk';
 import { PanelSync } from '../plugins/PanelSync.tsx';
 import { PanelRegistry } from '../plugins/registry.ts';
 import { Appearance } from './appearance.tsx';
@@ -49,7 +56,9 @@ export function App({
             <Appearance />
             <PanelSync />
             <SessionSync />
-            <RouterProvider router={router} />
+            <UnsavedChangesProvider>
+              <RouterProvider router={router} />
+            </UnsavedChangesProvider>
           </Toaster>
         </AppContext>
       </PetalProvider>
