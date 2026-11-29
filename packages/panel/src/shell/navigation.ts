@@ -1,9 +1,204 @@
 import { Settings } from 'lucide-react';
 import type { Role } from '@petalbot/sdk';
-import type { IconComponent, PanelDefinition, PluginInfo } from '@petalbot/ui-sdk';
+import {
+  PAGE_GROUPS,
+  type IconComponent,
+  type PageGroup,
+  type PanelDefinition,
+  type PluginInfo,
+} from '@petalbot/ui-sdk';
 import { hasRole } from '../app/roles.ts';
 
+/** A sidebar group: one of the groups pages declare, or Developer (pages of dev-only plugins). */
+export type NavGroupId = PageGroup | 'developer';
+
+/** Core pages that can appear in the sidebar. */
+export type CorePath =
+  | '/flows'
+  | '/variables'
+  | '/admin/overlays'
+  | '/admin/themes'
+  | '/admin/plugins'
+  | '/admin/permissions'
+  | '/admin/logs'
+  | '/admin/events'
+  | '/settings';
+
 export type NavTarget =
+  | { readonly to: CorePath }
+  | {
+      readonly to: '/p/$pluginId/$';
+      readonly params: { readonly pluginId: string; readonly _splat: string };
+    };
+
+export interface NavPage {
+  /** The page key: its route path (`/flows`, `/p/currency/balances`); what pins store. */
+  readonly key: string;
+  readonly label: string;
+  readonly group: NavGroupId;
+  /** The plugin is not running (shown greyed out; still clickable). */
+  readonly disabled: boolean;
+  /** The page shown right now (or one of its detail routes). */
+  readonly current: boolean;
+  readonly target: NavTarget;
+}
+
+export interface NavSection {
+  readonly id: NavGroupId | 'pinned';
+  readonly label: string;
+  readonly open: boolean;
+  readonly pages: readonly NavPage[];
+}
+
+export interface Nav {
+  /** Undefined when no pin resolves to a visible page (or none matches the filter). */
+  readonly pinned: NavSection | undefined;
+  /** Non-empty groups in sidebar order. */
+  readonly groups: readonly NavSection[];
+  /** Whether Dashboard shows (false when the filter doesn't match it). */
+  readonly dashboard: boolean;
+}
+
+export interface NavInput {
+  readonly plugins: ReadonlyMap<string, PluginInfo>;
+  readonly known: ReadonlyMap<string, PanelDefinition>;
+  readonly role: Role;
+  readonly pinned: readonly string[];
+  readonly openGroups: readonly string[];
+  readonly path: string;
+  readonly filter: string;
+}
+
+export const GROUP_LABELS: Readonly<Record<NavGroupId | 'pinned', string>> = {
+  pinned: 'Pinned',
+  stream: 'Stream',
+  chat: 'Chat',
+  viewers: 'Viewers',
+  automation: 'Automation',
+  misc: 'Miscellaneous',
+  developer: 'Developer',
+  system: 'System',
+};
+
+/** Groups in sidebar order: Developer second to last, System last. */
+const GROUP_ORDER: readonly NavGroupId[] = [
+  ...PAGE_GROUPS.filter((id) => id !== 'system'),
+  'developer',
+  'system',
+];
+
+interface CorePage {
+  readonly path: CorePath;
+  readonly label: string;
+  readonly group: PageGroup;
+  readonly minRole: Role;
+}
+
+/** The core's sidebar pages; their path is their key. */
+export const CORE_PAGES: readonly CorePage[] = [
+  { path: '/flows', label: 'Flows', group: 'automation', minRole: 'mod' },
+  { path: '/variables', label: 'Variables', group: 'automation', minRole: 'mod' },
+  { path: '/admin/overlays', label: 'Overlays', group: 'stream', minRole: 'owner' },
+  { path: '/admin/themes', label: 'Stream themes', group: 'stream', minRole: 'mod' },
+  { path: '/admin/plugins', label: 'Plugins', group: 'system', minRole: 'owner' },
+  { path: '/admin/permissions', label: 'Permissions', group: 'system', minRole: 'mod' },
+  { path: '/admin/logs', label: 'Logs', group: 'system', minRole: 'owner' },
+  { path: '/admin/events', label: 'Events', group: 'system', minRole: 'owner' },
+  { path: '/settings', label: 'Settings', group: 'system', minRole: 'owner' },
+];
+
+/** The key (and route path) of a plugin page. */
+export const pageKey = (pluginId: string, path: string): string => `/p/${pluginId}/${path}`;
+
+/** How the panel names a plugin: its id, capitalized. */
+export const pluginLabel = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
+
+/** Whether `path` is the page `key` or one of its detail routes. */
+const isAt = (path: string, key: string): boolean => path === key || path.startsWith(`${key}/`);
+
+const byLabel = (a: { readonly label: string }, b: { readonly label: string }) =>
+  a.label.localeCompare(b.label, 'en', { sensitivity: 'base' });
+
+type Unplaced = Omit<NavPage, 'current'>;
+
+/** Every page the role may see: core pages and the pages of loaded plugin panels. */
+function visiblePages(input: NavInput): Unplaced[] {
+  const pages: Unplaced[] = CORE_PAGES.filter((page) => hasRole(input.role, page.minRole)).map(
+    (page) => ({
+      key: page.path,
+      label: page.label,
+      group: page.group,
+      disabled: false,
+      target: { to: page.path },
+    }),
+  );
+  for (const panel of input.known.values()) {
+    const info = input.plugins.get(panel.pluginId);
+    if (!info) continue;
+    for (const page of panel.pages) {
+      if (!hasRole(input.role, page.minRole ?? 'owner')) continue;
+      pages.push({
+        key: pageKey(info.id, page.path),
+        label: page.title,
+        group: info.devOnly ? 'developer' : (page.group ?? 'misc'),
+        disabled: info.state !== 'running',
+        target: { to: '/p/$pluginId/$', params: { pluginId: info.id, _splat: page.path } },
+      });
+    }
+  }
+  return pages;
+}
+
+/**
+ * The sidebar: Dashboard, the pinned pages and the core groups, for one role, with the current
+ * page marked and the filter applied. Stored open sections and (while filtering) every matching
+ * section are open, and so is the current page's group (Pinned keeps its stored state: the group
+ * shows the page anyway).
+ */
+export function buildNav(input: NavInput): Nav {
+  const query = input.filter.trim().toLowerCase();
+  const matches = (text: string) => text.toLowerCase().includes(query);
+  const unplaced = visiblePages(input);
+  // The longest matching key wins, so `a/b` doesn't also light up `a`.
+  const currentKey = unplaced
+    .filter((page) => isAt(input.path, page.key))
+    .reduce<string | undefined>(
+      (best, page) => (best === undefined || page.key.length > best.length ? page.key : best),
+      undefined,
+    );
+  const all = unplaced.map((page): NavPage => ({ ...page, current: page.key === currentKey }));
+  const isOpen = (id: string, pages: readonly NavPage[]) =>
+    input.openGroups.includes(id) || (query !== '' && pages.length > 0);
+
+  const groups: NavSection[] = [];
+  for (const id of GROUP_ORDER) {
+    const label = GROUP_LABELS[id];
+    const inGroup = all.filter((page) => page.group === id).sort(byLabel);
+    const pages =
+      query === '' || matches(label) ? inGroup : inGroup.filter((page) => matches(page.label));
+    if (pages.length === 0) continue;
+    const open = isOpen(id, pages) || pages.some((page) => page.current);
+    groups.push({ id, label, open, pages });
+  }
+
+  const byKey = new Map(all.map((page) => [page.key, page]));
+  const pinnedLabel = GROUP_LABELS.pinned;
+  const pins = input.pinned
+    .map((key) => byKey.get(key))
+    .filter((page): page is NavPage => page !== undefined)
+    .filter((page) => query === '' || matches(pinnedLabel) || matches(page.label));
+  return {
+    pinned:
+      pins.length > 0
+        ? { id: 'pinned', label: pinnedLabel, open: isOpen('pinned', pins), pages: pins }
+        : undefined,
+    groups,
+    dashboard: query === '' || matches('Dashboard'),
+  };
+}
+
+// The plugin-grouped sidebar until the new sidebar replaces it.
+type LegacyNavTarget =
   | {
       readonly to: '/p/$pluginId/$';
       readonly params: { readonly pluginId: string; readonly _splat: string };
@@ -19,7 +214,7 @@ export interface NavLink {
   readonly disabled: boolean;
   /** The plugin only loads in development (shown with a "Dev" tag). */
   readonly devOnly: boolean;
-  readonly target: NavTarget;
+  readonly target: LegacyNavTarget;
 }
 
 export interface NavGroup {
@@ -32,9 +227,6 @@ export interface NavGroup {
 }
 
 export type NavEntry = NavLink | NavGroup;
-
-/** How the panel names a plugin: its id, capitalized. */
-export const pluginLabel = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
 
 /**
  * One group per plugin: its pages the role may see, plus "Settings" for owners (unless the plugin
