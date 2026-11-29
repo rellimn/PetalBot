@@ -102,10 +102,13 @@ removed from the "..." menu: its changes are forgotten and its names freed, and 
 with its defaults if the plugin runs again. Mods without the permission Edit commands see the
 page read-only.
 
-"Argument messages" in the page header shows every argument message, one line each, grouped by
-argument type (plugin types marked "(plugin)") with a filter; changed ones carry a "Changed"
-badge. Clicking a line opens it to edit, with Save, Cancel and "Reset to default" (which asks first: it saves at once); one is open
-at a time, and switching away from unsaved changes asks first.
+"Argument messages" (in the page header's "..." menu) takes the editor's place and shows every
+argument message, one line each, grouped by argument type (plugin types named after their
+plugin) with a filter and "Only changed"; changed ones are marked "Changed". Clicking a line opens
+it to edit, with Save and Cancel; "Reset to default" by its label puts the default text back into
+the box, and Save stores it. Each message is saved on its own, so two people editing different
+messages of one type don't overwrite each other. One line is open at a time; switching away from
+unsaved changes asks first. The close button (or picking a command) goes back to the commands.
 
 ## Commands from other plugins
 

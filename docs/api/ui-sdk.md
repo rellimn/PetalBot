@@ -132,7 +132,7 @@ worth noticing. Only the Rose and Light color schemes remain.
 | `ResetToDefault`    | `changed`, `onReset?`: the same "Changed" tag and reset button for a value that isn't a `Field` (e.g. a closed text line) |
 | `Toggletip`         | `label` (accessible name, "About Cooldown"), children: an (i) button that opens a few sentences on click, tap or keyboard; Escape closes it. For rules and concepts; tooltips only name things |
 | `Input`             | native props plus `prefix` (fixed text before the value, "!") and `unit` (after it, "s"; also read out with the field), both inside the box |
-| `Textarea`          | native props                                                                                        |
+| `Textarea`          | native props; `rows={1}` starts one line tall and grows with its text |
 | `TagInput`          | `values`, `onChange`, `prefix?`, `placeholder?`, `disabled?` (values only, no remove buttons or input): short values as chips; Enter, a comma or leaving the field adds, Backspace in the empty field removes the last one, a paste with commas or line breaks adds every part. Entries are trimmed, a leading `prefix` is stripped, empty ones and case-insensitive duplicates are dropped |
 | `ListEditor`        | `values`, `onChange`, `placeholder?`, `addLabel?` (default "Add"), `disabled?` (rows only, no remove buttons or add row): longer values (that may contain commas), one row each with a remove button; Enter or Add adds, a multi-line paste adds every line. Same clean-up as `TagInput` |
 | `SegmentedControl`  | `label`, `options: { value, label }[]`, `value`, `onChange`, `disabled?`: a choice between two to four short options, all visible (a `group` of pressed buttons) |

@@ -612,3 +612,17 @@ describe('tone icons', () => {
     expect(iconOf('Heads up', 'info')).not.toBeNull();
   });
 });
+
+describe('Input.module.css', () => {
+  it('a one-row text box is one line tall and grows with its text', () => {
+    const css = readFileSync(
+      join(import.meta.dirname, '../src/components/Input.module.css'),
+      'utf8',
+    );
+    const start = css.indexOf(".textarea[rows='1']");
+    expect(start).toBeGreaterThan(-1);
+    const block = css.slice(start, css.indexOf('}', start));
+    expect(block).toContain('min-height: var(--pb-control-height)');
+    expect(block).toContain('field-sizing: content');
+  });
+});

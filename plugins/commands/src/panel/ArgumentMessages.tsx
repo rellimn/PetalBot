@@ -6,18 +6,23 @@ import { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { ValueGroup } from '@petalbot/ui-sdk';
 import {
-  Status,
-  Tag,
   Button,
-  ConfirmDialog,
   EmptyState,
   Field,
   IconButton,
   Input,
+  LoadFailed,
+  ResetToDefault,
   Spinner,
+  Status,
+  Surface,
+  SurfaceSection,
   Switch,
   TemplateField,
+  Toggletip,
+  toast,
   unknownValues,
+  useUnsavedChanges,
 } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import styles from '../panel.module.css';
@@ -65,29 +70,36 @@ const broken = (message: Message, text: string) =>
 /** Identifies a message's line, to put the focus back on it. */
 const lineId = (at: Opened) => `${at.type}/${at.key}`;
 
-/** The type's texts that differ from their defaults: what `setProblemTexts` stores. */
-const overridesOf = (group: Group): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(group.problems).flatMap(([key, message]) =>
-      changed(message) ? [[key, message.current]] : [],
-    ),
-  );
-
 const matches = (group: Group, key: string, message: Message, filter: string) =>
   filter === '' ||
   [group.label, message.label, message.current, key].some((text) =>
     text.toLowerCase().includes(filter),
   );
 
-export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
+const saveFailed = (message?: string) => {
+  toast({
+    title: 'Could not save the message',
+    ...(message === undefined ? {} : { description: message }),
+    tone: 'danger',
+  });
+};
+
+export function ArgumentMessages({
+  canEdit,
+  onClose,
+  onDirty,
+}: {
+  readonly canEdit: boolean;
+  /** The close (X) button: back to the command editor. */
+  readonly onClose: () => void;
+  /** Told whenever an open message starts or stops holding unsaved changes. */
+  readonly onDirty?: (dirty: boolean) => void;
+}) {
   const query = api.commands.problemTexts.useQuery();
   const [filter, setFilter] = useState('');
   const [onlyChanged, setOnlyChanged] = useState(false);
   const [opened, setOpened] = useState<Opened | undefined>(undefined);
   const [draft, setDraft] = useState('');
-  const [switching, setSwitching] = useState<Opened | undefined>(undefined);
-  // Resetting saves at once: it asks first.
-  const [resetting, setResetting] = useState<Opened | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   // The line that gets the focus after the next render (its editor just closed).
   const focusAfter = useRef<string | undefined>(undefined);
@@ -101,39 +113,59 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
     if (opened !== undefined) focusAfter.current = lineId(opened);
     setOpened(undefined);
   };
-  const closeOnSuccess = (result: { readonly ok: boolean }) => {
-    if (result.ok) close();
-  };
-  const save = api.commands.setProblemTexts.useMutation({
+  const save = api.commands.setProblemText.useMutation({
     success: 'Saved',
-    onSuccess: closeOnSuccess,
+    onSuccess: (result) => {
+      if (result.ok) close();
+      else saveFailed(result.message);
+    },
+    onError: (error) => {
+      saveFailed(error.message);
+    },
   });
-  const reset = api.commands.setProblemTexts.useMutation({
-    success: 'Reset to default',
-    onSuccess: closeOnSuccess,
-  });
-
-  if (query.data === undefined) return <Spinner label="Loading argument messages" />;
-  const groups = query.data;
+  const groups = query.data ?? [];
   const messageOf = (at: Opened) => groups.find((g) => g.type === at.type)?.problems[at.key];
   const openedMessage = opened === undefined ? undefined : messageOf(opened);
   const dirty = openedMessage !== undefined && draft !== openedMessage.current;
+  const unsaved = useUnsavedChanges(dirty);
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [dirty, onDirty]);
+
+  const title = (
+    <span className={styles.titleRow}>
+      Argument messages
+      <Toggletip label="About argument messages">
+        What a viewer is told when a word doesn&apos;t fit a command&apos;s argument. Each
+        command&apos;s usage reply shows it as {'{problem}'}.
+      </Toggletip>
+    </span>
+  );
+  const actions = <IconButton label="Close" icon={X} onClick={onClose} />;
+  if (query.data === undefined) {
+    return (
+      <Surface title={title} actions={actions}>
+        <SurfaceSection>
+          {query.isError ? (
+            <LoadFailed
+              what="argument messages"
+              onRetry={() => {
+                void query.refetch();
+              }}
+            />
+          ) : (
+            <Spinner label="Loading argument messages" />
+          )}
+        </SurfaceSection>
+      </Surface>
+    );
+  }
 
   const open = (at: Opened) => {
     const message = messageOf(at);
     if (message === undefined) return;
     setOpened(at);
     setDraft(message.current);
-  };
-  const request = (at: Opened) => {
-    if (dirty) setSwitching(at);
-    else open(at);
-  };
-  const textsWith = (group: Group, key: string, text: string | undefined) => {
-    const others = Object.fromEntries(
-      Object.entries(overridesOf(group)).filter(([other]) => other !== key),
-    );
-    return { type: group.type, texts: text === undefined ? others : { ...others, [key]: text } };
   };
 
   const needle = filter.trim().toLowerCase();
@@ -148,152 +180,125 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
     .filter(({ entries }) => entries.length > 0);
 
   return (
-    <div className={styles.detail} ref={root}>
-      <div>
-        <h2 className={styles.paneTitle}>Argument messages</h2>
-        <p className={styles.muted}>
-          What a viewer is told when a word doesn't fit a command's argument. Each command's usage
-          reply shows it as {'{problem}'}.
-        </p>
-      </div>
-      <div className={styles.messageTools}>
-        <div className={styles.messageFilter}>
-          <Search size={16} aria-hidden className={styles.messageFilterIcon} />
-          <Input
-            aria-label="Filter messages"
-            placeholder="Filter messages"
-            className={styles.messageFilterInput}
-            value={filter}
-            onChange={(event) => {
-              setFilter(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') setFilter('');
-            }}
-          />
-          {filter === '' ? null : (
-            <IconButton
-              label="Clear filter"
-              icon={X}
-              size="sm"
-              variant="ghost"
-              className={styles.messageFilterClear}
-              onClick={() => {
-                setFilter('');
-              }}
-            />
-          )}
-        </div>
-        <label className={styles.messageToggle}>
-          <Switch label="Only changed" checked={onlyChanged} onCheckedChange={setOnlyChanged} />
-          <span aria-hidden>Only changed</span>
-        </label>
-      </div>
-      {shown.length === 0 ? (
-        <EmptyState
-          title={
-            onlyChanged && needle === '' ? 'No changed messages' : 'No messages match the filter'
-          }
-        />
-      ) : null}
-      {shown.map(({ group, entries }) => (
-        <section key={group.type} className={styles.messageGroup}>
-          <h2 className={styles.messageHeading}>
-            {group.pluginId === null
-              ? group.label
-              : `${group.label} (${group.pluginId.charAt(0).toUpperCase()}${group.pluginId.slice(1)})`}
-          </h2>
-          <ul className={styles.messages}>
-            {entries.map(([key, message]) => {
-              const isOpen = opened?.type === group.type && opened.key === key;
-              const line = (
-                <>
-                  <span className={styles.messageLabel}>{message.label}</span>
-                  <code className={styles.messageText} title={message.current}>
-                    {message.current}
-                  </code>
-                  <span className={styles.messageBadges}>
-                    {broken(message, message.current) ? (
-                      <Status tone="warning">Unknown value</Status>
-                    ) : null}
-                    {changed(message) ? <Tag>Changed</Tag> : null}
-                  </span>
-                </>
-              );
-              if (!isOpen) {
-                return (
-                  <li key={key}>
-                    {canEdit ? (
-                      <button
-                        type="button"
-                        className={styles.messageRow}
-                        data-line={lineId({ type: group.type, key })}
-                        aria-expanded={false}
-                        onClick={() => {
-                          request({ type: group.type, key });
-                        }}
-                      >
-                        {line}
-                      </button>
-                    ) : (
-                      <div className={styles.messageRow}>{line}</div>
-                    )}
-                  </li>
-                );
+    <Surface title={title} actions={actions}>
+      <SurfaceSection>
+        <div className={styles.detail} ref={root}>
+          <div className={styles.messageTools}>
+            <div className={styles.messageFilter}>
+              <Search size={16} aria-hidden className={styles.messageFilterIcon} />
+              <Input
+                aria-label="Filter messages"
+                placeholder="Filter messages"
+                className={styles.messageFilterInput}
+                value={filter}
+                onChange={(event) => {
+                  setFilter(event.target.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setFilter('');
+                }}
+              />
+              {filter === '' ? null : (
+                <IconButton
+                  label="Clear filter"
+                  icon={X}
+                  size="sm"
+                  variant="ghost"
+                  className={styles.messageFilterClear}
+                  onClick={() => {
+                    setFilter('');
+                  }}
+                />
+              )}
+            </div>
+            <label className={styles.messageToggle}>
+              <Switch label="Only changed" checked={onlyChanged} onCheckedChange={setOnlyChanged} />
+              <span aria-hidden>Only changed</span>
+            </label>
+          </div>
+          {shown.length === 0 ? (
+            <EmptyState
+              title={
+                onlyChanged && needle === ''
+                  ? 'No changed messages'
+                  : 'No messages match the filter'
               }
-              return (
-                <li key={key} className={styles.messageOpen}>
-                  <MessageEditor
-                    message={message}
-                    draft={draft}
-                    onDraft={setDraft}
-                    saving={save.isPending || reset.isPending}
-                    onSave={() => {
-                      save.mutate(textsWith(group, key, draft));
-                    }}
-                    onCancel={close}
-                    onReset={() => {
-                      setResetting({ type: group.type, key });
-                    }}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-      <ConfirmDialog
-        open={resetting !== undefined}
-        title={`Reset "${resetting === undefined ? '' : (messageOf(resetting)?.label ?? '')}" to its default?`}
-        message="The text goes back to its default and is saved right away."
-        confirmLabel="Reset"
-        tone="danger"
-        onConfirm={() => {
-          const group = groups.find((candidate) => candidate.type === resetting?.type);
-          if (resetting !== undefined && group !== undefined) {
-            reset.mutate(textsWith(group, resetting.key, undefined));
-          }
-          setResetting(undefined);
-        }}
-        onCancel={() => {
-          setResetting(undefined);
-        }}
-      />
-      <ConfirmDialog
-        open={switching !== undefined}
-        title="Discard changes?"
-        message="The message you were editing isn't saved."
-        confirmLabel="Discard"
-        tone="danger"
-        onConfirm={() => {
-          if (switching !== undefined) open(switching);
-          setSwitching(undefined);
-        }}
-        onCancel={() => {
-          setSwitching(undefined);
-        }}
-      />
-    </div>
+            />
+          ) : null}
+          {shown.map(({ group, entries }) => (
+            <section key={group.type} className={styles.messageGroup}>
+              <h3 className={styles.messageHeading}>
+                {group.pluginId === null
+                  ? group.label
+                  : `${group.label} (${group.pluginId.charAt(0).toUpperCase()}${group.pluginId.slice(1)})`}
+              </h3>
+              <ul className={styles.messages}>
+                {entries.map(([key, message]) => {
+                  const isOpen = opened?.type === group.type && opened.key === key;
+                  const line = (
+                    <>
+                      <span className={styles.messageLabel}>{message.label}</span>
+                      <code className={styles.messageText} title={message.current}>
+                        {message.current}
+                      </code>
+                      <span className={styles.messageBadges}>
+                        {broken(message, message.current) ? (
+                          <Status tone="warning">Unknown value</Status>
+                        ) : null}
+                      </span>
+                    </>
+                  );
+                  if (!isOpen) {
+                    return (
+                      <li key={key} className={styles.messageLine}>
+                        {canEdit ? (
+                          <button
+                            type="button"
+                            className={styles.messageRow}
+                            data-line={lineId({ type: group.type, key })}
+                            aria-expanded={false}
+                            onClick={() => {
+                              unsaved.leave(() => {
+                                open({ type: group.type, key });
+                              });
+                            }}
+                          >
+                            {line}
+                          </button>
+                        ) : (
+                          <div className={styles.messageRow}>{line}</div>
+                        )}
+                        <span className={styles.messageMarks}>
+                          <ResetToDefault changed={changed(message)} />
+                        </span>
+                      </li>
+                    );
+                  }
+                  return (
+                    <li key={key} className={styles.messageOpen}>
+                      <MessageEditor
+                        message={message}
+                        draft={draft}
+                        onDraft={setDraft}
+                        saving={save.isPending}
+                        onSave={() => {
+                          save.mutate({
+                            type: group.type,
+                            key,
+                            text: draft === message.template ? null : draft,
+                          });
+                        }}
+                        onCancel={close}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </SurfaceSection>
+    </Surface>
   );
 }
 
@@ -304,7 +309,6 @@ function MessageEditor({
   saving,
   onSave,
   onCancel,
-  onReset,
 }: {
   readonly message: Message;
   readonly draft: string;
@@ -312,7 +316,6 @@ function MessageEditor({
   readonly saving: boolean;
   readonly onSave: () => void;
   readonly onCancel: () => void;
-  readonly onReset: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -332,7 +335,15 @@ function MessageEditor({
         if (event.key === 'Escape') onCancel();
       }}
     >
-      <Field label={message.label}>
+      <Field
+        label={message.label}
+        reset={{
+          changed: draft !== message.template,
+          onReset: () => {
+            onDraft(message.template);
+          },
+        }}
+      >
         <TemplateField
           value={draft}
           onChange={onDraft}
@@ -356,11 +367,6 @@ function MessageEditor({
         <Button size="sm" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        {changed(message) ? (
-          <Button size="sm" variant="ghost" onClick={onReset}>
-            Reset to default
-          </Button>
-        ) : null}
       </div>
     </div>
   );

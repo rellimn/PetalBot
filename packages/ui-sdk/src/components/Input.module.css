@@ -79,6 +79,13 @@
   resize: vertical;
 }
 
+/* A one-line text (rows={1}) starts one line tall and grows with what is typed. */
+.textarea[rows='1'] {
+  min-height: var(--pb-control-height);
+  padding-block: 5px;
+  field-sizing: content;
+}
+
 .select {
   cursor: pointer;
 }

@@ -673,8 +673,8 @@ describe('Argument messages', () => {
     await openMessages();
     expect(screen.queryByRole('textbox', { name: 'Too small' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Amount (Currency)' })).toBeTruthy();
-    expect(within(message('Not a number')).getByText('Changed')).toBeTruthy();
-    expect(within(message('Too small')).queryByText('Changed')).toBeNull();
+    expect(lineOf(message('Not a number')).getByText('Changed')).toBeTruthy();
+    expect(lineOf(message('Too small')).queryByText('Changed')).toBeNull();
     expect(within(message('Not a number')).getByText('Numbers only!')).toBeTruthy();
   });
 
@@ -686,18 +686,17 @@ describe('Argument messages', () => {
     await userEvent.type(box, 'At least {{min}!');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
-      expect(server.calls('commands.setProblemTexts')).toHaveLength(1);
+      expect(server.calls('commands.setProblemText')).toHaveLength(1);
     });
-    expect(lastInput(server.calls('commands.setProblemTexts'))).toEqual({
+    // One message, not the whole type.
+    expect(lastInput(server.calls('commands.setProblemText'))).toEqual({
       type: 'number',
-      texts: {
-        notANumber: 'Numbers only!',
-        tooLarge: '"{word}" is over {maximum}.',
-        tooSmall: 'At least {min}!',
-      },
+      key: 'tooSmall',
+      text: 'At least {min}!',
     });
+    expect(server.calls('commands.setProblemTexts')).toHaveLength(0);
     act(() => {
-      server.answer('commands.setProblemTexts', { ok: true });
+      server.answer('commands.setProblemText', { ok: true });
     });
     await waitFor(() => {
       expect(screen.queryByRole('textbox', { name: 'Too small' })).toBeNull();
@@ -713,40 +712,12 @@ describe('Argument messages', () => {
     expect(screen.queryByRole('textbox', { name: 'Too small' })).toBeNull();
   });
 
-  it('asks before discarding a draft', async () => {
-    await openMessages();
-    await userEvent.click(message('Too small'));
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Too small' }), '!');
-    await userEvent.click(message('Missing argument'));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Discard changes?')).toBeTruthy();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
-    expect(await screen.findByRole('textbox', { name: 'Missing argument' })).toBeTruthy();
-  });
-
   it('filters argument messages', async () => {
     await openMessages();
     await userEvent.type(screen.getByRole('textbox', { name: 'Filter messages' }), 'small');
     expect(message('Too small')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Not a number/ })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'General' })).toBeNull();
-  });
-
-  it('resets an argument message to its default', async () => {
-    const { server } = await openMessages();
-    await userEvent.click(message('Not a number'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Reset to default' }));
-    const confirm = await screen.findByRole('dialog');
-    expect(within(confirm).getByText('Reset "Not a number" to its default?')).toBeTruthy();
-    expect(server.calls('commands.setProblemTexts')).toHaveLength(0);
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Reset' }));
-    await waitFor(() => {
-      expect(server.calls('commands.setProblemTexts')).toHaveLength(1);
-    });
-    expect(lastInput(server.calls('commands.setProblemTexts'))).toEqual({
-      type: 'number',
-      texts: { tooLarge: '"{word}" is over {maximum}.' },
-    });
   });
 
   it('argument messages are read-only for mods without edit rights', async () => {
@@ -836,11 +807,13 @@ describe('Commands page fixes', () => {
 
   it('argument messages explain themselves', async () => {
     await openMessages();
-    expect(screen.getByRole('heading', { name: 'Argument messages', level: 2 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Argument messages/, level: 2 })).toBeTruthy();
+    expect(screen.queryByText(/What a viewer is told/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'About argument messages' }));
     expect(
-      screen.getByText("What a viewer is told when a word doesn't fit a command's argument.", {
-        exact: false,
-      }),
+      await screen.findByText(
+        "What a viewer is told when a word doesn't fit a command's argument. Each command's usage reply shows it as {problem}.",
+      ),
     ).toBeTruthy();
     expect(within(message('Not a number')).getByText('Numbers only!').getAttribute('title')).toBe(
       'Numbers only!',
@@ -1256,5 +1229,90 @@ describe('plugin command editor', () => {
     expect(screen.queryByRole('button', { name: 'More actions for !points' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Added / })).toBeNull();
+  });
+});
+
+describe('Argument messages surface', () => {
+  it('Close returns to the command editor', async () => {
+    await openMessages();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(await screen.findByRole('heading', { name: '!discord' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Number' })).toBeNull();
+  });
+
+  it('Reset puts the default into the draft without saving', async () => {
+    const { server } = await openMessages();
+    await userEvent.click(message('Not a number'));
+    const box = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Not a number' });
+    await userEvent.click(screen.getByRole('button', { name: 'Reset to default' }));
+    expect(box.value).toBe('"{word}" isn\'t a number.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(server.calls('commands.setProblemText')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.setProblemText')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.setProblemText'))).toEqual({
+      type: 'number',
+      key: 'notANumber',
+      text: null,
+    });
+  });
+
+  it('a failed save toasts and keeps the editor open', async () => {
+    const { server } = await openMessages();
+    await userEvent.click(message('Too small'));
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Too small' }), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.setProblemText')).toHaveLength(1);
+    });
+    act(() => {
+      server.fail('commands.setProblemText', 'internal', 'Boom');
+    });
+    expect((await screen.findAllByText('Could not save the message')).length).toBeGreaterThan(0);
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Too small' }).value).toBe(
+      '"{word}" is less than {min}.!',
+    );
+  });
+
+  it('switching lines with a changed draft asks through the shared guard', async () => {
+    await openMessages();
+    await userEvent.click(message('Too small'));
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Too small' }), '!');
+    await userEvent.click(message('Missing argument'));
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Too small' }).value).toBe(
+      '"{word}" is less than {min}.!',
+    );
+    await userEvent.click(message('Missing argument'));
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Discard' }));
+    expect(await screen.findByRole('textbox', { name: 'Missing argument' })).toBeTruthy();
+    expect(screen.queryByText('Discard changes?')).toBeNull();
+  });
+
+  it('selecting a command with a changed message asks first', async () => {
+    await openMessages();
+    await userEvent.click(message('Too small'));
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Too small' }), '!');
+    await select('!so');
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Discard' }));
+    expect(await screen.findByRole('heading', { name: '!so' })).toBeTruthy();
+  });
+
+  it('a failed load shows LoadFailed', async () => {
+    const ui = await open();
+    await fromMenu('Argument messages');
+    await waitFor(() => {
+      expect(ui.server.calls('commands.problemTexts').length).toBeGreaterThan(0);
+    });
+    act(() => {
+      ui.server.fail('commands.problemTexts', 'internal', 'Boom');
+    });
+    expect(await screen.findByText("Couldn't load argument messages.")).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(ui.server.calls('commands.problemTexts')).toHaveLength(2);
+    });
   });
 });

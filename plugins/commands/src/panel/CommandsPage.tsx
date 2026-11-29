@@ -58,7 +58,9 @@ function groupsOf(views: readonly CommandView[]): SelectionGroup[] {
 }
 
 type View =
-  { readonly kind: 'command'; readonly key: string | undefined } | { readonly kind: 'messages' };
+  | { readonly kind: 'command'; readonly key: string | undefined }
+  /** `from`: the command to go back to when Argument messages close. */
+  | { readonly kind: 'messages'; readonly from: string | undefined };
 
 export function CommandsPage() {
   const list = api.commands.commands.useQuery();
@@ -102,7 +104,7 @@ export function CommandsPage() {
           {
             label: 'Argument messages',
             onSelect: () => {
-              show({ kind: 'messages' });
+              show({ kind: 'messages', from: view.kind === 'command' ? view.key : view.from });
             },
           },
         ]}
@@ -148,7 +150,16 @@ export function CommandsPage() {
 
   let detail;
   if (view.kind === 'messages') {
-    detail = <ArgumentMessages canEdit={canEdit} />;
+    detail = (
+      <ArgumentMessages
+        key={generation}
+        canEdit={canEdit}
+        onDirty={setDirty}
+        onClose={() => {
+          show({ kind: 'command', key: view.from });
+        }}
+      />
+    );
   } else if (waiting) {
     detail = <Spinner label="Loading the command" />;
   } else if (current === undefined) {
