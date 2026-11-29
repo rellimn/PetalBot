@@ -264,3 +264,25 @@ describe('strict template fields', () => {
     expect(screen.getByRole('alert')).toBeTruthy();
   });
 });
+
+describe('TemplateField placeholder', () => {
+  it('template field shows its placeholder while empty', () => {
+    const { api } = apiReturning(ok);
+    renderWithPetal(
+      <TemplateField
+        label="Usage"
+        value=""
+        onChange={vi.fn()}
+        groups={groups}
+        samples={{}}
+        placeholder="Usage: !give <viewer>"
+      />,
+      ownerUser,
+      {},
+      api,
+    );
+    expect(screen.getByRole('textbox', { name: 'Usage' }).getAttribute('placeholder')).toBe(
+      'Usage: !give <viewer>',
+    );
+  });
+});

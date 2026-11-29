@@ -11,6 +11,12 @@
   gap: var(--pb-space-1);
 }
 
+.reset {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pb-space-1);
+}
+
 .label {
   font-weight: var(--pb-font-weight-medium);
 }

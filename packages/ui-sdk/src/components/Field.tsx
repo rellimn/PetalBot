@@ -1,5 +1,6 @@
 import { createContext, useContext, useId, type ReactNode } from 'react';
 import styles from './Field.module.css';
+import { ResetToDefault, type ResetToDefaultProps } from './ResetToDefault.tsx';
 import { Toggletip } from './Toggletip.tsx';
 
 interface FieldControl {
@@ -34,11 +35,17 @@ export interface FieldProps {
   readonly error?: ReactNode;
   /** A rule or consequence, opened from an (i) button next to the label. */
   readonly info?: ReactNode;
+  /**
+   * For values with a declared default: `changed` shows a "Changed" tag, `onReset` also a
+   * "Reset to default" button that should put the default into the draft (focus moves to the
+   * control). Read-only views pass `changed` only.
+   */
+  readonly reset?: ResetToDefaultProps;
   /** One Input, Textarea or Select. */
   readonly children: ReactNode;
 }
 
-export function Field({ label, help, error, info, children }: FieldProps) {
+export function Field({ label, help, error, info, reset, children }: FieldProps) {
   const id = useId();
   const helpId = `${id}-help`;
   const errorId = `${id}-error`;
@@ -48,7 +55,7 @@ export function Field({ label, help, error, info, children }: FieldProps) {
       .join(' ') || undefined;
   return (
     <div className={styles.field}>
-      {info === undefined ? (
+      {info === undefined && reset?.changed !== true ? (
         <label className={styles.label} htmlFor={id}>
           {label}
         </label>
@@ -57,9 +64,24 @@ export function Field({ label, help, error, info, children }: FieldProps) {
           <label className={styles.label} htmlFor={id}>
             {label}
           </label>
-          <Toggletip label={typeof label === 'string' ? `About ${label}` : 'More information'}>
-            {info}
-          </Toggletip>
+          {info === undefined ? null : (
+            <Toggletip label={typeof label === 'string' ? `About ${label}` : 'More information'}>
+              {info}
+            </Toggletip>
+          )}
+          {reset === undefined ? null : (
+            <ResetToDefault
+              changed={reset.changed}
+              {...(reset.onReset === undefined
+                ? {}
+                : {
+                    onReset: () => {
+                      reset.onReset?.();
+                      document.getElementById(id)?.focus();
+                    },
+                  })}
+            />
+          )}
         </div>
       )}
       <FieldContext value={{ id, describedBy, invalid: error !== undefined }}>

@@ -176,6 +176,7 @@ function StatusAndTags() {
 }
 
 function Inputs() {
+  const [alias, setAlias] = useState('pts');
   const [checked, setChecked] = useState(true);
   const [on, setOn] = useState(true);
   return (
@@ -198,6 +199,26 @@ function Inputs() {
         </Field>
         <Field label="Reply text">
           <Textarea defaultValue="Pong!" />
+        </Field>
+        <Field
+          label="Name (changed)"
+          reset={{
+            changed: alias !== 'points',
+            onReset: () => {
+              setAlias('points');
+            },
+          }}
+        >
+          <Input
+            prefix="!"
+            value={alias}
+            onChange={(event) => {
+              setAlias(event.target.value);
+            }}
+          />
+        </Field>
+        <Field label="Name (read-only, changed)" reset={{ changed: true }}>
+          <Input prefix="!" value="pts" disabled />
         </Field>
       </div>
       <Row label="Checkbox and switch">

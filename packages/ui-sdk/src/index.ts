@@ -37,6 +37,7 @@ export {
 export { EmptyState, type EmptyStateProps } from './components/EmptyState.tsx';
 export { Field, useFieldControl, type FieldProps } from './components/Field.tsx';
 export { IconButton, type IconButtonProps } from './components/IconButton.tsx';
+export { ResetToDefault, type ResetToDefaultProps } from './components/ResetToDefault.tsx';
 export type { IconComponent } from './components/icon.ts';
 export {
   Checkbox,

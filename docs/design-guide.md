@@ -74,6 +74,13 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
   Save/Cancel (Enter saves). A value that changes while its popover is open says so.
 - Buttons that do something (+1, Run flow, Rotate token) act when clicked. Your own appearance
   preferences apply immediately.
+- **Resets to a default** exist only where a default is declared (a plugin's command texts, a
+  plugin's message), and show only while the value differs from it: a "Changed" tag and a "Reset
+  to default" button by the field's label (`Field`'s `reset`; read-only views show only the tag).
+  **Resets change the draft**: Save stores them, Discard undoes them, no confirm dialog.
+- **"Reset all to defaults"** sits in the record's "..." menu, changes the draft only and is
+  disabled when nothing differs. Compute it from the stored data, never from the fields on screen
+  (folded options and unselected parts aren't rendered).
 
 ## 6. Tables, times, dialogs, feedback, empty states
 

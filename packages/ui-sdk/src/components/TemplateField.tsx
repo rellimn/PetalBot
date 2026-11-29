@@ -39,6 +39,8 @@ export interface TemplateFieldProps {
   /** Their flow types, so the preview shows times as times. */
   readonly types?: Readonly<Record<string, FlowType>>;
   readonly rows?: number;
+  /** Shown while the text is empty (e.g. the default a cleared text falls back to). */
+  readonly placeholder?: string;
   /**
    * Names values the groups don't offer as an error (`Unknown value {minimum}.`). For fields
    * whose values are all in `groups`; check `unknownValues` before saving.
@@ -65,6 +67,7 @@ export function TemplateField({
   samples,
   types,
   rows = 2,
+  placeholder,
   strict = false,
 }: TemplateFieldProps) {
   const api = useApi();
@@ -102,6 +105,7 @@ export function TemplateField({
         }}
         aria-label={inField ? undefined : label}
         rows={rows}
+        placeholder={placeholder}
         value={value}
         onChange={(event) => {
           onChange(event.target.value);
