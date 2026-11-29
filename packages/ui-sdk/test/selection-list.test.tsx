@@ -141,3 +141,12 @@ describe('SelectionList', () => {
     expect(row('!raid').querySelector('.lucide-circle-alert')).not.toBeNull();
   });
 });
+
+describe('SelectionList no matches', () => {
+  it('selection list announces no matches', async () => {
+    renderList();
+    await userEvent.type(filter(), 'zzz');
+    const empty = screen.getByText('No matches');
+    expect(empty.closest('[aria-live="polite"]')).not.toBeNull();
+  });
+});

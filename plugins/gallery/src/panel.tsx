@@ -17,6 +17,7 @@ import {
   Field,
   IconButton,
   Input,
+  ListDetail,
   ListEditor,
   LoadFailed,
   Menu,
@@ -268,6 +269,38 @@ function Lists() {
           />
         </Field>
       </div>
+    </Section>
+  );
+}
+
+function ListDetailExample() {
+  const [selected, setSelected] = useState<string | undefined>(undefined);
+  return (
+    <Section title="List and detail">
+      <ListDetail
+        showDetail={selected !== undefined}
+        backLabel="Commands"
+        onBack={() => {
+          setSelected(undefined);
+        }}
+        list={
+          <SelectionList
+            label="Example commands"
+            filterLabel="Filter commands"
+            selected={selected}
+            onSelect={setSelected}
+            groups={[{ items: ['ping', 'so', 'lurk'].map((id) => ({ id, label: `!${id}` })) }]}
+          />
+        }
+        detail={
+          <Surface title={selected === undefined ? 'Nothing selected' : `!${selected}`}>
+            <SurfaceSection>
+              Below the breakpoint (narrow the window or use the phone width), the detail replaces
+              the list and shows a back link.
+            </SurfaceSection>
+          </Surface>
+        }
+      />
     </Section>
   );
 }
@@ -639,6 +672,7 @@ function GalleryPage() {
       <StatusAndTags />
       <Inputs />
       <Lists />
+      <ListDetailExample />
       <Disclosure />
       <Overlays />
       <Feedback />

@@ -1,0 +1,43 @@
+import { render, screen } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { ListDetail } from '../src/index.ts';
+
+function renderLayout(showDetail: boolean, onBack = vi.fn()) {
+  const result = render(
+    <ListDetail
+      list={<p>The list</p>}
+      detail={<h2>The detail</h2>}
+      showDetail={showDetail}
+      backLabel="Commands"
+      onBack={onBack}
+    />,
+  );
+  return { ...result, onBack };
+}
+
+describe('ListDetail', () => {
+  it('renders list and detail with data-show', () => {
+    const { container, rerender } = renderLayout(false);
+    const root = container.firstElementChild;
+    expect(root?.getAttribute('data-show')).toBe('list');
+    expect(screen.getByText('The list')).toBeTruthy();
+    expect(screen.getByText('The detail')).toBeTruthy();
+    rerender(
+      <ListDetail
+        list={<p>The list</p>}
+        detail={<h2>The detail</h2>}
+        showDetail
+        backLabel="Commands"
+        onBack={vi.fn()}
+      />,
+    );
+    expect(root?.getAttribute('data-show')).toBe('detail');
+  });
+
+  it('back link calls onBack', async () => {
+    const { onBack } = renderLayout(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Commands' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});

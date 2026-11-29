@@ -141,6 +141,10 @@ Hints under fields are the exception. Let the controls carry the information:
   pages (owners, plugins with settings), then the page's actions on the right (plugins add theirs
   with `PageActions`). At narrow widths the actions wrap below the title.
 - **All settings live in System > Settings:** General first, then one entry per plugin.
+- **List/detail pages** (pick on the left, edit on the right; `ListDetail`) become separate
+  screens when the page area is narrow (phones): the list alone, then the selected item's detail
+  at full width with a back link ("< Commands") above it. The back link goes through the leave
+  guard like any other in-page switch. The phone's own Back button leaves the page.
 
 ## 9. Deviations from Carbon
 

@@ -105,7 +105,9 @@ export function SelectionList({
           />
         )}
       </div>
-      {shown.length === 0 ? <p className={styles.empty}>No matches</p> : null}
+      <div aria-live="polite" className={styles.live}>
+        {shown.length === 0 ? <p className={styles.empty}>No matches</p> : null}
+      </div>
       {shown.map((group, index) => (
         <section
           key={group.label ?? `group-${String(index)}`}
