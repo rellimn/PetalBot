@@ -141,4 +141,12 @@ describe('fonts', () => {
       '@fontsource-variable/figtree/files/figtree-latin-ext-wght-normal.woff2',
     );
   });
+
+  it('lowers Figtree by 6.7% of an em so text centres beside icons', () => {
+    const panel = read('panel-fonts.css');
+    // Figtree's own ascent/descent are 95% / 25%; the total stays 120%.
+    expect(panel.match(/ascent-override: 101.7%;/g)).toHaveLength(2);
+    expect(panel.match(/descent-override: 18.3%;/g)).toHaveLength(2);
+    expect(panel.match(/line-gap-override: 0%;/g)).toHaveLength(2);
+  });
 });

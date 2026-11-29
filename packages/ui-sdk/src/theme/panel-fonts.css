@@ -1,6 +1,9 @@
 /*
  * Figtree, the panel's typeface (Fontsource variable font, weights 300-900).
  * The overlay host loads it too (fonts.css), so stream themes can choose it.
+ * Figtree's default ascent/descent are 95% / 25%. Transfer 6.7% of an em from descent to ascent
+ * to lower the visible text by about 1px at 15px, so it centres beside 16px icons; the total
+ * metric height and line spacing stay the same.
  */
 
 /* figtree-latin-ext-wght-normal */
@@ -9,6 +12,9 @@
   font-style: normal;
   font-display: swap;
   font-weight: 300 900;
+  ascent-override: 101.7%;
+  descent-override: 18.3%;
+  line-gap-override: 0%;
   src: url(@fontsource-variable/figtree/files/figtree-latin-ext-wght-normal.woff2)
     format('woff2-variations');
   unicode-range:
@@ -23,6 +29,9 @@
   font-style: normal;
   font-display: swap;
   font-weight: 300 900;
+  ascent-override: 101.7%;
+  descent-override: 18.3%;
+  line-gap-override: 0%;
   src: url(@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2)
     format('woff2-variations');
   unicode-range:
