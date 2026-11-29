@@ -10,11 +10,10 @@ describe('appearance', () => {
   it('follows the system by default and can force a mode', () => {
     expect(resolveScheme(DEFAULT_APPEARANCE, true)).toBe('rose');
     expect(resolveScheme(DEFAULT_APPEARANCE, false)).toBe('light');
-    const custom = { ...DEFAULT_APPEARANCE, darkScheme: 'lavender', lightScheme: 'cream' } as const;
-    expect(resolveScheme({ ...custom, mode: 'dark' }, false)).toBe('lavender');
-    expect(resolveScheme({ ...custom, mode: 'light' }, true)).toBe('cream');
-    expect(isDarkScheme('peach-blossom')).toBe(true);
-    expect(isDarkScheme('cream')).toBe(false);
+    expect(resolveScheme({ ...DEFAULT_APPEARANCE, mode: 'dark' }, false)).toBe('rose');
+    expect(resolveScheme({ ...DEFAULT_APPEARANCE, mode: 'light' }, true)).toBe('light');
+    expect(isDarkScheme('rose')).toBe(true);
+    expect(isDarkScheme('light')).toBe(false);
   });
 
   it('writes the scheme, density and color-scheme onto the root element', () => {

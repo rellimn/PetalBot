@@ -41,6 +41,27 @@ describe('UserStore', () => {
     expect(store.preferences('a').mode).toBe('system');
   });
 
+  it('falls back per field for a removed scheme', () => {
+    const { sqlite, store } = setup();
+    sqlite.prepare('INSERT INTO petalbot_user_preferences (user_id, value) VALUES (?, ?)').run(
+      'a',
+      JSON.stringify({
+        darkScheme: 'lavender',
+        lightScheme: 'cream',
+        mode: 'dark',
+        density: 'compact',
+        activePreset: 'p1',
+      }),
+    );
+    expect(store.preferences('a')).toEqual({
+      darkScheme: 'rose',
+      lightScheme: 'light',
+      mode: 'dark',
+      density: 'compact',
+      activePreset: 'p1',
+    });
+  });
+
   it('creates, lists, updates and deletes presets of one user only', () => {
     const { store, tick } = setup();
     const first = store.createPreset('a', layout);

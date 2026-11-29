@@ -119,19 +119,14 @@
           "darkScheme": {
             "type": "string",
             "enum": [
-              "rose",
-              "lavender",
-              "spring-leaf",
-              "peach-blossom",
-              "dark-gray"
+              "rose"
             ],
             "default": "rose"
           },
           "lightScheme": {
             "type": "string",
             "enum": [
-              "light",
-              "cream"
+              "light"
             ],
             "default": "light"
           },

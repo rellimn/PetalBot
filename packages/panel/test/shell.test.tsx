@@ -152,15 +152,18 @@ describe('top bar', () => {
       routes: { 'POST /auth/logout': () => undefined },
     });
     await userEvent.click(await screen.findByRole('button', { name: 'robin' }));
-    await userEvent.selectOptions(await screen.findByLabelText('Mode'), 'dark');
-    await userEvent.selectOptions(screen.getByLabelText('Dark scheme'), 'lavender');
+    await userEvent.selectOptions(await screen.findByLabelText('Mode'), 'light');
     await waitFor(() => {
-      expect(document.documentElement.dataset.scheme).toBe('lavender');
+      expect(document.documentElement.dataset.scheme).toBe('light');
     });
     expect(harness.requests.filter((request) => request.method === 'PUT').at(-1)).toMatchObject({
       path: '/api/me/preferences',
-      body: { mode: 'dark', darkScheme: 'lavender' },
+      body: { mode: 'light' },
     });
+    // One scheme per mode: no scheme pickers.
+    expect(screen.queryByLabelText('Dark scheme')).toBeNull();
+    expect(screen.queryByLabelText('Light scheme')).toBeNull();
+    expect(screen.getByLabelText('Density')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }));
     await waitFor(() => {
       expect(harness.left).toEqual(['/']);

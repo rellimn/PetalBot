@@ -2,18 +2,14 @@ import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import {
   Button,
-  DARK_SCHEMES,
   Field,
-  LIGHT_SCHEMES,
   Popover,
   Select,
   useApi,
   useToast,
   useUser,
   type ColorMode,
-  type DarkScheme,
   type Density,
-  type LightScheme,
 } from '@petalbot/ui-sdk';
 import { useLeave } from '../app/context.ts';
 import { usePreferences, useSavePreferences } from '../app/preferences.ts';
@@ -63,24 +59,6 @@ export function UserMenu() {
           ]}
           onChange={(event) => {
             save({ ...preferences, mode: event.target.value as ColorMode });
-          }}
-        />
-      </Field>
-      <Field label="Dark scheme">
-        <Select
-          value={preferences.darkScheme}
-          options={DARK_SCHEMES.map((scheme) => ({ value: scheme.id, label: scheme.label }))}
-          onChange={(event) => {
-            save({ ...preferences, darkScheme: event.target.value as DarkScheme });
-          }}
-        />
-      </Field>
-      <Field label="Light scheme">
-        <Select
-          value={preferences.lightScheme}
-          options={LIGHT_SCHEMES.map((scheme) => ({ value: scheme.id, label: scheme.label }))}
-          onChange={(event) => {
-            save({ ...preferences, lightScheme: event.target.value as LightScheme });
           }}
         />
       </Field>

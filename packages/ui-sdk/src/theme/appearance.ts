@@ -1,15 +1,6 @@
-export const DARK_SCHEMES = [
-  { id: 'rose', label: 'Rose' },
-  { id: 'lavender', label: 'Lavender' },
-  { id: 'spring-leaf', label: 'Spring Leaf' },
-  { id: 'peach-blossom', label: 'Peach Blossom' },
-  { id: 'dark-gray', label: 'Dark Gray' },
-] as const;
+export const DARK_SCHEMES = [{ id: 'rose', label: 'Rose' }] as const;
 
-export const LIGHT_SCHEMES = [
-  { id: 'light', label: 'Light' },
-  { id: 'cream', label: 'Cream' },
-] as const;
+export const LIGHT_SCHEMES = [{ id: 'light', label: 'Light' }] as const;
 
 export type DarkScheme = (typeof DARK_SCHEMES)[number]['id'];
 export type LightScheme = (typeof LIGHT_SCHEMES)[number]['id'];
@@ -37,6 +28,7 @@ export const COLOR_TOKENS = [
   '--pb-surface-1',
   '--pb-surface-2',
   '--pb-surface-3',
+  '--pb-raised',
   '--pb-border',
   '--pb-text',
   '--pb-text-muted',

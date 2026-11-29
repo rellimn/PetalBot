@@ -17,12 +17,12 @@ describe('/api/me/preferences', () => {
     const saved = await server.request('/api/me/preferences', {
       method: 'PUT',
       as: modUser,
-      body: { darkScheme: 'lavender', lightScheme: 'cream', mode: 'dark', density: 'compact' },
+      body: { darkScheme: 'rose', lightScheme: 'light', mode: 'dark', density: 'compact' },
     });
     expect(saved.status).toBe(200);
     expect(await saved.json()).toEqual({
-      darkScheme: 'lavender',
-      lightScheme: 'cream',
+      darkScheme: 'rose',
+      lightScheme: 'light',
       mode: 'dark',
       density: 'compact',
       activePreset: null,

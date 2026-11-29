@@ -264,7 +264,7 @@
 }
 
 .marker[data-shape='if'] {
-  border-radius: 2px;
+  border-radius: var(--pb-radius-sm);
   transform: rotate(45deg) scale(0.85);
 }
 

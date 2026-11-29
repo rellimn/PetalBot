@@ -1,13 +1,7 @@
 import { z } from 'zod';
 
-export const DARK_SCHEMES = [
-  'rose',
-  'lavender',
-  'spring-leaf',
-  'peach-blossom',
-  'dark-gray',
-] as const;
-export const LIGHT_SCHEMES = ['light', 'cream'] as const;
+export const DARK_SCHEMES = ['rose'] as const;
+export const LIGHT_SCHEMES = ['light'] as const;
 
 export const preferencesSchema = z.object({
   darkScheme: z.enum(DARK_SCHEMES).default('rose'),
@@ -24,6 +18,12 @@ export const preferencesSchema = z.object({
     .describe("Id of one of the user's presets; null shows the first"),
 });
 export type Preferences = z.output<typeof preferencesSchema>;
+
+/** Reading stored preferences: a scheme that no longer exists falls back, the rest is kept. */
+export const storedPreferencesSchema = preferencesSchema.extend({
+  darkScheme: z.enum(DARK_SCHEMES).catch('rose'),
+  lightScheme: z.enum(LIGHT_SCHEMES).catch('light'),
+});
 
 /** A serialized widget config may be at most 8 KiB. */
 export const MAX_WIDGET_CONFIG_BYTES = 8 * 1024;

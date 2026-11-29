@@ -8,9 +8,9 @@ describe('appearance and routing basics', () => {
       path: '/no/such/page',
       routes: {
         'GET /api/me/preferences': () => ({
-          darkScheme: 'lavender',
-          lightScheme: 'cream',
-          mode: 'dark',
+          darkScheme: 'rose',
+          lightScheme: 'light',
+          mode: 'light',
           density: 'compact',
           activePreset: null,
         }),
@@ -18,7 +18,7 @@ describe('appearance and routing basics', () => {
     });
     expect(await screen.findByText('Page not found')).toBeTruthy();
     await waitFor(() => {
-      expect(document.documentElement.dataset.scheme).toBe('lavender');
+      expect(document.documentElement.dataset.scheme).toBe('light');
     });
     expect(document.documentElement.dataset.density).toBe('compact');
   });

@@ -4,6 +4,7 @@ import {
   MAX_PRESETS,
   preferencesSchema,
   presetInputSchema,
+  storedPreferencesSchema,
   type Preferences,
   type Preset,
   type PresetInput,
@@ -97,7 +98,7 @@ export class UserStore {
   /** Stored preferences, or the defaults when none (or unreadable ones) are stored. */
   preferences(userId: string): Preferences {
     const row = this.#getPreferences.get(userId);
-    const parsed = preferencesSchema.safeParse(row ? parseJson(row.value) : {});
+    const parsed = storedPreferencesSchema.safeParse(row ? parseJson(row.value) : {});
     return parsed.success ? parsed.data : preferencesSchema.parse({});
   }
 
