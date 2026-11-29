@@ -73,6 +73,7 @@ const POINTS: PluginCommandInfo = {
       limits: NO_LIMITS,
       replies: {
         added: { label: 'Added', template: 'Gave {amount}.', values: ['amount'] },
+        notEnough: { label: 'Not enough', template: 'Not enough.', values: [], advanced: true },
       },
     },
   ],
@@ -130,12 +131,15 @@ const LIST: CommandView[] = [
   SO,
   plugin('commands:commands', BUILTIN_INFO),
   plugin('currency:points', POINTS, {
-    overrides: { entries: { add: { replies: { added: 'Gave {amount} now.' } } } },
+    overrides: {
+      entries: { add: { replies: { added: 'Gave {amount} now.', notEnough: 'You lack it.' } } },
+    },
   }),
   plugin('currency:top', TOP),
 ];
 
 interface Options {
+  list?: CommandView[];
   user?: PanelUser;
   modsMayEdit?: boolean;
   flows?: unknown[];
@@ -160,7 +164,7 @@ async function open(options: Options = {}) {
     expect(ui.server.calls('core.permissions')).toHaveLength(asMod ? 1 : 0);
   });
   act(() => {
-    ui.server.answer('commands.commands', LIST);
+    ui.server.answer('commands.commands', options.list ?? LIST);
     if (asMod) {
       ui.server.answer('core.permissions', {
         mods: { 'commands.editCommands': options.modsMayEdit ?? false },
@@ -197,6 +201,12 @@ const card = (title: string) => {
 /** A reply text's one-line row (a button named by its label, then its text). */
 const replyRow = (label: string, hidden = false) =>
   screen.getByRole('button', { name: new RegExp(`^${label} `), hidden });
+/** A reply text's whole line: the row and its Changed/reset marks. */
+const lineOf = (row: HTMLElement) => {
+  const line = row.closest('li');
+  if (line === null) throw new Error('no line');
+  return within(line);
+};
 const findReplyRow = async (label: string) =>
   await screen.findByRole('button', { name: new RegExp(`^${label} `) });
 const lastInput = (calls: readonly Readonly<Record<string, unknown>>[]) => calls.at(-1)?.input;
@@ -364,14 +374,17 @@ describe('Commands page', () => {
     expect(await screen.findByText('Usage: !top [currency]')).toBeTruthy();
   });
 
-  it('edits a plugin command entry and resets its texts', async () => {
+  it('edits a plugin command entry', async () => {
     const { server } = await open();
     await select('!points');
+    expect(screen.queryByText(/decides what this command does/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'About this command' }));
     expect(
-      screen.getByText(
-        'The currency plugin decides what this command does. You can change its name, who can use it, limits and reply texts.',
+      await screen.findByText(
+        'Currency decides what this command does. You can change its name, who can use it, its limits and its texts.',
       ),
     ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reset texts to default' })).toBeNull();
     await userEvent.click(
       card('Subcommands').getByRole('button', { name: '!points add @user <amount>' }),
     );
@@ -388,19 +401,6 @@ describe('Commands page', () => {
       key: 'currency:points',
       overrides: { entries: { add: { replies: { added: 'Plus {amount}' } } } },
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Reset texts to default' }));
-    const confirm = await screen.findByRole('dialog');
-    expect(within(confirm).getByText('Reset the texts of !points add?')).toBeTruthy();
-    expect(server.calls('commands.updatePlugin')).toHaveLength(1);
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Reset' }));
-    await waitFor(() => {
-      expect(server.calls('commands.updatePlugin')).toHaveLength(2);
-    });
-    const reset = lastInput(server.calls('commands.updatePlugin')) as {
-      overrides: { entries: Record<string, { replies?: unknown; usage?: unknown }> };
-    };
-    expect(reset.overrides.entries.add?.replies).toBeUndefined();
-    expect(reset.overrides.entries.add?.usage).toBeUndefined();
   });
 
   it('plugin replies have headers and failure replies are folded', async () => {
@@ -458,7 +458,7 @@ describe('Commands page', () => {
     await userEvent.click(
       card('Subcommands').getByRole('button', { name: '!points add @user <amount>' }),
     );
-    expect(within(await findReplyRow('Added')).getByText('Changed')).toBeTruthy();
+    expect(lineOf(await findReplyRow('Added')).getByText('Changed')).toBeTruthy();
   });
 
   it('opening another reply text closes the first', async () => {
@@ -494,7 +494,7 @@ describe('Commands page', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Balance' }), '!');
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(within(replyRow('Balance')).getByText('You have {points}.!')).toBeTruthy();
-    expect(within(replyRow('Balance')).getByText('Changed')).toBeTruthy();
+    expect(lineOf(replyRow('Balance')).getByText('Changed')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(server.calls('commands.updatePlugin')).toHaveLength(1);
@@ -1133,5 +1133,128 @@ describe('own command editor', () => {
       hidden: true,
     });
     expect(usage.placeholder).toBe('{problem} Usage: !so @user');
+  });
+});
+
+describe('plugin command editor', () => {
+  const footer = () => {
+    const element = screen.getByRole('button', { name: 'Save' }).closest('footer');
+    if (element === null) throw new Error('no footer');
+    return within(element);
+  };
+  const toAdd = async () => {
+    await userEvent.click(
+      card('Subcommands').getByRole('button', { name: '!points add @user <amount>' }),
+    );
+  };
+
+  it('a changed reply shows Changed and resets into the draft', async () => {
+    const { server } = await open();
+    await select('!points');
+    await toAdd();
+    const added = lineOf(await findReplyRow('Added'));
+    expect(added.getByText('Changed')).toBeTruthy();
+    await userEvent.click(added.getByRole('button', { name: 'Reset to default' }));
+    expect(lineOf(replyRow('Added')).queryByText('Changed')).toBeNull();
+    expect(within(replyRow('Added')).getByText('Gave {amount}.')).toBeTruthy();
+    expect(footer().getByText('Unsaved changes')).toBeTruthy();
+    expect(server.calls('commands.updatePlugin')).toHaveLength(0);
+    await userEvent.click(footer().getByRole('button', { name: 'Discard' }));
+    expect(within(replyRow('Added')).getByText('Gave {amount} now.')).toBeTruthy();
+  });
+
+  it('a changed name shows Changed and resets to the default', async () => {
+    await open();
+    await select('!points');
+    const name = screen.getByLabelText<HTMLInputElement>('Name');
+    expect(screen.queryByRole('button', { name: 'Reset to default' })).toBeNull();
+    await userEvent.type(name, 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset to default' }));
+    expect(name.value).toBe('points');
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('a changed role or limit can be reset on its own', async () => {
+    await open();
+    await select('!points');
+    const cooldown = screen.getByLabelText<HTMLInputElement>('Cooldown');
+    await userEvent.clear(cooldown);
+    await userEvent.type(cooldown, '30');
+    await userEvent.selectOptions(screen.getByLabelText('Who can use it'), 'vip');
+    expect(screen.getAllByRole('button', { name: 'Reset to default' })).toHaveLength(2);
+    await userEvent.click(
+      screen.getAllByRole('button', { name: 'Reset to default' })[1] ?? cooldown,
+    );
+    expect(cooldown.value).toBe('10');
+  });
+
+  it('Reset all to defaults clears a change in an unselected subcommand', async () => {
+    const { server } = await open();
+    await select('!points');
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for !points' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Reset all to defaults' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await userEvent.click(footer().getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.updatePlugin')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.updatePlugin'))).toEqual({
+      key: 'currency:points',
+      overrides: { entries: {} },
+    });
+  });
+
+  it('Reset all to defaults is disabled when nothing differs', async () => {
+    await open();
+    await select('!top');
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for !top' }));
+    const item = await screen.findByRole('menuitem', { name: 'Reset all to defaults' });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.queryByRole('menuitem', { name: 'Remove' })).toBeNull();
+  });
+
+  it('More options opens when an advanced reply is changed', async () => {
+    await open();
+    await select('!points');
+    await toAdd();
+    const fold = screen.getByText('More options').closest('details');
+    expect(fold?.open).toBe(true);
+  });
+
+  it('a stopped command offers Remove and calls removePlugin after confirming', async () => {
+    const { server } = await open({
+      list: [...LIST.slice(0, 4), plugin('currency:top', TOP, { running: false })],
+    });
+    await select('!top');
+    expect(
+      screen.getByText('Currency is not running. The command is off until it runs again.'),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for !top' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Remove !top?' }));
+    expect(
+      dialog.getByText(
+        'Its changes are forgotten and its names freed. If Currency runs again, the command comes back with its defaults.',
+      ),
+    ).toBeTruthy();
+    expect(server.calls('commands.removePlugin')).toHaveLength(0);
+    await userEvent.click(dialog.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => {
+      expect(server.calls('commands.removePlugin')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.removePlugin'))).toEqual({ key: 'currency:top' });
+  });
+
+  it('mods see Changed but no reset buttons or menu', async () => {
+    await open({ user: mod, modsMayEdit: false });
+    await select('!points');
+    await toAdd();
+    expect(
+      lineOf(await screen.findByText('Added', { selector: 'span' })).getByText('Changed'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reset to default' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions for !points' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Added / })).toBeNull();
   });
 });

@@ -1,11 +1,18 @@
 /**
- * A plugin command's reply texts, one line each: a click opens one of them to edit. Edits go into
- * the command's draft and are saved with its Save button.
+ * A plugin command's reply texts, one line each: a click opens one of them to edit. Edits and
+ * resets go into the command's draft and are saved with its Save button.
  */
 import { useEffect, useRef } from 'react';
 import type { FlowType } from '@petalbot/flows';
 import type { ValueGroup } from '@petalbot/ui-sdk';
-import { Button, Field, Status, Tag, TemplateField, unknownValues } from '@petalbot/ui-sdk';
+import {
+  Button,
+  Field,
+  ResetToDefault,
+  Status,
+  TemplateField,
+  unknownValues,
+} from '@petalbot/ui-sdk';
 import type { ReplyText } from '../model.ts';
 import styles from '../panel.module.css';
 
@@ -67,13 +74,13 @@ export function ReplyTexts({
             </code>
             <span className={styles.messageBadges}>
               {broken ? <Status tone="warning">Unknown value</Status> : null}
-              {value === reply.template ? null : <Tag>Changed</Tag>}
             </span>
           </>
         );
+        const changed = value !== reply.template;
         if (opened !== key || !canEdit) {
           return (
-            <li key={key}>
+            <li key={key} className={styles.messageLine}>
               {canEdit ? (
                 <button
                   type="button"
@@ -89,6 +96,20 @@ export function ReplyTexts({
               ) : (
                 <div className={styles.messageRow}>{line}</div>
               )}
+              <span className={styles.messageMarks}>
+                <ResetToDefault
+                  changed={changed}
+                  {...(canEdit
+                    ? {
+                        onReset: () => {
+                          // The button goes away: keep the focus on the line.
+                          focusAfter.current = key;
+                          onChange(key, reply.template);
+                        },
+                      }
+                    : {})}
+                />
+              </span>
             </li>
           );
         }
@@ -145,7 +166,15 @@ function ReplyEditor({
         if (event.key === 'Escape') onClose();
       }}
     >
-      <Field label={label}>
+      <Field
+        label={label}
+        reset={{
+          changed: value !== defaultText,
+          onReset: () => {
+            onChange(defaultText);
+          },
+        }}
+      >
         <TemplateField
           value={value}
           onChange={onChange}
@@ -162,17 +191,6 @@ function ReplyEditor({
         <Button size="sm" onClick={onClose}>
           Done
         </Button>
-        {value === defaultText ? null : (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              onChange(defaultText);
-            }}
-          >
-            Use default
-          </Button>
-        )}
       </div>
     </div>
   );

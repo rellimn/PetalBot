@@ -22,6 +22,9 @@ export function limitsSummary(limits: Limits): string {
   return parts.length === 0 ? 'None' : parts.join(', ');
 }
 
+/** A plugin as the panel names it (navigation, permissions): its id, capitalized. */
+export const pluginLabel = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1);
+
 /** Names and aliases as typed: `!a, b c` -> `['a', 'b', 'c']`. */
 export const namesOf = (text: string): string[] =>
   text

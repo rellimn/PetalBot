@@ -42,10 +42,6 @@ function changedArgs(before: readonly ArgSpec[], after: readonly ArgSpec[]): Arg
 /** What the usage reply says when it is left empty. */
 export const defaultUsage = (usage: string): string => DEFAULT_USAGE.replace('{usage}', usage);
 
-/** What the usage reply's help says: when it goes out, and what it says when left empty. */
-export const usageHelp = (usage: string): string =>
-  `Sent when the arguments don't fit. Empty: ${defaultUsage(usage)}`;
-
 /** A read-only text for mods: its label and the text as stored. */
 export function ReadOnlyText({ label, text }: { readonly label: string; readonly text: string }) {
   return (

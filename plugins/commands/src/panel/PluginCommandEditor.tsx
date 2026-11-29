@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react';
 import { parseTemplate, renderTemplate, type PathExpr } from '@petalbot/flows';
 import type { CoreVariableInfo } from '@petalbot/sdk';
 import {
-  Banner,
-  Button,
-  Card,
   ConfirmDialog,
   Field,
-  Input,
+  Menu,
   MoreOptions,
+  Notification,
   Select,
+  Surface,
+  SurfaceSection,
   Switch,
+  Table,
   TemplateField,
+  Toggletip,
+  toast,
   unknownValues,
 } from '@petalbot/ui-sdk';
 import { usageLine } from '../args.ts';
@@ -21,23 +24,23 @@ import {
   entryKey,
   type CommandView,
   type EntryOverride,
-  type Overrides,
+  type Limits,
   type PluginCommandInfo,
-  type PluginEntry,
   type ReplyText,
   type Role,
 } from '../model.ts';
 import styles from '../panel.module.css';
 import { argFields } from '../templates.ts';
 import type { ArgumentType } from './ArgumentsSection.tsx';
+import { CommandBasics } from './CommandBasics.tsx';
+import { entryChanges, hasOverrides, normalized, resetAll, type Draft } from './defaults.ts';
 import type { FlowUse } from './flows.ts';
-import { ROLE_OPTIONS, limitsSummary, namesOf, omit, roleLabel } from './labels.ts';
-import { LimitsFields } from './LimitsSection.tsx';
-import { UsedBy, usageHelp } from './OwnCommandEditor.tsx';
+import { ROLE_OPTIONS, limitsSummary, omit, pluginLabel, roleLabel } from './labels.ts';
+import { LIMITS_INFO, LimitsFields } from './LimitsSection.tsx';
+import { nameProblem } from './NewCommandDialog.tsx';
+import { ReadOnlyText, UsedBy, defaultUsage, saveFailed } from './OwnCommandEditor.tsx';
 import { ReplyTexts } from './ReplyTexts.tsx';
 import { itemValueGroups, previewValues, valueGroups } from './values.ts';
-
-type Draft = Omit<Overrides, 'info'>;
 
 const USAGE_VALUES = { problem: { kind: 'text' }, usage: { kind: 'text' } } as const;
 
@@ -49,9 +52,6 @@ const resolveIn = (item: Readonly<Record<string, unknown>>) => (expr: PathExpr) 
     ? { ok: false as const, missing: true as const }
     : { ok: true as const, value };
 };
-
-const effectiveRole = (entry: PluginEntry, draft: Draft): Role =>
-  draft.entries[entryKey(entry.sub)]?.role ?? entry.role;
 
 /** Editing a plugin's command (or `!commands`): its name, rules and texts, never what it does. */
 export function PluginCommandEditor({
@@ -72,27 +72,52 @@ export function PluginCommandEditor({
   /** Told whenever the editor starts or stops holding unsaved changes. */
   readonly onDirty?: (dirty: boolean) => void;
 }) {
-  const stored: Draft = omit(view.overrides ?? { entries: {} }, 'info');
-  const [draft, setDraft] = useState<Draft>(stored);
-  const [name, setName] = useState(view.name);
-  const [aliases, setAliases] = useState(view.aliases.map((a) => `!${a}`).join(', '));
-  const [selected, setSelected] = useState<string | null>(info.entries[0]?.sub ?? null);
-  // The entry whose texts are about to be reset (resetting saves at once, so it asks first).
-  const [resetting, setResetting] = useState<{ readonly sub: string | null } | undefined>(
-    undefined,
+  const stored: Draft = normalized(
+    omit(omit(view.overrides ?? { entries: {} }, 'info'), 'pluginId'),
+    info,
   );
+  const [draft, setDraft] = useState<Draft>(stored);
+  const [taken, setTaken] = useState<string | undefined>(undefined);
+  const [selected, setSelected] = useState<string | null>(info.entries[0]?.sub ?? null);
+  const [removing, setRemoving] = useState(false);
   // The reply text open for editing, as `<entry>/<reply>`: one at a time per command.
   const [openedReply, setOpenedReply] = useState<string | undefined>(undefined);
-  const update = api.commands.updatePlugin.useMutation({ success: 'Saved' });
+  const update = api.commands.updatePlugin.useMutation({
+    success: 'Saved',
+    onSuccess: (result) => {
+      if (result.ok) return;
+      if (result.error.code === 'command-name-taken') setTaken(result.error.name);
+      else saveFailed(result.message);
+    },
+    onError: (error) => {
+      saveFailed(error.message);
+    },
+  });
   const setEnabled = api.commands.setEnabled.useMutation({
     error: 'Could not switch the command',
   });
+  const remove = api.commands.removePlugin.useMutation({
+    onSuccess: (result) => {
+      setRemoving(false);
+      if (!result.ok) {
+        toast({
+          title: 'Could not remove the command',
+          ...(result.message === undefined ? {} : { description: result.message }),
+          tone: 'danger',
+        });
+      }
+    },
+    onError: (error) => {
+      setRemoving(false);
+      toast({ title: 'Could not remove the command', description: error.message, tone: 'danger' });
+    },
+  });
 
+  const name = draft.name ?? info.name;
+  const aliases = draft.aliases ?? info.aliases;
   const placeholder = (type: string) => types.find((t) => t.id === type)?.placeholder;
-  const dirty =
-    JSON.stringify(draft) !== JSON.stringify(stored) ||
-    name !== view.name ||
-    namesOf(aliases).join(',') !== view.aliases.join(',');
+  const next = normalized(draft, info);
+  const dirty = JSON.stringify(next) !== JSON.stringify(stored);
   useEffect(() => {
     onDirty?.(dirty);
   }, [dirty, onDirty]);
@@ -110,37 +135,26 @@ export function PluginCommandEditor({
       0;
     return replyBroken || usageBroken;
   });
+  const nameError = nameProblem(name) ?? (taken === name ? `!${taken} already exists` : undefined);
+  const blocked = nameError ?? (broken ? 'Fix the unknown values in the texts' : undefined);
   const entry = info.entries.find((candidate) => candidate.sub === selected) ?? info.entries[0];
-  const plugin = view.pluginId ?? 'commands';
+  const plugin = pluginLabel(view.pluginId ?? 'commands');
 
-  /** The overrides to send: the name and aliases only when they differ from the defaults. */
-  const overridesOf = (next: Draft): Draft => {
-    const names = namesOf(aliases);
-    const base = omit(omit(next, 'name'), 'aliases');
-    return {
-      ...base,
-      ...(name === info.name ? {} : { name }),
-      ...(names.join(',') === info.aliases.join(',') ? {} : { aliases: names }),
-    };
-  };
   const changeEntry = (sub: string | null, change: (current: EntryOverride) => EntryOverride) => {
     const key = entryKey(sub);
     setDraft({ ...draft, entries: { ...draft.entries, [key]: change(draft.entries[key] ?? {}) } });
   };
-  const resetTexts = (sub: string | null) => {
-    const key = entryKey(sub);
-    const current = draft.entries[key] ?? {};
-    const next = {
-      ...draft,
-      entries: { ...draft.entries, [key]: omit(omit(current, 'replies'), 'usage') },
-    };
-    setDraft(next);
-    update.mutate({ key: view.key, overrides: overridesOf(next) });
-  };
+  const resetProp = (changed: boolean, onReset: () => void) => ({
+    changed,
+    ...(canEdit ? { onReset } : {}),
+  });
 
-  let entryCard = null;
+  let entrySection = null;
   if (entry !== undefined) {
     const changes = draft.entries[entryKey(entry.sub)] ?? {};
+    const differs = entryChanges(entry, changes);
+    const storedDiffers = entryChanges(entry, stored.entries[entryKey(entry.sub)]);
+    const limits = changes.limits ?? entry.limits;
     const fields = argFields(entry.args, () => undefined);
     const usage = usageLine(name, entry.sub, entry.args, placeholder);
     const title = entry.sub === null ? `!${name}` : `!${name} ${entry.sub}`;
@@ -154,11 +168,17 @@ export function PluginCommandEditor({
     const setText = (key: string, reply: ReplyText, text: string) => {
       changeEntry(sub, (current) => {
         const others = omit(current.replies ?? {}, key);
-        const next = text === reply.template ? others : { ...others, [key]: text };
-        return Object.keys(next).length === 0
+        const kept = text === reply.template ? others : { ...others, [key]: text };
+        return Object.keys(kept).length === 0
           ? omit(current, 'replies')
-          : { ...current, replies: next };
+          : { ...current, replies: kept };
       });
+    };
+    const resetLimit = (key: keyof Limits) => {
+      changeEntry(sub, (current) => ({
+        ...current,
+        limits: { ...(current.limits ?? entry.limits), [key]: entry.limits[key] },
+      }));
     };
     /** An item text rendered for its example items, joined as the list value. */
     const listOf = (key: string, reply: ReplyText): string | undefined => {
@@ -218,38 +238,57 @@ export function PluginCommandEditor({
         }}
       />
     );
-    entryCard = (
-      <Card title={title}>
+    // A changed text is never folded away unseen (as stored: the fold doesn't jump while typing).
+    const foldChanged =
+      storedDiffers.usage ||
+      replies.some(
+        ([key, reply]) => reply.advanced === true && storedDiffers.replies[key] === true,
+      );
+    entrySection = (
+      <SurfaceSection title={title} info={LIMITS_INFO}>
         <div className={styles.form}>
-          <Field label="Who can use it">
+          <Field
+            label="Who can use it"
+            reset={resetProp(differs.role, () => {
+              changeEntry(sub, (current) => omit(current, 'role'));
+            })}
+          >
             <Select
               disabled={!canEdit}
-              value={effectiveRole(entry, draft)}
+              value={changes.role ?? entry.role}
               options={ROLE_OPTIONS}
               onChange={(event) => {
-                changeEntry(entry.sub, (current) => ({
-                  ...current,
-                  role: event.target.value as Role,
-                }));
+                changeEntry(sub, (current) => ({ ...current, role: event.target.value as Role }));
               }}
             />
           </Field>
           <LimitsFields
-            limits={changes.limits ?? entry.limits}
+            limits={limits}
             disabled={!canEdit}
-            onChange={(limits) => {
-              changeEntry(entry.sub, (current) => ({ ...current, limits }));
+            resetOf={(key) =>
+              resetProp(differs.limits[key], () => {
+                resetLimit(key);
+              })
+            }
+            onChange={(changed) => {
+              changeEntry(sub, (current) => ({ ...current, limits: changed }));
             }}
           />
           {replyTexts(replies.filter(([, reply]) => reply.advanced !== true))}
-          <MoreOptions>
+          <MoreOptions key={entryKey(sub)} defaultOpen={foldChanged}>
             {replyTexts(replies.filter(([, reply]) => reply.advanced === true))}
             {canEdit ? (
-              <Field label="Usage reply" help={usageHelp(usage)}>
+              <Field
+                label="Usage reply"
+                reset={resetProp(differs.usage, () => {
+                  changeEntry(sub, (current) => omit(current, 'usage'));
+                })}
+              >
                 <TemplateField
                   value={changes.usage ?? ''}
+                  placeholder={defaultUsage(usage)}
                   onChange={(text) => {
-                    changeEntry(entry.sub, (current) =>
+                    changeEntry(sub, (current) =>
                       text === '' ? omit(current, 'usage') : { ...current, usage: text },
                     );
                   }}
@@ -260,93 +299,121 @@ export function PluginCommandEditor({
                 />
               </Field>
             ) : (
-              <p className={styles.muted}>{usageHelp(usage)}</p>
+              <ReadOnlyText label="Usage reply" text={changes.usage ?? defaultUsage(usage)} />
             )}
           </MoreOptions>
           <UsedBy flows={flowUses?.get(entryId(view.key, entry.sub)) ?? []} />
-          {canEdit ? (
-            <div className={styles.inline}>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setResetting({ sub: entry.sub });
-                }}
-              >
-                Reset texts to default
-              </Button>
-            </div>
-          ) : null}
         </div>
-      </Card>
+      </SurfaceSection>
     );
   }
+
+  const menuItems = [
+    {
+      label: 'Reset all to defaults',
+      disabled: !hasOverrides(draft, name, aliases, info),
+      onSelect: () => {
+        setDraft(resetAll(draft));
+        setTaken(undefined);
+      },
+    },
+    ...(view.running
+      ? []
+      : [
+          {
+            label: 'Remove',
+            tone: 'danger' as const,
+            onSelect: () => {
+              setRemoving(true);
+            },
+          },
+        ]),
+  ];
 
   // A command without subcommands shows its usage here (the Subcommands table does otherwise).
   const only =
     info.entries.length === 1 && info.entries[0]?.sub === null ? info.entries[0] : undefined;
   return (
-    <div className={styles.detail}>
-      <Card
-        title={
-          <>
-            {`!${view.name} `}
-            <span className={styles.muted}>from {plugin}</span>
-          </>
-        }
-        actions={
-          <span className={styles.inline}>
-            <span className={styles.muted}>On</span>
-            <Switch
-              label="On"
-              checked={view.enabled}
-              disabled={!canEdit}
-              onCheckedChange={(enabled) => {
-                setEnabled.mutate({ command: view.key, enabled });
-              }}
-            />
-          </span>
-        }
-      >
+    <Surface
+      title={
+        <span className={styles.titleRow}>
+          {`!${view.name}`}
+          <span className={styles.titleNote}>from {plugin}</span>
+          <Toggletip label="About this command">
+            {`${plugin} decides what this command does. You can change its name, who can use it, its limits and its texts.`}
+          </Toggletip>
+        </span>
+      }
+      actions={
+        <>
+          <Switch
+            label="On"
+            checked={view.enabled}
+            disabled={!canEdit}
+            onCheckedChange={(enabled) => {
+              setEnabled.mutate({ command: view.key, enabled });
+            }}
+          />
+          {canEdit ? <Menu label={`More actions for !${view.name}`} items={menuItems} /> : null}
+        </>
+      }
+      {...(canEdit
+        ? {
+            save: {
+              dirty,
+              saving: update.isPending,
+              ...(blocked === undefined ? {} : { blocked }),
+              onSave: () => {
+                update.mutate({ key: view.key, overrides: next });
+              },
+              onDiscard: () => {
+                setDraft(stored);
+                setTaken(undefined);
+              },
+            },
+          }
+        : {})}
+    >
+      <SurfaceSection>
         <div className={styles.form}>
-          <div className={styles.grid}>
-            <Field label="Name" help={`Default: !${info.name}`}>
-              <Input
-                disabled={!canEdit}
-                value={name}
-                onChange={(event) => {
-                  setName(event.target.value.replace(/^!/, '').toLowerCase());
-                }}
-              />
-            </Field>
-            <Field label="Aliases" help="Separated by commas">
-              <Input
-                disabled={!canEdit}
-                value={aliases}
-                onChange={(event) => {
-                  setAliases(event.target.value);
-                }}
-              />
-            </Field>
-          </div>
-          <p className={styles.note}>
-            {`The ${plugin} plugin decides what this command does. You can change its name, who can use it, limits and reply texts.`}
-          </p>
+          <CommandBasics
+            name={name}
+            aliases={aliases}
+            disabled={!canEdit}
+            nameError={nameError}
+            nameReset={resetProp(name !== info.name, () => {
+              setDraft(omit(draft, 'name'));
+            })}
+            aliasesReset={resetProp(aliases.join(',') !== info.aliases.join(','), () => {
+              setDraft(omit(draft, 'aliases'));
+            })}
+            onName={(changed) => {
+              setDraft({ ...draft, name: changed });
+            }}
+            onAliases={(changed) => {
+              setDraft({ ...draft, aliases: changed });
+            }}
+          />
           {only !== undefined && only.args.length > 0 ? (
             <p className={styles.usage}>Usage: {usageLine(name, null, only.args, placeholder)}</p>
           ) : null}
           {view.running ? null : (
-            <Banner tone="warning">{`The ${plugin} plugin isn't running: the command is off until it runs again.`}</Banner>
+            <Notification
+              tone="warning"
+              title={`${plugin} is not running. The command is off until it runs again.`}
+            />
           )}
           {view.conflict === null ? null : (
-            <Banner tone="warning">{`${view.conflict}: rename it to use it.`}</Banner>
+            <Notification tone="warning" title={`${view.conflict}.`}>
+              Rename it to use it.
+            </Notification>
           )}
         </div>
-      </Card>
+      </SurfaceSection>
 
       {info.entries.length > 1 || info.entries[0]?.sub !== null ? (
-        <Card title="Subcommands">
-          <table className={styles.table}>
+        <SurfaceSection title="Subcommands">
+          <Table label="Subcommands">
             <thead>
               <tr>
                 <th>Usage</th>
@@ -372,7 +439,9 @@ export function PluginCommandEditor({
                       {usageLine(name, candidate.sub, candidate.args, placeholder)}
                     </button>
                   </td>
-                  <td>{roleLabel(effectiveRole(candidate, draft))}</td>
+                  <td>
+                    {roleLabel(draft.entries[entryKey(candidate.sub)]?.role ?? candidate.role)}
+                  </td>
                   <td>
                     {limitsSummary(
                       draft.entries[entryKey(candidate.sub)]?.limits ?? candidate.limits,
@@ -381,45 +450,26 @@ export function PluginCommandEditor({
                 </tr>
               ))}
             </tbody>
-          </table>
-        </Card>
+          </Table>
+        </SurfaceSection>
       ) : null}
 
-      {entryCard}
+      {entrySection}
 
       <ConfirmDialog
-        open={resetting !== undefined}
-        title={`Reset the texts of ${
-          resetting?.sub === null || resetting === undefined
-            ? `!${name}`
-            : `!${name} ${resetting.sub}`
-        }?`}
-        message="Its reply texts and usage reply go back to the defaults and are saved right away."
-        confirmLabel="Reset"
+        open={removing}
+        title={`Remove !${view.name}?`}
+        message={`Its changes are forgotten and its names freed. If ${plugin} runs again, the command comes back with its defaults.`}
+        confirmLabel="Remove"
         tone="danger"
+        busy={remove.isPending}
         onConfirm={() => {
-          if (resetting !== undefined) resetTexts(resetting.sub);
-          setResetting(undefined);
+          remove.mutate({ key: view.key });
         }}
         onCancel={() => {
-          setResetting(undefined);
+          setRemoving(false);
         }}
       />
-
-      {canEdit ? (
-        <div className={styles.actions}>
-          <Button
-            variant="primary"
-            loading={update.isPending}
-            disabled={broken}
-            onClick={() => {
-              update.mutate({ key: view.key, overrides: overridesOf(draft) });
-            }}
-          >
-            Save
-          </Button>
-        </div>
-      ) : null}
-    </div>
+    </Surface>
   );
 }

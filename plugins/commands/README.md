@@ -81,14 +81,26 @@ it, they get "Only the broadcaster can change commands." (a reply text you can c
 
 ## The Commands page
 
-Commands > Commands in the panel lists your commands and `!commands` under "Your commands", then
-one group per plugin (greyed while that plugin isn't running). The editor of your own commands
-has the name, aliases, who can use it, the on/off switch, the arguments with the usage reply,
-the limits and the response (with "Used by" for the flows that start from it). A plugin's
-command shows its subcommands; their rules, reply texts and usage reply can be changed and
-reset to the plugin's defaults (after a confirmation, since resetting saves at once). Replies for things that went wrong ("Name taken", "Not
-allowed") and the usage reply sit under "More options". Mods see the page read-only without the
-permission Edit commands. Saving changed arguments that flows use asks first: those flows get problems to fix.
+Chat > Commands in the panel lists your commands and `!commands` under "Your commands", then one
+group per plugin (greyed while that plugin isn't running). "New command" in the page header
+creates one; the "..." menu next to it opens "Argument messages". On a phone the list and the
+selected command are separate screens, with "Commands" to go back.
+
+Each command is one form with Save and Discard at the bottom; switching to another command with
+unsaved changes asks first. Your own commands have the name, aliases, who can use it, the
+arguments with the usage reply, the limits and the response (with "Used by" for the flows that
+start from it); the On switch and Delete (in the "..." menu) act at once. Saving changed
+arguments that flows use asks first: those flows get problems to fix.
+
+A plugin's command shows its subcommands; their rules, reply texts and usage reply can be
+changed. A value that differs from the plugin's default is marked "Changed" with a button that
+puts the default back; "Reset all to defaults" in the "..." menu does that for the whole command,
+every subcommand included. Both only change the form: Save stores them, Discard undoes them.
+Replies for things that went wrong ("Name taken", "Not allowed") and the usage reply sit under
+"More options", which starts open when one of them is changed. A stopped plugin's command can be
+removed from the "..." menu: its changes are forgotten and its names freed, and it comes back
+with its defaults if the plugin runs again. Mods without the permission Edit commands see the
+page read-only.
 
 "Argument messages" in the page header shows every argument message, one line each, grouped by
 argument type (plugin types marked "(plugin)") with a filter; changed ones carry a "Changed"

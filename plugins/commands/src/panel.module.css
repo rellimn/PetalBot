@@ -36,6 +36,19 @@
   justify-content: flex-end;
 }
 
+.titleRow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2);
+}
+
+.titleNote {
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size);
+  font-weight: var(--pb-font-weight-regular);
+}
+
 .permissionNote {
   display: flex;
   align-items: center;
@@ -56,14 +69,6 @@
 
 .small {
   font-size: var(--pb-font-size-sm);
-}
-
-.note {
-  margin: 0;
-  padding: var(--pb-space-2) var(--pb-space-3);
-  border-radius: var(--pb-radius-md);
-  background: var(--pb-surface-2);
-  color: var(--pb-text-muted);
 }
 
 .usage,
@@ -107,8 +112,14 @@
   min-width: 6rem;
 }
 
+/* The selected subcommand: the selection look of the command list. */
 .selectedRow td {
-  background: var(--pb-surface-3);
+  background: var(--pb-surface-2);
+  font-weight: var(--pb-font-weight-bold);
+}
+
+.selectedRow td:first-child {
+  box-shadow: inset 3px 0 0 var(--pb-accent);
 }
 
 .rowButton {
@@ -124,11 +135,6 @@
 
 .narrow {
   width: 6rem;
-}
-
-.segmented {
-  display: inline-flex;
-  gap: var(--pb-space-1);
 }
 
 .srOnly {
@@ -190,6 +196,26 @@
 .messageFilterClear {
   position: absolute;
   right: var(--pb-space-1);
+}
+
+.messageLine {
+  display: flex;
+  align-items: center;
+}
+
+.messageLine > .messageRow {
+  flex: 1;
+  min-width: 0;
+}
+
+.messageMarks {
+  display: inline-flex;
+  flex: none;
+  padding-right: var(--pb-space-2);
+}
+
+.messageMarks:empty {
+  display: none;
 }
 
 .messageBadges {
