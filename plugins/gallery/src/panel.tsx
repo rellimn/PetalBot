@@ -1,0 +1,362 @@
+/**
+ * The component gallery (dev only): every @petalbot/ui-sdk component in its states, with a
+ * scheme and density switch for checking them. The switch writes the attributes on <html>
+ * without saving preferences; a reload restores your own.
+ */
+import { Copy, Plus, Settings, Star, Trash2 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import {
+  Banner,
+  Button,
+  Card,
+  Checkbox,
+  ConfirmDialog,
+  Dialog,
+  EmptyState,
+  ExpandChevron,
+  Field,
+  IconButton,
+  Input,
+  Menu,
+  MoreOptions,
+  Numeric,
+  Popover,
+  Select,
+  SelectionList,
+  Spinner,
+  Status,
+  StatusDot,
+  Switch,
+  Tag,
+  Textarea,
+  definePanel,
+  toast,
+} from '@petalbot/ui-sdk';
+import { galleryContract } from './contract.ts';
+import styles from './panel.module.css';
+
+function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+  return (
+    <section className={styles.section} aria-label={title}>
+      <h2 className={styles.heading}>{title}</h2>
+      <div className={styles.body}>{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div className={styles.row}>
+      <span className={styles.label}>{label}</span>
+      <div className={styles.items}>{children}</div>
+    </div>
+  );
+}
+
+/** Buttons that set a data attribute on <html>, pressed when it matches. */
+function Switcher({
+  attribute,
+  options,
+}: {
+  readonly attribute: 'scheme' | 'density';
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+}) {
+  const [current, setCurrent] = useState(document.documentElement.dataset[attribute]);
+  return (
+    <div className={styles.items} role="group" aria-label={attribute}>
+      {options.map((option) => (
+        <Button
+          key={option.value}
+          size="sm"
+          variant={current === option.value ? 'primary' : 'secondary'}
+          aria-pressed={current === option.value}
+          onClick={() => {
+            document.documentElement.dataset[attribute] = option.value;
+            setCurrent(option.value);
+          }}
+        >
+          {option.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function Buttons() {
+  return (
+    <Section title="Buttons">
+      {(['md', 'sm'] as const).map((size) => (
+        <Row key={size} label={size === 'md' ? 'Default size' : 'Small'}>
+          <Button size={size} variant="primary">
+            Save
+          </Button>
+          <Button size={size} variant="tertiary" icon={Plus}>
+            New command
+          </Button>
+          <Button size={size}>Secondary</Button>
+          <Button size={size} variant="ghost">
+            Discard
+          </Button>
+          <Button size={size} variant="danger">
+            Delete
+          </Button>
+          <Button size={size} disabled>
+            Disabled
+          </Button>
+          <Button size={size} loading>
+            Loading
+          </Button>
+        </Row>
+      ))}
+      <Row label="Icon buttons">
+        <IconButton label="Pin" icon={Star} />
+        <IconButton label="Settings" icon={Settings} />
+        <IconButton label="Copy" icon={Copy} />
+        <IconButton label="Delete" icon={Trash2} size="sm" />
+        <Menu
+          label="More"
+          items={[
+            { label: 'Argument messages', onSelect: () => undefined },
+            { label: 'Delete', tone: 'danger', onSelect: () => undefined },
+          ]}
+        />
+      </Row>
+    </Section>
+  );
+}
+
+function StatusAndTags() {
+  return (
+    <Section title="Status and tags">
+      <Row label="Status">
+        <Status tone="danger">Failed</Status>
+        <Status tone="warning">Reconnect required</Status>
+        <Status tone="live">Live</Status>
+        <Status tone="off">Stopped</Status>
+      </Row>
+      <Row label="Tags">
+        <Tag>Dev only</Tag>
+        <Tag>Default</Tag>
+        <Tag>Built-in (read-only)</Tag>
+      </Row>
+      <Row label="Health dot">
+        <StatusDot tone="danger" label="1 plugin needs attention" />
+        <StatusDot tone="warning" label="Reconnecting..." />
+      </Row>
+      <Row label="Tabular figures">
+        <Numeric>12:34:56</Numeric>
+        <Numeric>1,000,111</Numeric>
+      </Row>
+    </Section>
+  );
+}
+
+function Inputs() {
+  const [checked, setChecked] = useState(true);
+  const [on, setOn] = useState(true);
+  return (
+    <Section title="Inputs">
+      <div className={styles.grid}>
+        <Field label="Name">
+          <Input defaultValue="ping" />
+        </Field>
+        <Field label="Who can use it" help="A hint, for the rare case it adds information">
+          <Select
+            defaultValue="mods"
+            options={[
+              { value: 'everyone', label: 'Everyone' },
+              { value: 'mods', label: 'Mods and up' },
+            ]}
+          />
+        </Field>
+        <Field label="Cooldown" error="Use a number from 0 to 86400">
+          <Input defaultValue="-1" />
+        </Field>
+        <Field label="Reply text">
+          <Textarea defaultValue="Pong!" />
+        </Field>
+      </div>
+      <Row label="Checkbox and switch">
+        <Checkbox label="Viewers can gift it" checked={checked} onCheckedChange={setChecked} />
+        <Checkbox label="Disabled" checked={false} onCheckedChange={() => undefined} disabled />
+        <Switch label="On" checked={on} onCheckedChange={setOn} />
+      </Row>
+    </Section>
+  );
+}
+
+function Lists() {
+  const [selected, setSelected] = useState('ping');
+  return (
+    <Section title="Lists">
+      <div className={styles.list}>
+        <SelectionList
+          label="Commands"
+          filterLabel="Filter commands"
+          selected={selected}
+          onSelect={setSelected}
+          groups={[
+            {
+              label: 'Your commands',
+              items: [
+                { id: 'ping', label: '!ping', status: { tone: 'ok', label: 'On' } },
+                { id: 'so', label: '!so', status: { tone: 'idle', label: 'Off' } },
+                { id: 'raid', label: '!raid', status: { tone: 'danger', label: 'Broken' } },
+              ],
+            },
+            {
+              label: 'Currency',
+              items: [{ id: 'points', label: '!points', badge: <Tag>Default</Tag> }],
+            },
+          ]}
+        />
+      </div>
+    </Section>
+  );
+}
+
+function Disclosure() {
+  return (
+    <Section title="Disclosure">
+      <Row label="Chevrons">
+        <ExpandChevron open={false} />
+        <ExpandChevron open />
+      </Row>
+      <MoreOptions>
+        <Field label="Usage reply">
+          <Input defaultValue="Usage: !ping" />
+        </Field>
+      </MoreOptions>
+    </Section>
+  );
+}
+
+function Overlays() {
+  const [dialog, setDialog] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <Section title="Overlays">
+      <Row label="Open">
+        <Button
+          onClick={() => {
+            setDialog(true);
+          }}
+        >
+          Dialog
+        </Button>
+        <Button
+          onClick={() => {
+            setConfirm(true);
+          }}
+        >
+          Confirm dialog
+        </Button>
+        <Popover label="Adjust" trigger={<Button>Popover</Button>}>
+          <Field label="Amount">
+            <Input defaultValue="5" />
+          </Field>
+        </Popover>
+      </Row>
+      <Dialog
+        open={dialog}
+        onOpenChange={setDialog}
+        title="New command"
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setDialog(false);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button variant="primary">Create</Button>
+          </>
+        }
+      >
+        <Field label="Name" error="A command called !ping exists.">
+          <Input defaultValue="ping" />
+        </Field>
+      </Dialog>
+      <ConfirmDialog
+        open={confirm}
+        title="Delete !ping?"
+        message="Viewers can no longer use it."
+        confirmLabel="Delete"
+        tone="danger"
+        onConfirm={() => {
+          setConfirm(false);
+        }}
+        onCancel={() => {
+          setConfirm(false);
+        }}
+      />
+    </Section>
+  );
+}
+
+function Feedback() {
+  return (
+    <Section title="Feedback">
+      <Banner>Currency is not running. Changes apply when it starts.</Banner>
+      <Banner tone="warning">Twitch needs to be reconnected.</Banner>
+      <Banner tone="danger">The import failed.</Banner>
+      <Row label="Toasts">
+        <Button
+          onClick={() => {
+            toast({ title: 'Assigned 50 petals to robin', tone: 'success' });
+          }}
+        >
+          Success toast
+        </Button>
+        <Button
+          onClick={() => {
+            toast({ title: 'Could not save', tone: 'danger' });
+          }}
+        >
+          Error toast
+        </Button>
+        <Spinner label="Loading" />
+      </Row>
+      <EmptyState title="No commands yet" action={<Button variant="tertiary">New command</Button>}>
+        Commands answer viewers in chat, like !lurk or !so.
+      </EmptyState>
+      <Card title="Card">For independent objects only, never to group fields.</Card>
+    </Section>
+  );
+}
+
+function GalleryPage() {
+  return (
+    <div className={styles.page}>
+      <div className={styles.switches}>
+        <Switcher
+          attribute="scheme"
+          options={[
+            { value: 'rose', label: 'Rose' },
+            { value: 'light', label: 'Light' },
+          ]}
+        />
+        <Switcher
+          attribute="density"
+          options={[
+            { value: 'comfortable', label: 'Comfortable' },
+            { value: 'compact', label: 'Compact' },
+          ]}
+        />
+      </div>
+      <Buttons />
+      <StatusAndTags />
+      <Inputs />
+      <Lists />
+      <Disclosure />
+      <Overlays />
+      <Feedback />
+    </div>
+  );
+}
+
+export default definePanel(galleryContract, {
+  pages: [{ path: 'gallery', title: 'Gallery', minRole: 'mod', component: GalleryPage }],
+});
