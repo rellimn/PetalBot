@@ -5,6 +5,12 @@
   min-width: 0;
 }
 
+.labelRow {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-1);
+}
+
 .label {
   font-weight: var(--pb-font-weight-medium);
 }

@@ -3,9 +3,48 @@ import { useFieldControl } from './Field.tsx';
 import { cx } from './icon.ts';
 import styles from './Input.module.css';
 
-export function Input({ className, ...rest }: ComponentProps<'input'>) {
+export interface InputProps extends Omit<ComponentProps<'input'>, 'prefix'> {
+  /** Fixed text before the value, inside the box ("!" for a command name). */
+  readonly prefix?: string;
+  /** The value's unit after it, inside the box ("s"); also read out with the field. */
+  readonly unit?: string;
+}
+
+export function Input({ className, prefix, unit, ...rest }: InputProps) {
   const control = useFieldControl();
-  return <input {...control} {...rest} className={cx(styles.control, className)} />;
+  const unitId = useId();
+  if (prefix === undefined && unit === undefined) {
+    return <input {...control} {...rest} className={cx(styles.control, className)} />;
+  }
+  const describedBy =
+    unit === undefined
+      ? control['aria-describedby']
+      : [control['aria-describedby'], unitId].filter((id) => id !== undefined).join(' ');
+  return (
+    <span className={cx(styles.control, styles.affixed, className)} data-affixed>
+      {prefix !== undefined ? (
+        <span className={styles.affix} aria-hidden="true">
+          {prefix}
+        </span>
+      ) : null}
+      <input
+        {...control}
+        {...rest}
+        {...(describedBy === undefined ? {} : { 'aria-describedby': describedBy })}
+        className={styles.bare}
+      />
+      {unit !== undefined ? (
+        <>
+          <span className={styles.affix} aria-hidden="true">
+            {unit}
+          </span>
+          <span id={unitId} className={styles.hidden}>
+            {unit}
+          </span>
+        </>
+      ) : null}
+    </span>
+  );
 }
 
 export function Textarea({ className, ...rest }: ComponentProps<'textarea'>) {

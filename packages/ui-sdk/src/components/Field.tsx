@@ -1,5 +1,6 @@
 import { createContext, useContext, useId, type ReactNode } from 'react';
 import styles from './Field.module.css';
+import { Toggletip } from './Toggletip.tsx';
 
 interface FieldControl {
   readonly id: string;
@@ -31,11 +32,13 @@ export interface FieldProps {
   readonly label: ReactNode;
   readonly help?: ReactNode;
   readonly error?: ReactNode;
+  /** A rule or consequence, opened from an (i) button next to the label. */
+  readonly info?: ReactNode;
   /** One Input, Textarea or Select. */
   readonly children: ReactNode;
 }
 
-export function Field({ label, help, error, children }: FieldProps) {
+export function Field({ label, help, error, info, children }: FieldProps) {
   const id = useId();
   const helpId = `${id}-help`;
   const errorId = `${id}-error`;
@@ -45,9 +48,20 @@ export function Field({ label, help, error, children }: FieldProps) {
       .join(' ') || undefined;
   return (
     <div className={styles.field}>
-      <label className={styles.label} htmlFor={id}>
-        {label}
-      </label>
+      {info === undefined ? (
+        <label className={styles.label} htmlFor={id}>
+          {label}
+        </label>
+      ) : (
+        <div className={styles.labelRow}>
+          <label className={styles.label} htmlFor={id}>
+            {label}
+          </label>
+          <Toggletip label={typeof label === 'string' ? `About ${label}` : 'More information'}>
+            {info}
+          </Toggletip>
+        </div>
+      )}
       <FieldContext value={{ id, describedBy, invalid: error !== undefined }}>
         {children}
       </FieldContext>

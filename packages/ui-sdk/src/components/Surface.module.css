@@ -19,7 +19,6 @@
 
 .title,
 .sectionTitle {
-  flex: 1;
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
@@ -37,6 +36,7 @@
 .actions {
   display: flex;
   flex-shrink: 0;
+  margin-left: auto;
   align-items: center;
   gap: var(--pb-space-1);
 }

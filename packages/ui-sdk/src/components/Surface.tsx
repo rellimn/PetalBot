@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { Button } from './Button.tsx';
 import styles from './Surface.module.css';
+import { Toggletip } from './Toggletip.tsx';
 import { useUnsavedChanges } from './UnsavedChanges.tsx';
 
 /** A surface's save scope: the footer's state and actions. */
@@ -71,22 +72,30 @@ function SaveFooter({ save }: { readonly save: SaveState }) {
 export interface SurfaceSectionProps {
   /** In title case, as given ("Count Limits"). */
   readonly title?: ReactNode;
+  /** A rule or concept, opened from an (i) button after the heading. */
+  readonly info?: ReactNode;
   readonly actions?: ReactNode;
   readonly children: ReactNode;
 }
 
 /** A part of a surface, separated from the previous one by a line. */
-export function SurfaceSection({ title, actions, children }: SurfaceSectionProps) {
+export function SurfaceSection({ title, info, actions, children }: SurfaceSectionProps) {
   const id = useId();
   const titled = title !== undefined;
+  const headed = titled || info !== undefined || actions !== undefined;
   return (
     <section className={styles.section} {...(titled ? { 'aria-labelledby': id } : {})}>
-      {titled || actions !== undefined ? (
+      {headed ? (
         <header className={styles.sectionHeader}>
           {titled ? (
             <h3 id={id} className={styles.sectionTitle}>
               {title}
             </h3>
+          ) : null}
+          {info !== undefined ? (
+            <Toggletip label={typeof title === 'string' ? `About ${title}` : 'More information'}>
+              {info}
+            </Toggletip>
           ) : null}
           {actions !== undefined ? <div className={styles.actions}>{actions}</div> : null}
         </header>

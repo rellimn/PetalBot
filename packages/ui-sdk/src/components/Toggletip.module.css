@@ -1,0 +1,14 @@
+.button {
+  flex-shrink: 0;
+  color: var(--pb-text-muted);
+}
+
+.text {
+  max-width: 320px;
+  font-size: var(--pb-font-size-sm);
+  line-height: var(--pb-line-height);
+}
+
+.text > p {
+  margin: 0;
+}

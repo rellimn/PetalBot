@@ -539,3 +539,42 @@ describe('Status and Tag', () => {
     expect(screen.getByText('Dev only')).toBeTruthy();
   });
 });
+
+describe('Field info and input affixes', () => {
+  it('shows an info button next to the label', async () => {
+    render(
+      <Field label="Cooldown" info="Viewers wait this long between uses.">
+        <Input />
+      </Field>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'About Cooldown' }));
+    expect(await screen.findByText('Viewers wait this long between uses.')).toBeTruthy();
+  });
+
+  it('keeps the label association', () => {
+    render(
+      <Field label="Cooldown" info="Viewers wait this long between uses.">
+        <Input />
+      </Field>,
+    );
+    expect(screen.getByLabelText('Cooldown').tagName).toBe('INPUT');
+    expect(screen.getByRole('button', { name: 'About Cooldown' }).closest('label')).toBeNull();
+  });
+
+  it('shows a prefix and a unit', () => {
+    render(
+      <Field label="Cooldown" help="Per viewer">
+        <Input prefix="!" unit="s" defaultValue="30" />
+      </Field>,
+    );
+    const input = screen.getByLabelText<HTMLInputElement>('Cooldown');
+    expect(input.value).toBe('30');
+    expect(screen.getByText('!').getAttribute('aria-hidden')).toBe('true');
+    const ids = (input.getAttribute('aria-describedby') ?? '').split(' ');
+    const description = ids.map((id) => document.getElementById(id)?.textContent).join(' ');
+    expect(description).toContain('Per viewer');
+    expect(description).toContain('s');
+    expect(ids).toHaveLength(2);
+    expect(input.closest('[data-affixed]')?.textContent).toContain('!');
+  });
+});

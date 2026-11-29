@@ -111,4 +111,16 @@ describe('Surface', () => {
     expect(heading.closest('section')?.textContent).toContain('args');
     expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
   });
+
+  it('a section explains itself in a toggletip', async () => {
+    render(
+      <Surface title="!ping">
+        <SurfaceSection title="Count Limits" info="Limits count per stream.">
+          <p>limits</p>
+        </SurfaceSection>
+      </Surface>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'About Count Limits' }));
+    expect(await screen.findByText('Limits count per stream.')).toBeTruthy();
+  });
 });

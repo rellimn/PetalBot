@@ -44,6 +44,7 @@ export {
   Select,
   Textarea,
   type CheckboxProps,
+  type InputProps,
   type SelectOption,
   type SelectProps,
 } from './components/Input.tsx';
@@ -92,6 +93,7 @@ export {
   type SurfaceProps,
   type SurfaceSectionProps,
 } from './components/Surface.tsx';
+export { Toggletip, type ToggletipProps } from './components/Toggletip.tsx';
 export { UnsavedChangesProvider, useUnsavedChanges } from './components/UnsavedChanges.tsx';
 export { Toaster, toast, useToast, type ToastInput } from './components/Toaster.tsx';
 export {
