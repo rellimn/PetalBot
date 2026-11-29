@@ -93,6 +93,8 @@ export {
   type SurfaceProps,
   type SurfaceSectionProps,
 } from './components/Surface.tsx';
+export { ListEditor, type ListEditorProps } from './components/ListEditor.tsx';
+export { TagInput, type TagInputProps } from './components/TagInput.tsx';
 export { Toggletip, type ToggletipProps } from './components/Toggletip.tsx';
 export { UnsavedChangesProvider, useUnsavedChanges } from './components/UnsavedChanges.tsx';
 export { Toaster, toast, useToast, type ToastInput } from './components/Toaster.tsx';

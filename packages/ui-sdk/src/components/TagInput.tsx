@@ -1,0 +1,78 @@
+import { X } from 'lucide-react';
+import { useState } from 'react';
+import { addEntries } from './entries.ts';
+import styles from './Entries.module.css';
+import { useFieldControl } from './Field.tsx';
+import { IconButton } from './IconButton.tsx';
+
+const separator = /[,\n]/;
+
+export interface TagInputProps {
+  readonly values: readonly string[];
+  readonly onChange: (values: string[]) => void;
+  /** Shown before each value and stripped from typed ones ("!" for command names). */
+  readonly prefix?: string;
+  readonly placeholder?: string;
+}
+
+/** Short values as chips: Enter, a comma or leaving the field adds what was typed. */
+export function TagInput({ values, onChange, prefix, placeholder }: TagInputProps) {
+  const control = useFieldControl();
+  const [draft, setDraft] = useState('');
+  const options = prefix === undefined ? { separator } : { separator, prefix };
+  const add = (raw: string): void => {
+    setDraft('');
+    const next = addEntries(values, raw, options);
+    if (next.length !== values.length) onChange(next);
+  };
+  return (
+    <div className={styles.tags} data-invalid={control['aria-invalid'] ?? undefined}>
+      {values.map((value) => (
+        <span key={value} className={styles.chip}>
+          <span className={styles.chipText}>
+            {prefix}
+            {value}
+          </span>
+          <IconButton
+            label={`Remove ${prefix ?? ''}${value}`}
+            icon={X}
+            size="sm"
+            className={styles.chipRemove}
+            onClick={() => {
+              onChange(values.filter((entry) => entry !== value));
+            }}
+          />
+        </span>
+      ))}
+      <input
+        {...control}
+        className={styles.tagField}
+        value={draft}
+        placeholder={placeholder}
+        onChange={(event) => {
+          const text = event.target.value;
+          if (separator.test(text)) add(text);
+          else setDraft(text);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            add(draft);
+          } else if (event.key === 'Backspace' && draft === '' && values.length > 0) {
+            event.preventDefault();
+            onChange(values.slice(0, -1));
+          }
+        }}
+        onPaste={(event) => {
+          const text = event.clipboardData.getData('text');
+          if (!separator.test(text)) return;
+          event.preventDefault();
+          add(`${draft}${text}`);
+        }}
+        onBlur={() => {
+          if (draft.trim() !== '') add(draft);
+        }}
+      />
+    </div>
+  );
+}
