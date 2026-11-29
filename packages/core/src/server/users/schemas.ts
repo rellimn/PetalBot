@@ -16,6 +16,16 @@ export const preferencesSchema = z.object({
     .nullable()
     .default(null)
     .describe("Id of one of the user's presets; null shows the first"),
+  pinned: z
+    .array(z.string().min(1).max(200))
+    .max(50)
+    .default([])
+    .describe('Page keys in pin order'),
+  openGroups: z
+    .array(z.string().min(1).max(40))
+    .max(20)
+    .default(['pinned'])
+    .describe('Open sidebar sections; pinned is the Pinned section'),
 });
 export type Preferences = z.output<typeof preferencesSchema>;
 

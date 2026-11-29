@@ -3,7 +3,12 @@ import { DEFAULT_APPEARANCE, useApi, useToast } from '@petalbot/ui-sdk';
 import { loadPreferences, savePreferences, type Preferences } from './endpoints.ts';
 
 export const PREFERENCES_KEY = ['me', 'preferences'] as const;
-export const DEFAULT_PREFERENCES: Preferences = { ...DEFAULT_APPEARANCE, activePreset: null };
+export const DEFAULT_PREFERENCES: Preferences = {
+  ...DEFAULT_APPEARANCE,
+  activePreset: null,
+  pinned: [],
+  openGroups: ['pinned'],
+};
 
 export function usePreferences(): Preferences {
   const api = useApi();

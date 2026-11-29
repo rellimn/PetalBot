@@ -166,6 +166,8 @@ export async function renderApp(options: HarnessOptions = {}) {
       mode: 'system',
       density: 'comfortable',
       activePreset: null,
+      pinned: [],
+      openGroups: ['pinned'],
     }),
     'PUT /api/me/preferences': ({ body }) => body,
     'GET /api/me/presets': () => ({ presets: [] }),

@@ -26,6 +26,8 @@ describe('/api/me/preferences', () => {
       mode: 'dark',
       density: 'compact',
       activePreset: null,
+      pinned: [],
+      openGroups: ['pinned'],
     });
     const owner = await server.request('/api/me/preferences', { as: ownerUser });
     expect(await owner.json()).toMatchObject({ darkScheme: 'rose' });
@@ -47,6 +49,35 @@ describe('/api/me/preferences', () => {
     expect(foreign.status).toBe(400);
     expect(await foreign.json()).toMatchObject({ error: { code: 'validation' } });
     expect((await server.request('/api/me/preferences', { as: 'anonymous' })).status).toBe(401);
+    await server.close();
+  });
+});
+
+describe('/api/me/preferences pins', () => {
+  it('saves pins and open groups', async () => {
+    const server = await createTestServer();
+    const saved = await server.request('/api/me/preferences', {
+      method: 'PUT',
+      body: { pinned: ['/flows'], openGroups: ['pinned', 'automation'] },
+    });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({
+      pinned: ['/flows'],
+      openGroups: ['pinned', 'automation'],
+    });
+    const read = await server.request('/api/me/preferences');
+    expect(await read.json()).toMatchObject({ pinned: ['/flows'] });
+    await server.close();
+  });
+
+  it('refuses more than 50 pins', async () => {
+    const server = await createTestServer();
+    const pinned = Array.from({ length: 51 }, (_, index) => `/p/plugin/page-${String(index)}`);
+    const refused = await server.request('/api/me/preferences', {
+      method: 'PUT',
+      body: { pinned },
+    });
+    expect(refused.status).toBe(400);
     await server.close();
   });
 });

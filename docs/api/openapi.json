@@ -155,6 +155,30 @@
             ],
             "default": null,
             "description": "Id of one of the user's presets; null shows the first"
+          },
+          "pinned": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 50,
+            "default": [],
+            "description": "Page keys in pin order"
+          },
+          "openGroups": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "maxItems": 20,
+            "default": [
+              "pinned"
+            ],
+            "description": "Open sidebar sections; pinned is the Pinned section"
           }
         }
       },

@@ -27,6 +27,8 @@ describe('UserStore', () => {
       mode: 'system',
       density: 'comfortable',
       activePreset: null,
+      pinned: [],
+      openGroups: ['pinned'],
     });
     store.setPreferences('a', { ...store.preferences('a'), mode: 'dark', density: 'compact' });
     expect(store.preferences('a')).toMatchObject({ mode: 'dark', density: 'compact' });
@@ -59,6 +61,24 @@ describe('UserStore', () => {
       mode: 'dark',
       density: 'compact',
       activePreset: 'p1',
+      pinned: [],
+      openGroups: ['pinned'],
+    });
+  });
+
+  it('keeps older stored preferences and adds pins and open groups', () => {
+    const { sqlite, store } = setup();
+    sqlite
+      .prepare('INSERT INTO petalbot_user_preferences (user_id, value) VALUES (?, ?)')
+      .run('a', JSON.stringify({ mode: 'dark', density: 'compact' }));
+    expect(store.preferences('a')).toEqual({
+      darkScheme: 'rose',
+      lightScheme: 'light',
+      mode: 'dark',
+      density: 'compact',
+      activePreset: null,
+      pinned: [],
+      openGroups: ['pinned'],
     });
   });
 

@@ -106,6 +106,10 @@ export const loadEvents = async (api: Api, before?: string): Promise<readonly Ev
 
 export interface Preferences extends Appearance {
   readonly activePreset: string | null;
+  /** Page keys in pin order. */
+  readonly pinned: readonly string[];
+  /** Open sidebar sections; `pinned` is the Pinned section. */
+  readonly openGroups: readonly string[];
 }
 
 export const loadPreferences = async (api: Api) =>
