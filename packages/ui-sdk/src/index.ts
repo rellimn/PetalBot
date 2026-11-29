@@ -97,6 +97,15 @@ export { LoadFailed, type LoadFailedProps } from './components/LoadFailed.tsx';
 export { Notification, type NotificationProps } from './components/Notification.tsx';
 export { ListEditor, type ListEditorProps } from './components/ListEditor.tsx';
 export { TagInput, type TagInputProps } from './components/TagInput.tsx';
+export { Table, type TableProps } from './components/Table.tsx';
+export { Time, type TimeProps } from './components/Time.tsx';
+export {
+  formatDiagnostic,
+  formatExact,
+  formatWhen,
+  type RelativeTimeOptions,
+  type TimeOptions,
+} from './time.ts';
 export { Toggletip, type ToggletipProps } from './components/Toggletip.tsx';
 export { UnsavedChangesProvider, useUnsavedChanges } from './components/UnsavedChanges.tsx';
 export { Toaster, toast, useToast, type ToastInput } from './components/Toaster.tsx';
