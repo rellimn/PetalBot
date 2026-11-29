@@ -133,7 +133,7 @@ describe('dashboard', () => {
     await waitFor(() => {
       expect(screen.queryByText('queue widget')).toBeNull();
     });
-    expect(harness.requests.filter((request) => request.method === 'PUT').at(-1)).toMatchObject({
+    expect(harness.requests.filter((request) => request.method === 'PATCH').at(-1)).toMatchObject({
       path: '/api/me/preferences',
       body: { activePreset: 'p2' },
     });

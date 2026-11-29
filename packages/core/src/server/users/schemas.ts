@@ -29,6 +29,19 @@ export const preferencesSchema = z.object({
 });
 export type Preferences = z.output<typeof preferencesSchema>;
 
+/** A change to some preferences: the fields it names, validated like a full save. */
+const field = preferencesSchema.shape;
+export const preferencesPatchSchema = z.object({
+  darkScheme: field.darkScheme.unwrap().optional(),
+  lightScheme: field.lightScheme.unwrap().optional(),
+  mode: field.mode.unwrap().optional(),
+  density: field.density.unwrap().optional(),
+  activePreset: field.activePreset.unwrap().optional(),
+  pinned: field.pinned.unwrap().optional(),
+  openGroups: field.openGroups.unwrap().optional(),
+});
+export type PreferencesPatch = z.output<typeof preferencesPatchSchema>;
+
 /** Reading stored preferences: a scheme that no longer exists falls back, the rest is kept. */
 export const storedPreferencesSchema = preferencesSchema.extend({
   darkScheme: z.enum(DARK_SCHEMES).catch('rose'),

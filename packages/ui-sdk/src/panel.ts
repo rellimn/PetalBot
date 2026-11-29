@@ -231,7 +231,11 @@ export function checkPanelDefinition(value: unknown, pluginId: string): PanelDef
     if (!isComponent(page.component)) throw new Error(`Page "${page.path}" has no component`);
     if (!isRole(page.minRole)) throw new Error(`Page "${page.path}" has an unknown minRole`);
     if (page.group !== undefined && !(PAGE_GROUPS as readonly string[]).includes(page.group)) {
-      throw new Error(`Page "${page.path}" has an unknown group "${page.group}"`);
+      // A plugin built for a newer panel may name a group this one doesn't know: the page shows
+      // under Miscellaneous instead of the whole panel failing.
+      console.warn(
+        `PetalBot: Page "${page.path}" of ${pluginId} has an unknown group "${page.group}"; it shows under Miscellaneous.`,
+      );
     }
   }
   const widgets: readonly PanelWidget[] = Array.isArray(panel.widgets) ? panel.widgets : [];

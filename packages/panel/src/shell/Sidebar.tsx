@@ -160,15 +160,42 @@ export function Sidebar({
     filter,
   });
 
-  // Toggles what the header shows; a section open only because of the current page or the filter
-  // has nothing stored to remove, so the click saves nothing.
+  // Sections closed by a click although the current page or the filter keeps them open. Only for
+  // this page and this filter text: navigating or filtering again starts fresh.
+  const [collapsed, setCollapsed] = useState<{
+    readonly path: string;
+    readonly query: string;
+    readonly ids: ReadonlySet<string>;
+  }>({ path, query, ids: new Set() });
+  const collapsedIds =
+    collapsed.path === path && collapsed.query === query ? collapsed.ids : new Set<string>();
+  const shown = (section: NavSection): NavSection =>
+    collapsedIds.has(section.id) ? { ...section, open: false } : section;
+
+  // Toggles what the header shows. A section the current page or the filter keeps open closes
+  // and reopens locally; otherwise the click changes the stored open groups.
   const toggle = (section: NavSection) => {
     const stored = preferences.openGroups;
-    const next = section.open
-      ? stored.filter((id) => id !== section.id)
-      : [...stored.filter((id) => id !== section.id), section.id];
-    if (next.length === stored.length && next.every((id, index) => id === stored[index])) return;
-    savePreferences({ ...preferences, openGroups: next });
+    // The current page opens its group, never Pinned; the filter opens both.
+    const forced =
+      query !== '' || (section.id !== 'pinned' && section.pages.some((page) => page.current));
+    const ids = new Set(collapsedIds);
+    if (section.open) {
+      if (forced) {
+        ids.add(section.id);
+        setCollapsed({ path, query, ids });
+      }
+      if (stored.includes(section.id)) {
+        savePreferences({ ...preferences, openGroups: stored.filter((id) => id !== section.id) });
+      }
+      return;
+    }
+    if (forced) {
+      ids.delete(section.id);
+      setCollapsed({ path, query, ids });
+      return;
+    }
+    savePreferences({ ...preferences, openGroups: [...stored, section.id] });
   };
 
   const empty = !nav.dashboard && nav.pinned === undefined && nav.groups.length === 0;
@@ -223,12 +250,12 @@ export function Sidebar({
         </Link>
       ) : null}
       {nav.pinned ? (
-        <Section section={nav.pinned} query={query} onToggle={toggle} onNavigate={onClose} />
+        <Section section={shown(nav.pinned)} query={query} onToggle={toggle} onNavigate={onClose} />
       ) : null}
       {nav.groups.map((section) => (
         <Section
           key={section.id}
-          section={section}
+          section={shown(section)}
           query={query}
           onToggle={toggle}
           onNavigate={onClose}

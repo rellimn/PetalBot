@@ -7,6 +7,10 @@ import {
 } from '@petalbot/ui-sdk';
 import { hasRole } from '../app/roles.ts';
 
+/** A declared group this panel knows, else Miscellaneous (a plugin built for a newer panel). */
+const groupOf = (group: PageGroup | undefined): PageGroup =>
+  group !== undefined && PAGE_GROUPS.includes(group) ? group : 'misc';
+
 /** A sidebar group: one of the groups pages declare, or Developer (pages of dev-only plugins). */
 export type NavGroupId = PageGroup | 'developer';
 
@@ -138,7 +142,7 @@ function visiblePages(input: NavInput): Unplaced[] {
       pages.push({
         key: pageKey(info.id, page.path),
         label: page.title,
-        group: info.devOnly ? 'developer' : (page.group ?? 'misc'),
+        group: info.devOnly ? 'developer' : groupOf(page.group),
         disabled: info.state !== 'running',
         target: { to: '/p/$pluginId/$', params: { pluginId: info.id, _splat: page.path } },
       });

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { preferencesSchema, presetInputSchema } from '../users/schemas.ts';
+import { preferencesPatchSchema, preferencesSchema, presetInputSchema } from '../users/schemas.ts';
 import { envelopeSchema, logEntrySchema, panelUserSchema, pluginInfoSchema } from '../schemas.ts';
 
 // Response schemas with OpenAPI component ids. `.meta()` returns a copy: call it once per id.
@@ -139,6 +139,7 @@ export const logPageBody = z
   .meta({ id: 'LogPage' });
 
 export const preferencesBody = preferencesSchema.meta({ id: 'Preferences' });
+export const preferencesPatchBody = preferencesPatchSchema.meta({ id: 'PreferencesPatch' });
 export const presetInputBody = presetInputSchema.meta({ id: 'PresetInput' });
 
 export const presetBody = z

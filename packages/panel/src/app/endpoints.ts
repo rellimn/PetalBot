@@ -115,8 +115,9 @@ export interface Preferences extends Appearance {
 export const loadPreferences = async (api: Api) =>
   (await api.get('/api/me/preferences')) as Preferences;
 
-export const savePreferences = async (api: Api, preferences: Preferences) =>
-  (await api.put('/api/me/preferences', preferences)) as Preferences;
+/** Changes only the given fields; the core keeps the others (another open panel's changes). */
+export const patchPreferences = async (api: Api, patch: Partial<Preferences>) =>
+  (await api.patch('/api/me/preferences', patch)) as Preferences;
 
 /** A widget of a plugin (as listed in "Add widget"). */
 export interface WidgetRef {

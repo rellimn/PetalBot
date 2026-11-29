@@ -70,6 +70,30 @@ describe('/api/me/preferences pins', () => {
     await server.close();
   });
 
+  it('changes only the fields a PATCH names, so another tab keeps its changes', async () => {
+    const server = await createTestServer();
+    await server.request('/api/me/preferences', {
+      method: 'PUT',
+      body: { mode: 'dark', pinned: ['/flows'] },
+    });
+    const patched = await server.request('/api/me/preferences', {
+      method: 'PATCH',
+      body: { openGroups: ['pinned', 'system'] },
+    });
+    expect(patched.status).toBe(200);
+    expect(await patched.json()).toMatchObject({
+      mode: 'dark',
+      pinned: ['/flows'],
+      openGroups: ['pinned', 'system'],
+    });
+    const refused = await server.request('/api/me/preferences', {
+      method: 'PATCH',
+      body: { darkScheme: 'neon' },
+    });
+    expect(refused.status).toBe(400);
+    await server.close();
+  });
+
   it('refuses more than 50 pins', async () => {
     const server = await createTestServer();
     const pinned = Array.from({ length: 51 }, (_, index) => `/p/plugin/page-${String(index)}`);

@@ -53,6 +53,40 @@ describe('plugin pages', () => {
     expect(await screen.findByText('quote list')).toBeTruthy();
   });
 
+  it('keeps the header with its star while the plugin is stopped, so a pin can be removed', async () => {
+    const harness = await renderApp({
+      path: '/p/quotes/list',
+      plugins: [pluginInfo('quotes')],
+      panels: { quotes: panel },
+      routes: {
+        'GET /api/me/preferences': () => ({
+          darkScheme: 'rose',
+          lightScheme: 'light',
+          mode: 'system',
+          density: 'comfortable',
+          activePreset: null,
+          pinned: ['/p/quotes/list'],
+          openGroups: ['pinned'],
+        }),
+      },
+    });
+    await screen.findByText('quote list');
+    harness.setPlugin(
+      pluginInfo('quotes', { state: 'disabled', enabled: false, panel: undefined }),
+    );
+    expect(await screen.findByText('Quotes is not running')).toBeTruthy();
+    // The page title is still known from the bundle loaded earlier.
+    expect(screen.getByRole('heading', { name: 'Quotes', level: 1 })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Unpin Quotes' }));
+    await waitFor(() => {
+      expect(harness.requests.at(-1)).toMatchObject({
+        method: 'PATCH',
+        path: '/api/me/preferences',
+        body: { pinned: [] },
+      });
+    });
+  });
+
   it('asks before enabling the plugins it needs', async () => {
     const harness = await renderApp({
       path: '/p/quotes/list',

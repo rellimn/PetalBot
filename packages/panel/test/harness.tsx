@@ -16,6 +16,16 @@ import { loadPlugins } from '../src/app/endpoints.ts';
 import { createSession } from '../src/app/session.ts';
 import { PanelRegistry } from '../src/plugins/registry.ts';
 
+const defaultPreferencesForTests = {
+  darkScheme: 'rose',
+  lightScheme: 'light',
+  mode: 'system',
+  density: 'comfortable',
+  activePreset: null,
+  pinned: [],
+  openGroups: ['pinned'],
+};
+
 export const ownerUser: PanelUser = { id: 'u-owner', name: 'robin', role: 'owner' };
 export const modUser: PanelUser = { id: 'u-mod', name: 'mia', role: 'mod' };
 
@@ -160,16 +170,13 @@ export async function renderApp(options: HarnessOptions = {}) {
   const left: string[] = [];
   const routes: Record<string, Handler> = {
     'GET /api/plugins': () => ({ plugins, problems: options.problems ?? [] }),
-    'GET /api/me/preferences': () => ({
-      darkScheme: 'rose',
-      lightScheme: 'light',
-      mode: 'system',
-      density: 'comfortable',
-      activePreset: null,
-      pinned: [],
-      openGroups: ['pinned'],
-    }),
+    'GET /api/me/preferences': () => defaultPreferencesForTests,
     'PUT /api/me/preferences': ({ body }) => body,
+    // The core merges a patch over the stored preferences.
+    'PATCH /api/me/preferences': ({ body }) => ({
+      ...defaultPreferencesForTests,
+      ...(body as object),
+    }),
     'GET /api/me/presets': () => ({ presets: [] }),
     ...options.routes,
   };

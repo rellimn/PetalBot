@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { defineContract } from '@petalbot/sdk';
 import { PAGE_GROUPS, checkPanelDefinition, definePanel } from '../src/panel.ts';
@@ -145,14 +145,18 @@ describe('page groups', () => {
     expect(checkPanelDefinition(panel, 'quotes')).toBe(panel);
   });
 
-  it('refuses an unknown group', () => {
+  it('keeps a panel whose page names an unknown group, with a warning', () => {
+    // A plugin built for a newer panel may name a group this one doesn't know yet.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const panel = definePanel(contract, {
       pages: [{ path: 'list', title: 'Quotes', group: 'games' as never, component: Page }],
       widgets,
     });
-    expect(() => checkPanelDefinition(panel, 'quotes')).toThrow(
-      'Page "list" has an unknown group "games"',
+    expect(() => checkPanelDefinition(panel, 'quotes')).not.toThrow();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Page "list" of quotes has an unknown group "games"'),
     );
+    warn.mockRestore();
   });
 
   it('lists the groups in sidebar order', () => {

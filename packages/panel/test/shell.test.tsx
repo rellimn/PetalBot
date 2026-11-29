@@ -184,7 +184,7 @@ describe('top bar', () => {
     await waitFor(() => {
       expect(document.documentElement.dataset.scheme).toBe('light');
     });
-    expect(harness.requests.filter((request) => request.method === 'PUT').at(-1)).toMatchObject({
+    expect(harness.requests.filter((request) => request.method === 'PATCH').at(-1)).toMatchObject({
       path: '/api/me/preferences',
       body: { mode: 'light' },
     });

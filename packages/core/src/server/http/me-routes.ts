@@ -8,7 +8,13 @@ import { PresetLimitError } from '../users/user-store.ts';
 import { widgetConfigIssues } from '../users/widget-configs.ts';
 import { requireRole, type AppEnv } from './middleware.ts';
 import { SECURITY, errors, json } from './responses.ts';
-import { preferencesBody, presetBody, presetInputBody, presetListBody } from './schemas.ts';
+import {
+  preferencesBody,
+  preferencesPatchBody,
+  presetBody,
+  presetInputBody,
+  presetListBody,
+} from './schemas.ts';
 
 const MOD = "Minimum role: mod. Only ever the logged-in user's own data.";
 const presetParams = z.object({ id: z.string().describe('Preset id') });
@@ -64,6 +70,36 @@ export function registerMeRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): void 
         throw new ApiError(400, 'validation', `Unknown preset "${active}"`);
       }
       return c.json(users.setPreferences(session.user.id, preferences), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: 'patch',
+      path: '/api/me/preferences',
+      tags: ['me'],
+      summary: 'Change some preferences',
+      description: `${MOD} Only the fields given change; the others keep their stored values, so two open panels don't undo each other's changes. activePreset must be one of the user's presets.`,
+      security: SECURITY,
+      request: { body: jsonBody(preferencesPatchBody) },
+      responses: {
+        200: json(preferencesBody, 'The saved preferences'),
+        ...errors(400, 401, 403),
+      },
+    }),
+    (c) => {
+      const session = requireRole(c, 'mod');
+      const patch = c.req.valid('json');
+      const active = patch.activePreset;
+      if (active !== undefined && active !== null && !users.preset(session.user.id, active)) {
+        throw new ApiError(400, 'validation', `Unknown preset "${active}"`);
+      }
+      const current = users.preferences(session.user.id);
+      const next = {
+        ...current,
+        ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)),
+      };
+      return c.json(users.setPreferences(session.user.id, next), 200);
     },
   );
 

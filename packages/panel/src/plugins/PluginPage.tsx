@@ -1,5 +1,5 @@
 import { useParams } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { EmptyState, Spinner, usePlugin, useUser } from '@petalbot/ui-sdk';
 import { PageActionsSlot } from '@petalbot/ui-sdk/host';
 import { hasRole } from '../app/roles.ts';
@@ -8,7 +8,7 @@ import { PageHeader } from '../shell/PageHeader.tsx';
 import { NotRunning } from './NotRunning.tsx';
 import { PluginBoundary } from './PluginBoundary.tsx';
 import styles from './plugins.module.css';
-import { usePanel } from './registry.ts';
+import { useKnownPanels, usePanel } from './registry.ts';
 
 /** `/p/<pluginId>/<path>`: a page contributed by a plugin bundle. */
 export function PluginPage() {
@@ -19,23 +19,39 @@ export function PluginPage() {
   const state = usePanel(pluginId);
   const user = useUser();
   const [actions, setActions] = useState<HTMLElement | null>(null);
+  const known = useKnownPanels();
 
   if (!info) {
     return <EmptyState title="Unknown plugin">There is no plugin called "{pluginId}".</EmptyState>;
   }
-  if (info.state !== 'running') return <NotRunning info={info} />;
+  // While the page can't render (stopped, loading, failed), keep its header: the star still
+  // unpins a pinned page and the gear still leads to the plugin's settings.
+  const knownPage = known.get(pluginId)?.pages.find((candidate) => candidate.path === path);
+  const placeholder = (body: ReactNode) => (
+    <div className={styles.page}>
+      <PageHeader
+        title={knownPage?.title ?? info.name}
+        pinKey={pageKey(pluginId, path)}
+        settingsOf={info}
+      />
+      {body}
+    </div>
+  );
+  if (info.state !== 'running') return placeholder(<NotRunning info={info} />);
   if (!info.panel) {
     return <EmptyState title="No pages">{pluginId} has no panel pages.</EmptyState>;
   }
   if (!state || state.status === 'loading') {
-    return (
+    return placeholder(
       <div className={styles.center}>
         <Spinner label={`Loading ${pluginId}`} />
-      </div>
+      </div>,
     );
   }
   if (state.status === 'error') {
-    return <EmptyState title={`${pluginId} could not be loaded`}>{state.message}</EmptyState>;
+    return placeholder(
+      <EmptyState title={`${pluginId} could not be loaded`}>{state.message}</EmptyState>,
+    );
   }
   const page = state.panel.pages.find((candidate) => candidate.path === path);
   if (!page) {

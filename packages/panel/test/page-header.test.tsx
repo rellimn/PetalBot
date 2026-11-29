@@ -25,7 +25,9 @@ const queue = definePanel(defineContract({ id: 'queue', version: '1.0.0' }), {
 });
 
 const saved = (requests: readonly { method: string; path: string; body: unknown }[]) =>
-  requests.filter((request) => request.method === 'PUT' && request.path === '/api/me/preferences');
+  requests.filter(
+    (request) => request.method === 'PATCH' && request.path === '/api/me/preferences',
+  );
 
 describe('page header', () => {
   it('keeps the star on a selected overlay instance', async () => {

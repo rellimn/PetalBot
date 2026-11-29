@@ -388,7 +388,8 @@ export default definePanel(counterContract, {
   `'stream'`, `'chat'`, `'viewers'`, `'automation'`, `'misc'` or `'system'` (the sidebar shows them
   in that order, as Stream, Chat, Viewers, Automation, Miscellaneous and System). Pick the group by
   what the page is for, not by which plugin provides it (currency's pages are Viewers > Balances
-  and Viewers > Currencies). A page without `group` lands in Miscellaneous; every page of a
+  and Viewers > Currencies). A page without `group`, or with a group this panel doesn't know (a plugin built for a
+  newer panel; the browser console warns), lands in Miscellaneous; every page of a
   `devOnly` plugin lands in Developer, whatever it declares. Owners and mods pin the pages they
   use most; a page's key for that is its path (`/p/<id>/<path>`).
 - **Page header.** The panel renders the page's title (`title`), the pin star and, for owners of a

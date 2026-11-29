@@ -31,8 +31,10 @@ const preferences = (more: Record<string, unknown> = {}) => ({
 const mainNav = () => screen.findByRole('navigation', { name: 'Main' });
 const header = async (name: string) =>
   within(await mainNav()).findByRole('button', { name: new RegExp(`^${name}`) });
-const savedPreferences = (requests: readonly { method: string; path: string }[]) =>
-  requests.filter((request) => request.method === 'PUT' && request.path === '/api/me/preferences');
+const savedPreferences = (requests: readonly { method: string; path: string; body?: unknown }[]) =>
+  requests.filter(
+    (request) => request.method === 'PATCH' && request.path === '/api/me/preferences',
+  );
 
 /** Makes `(max-width: 720px)` match, as on a phone. */
 function narrowScreen() {
@@ -76,8 +78,9 @@ describe('sidebar', () => {
     await waitFor(() => {
       expect(savedPreferences(app.requests)).toHaveLength(1);
     });
-    expect(savedPreferences(app.requests)[0]).toMatchObject({
-      body: { openGroups: ['pinned', 'automation'] },
+    // Only the changed field travels, so another open panel keeps its own changes.
+    expect(savedPreferences(app.requests)[0]?.body).toEqual({
+      openGroups: ['pinned', 'automation'],
     });
     expect((await header('Automation')).getAttribute('aria-expanded')).toBe('true');
     expect(within(await mainNav()).getByRole('link', { name: 'Flows' })).toBeTruthy();
@@ -98,6 +101,49 @@ describe('sidebar', () => {
       expect((await header('Automation')).getAttribute('aria-expanded')).toBe('false');
     });
     expect(savedPreferences(app.requests)).toHaveLength(0);
+  });
+
+  it("collapses the current page's group without saving", async () => {
+    const app = await renderApp({ path: '/flows' });
+    await screen.findByRole('heading', { name: 'Flows', level: 1 });
+    await userEvent.click(await header('Automation'));
+    expect((await header('Automation')).getAttribute('aria-expanded')).toBe('false');
+    await userEvent.click(await header('Automation'));
+    expect((await header('Automation')).getAttribute('aria-expanded')).toBe('true');
+    expect(savedPreferences(app.requests)).toHaveLength(0);
+  });
+
+  it('closes a stored-open group on the current page at once and saves it', async () => {
+    const app = await renderApp({
+      path: '/flows',
+      routes: {
+        'GET /api/me/preferences': () => preferences({ openGroups: ['pinned', 'automation'] }),
+      },
+    });
+    await screen.findByRole('heading', { name: 'Flows', level: 1 });
+    await userEvent.click(await header('Automation'));
+    expect((await header('Automation')).getAttribute('aria-expanded')).toBe('false');
+    await waitFor(() => {
+      expect(savedPreferences(app.requests).at(-1)).toMatchObject({
+        body: { openGroups: ['pinned'] },
+      });
+    });
+  });
+
+  it('opens a closed Pinned section on the pinned page itself and saves it', async () => {
+    const app = await renderApp({
+      path: '/flows',
+      routes: {
+        'GET /api/me/preferences': () => preferences({ pinned: ['/flows'], openGroups: [] }),
+      },
+    });
+    await screen.findByRole('heading', { name: 'Flows', level: 1 });
+    await userEvent.click(await header('Pinned'));
+    await waitFor(() => {
+      expect(savedPreferences(app.requests).at(-1)).toMatchObject({
+        body: { openGroups: ['pinned'] },
+      });
+    });
   });
 
   it('filters and clears', async () => {

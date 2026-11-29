@@ -213,4 +213,30 @@ describe('healthOf', () => {
     expect(health.tone).toBe('danger');
     expect(health.problems.map((plugin) => plugin.id)).toEqual(['a', 'b']);
   });
+
+  it('puts a page with a group this panel does not know under Miscellaneous', () => {
+    const odd = definePanel(defineContract({ id: 'odd', version: '1.0.0' }), {
+      pages: [
+        {
+          path: 'list',
+          title: 'Odd page',
+          minRole: 'mod',
+          group: 'games' as never,
+          component: Page,
+        },
+      ],
+    });
+    const nav = buildNav({
+      plugins: map(pluginInfo('odd')),
+      known: known(odd),
+      role: 'owner',
+      pinned: [],
+      openGroups: [],
+      path: '/',
+      filter: '',
+    });
+    expect(
+      nav.groups.find((group) => group.id === 'misc')?.pages.map((page) => page.label),
+    ).toEqual(['Odd page']);
+  });
 });
