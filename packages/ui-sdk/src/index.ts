@@ -23,7 +23,6 @@ export {
   type Store,
   type StoreOptions,
 } from './store.ts';
-export { Badge, type Tone } from './components/Badge.tsx';
 export { Banner, type BannerProps } from './components/Banner.tsx';
 export { Button, type ButtonProps, type ButtonVariant } from './components/Button.tsx';
 export { Card, type CardProps } from './components/Card.tsx';
@@ -83,6 +82,8 @@ export {
   type ValueNode,
 } from './values/values.ts';
 export { StatusDot, type StatusDotProps } from './components/StatusDot.tsx';
+export { Status, type StatusTone } from './components/Status.tsx';
+export { Tag } from './components/Tag.tsx';
 export { Switch, type SwitchProps } from './components/Switch.tsx';
 export { Toaster, toast, useToast, type ToastInput } from './components/Toaster.tsx';
 export {

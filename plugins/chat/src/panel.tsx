@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { Trash } from 'lucide-react';
 import {
-  Badge,
+  Tag,
   Button,
   EmptyState,
   IconButton,
@@ -58,12 +58,12 @@ function Message({
         {/* Real spaces between the parts, so screen readers and copies keep the words apart. */}
         {showSource ? (
           <>
-            <Badge>{message.source.connection}</Badge>{' '}
+            <Tag>{message.source.connection}</Tag>{' '}
           </>
         ) : null}
         {message.fromBot ? (
           <>
-            <Badge tone="accent">bot</Badge>{' '}
+            <Tag>bot</Tag>{' '}
           </>
         ) : null}
         <span className={styles.author}>{message.user.displayName}:</span>{' '}
@@ -98,10 +98,10 @@ function LocalMessageItem({
       <div className={styles.messageContent}>
         {showSource ? (
           <>
-            <Badge>{message.connection}</Badge>{' '}
+            <Tag>{message.connection}</Tag>{' '}
           </>
         ) : null}
-        <Badge tone="accent">bot</Badge>{' '}
+        <Tag>bot</Tag>{' '}
         {message.author === undefined ? null : (
           <>
             <span className={styles.author}>{message.author}:</span>{' '}

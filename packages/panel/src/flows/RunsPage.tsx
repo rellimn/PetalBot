@@ -3,7 +3,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { choiceRpcs, type Block, type Catalog, type Flow } from '@petalbot/flows';
 import { useChoiceLists } from '@petalbot/ui-sdk/host';
-import { Badge, Button, EmptyState, Spinner, useApi, useToast } from '@petalbot/ui-sdk';
+import { Button, EmptyState, Spinner, Tag, useApi, useToast } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import {
   flowsKeys,
@@ -111,7 +111,7 @@ export function RunsPage() {
                   <span className={styles.runWhen}>{formatWhen(summary.startedAt, true)}</span>
                   <span className={styles.inline}>
                     <RunBadge status={summary.status} />
-                    {summary.test ? <Badge tone="accent">Test</Badge> : null}
+                    {summary.test ? <Tag>Test</Tag> : null}
                   </span>
                   <span className={styles.muted}>{summary.actor}</span>
                 </Link>
@@ -190,7 +190,7 @@ function RunView({
   const header = (
     <div className={styles.runHead}>
       <RunBadge status={status} />
-      {data.test ? <Badge tone="accent">Test</Badge> : null}
+      {data.test ? <Tag>Test</Tag> : null}
       <span>{data.summary}</span>
       {data.finishedAt === undefined ? null : (
         <span className={styles.muted}>{String(data.finishedAt - data.startedAt)} ms</span>

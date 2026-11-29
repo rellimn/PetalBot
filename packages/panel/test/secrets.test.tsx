@@ -41,7 +41,8 @@ describe('secrets card', () => {
     expect(within(key).getByText('From the vendor')).toBeTruthy();
     expect(within(key).queryByRole('button', { name: 'Clear' })).toBeNull();
     const hook = await rowOf('Webhook secret');
-    expect(within(hook).getByText('Set')).toBeTruthy();
+    // A set secret is not marked; only "Not set" is.
+    expect(within(hook).queryByText('Not set')).toBeNull();
     expect(within(hook).getByRole('button', { name: 'Replace' })).toBeTruthy();
   });
 
@@ -64,7 +65,7 @@ describe('secrets card', () => {
       });
     });
     expect(await screen.findByText('API key saved')).toBeTruthy();
-    expect(within(row).getByText('Set')).toBeTruthy();
+    expect(within(row).queryByText('Not set')).toBeNull();
     expect(within(row).queryByLabelText('New value for API key')).toBeNull();
   });
 

@@ -3,7 +3,7 @@
  * duplicate, rename, export, import and delete. Editing opens the editor in place of the list.
  */
 import { useRef, useState } from 'react';
-import { Badge, Banner, Button, Card, ConfirmDialog, Spinner, toast } from '@petalbot/ui-sdk';
+import { Banner, Button, Card, ConfirmDialog, Spinner, Tag, toast } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import type { SavedComponent } from '../component/index.ts';
 import styles from '../panel.module.css';
@@ -224,7 +224,7 @@ export function ComponentsPage() {
               )
             }
           >
-            {component.builtin ? <Badge>Built-in (read-only)</Badge> : null}
+            {component.builtin ? <Tag>Built-in (read-only)</Tag> : null}
             {inUse ? (
               <>
                 <p className={styles.usage}>

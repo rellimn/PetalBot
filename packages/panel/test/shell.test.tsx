@@ -131,6 +131,16 @@ describe('connection and session feedback', () => {
 });
 
 describe('top bar', () => {
+  it('shows the health indicator only when a plugin needs attention', async () => {
+    await renderApp({
+      path: '/p/queue/list',
+      plugins: [pluginInfo('queue')],
+      panels: { queue },
+    });
+    expect(await screen.findByRole('button', { name: 'robin' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'All plugins are fine' })).toBeNull();
+  });
+
   it('lists plugin problems in the health popover', async () => {
     await renderApp({
       path: '/p/queue/list',

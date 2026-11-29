@@ -19,8 +19,10 @@ import {
   Popover,
   Select,
   Spinner,
+  Status,
   StatusDot,
   Switch,
+  Tag,
   Toaster,
   toast,
   useToast,
@@ -508,5 +510,31 @@ describe('ExpandChevron', () => {
     rerender(<ExpandChevron open />);
     expect(container.querySelector('svg')?.getAttribute('class')).toContain('lucide-chevron-down');
     expect(container.querySelector('svg')?.getAttribute('width')).toBe('16');
+  });
+});
+
+describe('Status and Tag', () => {
+  it('Status shows an icon and its text', () => {
+    const { container } = render(<Status tone="danger">Failed</Status>);
+    expect(screen.getByText('Failed')).toBeTruthy();
+    expect(container.querySelector('.lucide-circle-alert')).not.toBeNull();
+  });
+
+  it('uses one icon per tone', () => {
+    const { container } = render(
+      <>
+        <Status tone="warning">Degraded</Status>
+        <Status tone="live">Live</Status>
+        <Status tone="off">Stopped</Status>
+      </>,
+    );
+    for (const icon of ['triangle-alert', 'radio', 'circle-pause']) {
+      expect(container.querySelector(`.lucide-${icon}`), icon).not.toBeNull();
+    }
+  });
+
+  it('Tag renders its text', () => {
+    render(<Tag>Dev only</Tag>);
+    expect(screen.getByText('Dev only')).toBeTruthy();
   });
 });

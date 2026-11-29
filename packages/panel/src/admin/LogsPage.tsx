@@ -1,18 +1,17 @@
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import {
-  Badge,
   Button,
   EmptyState,
   Field,
   Select,
   Spinner,
+  Status,
   useApi,
   useConnection,
   usePlugins,
   type LogEntry,
   type LogLevel,
-  type Tone,
 } from '@petalbot/ui-sdk';
 import { loadLogs } from '../app/endpoints.ts';
 import { OwnerOnly } from '../app/OwnerOnly.tsx';
@@ -33,12 +32,12 @@ const LEVELS: readonly { value: LogLevel; label: string }[] = [
   { value: 'error', label: 'Errors only' },
 ];
 const RANK: Readonly<Record<LogLevel, number>> = { debug: 0, info: 1, warn: 2, error: 3 };
-const TONE: Readonly<Record<LogLevel, Tone>> = {
-  debug: 'neutral',
-  info: 'accent',
-  warn: 'warning',
-  error: 'danger',
-};
+/** Only warnings and errors are coloured. */
+function Level({ level }: { readonly level: LogLevel }) {
+  if (level === 'warn') return <Status tone="warning">warn</Status>;
+  if (level === 'error') return <Status tone="danger">error</Status>;
+  return <>{level}</>;
+}
 
 export function LogsPage() {
   return (
@@ -163,7 +162,7 @@ function LogsContent() {
               <tr key={entry.id}>
                 <td className={styles.muted}>{formatTime(entry.time)}</td>
                 <td>
-                  <Badge tone={TONE[entry.level]}>{entry.level}</Badge>
+                  <Level level={entry.level} />
                 </td>
                 <td className={styles.muted}>{entry.plugin ?? 'core'}</td>
                 <td>

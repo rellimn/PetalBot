@@ -1,7 +1,7 @@
 /**
  * The Activity widget: whether each connection is live, and the latest stream events.
  */
-import { Spinner, StatusDot, EmptyState, definePanel } from '@petalbot/ui-sdk';
+import { Spinner, Status, EmptyState, definePanel } from '@petalbot/ui-sdk';
 import { api } from './client.ts';
 import { streamContract } from './contract.ts';
 import { describeEvent, messageOf } from './describe.ts';
@@ -24,8 +24,8 @@ function ActivityWidget() {
         <ul className={styles.status} aria-label="Connections">
           {connections.map(([id, { live, since }]) => (
             <li key={id}>
-              <StatusDot tone={live ? 'ok' : 'idle'} label={live ? 'Live' : 'Offline'} />
-              <span>{id}</span> {/* The dot already says Live or Offline. */}
+              <Status tone={live ? 'live' : 'off'}>{live ? 'Live' : 'Offline'}</Status>
+              <span>{id}</span>
               {live && since !== undefined ? (
                 <span className={styles.muted}>since {time(since)}</span>
               ) : null}

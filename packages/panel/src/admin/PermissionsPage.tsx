@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import {
-  Badge,
+  Status,
   Card,
   EmptyState,
   Spinner,
@@ -94,7 +94,7 @@ export function PermissionsPage() {
               <div key={entry.name} className={styles.permission}>
                 <div>
                   <span className={styles.permissionLabel}>{entry.label}</span>
-                  {entry.dangerous ? <Badge tone="danger">Dangerous</Badge> : null}
+                  {entry.dangerous ? <Status tone="danger">Dangerous</Status> : null}
                   <p className={styles.permissionHelp}>{entry.description}</p>
                 </div>
                 <Switch

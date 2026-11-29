@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CoreVariableInfo, TriggerFields } from '@petalbot/sdk';
 import {
-  Badge,
+  Status,
   Banner,
   Button,
   Card,
@@ -286,7 +286,7 @@ export function OwnCommandEditor({
           <UsedBy flows={used} />
           {draft.response.kind === 'flows' && flows !== undefined && used.length === 0 ? (
             <span>
-              <Badge tone="warning">No flow uses this command</Badge>
+              <Status tone="warning">No flow uses this command</Status>
             </span>
           ) : null}
         </div>

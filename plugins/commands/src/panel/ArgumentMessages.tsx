@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { ValueGroup } from '@petalbot/ui-sdk';
 import {
-  Badge,
+  Status,
+  Tag,
   Button,
   ConfirmDialog,
   EmptyState,
@@ -213,9 +214,9 @@ export function ArgumentMessages({ canEdit }: { readonly canEdit: boolean }) {
                   </code>
                   <span className={styles.messageBadges}>
                     {broken(message, message.current) ? (
-                      <Badge tone="warning">Unknown value</Badge>
+                      <Status tone="warning">Unknown value</Status>
                     ) : null}
-                    {changed(message) ? <Badge>Changed</Badge> : null}
+                    {changed(message) ? <Tag>Changed</Tag> : null}
                   </span>
                 </>
               );

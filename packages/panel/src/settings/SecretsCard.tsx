@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   ApiError,
-  Badge,
+  Status,
   Button,
   Card,
   ConfirmDialog,
@@ -96,7 +96,7 @@ function SecretRow({
     <li className={styles.secret} aria-label={secret.label}>
       <div className={styles.secretHead}>
         <span className={styles.secretLabel}>{secret.label}</span>
-        <Badge tone={secret.set ? 'success' : 'neutral'}>{secret.set ? 'Set' : 'Not set'}</Badge>
+        {secret.set ? null : <Status tone="off">Not set</Status>}
         <div className={styles.secretActions}>
           {editing ? null : (
             <Button

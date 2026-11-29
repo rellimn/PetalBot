@@ -5,7 +5,7 @@
 import { useEffect, useRef } from 'react';
 import type { FlowType } from '@petalbot/flows';
 import type { ValueGroup } from '@petalbot/ui-sdk';
-import { Badge, Button, Field, TemplateField, unknownValues } from '@petalbot/ui-sdk';
+import { Button, Field, Status, Tag, TemplateField, unknownValues } from '@petalbot/ui-sdk';
 import type { ReplyText } from '../model.ts';
 import styles from '../panel.module.css';
 
@@ -66,8 +66,8 @@ export function ReplyTexts({
               {value}
             </code>
             <span className={styles.messageBadges}>
-              {broken ? <Badge tone="warning">Unknown value</Badge> : null}
-              {value === reply.template ? null : <Badge>Changed</Badge>}
+              {broken ? <Status tone="warning">Unknown value</Status> : null}
+              {value === reply.template ? null : <Tag>Changed</Tag>}
             </span>
           </>
         );

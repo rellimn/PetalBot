@@ -4,11 +4,12 @@ import { Download, Plus, Upload } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { Catalog, Problem } from '@petalbot/flows';
 import {
-  Badge,
   Button,
   EmptyState,
   Spinner,
+  Status,
   Switch,
+  Tag,
   useApi,
   useToast,
   type FlowRunSummary,
@@ -36,16 +37,19 @@ const RUN_LABELS: Readonly<Record<FlowRunSummary['status'], string>> = {
   error: 'Error',
   unfinished: "Didn't finish",
 };
-const RUN_TONES = {
-  running: 'accent',
-  done: 'neutral',
-  outcome: 'neutral',
-  error: 'danger',
-  unfinished: 'warning',
-} as const;
-
+/** Errors and unfinished runs are marked; a running run is tagged; finished ones are plain text. */
 export function RunBadge({ status }: { readonly status: FlowRunSummary['status'] }) {
-  return <Badge tone={RUN_TONES[status]}>{RUN_LABELS[status]}</Badge>;
+  switch (status) {
+    case 'error':
+      return <Status tone="danger">{RUN_LABELS[status]}</Status>;
+    case 'unfinished':
+      return <Status tone="warning">{RUN_LABELS[status]}</Status>;
+    case 'running':
+      return <Tag>{RUN_LABELS[status]}</Tag>;
+    case 'done':
+    case 'outcome':
+      return <>{RUN_LABELS[status]}</>;
+  }
 }
 
 export const formatWhen = (ms: number, seconds = false): string =>

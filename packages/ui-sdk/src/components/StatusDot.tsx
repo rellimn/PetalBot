@@ -8,6 +8,7 @@ export interface StatusDotProps {
   readonly pulse?: boolean;
 }
 
+/** A compact dot for the top bar's health indicator; anywhere else use `Status` (icon and text). */
 export function StatusDot({ tone, label, pulse = false }: StatusDotProps) {
   return (
     <span

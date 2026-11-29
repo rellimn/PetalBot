@@ -1,7 +1,7 @@
 /**
  * The Balances page's side column before a viewer is selected: the currency at a glance.
  */
-import { Badge, Card } from '@petalbot/ui-sdk';
+import { Card, Tag } from '@petalbot/ui-sdk';
 import type { Currency } from '../model.ts';
 import styles from '../panel.module.css';
 import { amountText } from './format.ts';
@@ -32,7 +32,7 @@ export function SummaryCard({
       title={
         <span className={styles.inline}>
           {currency.name}
-          {currency.isDefault ? <Badge>Default</Badge> : null}
+          {currency.isDefault ? <Tag>Default</Tag> : null}
         </span>
       }
     >

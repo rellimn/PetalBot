@@ -1,0 +1,12 @@
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--pb-space-2);
+  border-radius: var(--pb-radius-sm);
+  background: var(--pb-raised);
+  color: var(--pb-text);
+  font-size: var(--pb-font-size-sm);
+  font-weight: var(--pb-font-weight-medium);
+  line-height: 1.6;
+  white-space: nowrap;
+}

@@ -56,9 +56,10 @@ describe('Admin > Overlays', () => {
     const box = await screen.findByRole('region', { name: 'alerts > box' });
     expect(within(box).getByRole('link', { name: /Gaming/ })).toBeTruthy();
     expect(within(box).getByRole('link', { name: /Chatting/ })).toBeTruthy();
-    expect(within(box).getAllByRole('img', { name: 'Alerts is running' })).toHaveLength(2);
+    // Running plugins are not marked; a stopped one says so.
+    expect(within(box).queryByText('Alerts is running')).toBeNull();
     const ticker = screen.getByRole('region', { name: 'quotes > ticker' });
-    expect(within(ticker).getByRole('img', { name: 'Quotes is not running' })).toBeTruthy();
+    expect(within(ticker).getByText('Quotes is not running')).toBeTruthy();
     expect(screen.getByText('Select an instance')).toBeTruthy();
   });
 

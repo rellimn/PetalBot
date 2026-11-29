@@ -3,7 +3,10 @@ import { Popover, StatusDot, useConnectionStatus, usePlugins, useUser } from '@p
 import { healthOf } from './navigation.ts';
 import styles from './TopBar.module.css';
 
-/** Plugin health at a glance; in focus mode (`showConnection`) it also turns amber offline. */
+/**
+ * Plugin health, shown only when something is wrong: a plugin needs attention, or (in focus mode,
+ * `showConnection`) the connection is down.
+ */
 export function HealthDot({ showConnection = false }: { readonly showConnection?: boolean }) {
   const plugins = usePlugins();
   const status = useConnectionStatus();
@@ -16,6 +19,7 @@ export function HealthDot({ showConnection = false }: { readonly showConnection?
     : count === 0
       ? 'All plugins are fine'
       : `${String(count)} plugin${count === 1 ? ' needs' : 's need'} attention`;
+  if (count === 0 && !offline) return null;
   return (
     <Popover
       label="Plugin health"

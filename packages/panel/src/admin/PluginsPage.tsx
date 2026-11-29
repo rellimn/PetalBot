@@ -2,13 +2,14 @@ import { useNavigate } from '@tanstack/react-router';
 import { RefreshCw } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import {
-  Badge,
   Banner,
   Button,
   ConfirmDialog,
   EmptyState,
   Menu,
+  Status,
   Switch,
+  Tag,
   useApi,
   useConnection,
   usePlugins,
@@ -16,7 +17,6 @@ import {
   useToast,
   type DiscoveryProblem,
   type PluginInfo,
-  type Tone,
 } from '@petalbot/ui-sdk';
 import { deletePluginData, rescanPlugins } from '../app/endpoints.ts';
 import { OwnerOnly } from '../app/OwnerOnly.tsx';
@@ -28,20 +28,19 @@ export function useDiscoveryProblems(): readonly DiscoveryProblem[] {
   return useStore(connection.state, (state) => state.problems);
 }
 
-function stateOf(info: PluginInfo): { label: string; tone: Tone } {
+/** Marks only what is off: a running plugin shows nothing. */
+function StateMark({ info }: { readonly info: PluginInfo }) {
   switch (info.state) {
     case 'running':
-      return info.degraded
-        ? { label: 'running · degraded', tone: 'warning' }
-        : { label: 'running', tone: 'success' };
+      return info.degraded ? <Status tone="warning">Degraded</Status> : null;
     case 'failed':
-      return { label: 'failed', tone: 'danger' };
+      return <Status tone="danger">Failed</Status>;
     case 'disabled':
-      return { label: 'disabled', tone: 'neutral' };
+      return <Status tone="off">Disabled</Status>;
     case 'starting':
-      return { label: 'starting...', tone: 'accent' };
+      return <span className={styles.muted}>Starting...</span>;
     case 'stopping':
-      return { label: 'stopping...', tone: 'accent' };
+      return <span className={styles.muted}>Stopping...</span>;
   }
 }
 
@@ -148,7 +147,6 @@ function PluginsContent() {
           </thead>
           <tbody>
             {rows.map((info) => {
-              const state = stateOf(info);
               const moving = info.state === 'starting' || info.state === 'stopping';
               return (
                 <Fragment key={info.id}>
@@ -156,12 +154,12 @@ function PluginsContent() {
                     <td>
                       <span className={styles.pluginName}>
                         {info.id}
-                        {info.devOnly ? <Badge>Dev only</Badge> : null}
+                        {info.devOnly ? <Tag>Dev only</Tag> : null}
                       </span>
                     </td>
                     <td className={styles.muted}>{info.version}</td>
                     <td>
-                      <Badge tone={state.tone}>{state.label}</Badge>
+                      <StateMark info={info} />
                     </td>
                     <td>
                       <Switch

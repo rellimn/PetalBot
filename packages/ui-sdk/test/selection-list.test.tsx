@@ -52,7 +52,7 @@ describe('SelectionList', () => {
         .getAttribute('aria-current'),
     ).toBeNull();
     expect(within(nav).getByText('flows')).toBeTruthy();
-    expect(within(nav).getByRole('img', { name: 'Off' })).toBeTruthy();
+    expect(within(nav).getByText('Off')).toBeTruthy();
   });
 
   it('filters by label and keeps a group whose label matches', async () => {
@@ -114,5 +114,30 @@ describe('SelectionList', () => {
     const link = screen.getByRole('link', { name: /!points/ });
     expect(link.getAttribute('href')).toBe('#c');
     expect(link.className).not.toBe('');
+  });
+
+  it('hides ok statuses and shows Off as text', () => {
+    renderList({
+      groups: [
+        ...groups,
+        {
+          label: 'more',
+          items: [
+            { id: 'd', label: '!lurk', status: { tone: 'ok', label: 'On' } },
+            { id: 'e', label: '!raid', status: { tone: 'danger', label: 'Broken' } },
+          ],
+        },
+      ],
+    });
+    const row = (label: string): HTMLElement => {
+      const element = screen.getByText(label).closest<HTMLElement>('a, button');
+      expect(element).not.toBeNull();
+      return element ?? document.body;
+    };
+    expect(within(row('!lurk')).queryByText('On')).toBeNull();
+    expect(within(row('!lurk')).queryByRole('img')).toBeNull();
+    expect(within(row('!points')).getByText('Off')).toBeTruthy();
+    expect(within(row('!raid')).getByText('Broken')).toBeTruthy();
+    expect(row('!raid').querySelector('.lucide-circle-alert')).not.toBeNull();
   });
 });

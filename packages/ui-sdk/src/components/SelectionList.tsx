@@ -3,8 +3,13 @@ import { useState, type ReactElement, type ReactNode } from 'react';
 import { cx } from './icon.ts';
 import { IconButton } from './IconButton.tsx';
 import { Input } from './Input.tsx';
-import { StatusDot, type StatusDotProps } from './StatusDot.tsx';
+import { Status } from './Status.tsx';
 import styles from './SelectionList.module.css';
+
+export interface SelectionStatus {
+  readonly tone: 'ok' | 'idle' | 'warning' | 'danger';
+  readonly label: string;
+}
 
 export interface SelectionItem {
   readonly id: string;
@@ -15,7 +20,7 @@ export interface SelectionItem {
   readonly hint?: string;
   /** Shown after the label, e.g. an "Active" badge. */
   readonly badge?: ReactNode;
-  readonly status?: { readonly tone: StatusDotProps['tone']; readonly label: string };
+  readonly status?: SelectionStatus;
   /** Greyed out (still selectable). */
   readonly disabled?: boolean;
 }
@@ -146,14 +151,26 @@ function Row({ item }: { readonly item: SelectionItem }) {
         <span>{item.label}</span>
         {item.badge}
       </span>
-      {item.hint === undefined && item.status === undefined ? null : (
+      {item.hint === undefined &&
+      (item.status === undefined || item.status.tone === 'ok') ? null : (
         <span className={styles.end}>
           {item.hint === undefined ? null : <span className={styles.hint}>{item.hint}</span>}
-          {item.status === undefined ? null : (
-            <StatusDot tone={item.status.tone} label={item.status.label} />
-          )}
+          {item.status === undefined ? null : <ItemStatus status={item.status} />}
         </span>
       )}
     </>
   );
+}
+
+/** Exceptions only: "ok" shows nothing, "idle" a muted word, warning and danger a `Status`. */
+function ItemStatus({ status }: { readonly status: SelectionStatus }) {
+  switch (status.tone) {
+    case 'ok':
+      return null;
+    case 'idle':
+      return <span className={styles.hint}>{status.label}</span>;
+    case 'warning':
+    case 'danger':
+      return <Status tone={status.tone}>{status.label}</Status>;
+  }
 }

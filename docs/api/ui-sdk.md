@@ -111,12 +111,13 @@ reload starts with fresh stores.
 
 | Component           | Props (besides the usual HTML ones)                                                                 |
 | ------------------- | --------------------------------------------------------------------------------------------------- |
-| `Button`            | `variant: 'primary' \| 'secondary' \| 'ghost' \| 'danger'`, `size: 'md' \| 'sm'`, `icon`, `loading`, `loadingDelay` (ms before the spinner shows; disabled at once), `feedback: 'subtle' \| 'bounce'` (bounce for repeated, additive quick actions whose result shows a moment later) |
+| `Button`            | `variant: 'primary' \| 'secondary' \| 'tertiary' \| 'ghost' \| 'danger'` (primary: the next step, one per view; tertiary: the page's main action next to a save scope), `size: 'md' \| 'sm'`, `icon`, `loading`, `loadingDelay` (ms before the spinner shows; disabled at once), `feedback: 'subtle' \| 'bounce'` (bounce for repeated, additive quick actions whose result shows a moment later) |
 | `IconButton`        | `label` (required, accessible name), `icon`, `variant`, `size`, `feedback`                                      |
 | `ConfirmButton`     | `Button` props plus `confirmLabel`, `onConfirm`, `armedMs` (default 3000): a second click confirms; arming is announced to screen readers and `confirmLabel` replaces an `aria-label` while armed; for quick, recoverable actions. Use `ConfirmDialog` for permanent ones |
-| `Card`              | `title`, `actions`, `children`: the panel's 8 px surface for widgets and sections                   |
-| `Badge`             | `tone: 'neutral' \| 'accent' \| 'success' \| 'warning' \| 'danger'`                                 |
-| `StatusDot`         | `tone: 'ok' \| 'idle' \| 'warning' \| 'danger'`, `label`, `pulse`                                   |
+| `Card`              | `title`, `actions`, `children`: a surface for widgets and sections                                  |
+| `Tag`               | children: a neutral grey label for a category (Dev only, Default); never a state                   |
+| `Status`            | `tone: 'danger' \| 'warning' \| 'live' \| 'off'`, children: icon and text; mark exceptions only, never the normal state |
+| `StatusDot`         | `tone`, `label`, `pulse`: the top bar's health dot only; use `Status` elsewhere                    |
 | `Field`             | `label`, `help`, `error`; wires the `Input`/`Textarea`/`Select` inside it                           |
 | `Input`, `Textarea` | native props                                                                                        |
 | `Select`            | `options: { value, label, group? }[]` + native props (`group` -> `<optgroup>`)                                                    |

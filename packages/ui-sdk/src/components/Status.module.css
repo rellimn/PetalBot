@@ -1,0 +1,28 @@
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pb-space-1);
+  font-size: var(--pb-font-size-sm);
+  font-weight: var(--pb-font-weight-medium);
+  white-space: nowrap;
+}
+
+.status svg {
+  flex: none;
+}
+
+.status[data-tone='danger'] {
+  color: var(--pb-danger);
+}
+
+.status[data-tone='warning'] {
+  color: var(--pb-warning);
+}
+
+.status[data-tone='live'] {
+  color: var(--pb-success);
+}
+
+.status[data-tone='off'] {
+  color: var(--pb-text-muted);
+}

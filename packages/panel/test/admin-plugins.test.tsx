@@ -27,9 +27,10 @@ describe('Admin > Plugins', () => {
     await waitFor(() => {
       expect(screen.getAllByRole('row')).toHaveLength(6); // header + 4 plugins + 1 error row
     });
-    expect(within(row('chat')).getByText('running')).toBeTruthy();
-    expect(within(row('twitch')).getByText('running · degraded')).toBeTruthy();
-    expect(within(row('timers')).getByText('disabled')).toBeTruthy();
+    // Marks only what is off: a running plugin shows no state.
+    expect(within(row('chat')).queryByText(/running/i)).toBeNull();
+    expect(within(row('twitch')).getByText('Degraded')).toBeTruthy();
+    expect(within(row('timers')).getByText('Disabled')).toBeTruthy();
     expect(screen.getByText(/timed out after 10000 ms/)).toBeTruthy();
     expect(screen.getByText('1 folder could not be read')).toBeTruthy();
     expect(screen.getByText('/srv/plugins/old-thing')).toBeTruthy();

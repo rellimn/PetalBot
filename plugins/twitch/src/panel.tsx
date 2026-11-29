@@ -10,17 +10,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Radio } from 'lucide-react';
 import {
-  Badge,
+  Status,
   Banner,
   Button,
   Card,
   ConfirmDialog,
   Spinner,
-  StatusDot,
   definePanel,
   toast,
   usePermission,
-  type StatusDotProps,
 } from '@petalbot/ui-sdk';
 import { api } from './client.ts';
 import {
@@ -69,12 +67,19 @@ function useLoginResult(): void {
   }, []);
 }
 
-const SOCKET_TONE: Record<SocketState, StatusDotProps['tone']> = {
-  off: 'idle',
-  connecting: 'warning',
-  connected: 'ok',
-  disconnected: 'danger',
-};
+/** A connected socket shows nothing; everything else says what is off. */
+function SocketMark({ state }: { readonly state: SocketState }) {
+  switch (state) {
+    case 'connected':
+      return null;
+    case 'connecting':
+      return <span className={styles.muted}>Connecting...</span>;
+    case 'disconnected':
+      return <Status tone="danger">Disconnected</Status>;
+    case 'off':
+      return <Status tone="off">Off</Status>;
+  }
+}
 
 /** "Reconnect the bot so it can see who is in chat (moderator:read:chatters)." */
 function missingScopesText(
@@ -144,10 +149,8 @@ function AccountCard({
         {account ? (
           <>
             <span>{account.displayName}</span>
-            {account.state === 'connected' ? (
-              <Badge tone="success">Connected</Badge>
-            ) : (
-              <Badge tone="warning">Reconnect required</Badge>
+            {account.state === 'connected' ? null : (
+              <Status tone="warning">Reconnect required</Status>
             )}
           </>
         ) : (
@@ -234,12 +237,8 @@ function TwitchPage() {
         <div className={styles.sockets}>
           {(['broadcaster', 'bot'] as const).map((kind) => (
             <span key={kind} className={styles.row}>
-              <StatusDot
-                tone={SOCKET_TONE[status.eventSub[kind]]}
-                label={`${TITLE[kind]}: ${status.eventSub[kind]}`}
-                pulse={status.eventSub[kind] === 'connecting'}
-              />
               {TITLE[kind]}
+              <SocketMark state={status.eventSub[kind]} />
             </span>
           ))}
         </div>

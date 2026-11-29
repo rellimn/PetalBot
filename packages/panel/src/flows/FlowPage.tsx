@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { choiceRpcs, normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
 import { useChoiceLists } from '@petalbot/ui-sdk/host';
 import {
-  Badge,
+  Status,
   Banner,
   Button,
   ConfirmButton,
@@ -187,7 +187,7 @@ function FlowView({
         >
           Delete flow
         </Button>
-        {unsaved ? <Badge tone="warning">Not saved</Badge> : null}
+        {unsaved ? <Status tone="warning">Not saved</Status> : null}
         {unsaved ? (
           <ConfirmButton
             variant="ghost"

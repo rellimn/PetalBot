@@ -102,7 +102,7 @@ describe('Activity widget', () => {
 
   it('shows each connection live or offline and refetches on a stream start', async () => {
     const server = await show([], { 'twitch:robin': { live: false } });
-    expect(await screen.findByRole('img', { name: 'Offline' })).toBeTruthy();
+    expect(await screen.findByText('Offline')).toBeTruthy();
     expect(screen.getByText('No activity yet')).toBeTruthy();
     act(() => {
       server.emit('stream.online', { source });
@@ -113,10 +113,10 @@ describe('Activity widget', () => {
     act(() => {
       server.answer('stream.status', { 'twitch:robin': { live: true, since: 0 } });
     });
-    expect(await screen.findByRole('img', { name: 'Live' })).toBeTruthy();
-    // The dot says "Live"; the row only adds the connection and the time.
+    expect(await screen.findByText('Live')).toBeTruthy();
+    // The status says "Live"; the row adds the connection and the time.
     const row = within(screen.getByRole('list', { name: 'Connections' })).getByRole('listitem');
-    expect(row.textContent).toMatch(/^twitch:robin since \d/);
+    expect(row.textContent).toMatch(/^Live\s*twitch:robin\s*since \d/);
     expect(await screen.findByText('Stream started')).toBeTruthy();
   });
 });
