@@ -26,6 +26,7 @@ import {
   commandNameTaken,
   commandNotFound,
   commandsContract,
+  problemTextUnknown,
   tooManyCommands,
 } from './contract.ts';
 import { commands, overrides, uses } from './db/schema.ts';
@@ -49,7 +50,7 @@ import {
 } from './model.ts';
 import { Registry, type RunInput } from './registry.ts';
 import { allows, roleOf, skipsLimits } from './roles.ts';
-import { problemTemplate, BUILTIN_PROBLEMS, type Problem } from './problems.ts';
+import { own, problemTemplate, BUILTIN_PROBLEMS, type Problem } from './problems.ts';
 import { CommandStore } from './store.ts';
 import { DEFAULT_USAGE, argFields, renderTypes, variableIdsOf } from './templates.ts';
 import { tokenize } from './tokenize.ts';
@@ -830,6 +831,9 @@ export default definePlugin(commandsContract, {
       return ctx.permissions.allows(meta.client.user.role, 'commands.editCommands');
     };
     const refused = () => fail(notAllowed, {}, "The owner hasn't allowed mods to change commands");
+    /** The problem texts a type declares; undefined for a type nobody declares. */
+    const declaredTexts = (type: string) =>
+      own(BUILTIN_PROBLEMS, type)?.problems ?? registry.type(type)?.problems;
     const tooMany = () =>
       fail(tooManyCommands, {}, `You have the most commands allowed (${String(MAX_COMMANDS)}).`);
 
@@ -934,9 +938,15 @@ export default definePlugin(commandsContract, {
 
         setProblemTexts: async ({ type, texts }, meta) => {
           if (!mayWrite(meta)) return refused();
-          const declared = BUILTIN_PROBLEMS[type]?.problems ?? registry.type(type)?.problems ?? {};
+          const declared = declaredTexts(type);
+          if (declared === undefined) {
+            return fail(problemTextUnknown, { type, key: '' }, 'No such argument type');
+          }
           const kept = Object.fromEntries(
-            Object.entries(texts).filter(([key, text]) => declared[key]?.template !== text),
+            Object.entries(texts).filter(([key, text]) => {
+              const known = own(declared, key);
+              return known !== undefined && known.template !== text;
+            }),
           );
           await ctx.lock('problemTexts', async () => {
             const others = Object.fromEntries(
@@ -947,6 +957,30 @@ export default definePlugin(commandsContract, {
             await ctx.kv.set(
               'problemTexts',
               Object.keys(kept).length === 0 ? others : { ...others, [type]: kept },
+            );
+          });
+          ctx.emit('commands.changed', {});
+          return ok({});
+        },
+
+        setProblemText: async ({ type, key, text }, meta) => {
+          if (!mayWrite(meta)) return refused();
+          const declared = own(declaredTexts(type) ?? {}, key);
+          if (declared === undefined) {
+            return fail(problemTextUnknown, { type, key }, 'No such argument message');
+          }
+          await ctx.lock('problemTexts', async () => {
+            const stored = (await ctx.kv.get('problemTexts')) ?? {};
+            const texts = Object.fromEntries(
+              Object.entries(own(stored, type) ?? {}).filter(([stored]) => stored !== key),
+            );
+            if (text !== null && text !== declared.template) texts[key] = text;
+            const others = Object.fromEntries(
+              Object.entries(stored).filter(([storedType]) => storedType !== type),
+            );
+            await ctx.kv.set(
+              'problemTexts',
+              Object.keys(texts).length === 0 ? others : { ...others, [type]: texts },
             );
           });
           ctx.emit('commands.changed', {});

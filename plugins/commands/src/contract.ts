@@ -46,12 +46,18 @@ export const tooManyCommands = defineFailure({
   details: z.object({}),
 });
 
+export const problemTextUnknown = defineFailure({
+  code: 'problem-text-unknown',
+  reason: 'not-found',
+  details: z.object({ type: z.string(), key: z.string() }),
+});
+
 /** A provider key: `<plugin>:<name>`, e.g. `currency:points`. */
 const ProviderKey = z.string().regex(/^[a-z][a-z0-9-]*:[a-z0-9_]+$/);
 
 export const commandsContract = defineContract({
   id: 'commands',
-  version: '2.3.0',
+  version: '2.4.0',
 
   permissions: {
     editCommands: {
@@ -143,13 +149,26 @@ export const commandsContract = defineContract({
       ),
       expose: { panel: 'mod' },
     },
-    /** Replaces one type's problem texts; a text equal to its default is dropped. */
+    /**
+     * Replaces one type's problem texts; a text equal to its default and keys the type doesn't
+     * declare are dropped. Prefer `setProblemText`, which leaves the type's other texts alone.
+     */
     setProblemTexts: {
       input: z.object({
         type: z.string(),
         texts: z.record(z.string(), z.string().max(500)),
       }),
-      output: Result(z.object({}), [notAllowed]),
+      output: Result(z.object({}), [notAllowed, problemTextUnknown]),
+      expose: { panel: 'mod', permission: 'editCommands' },
+    },
+    /** Sets one problem text; `null` or the default text goes back to the default. */
+    setProblemText: {
+      input: z.object({
+        type: z.string(),
+        key: z.string(),
+        text: z.string().max(500).nullable(),
+      }),
+      output: Result(z.object({}), [notAllowed, problemTextUnknown]),
       expose: { panel: 'mod', permission: 'editCommands' },
     },
     create: {

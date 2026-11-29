@@ -332,6 +332,114 @@ describe('argument messages', () => {
     await harness.stop();
   });
 
+  const current = async (harness: Harness, type: string) => {
+    const listed = (await panel(harness, 'commands.problemTexts', undefined)) as {
+      type: string;
+      problems: Record<string, { current: string; template: string }>;
+    }[];
+    return Object.fromEntries(
+      Object.entries(listed.find((entry) => entry.type === type)?.problems ?? {}).map(
+        ([key, text]) => [key, text.current === text.template ? 'default' : text.current],
+      ),
+    );
+  };
+
+  it('setProblemText keeps other messages of the type', async () => {
+    const harness = await start(world());
+    await expect(
+      panel(harness, 'commands.setProblemText', {
+        type: '',
+        key: 'missing',
+        text: 'Need {argument}',
+      }),
+    ).resolves.toEqual({ ok: true });
+    await expect(
+      panel(harness, 'commands.setProblemText', { type: '', key: 'tooManyWords', text: 'Fewer!' }),
+    ).resolves.toEqual({ ok: true });
+    expect(await current(harness, '')).toMatchObject({
+      missing: 'Need {argument}',
+      tooManyWords: 'Fewer!',
+      missingQuote: 'default',
+    });
+    await harness.stop();
+  });
+
+  it('setProblemText with null resets one message', async () => {
+    const harness = await start(world());
+    await panel(harness, 'commands.setProblemText', {
+      type: 'number',
+      key: 'notANumber',
+      text: 'A',
+    });
+    await panel(harness, 'commands.setProblemText', { type: 'number', key: 'tooSmall', text: 'B' });
+    await panel(harness, 'commands.setProblemText', {
+      type: 'number',
+      key: 'notANumber',
+      text: null,
+    });
+    expect(await current(harness, 'number')).toMatchObject({
+      notANumber: 'default',
+      tooSmall: 'B',
+    });
+    // The default text is no override either.
+    await panel(harness, 'commands.setProblemText', {
+      type: 'number',
+      key: 'tooSmall',
+      text: '"{word}" is less than {min}.',
+    });
+    expect(await current(harness, 'number')).toMatchObject({ tooSmall: 'default' });
+    await harness.stop();
+  });
+
+  it('setProblemText refuses an undeclared key or type', async () => {
+    const harness = await start(world());
+    for (const input of [
+      { type: 'number', key: 'constructor', text: 'x' },
+      { type: 'nope', key: 'missing', text: 'x' },
+    ]) {
+      await expect(panel(harness, 'commands.setProblemText', input)).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'problem-text-unknown', type: input.type, key: input.key },
+      });
+    }
+    await harness.stop();
+  });
+
+  it('setProblemText needs Edit commands', async () => {
+    const harness = await start(world());
+    const input = { type: 'number', key: 'notANumber', text: 'x' };
+    await expect(panel(harness, 'commands.setProblemText', input, modUser)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'not-allowed' },
+    });
+    await harness.stop();
+  });
+
+  it('setProblemTexts drops undeclared keys and refuses an undeclared type', async () => {
+    const harness = await start(world());
+    await expect(
+      panel(harness, 'commands.setProblemTexts', {
+        type: 'number',
+        texts: { notANumber: 'Numbers!', constructor: 'x', bogus: 'y' },
+      }),
+    ).resolves.toEqual({ ok: true });
+    const listed = (await panel(harness, 'commands.problemTexts', undefined)) as {
+      type: string;
+      problems: Record<string, unknown>;
+    }[];
+    expect(Object.keys(listed.find((entry) => entry.type === 'number')?.problems ?? {})).toEqual([
+      'notANumber',
+      'notWhole',
+      'tooSmall',
+      'tooLarge',
+    ]);
+    expect(await current(harness, 'number')).toMatchObject({ notANumber: 'Numbers!' });
+    await expect(
+      panel(harness, 'commands.setProblemTexts', { type: 'nope', texts: { a: 'b' } }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'problem-text-unknown', type: 'nope' } });
+    await harness.stop();
+  });
+
   it('problemTexts lists built-ins and plugin types with current texts', async () => {
     const w = world();
     const harness = await start(w);

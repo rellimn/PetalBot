@@ -79,6 +79,16 @@ export const BUILTIN_PROBLEMS: Readonly<
   },
 };
 
+/** A record's own entry: keys like `constructor` are data here, never `Object.prototype`. */
+export function own<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+const declaredProblem = (
+  problems: Readonly<Record<string, ProblemText>> | undefined,
+  key: string,
+): ProblemText | undefined => (problems === undefined ? undefined : own(problems, key));
+
 const UNREADABLE = BUILTIN_PROBLEMS['']?.problems.unreadable?.template ?? '';
 
 /**
@@ -91,12 +101,13 @@ export function problemTemplate(
   pluginTypes: Readonly<Record<string, Readonly<Record<string, ProblemText>>>>,
   overrides: ProblemOverrides,
 ): { readonly template: string; readonly fallback: string; readonly known: boolean } {
-  const declared =
-    BUILTIN_PROBLEMS[problem.type]?.problems[problem.key] ??
-    pluginTypes[problem.type]?.[problem.key];
+  const declared = declaredProblem(
+    own(BUILTIN_PROBLEMS, problem.type)?.problems ?? own(pluginTypes, problem.type),
+    problem.key,
+  );
   if (declared === undefined) return { template: UNREADABLE, fallback: UNREADABLE, known: false };
   return {
-    template: overrides[problem.type]?.[problem.key] ?? declared.template,
+    template: own(own(overrides, problem.type) ?? {}, problem.key) ?? declared.template,
     fallback: declared.template,
     known: true,
   };

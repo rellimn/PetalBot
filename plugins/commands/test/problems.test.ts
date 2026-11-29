@@ -67,3 +67,18 @@ describe('built-in problem texts', () => {
     });
   });
 });
+
+describe('problemTemplate lookups', () => {
+  it('problemTemplate ignores Object.prototype keys', () => {
+    expect(problemTemplate({ type: 'number', key: 'constructor', values: {} }, {}, {}).known).toBe(
+      false,
+    );
+    expect(problemTemplate({ type: 'toString', key: 'missing', values: {} }, {}, {}).known).toBe(
+      false,
+    );
+    expect(
+      problemTemplate({ type: 'number', key: 'notANumber', values: {} }, {}, { number: {} })
+        .template,
+    ).toBe('"{word}" isn\'t a number.');
+  });
+});
