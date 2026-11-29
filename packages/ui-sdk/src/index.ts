@@ -85,6 +85,13 @@ export { StatusDot, type StatusDotProps } from './components/StatusDot.tsx';
 export { Status, type StatusTone } from './components/Status.tsx';
 export { Tag } from './components/Tag.tsx';
 export { Switch, type SwitchProps } from './components/Switch.tsx';
+export {
+  Surface,
+  SurfaceSection,
+  type SaveState,
+  type SurfaceProps,
+  type SurfaceSectionProps,
+} from './components/Surface.tsx';
 export { UnsavedChangesProvider, useUnsavedChanges } from './components/UnsavedChanges.tsx';
 export { Toaster, toast, useToast, type ToastInput } from './components/Toaster.tsx';
 export {

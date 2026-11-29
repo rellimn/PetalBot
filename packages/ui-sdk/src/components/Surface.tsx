@@ -1,0 +1,97 @@
+import { useId, type ReactNode } from 'react';
+import { Button } from './Button.tsx';
+import styles from './Surface.module.css';
+import { useUnsavedChanges } from './UnsavedChanges.tsx';
+
+/** A surface's save scope: the footer's state and actions. */
+export interface SaveState {
+  readonly dirty: boolean;
+  readonly saving?: boolean;
+  /** Why Save is not possible right now (an invalid field); shown instead of "Unsaved changes". */
+  readonly blocked?: ReactNode;
+  readonly onSave: () => void;
+  readonly onDiscard: () => void;
+  /** Default "Save". */
+  readonly saveLabel?: string;
+}
+
+export interface SurfaceProps {
+  readonly title: ReactNode;
+  /** At the end of the header: the record's On switch, a "..." menu. */
+  readonly actions?: ReactNode;
+  /** Makes the surface a save scope with a sticky footer that guards leaving. */
+  readonly save?: SaveState;
+  readonly children: ReactNode;
+}
+
+/** One thing on a page: one record or one save scope. */
+export function Surface({ title, actions, save, children }: SurfaceProps) {
+  const id = useId();
+  return (
+    <section className={styles.surface} aria-labelledby={id}>
+      <header className={styles.header}>
+        <h2 id={id} className={styles.title}>
+          {title}
+        </h2>
+        {actions !== undefined ? <div className={styles.actions}>{actions}</div> : null}
+      </header>
+      {children}
+      {save !== undefined ? <SaveFooter save={save} /> : null}
+    </section>
+  );
+}
+
+function SaveFooter({ save }: { readonly save: SaveState }) {
+  useUnsavedChanges(save.dirty);
+  const label = save.saveLabel ?? 'Save';
+  const saving = save.saving === true;
+  if (!save.dirty) {
+    return (
+      <footer className={styles.footer}>
+        <Button disabled>{label}</Button>
+      </footer>
+    );
+  }
+  const blocked = save.blocked !== undefined;
+  return (
+    <footer className={styles.footer} data-dirty>
+      <span className={styles.note} data-blocked={blocked || undefined}>
+        {blocked ? save.blocked : 'Unsaved changes'}
+      </span>
+      <Button variant="ghost" disabled={saving} onClick={save.onDiscard}>
+        Discard
+      </Button>
+      <Button variant="primary" loading={saving} disabled={blocked} onClick={save.onSave}>
+        {label}
+      </Button>
+    </footer>
+  );
+}
+
+export interface SurfaceSectionProps {
+  /** In title case, as given ("Count Limits"). */
+  readonly title?: ReactNode;
+  readonly actions?: ReactNode;
+  readonly children: ReactNode;
+}
+
+/** A part of a surface, separated from the previous one by a line. */
+export function SurfaceSection({ title, actions, children }: SurfaceSectionProps) {
+  const id = useId();
+  const titled = title !== undefined;
+  return (
+    <section className={styles.section} {...(titled ? { 'aria-labelledby': id } : {})}>
+      {titled || actions !== undefined ? (
+        <header className={styles.sectionHeader}>
+          {titled ? (
+            <h3 id={id} className={styles.sectionTitle}>
+              {title}
+            </h3>
+          ) : null}
+          {actions !== undefined ? <div className={styles.actions}>{actions}</div> : null}
+        </header>
+      ) : null}
+      {children}
+    </section>
+  );
+}

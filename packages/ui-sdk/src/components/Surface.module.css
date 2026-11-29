@@ -1,0 +1,80 @@
+.surface {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--pb-surface-2);
+}
+
+.header,
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+  min-height: var(--pb-control-height);
+}
+
+.header {
+  padding: var(--pb-space-3) var(--pb-space-4);
+}
+
+.title,
+.sectionTitle {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--pb-font-weight-bold);
+}
+
+.title {
+  font-size: var(--pb-font-size-lg);
+}
+
+.sectionTitle {
+  font-size: var(--pb-font-size);
+}
+
+.actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--pb-space-1);
+}
+
+/* Content placed directly in a surface gets the section padding too. */
+.surface > :not(.header, .section, .footer) {
+  margin: 0;
+  padding: 0 var(--pb-space-4) var(--pb-space-3);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-row-gap);
+  padding: var(--pb-space-3) var(--pb-space-4);
+  border-top: 1px solid var(--pb-border);
+}
+
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--pb-space-2);
+  padding: var(--pb-space-2) var(--pb-space-4);
+  border-top: 1px solid var(--pb-border);
+  background: var(--pb-surface-2);
+}
+
+.note {
+  margin-right: auto;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.note[data-blocked] {
+  color: var(--pb-text);
+}
