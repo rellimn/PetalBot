@@ -9,7 +9,9 @@ import {
 } from '../src/theme/appearance.ts';
 
 // happy-dom replaces the global URL, which fs does not accept.
-const css = readFileSync(join(import.meta.dirname, '../src/theme/theme.css'), 'utf8');
+const read = (file: string): string =>
+  readFileSync(join(import.meta.dirname, '../src/theme', file), 'utf8');
+const css = read('theme.css');
 
 function block(selector: string): string {
   const start = css.indexOf(`${selector} {`);
@@ -95,5 +97,27 @@ describe('theme.css', () => {
       expect(compact, token).toContain(`${token}:`);
     }
     expect(css).toContain(":root,\n:root[data-scheme='rose'] {");
+  });
+
+  it('uses Figtree for text and the wordmark', () => {
+    const root = block(':root');
+    expect(root).toMatch(/--pb-font-family:\s*'Figtree Variable'/);
+    expect(root).toMatch(/--pb-font-family-display:\s*'Figtree Variable'/);
+    expect(css).toContain("@import './panel-fonts.css';");
+    expect(css).not.toContain("@import './fonts.css';");
+  });
+});
+
+describe('fonts', () => {
+  it('keeps Nunito for overlays and adds Figtree', () => {
+    const overlay = read('fonts.css');
+    expect(overlay).toContain("font-family: 'Nunito Sans Variable'");
+    expect(overlay).toContain("@import './panel-fonts.css';");
+    const panel = read('panel-fonts.css');
+    expect(panel).toContain("font-family: 'Figtree Variable'");
+    expect(panel).toContain('@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2');
+    expect(panel).toContain(
+      '@fontsource-variable/figtree/files/figtree-latin-ext-wght-normal.woff2',
+    );
   });
 });

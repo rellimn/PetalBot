@@ -1,8 +1,10 @@
+@import './panel-fonts.css';
+
 /*
  * Nunito Sans's default ascent/descent are 101.1% / 35.3%.
  * Transfer 6.7% of an em from descent to ascent to lower the visible text
  * by about 1px at 15px, preserving the total metric height and line spacing.
- * Keep all Fontsource subsets and variable weights available to both hosts.
+ * The overlay host's fonts: Nunito for the built-in stream theme and owner themes, plus Figtree.
  */
 
 /* nunito-sans-cyrillic-ext-wght-normal */

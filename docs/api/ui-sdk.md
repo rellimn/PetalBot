@@ -142,25 +142,28 @@ Every button dips slightly while pressed. Use `feedback="bounce"` only where a c
 Panel code styles with these CSS variables only; every color scheme and both densities define them.
 Overlays use the stream theme's tokens instead (below).
 
-The shared theme also loads Nunito Sans with optical baseline correction for all text in the panel
-and overlay host (the overlay host loads only the fonts, `@petalbot/ui-sdk/fonts.css`), preserving
-line spacing. Use `--pb-font-family` for regular UI text (about 1 px
-correction at 15 px) and `--pb-font-family-display` with `--pb-font-size-xl` or larger text for a gentler
-correction (about 0.5 px at 27 px and 1 px at 54 px).
+The panel uses Figtree (`--pb-font-family`, and `--pb-font-family-display` for the wordmark and large
+text). The overlay host loads only fonts (`@petalbot/ui-sdk/fonts.css`): Nunito Sans (the built-in
+stream theme uses it, with optical baseline correction) and Figtree, so a stream theme can pick either.
+Use tabular figures (`Numeric`, or `font-variant-numeric: tabular-nums`) for values that change while
+people watch: clocks, timers, counters, amounts.
 
 - Colors:
-  - surfaces: `--pb-bg`, `--pb-surface-1` (bars), `--pb-surface-2` (cards), `--pb-surface-3` (rows, inputs), `--pb-border`
+  - tones: `--pb-surface-1` (shell: top bar and sidebar, darkest), `--pb-bg` (page and inputs),
+    `--pb-surface-2` (surfaces, menus, dialogs; lightest), `--pb-surface-3` (same as the page tone, kept for
+    existing code), `--pb-raised` (one step above a surface: tags, a selected segment), `--pb-border`
   - text: `--pb-text`, `--pb-text-muted`
-  - accent: `--pb-accent`, `--pb-accent-fg`, `--pb-accent-text` (accent as text color), `--pb-brand` (may be a gradient)
+  - accent: `--pb-accent`, `--pb-accent-fg`, `--pb-accent-text` (accent as text color), `--pb-brand`; all are plain colors
   - status and focus: `--pb-success`, `--pb-warning`, `--pb-danger`, `--pb-danger-fg`, `--pb-focus-ring`, `--pb-backdrop`
 - Size: `--pb-font-size`, `-sm`, `-lg`, `-xl`, `--pb-line-height`, `--pb-space-1` … `--pb-space-5`,
   `--pb-row-pad-y`, `--pb-row-pad-x`, `--pb-row-gap`, `--pb-control-height`
-- Fixed: `--pb-radius-lg` (8 px, cards), `--pb-radius-md` (6 px, rows/inputs), `--pb-radius-sm`
-  (4 px, badges/buttons), `--pb-font-family` and `--pb-font-family-display` (Nunito Sans), `--pb-font-weight-regular|medium|bold`,
+- Fixed: `--pb-radius-lg`, `--pb-radius-md`, `--pb-radius-sm` (all `0`: the panel is square; only circles
+  such as status dots and switches stay round), `--pb-font-family` and `--pb-font-family-display` (Figtree),
+  `--pb-font-weight-regular|medium|bold`,
   `--pb-transition`
 
-Schemes: dark Rose (default), Lavender, Spring Leaf, Peach Blossom, Dark Gray; light Light (default),
-Cream. Densities: Comfortable (default), Compact. Each user picks them in the user menu.
+Schemes: Rose (dark) and Light. Densities: Comfortable (default), Compact. Each user picks the mode
+(follow the system, dark, light) and the density in the user menu.
 
 ### Overlay tokens (stream theme)
 

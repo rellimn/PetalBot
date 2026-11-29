@@ -1,12 +1,11 @@
-@import './fonts.css';
+@import './panel-fonts.css';
 
 /* PetalBot theme. Plugins style themselves with these tokens only. */
 
 :root {
-  --pb-font-family:
-    'Nunito Sans Variable', 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --pb-font-family: 'Figtree Variable', 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --pb-font-family-display:
-    'Nunito Sans Display', 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    'Figtree Variable', 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --pb-font-weight-regular: 400;
   --pb-font-weight-medium: 600;
   --pb-font-weight-bold: 800;
