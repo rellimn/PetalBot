@@ -11,7 +11,15 @@ import { RunFlowWidget } from './panel/RunFlowWidget.tsx';
 import { ValueWidget } from './panel/ValueWidget.tsx';
 
 export default definePanel(variablesContract, {
-  pages: [{ path: 'components', title: 'Components', icon: Puzzle, component: ComponentsPage }],
+  pages: [
+    {
+      path: 'components',
+      title: 'Components',
+      icon: Puzzle,
+      group: 'stream',
+      component: ComponentsPage,
+    },
+  ],
   widgets: {
     value: {
       title: 'Variable',

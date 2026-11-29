@@ -57,7 +57,7 @@ export function ViewerCard({
             <Adjust currency={currency} viewer={viewer} balance={amount} />
           ) : (
             <p className={styles.muted}>
-              {`Mods can't adjust ${currency.name} balances (Currency > Settings).`}
+              {`Mods can't adjust ${currency.name} balances (Viewers > Currencies).`}
             </p>
           )}
           {otherRows.length > 0 ? (

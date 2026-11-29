@@ -174,8 +174,10 @@ export {
 } from './client/plugin-client.ts';
 export type { PendingCall, PendingStatus } from './client/pending.ts';
 export {
+  PAGE_GROUPS,
   checkPanelDefinition,
   definePanel,
+  type PageGroup,
   type PanelDefinition,
   type PanelOptions,
   type PanelOverlay,

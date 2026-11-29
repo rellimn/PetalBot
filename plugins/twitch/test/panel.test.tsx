@@ -53,6 +53,10 @@ afterEach(() => {
 });
 
 describe('Twitch page', () => {
+  it('is the Accounts page in the System group', () => {
+    expect(panel.pages[0]).toMatchObject({ path: 'accounts', title: 'Accounts', group: 'system' });
+  });
+
   it('shows both accounts and the redirect URL', async () => {
     await renderPage(status());
     expect(screen.getByText('Robin')).toBeTruthy();

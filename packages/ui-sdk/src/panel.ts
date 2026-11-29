@@ -5,11 +5,21 @@ import { isComponent } from './component.ts';
 import type { IconComponent } from './components/icon.ts';
 import type { OverlayConfigureProps, OverlayName } from './overlay.ts';
 
+/** The sidebar groups a plugin page can declare, in sidebar order. */
+export const PAGE_GROUPS = ['stream', 'chat', 'viewers', 'automation', 'misc', 'system'] as const;
+/**
+ * A sidebar group. Pages of dev-only plugins always show under Developer, which is why it isn't
+ * one of these.
+ */
+export type PageGroup = (typeof PAGE_GROUPS)[number];
+
 export interface PanelPage {
   /** URL segment(s) under `/p/<pluginId>/`, e.g. `quotes` or `quotes/history`. */
   readonly path: string;
   readonly title: string;
   readonly icon?: IconComponent;
+  /** The sidebar group; default 'misc' (Miscellaneous). */
+  readonly group?: PageGroup;
   /** Default 'owner'. */
   readonly minRole?: Role;
   readonly component: ComponentType;
@@ -220,6 +230,9 @@ export function checkPanelDefinition(value: unknown, pluginId: string): PanelDef
     paths.add(page.path);
     if (!isComponent(page.component)) throw new Error(`Page "${page.path}" has no component`);
     if (!isRole(page.minRole)) throw new Error(`Page "${page.path}" has an unknown minRole`);
+    if (page.group !== undefined && !(PAGE_GROUPS as readonly string[]).includes(page.group)) {
+      throw new Error(`Page "${page.path}" has an unknown group "${page.group}"`);
+    }
   }
   const widgets: readonly PanelWidget[] = Array.isArray(panel.widgets) ? panel.widgets : [];
   const ids = new Set<string>();

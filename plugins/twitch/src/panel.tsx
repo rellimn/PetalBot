@@ -257,6 +257,13 @@ function TwitchPage() {
 
 export default definePanel(twitchContract, {
   pages: [
-    { path: 'accounts', title: 'Twitch', icon: Radio, minRole: 'mod', component: TwitchPage },
+    {
+      path: 'accounts',
+      title: 'Accounts',
+      icon: Radio,
+      group: 'system',
+      minRole: 'mod',
+      component: TwitchPage,
+    },
   ],
 });

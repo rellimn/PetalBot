@@ -6,7 +6,7 @@ import type { PanelUser } from '@petalbot/sdk';
 import { renderPluginUi } from '@petalbot/testing/ui';
 import panel from '../src/panel.tsx';
 
-const Page = panel.pages.find((page) => page.path === 'settings')?.component ?? (() => null);
+const Page = panel.pages.find((page) => page.path === 'currencies')?.component ?? (() => null);
 
 const earning = { enabled: false, amount: 10, minutes: 5, chatterBonus: 0, subscriberBonus: 0 };
 const currency = (id: string, name: string, more = {}) => ({
@@ -53,6 +53,13 @@ async function open(options: { user?: PanelUser; grants?: Record<string, boolean
 const list = () => screen.getByRole('navigation', { name: 'Currencies' });
 
 describe('Currency settings page', () => {
+  it('declares Balances and Currencies in the Viewers group', () => {
+    expect(panel.pages.map(({ path, title, group }) => ({ path, title, group }))).toEqual([
+      { path: 'balances', title: 'Balances', group: 'viewers' },
+      { path: 'currencies', title: 'Currencies', group: 'viewers' },
+    ]);
+  });
+
   it('lists currencies by group with archived ones last', async () => {
     await open();
     const headings = within(list())

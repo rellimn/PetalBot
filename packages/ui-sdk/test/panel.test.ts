@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { defineContract } from '@petalbot/sdk';
-import { checkPanelDefinition, definePanel } from '../src/panel.ts';
+import { PAGE_GROUPS, checkPanelDefinition, definePanel } from '../src/panel.ts';
 
 const contract = defineContract({
   id: 'quotes',
@@ -127,6 +127,36 @@ describe('definePanel', () => {
     for (const [value, message] of cases) {
       expect(() => checkPanelDefinition(value, 'quotes')).toThrow(message);
     }
+  });
+});
+
+describe('page groups', () => {
+  const widgets = {
+    w: { title: 'W', component: Page },
+    configured: { title: 'C', component: Page },
+  };
+
+  it("keeps a page's group", () => {
+    const panel = definePanel(contract, {
+      pages: [{ path: 'list', title: 'Quotes', group: 'chat', component: Page }],
+      widgets,
+    });
+    expect(panel.pages[0]?.group).toBe('chat');
+    expect(checkPanelDefinition(panel, 'quotes')).toBe(panel);
+  });
+
+  it('refuses an unknown group', () => {
+    const panel = definePanel(contract, {
+      pages: [{ path: 'list', title: 'Quotes', group: 'games' as never, component: Page }],
+      widgets,
+    });
+    expect(() => checkPanelDefinition(panel, 'quotes')).toThrow(
+      'Page "list" has an unknown group "games"',
+    );
+  });
+
+  it('lists the groups in sidebar order', () => {
+    expect(PAGE_GROUPS).toEqual(['stream', 'chat', 'viewers', 'automation', 'misc', 'system']);
   });
 });
 

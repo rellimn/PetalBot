@@ -1,5 +1,5 @@
 /**
- * Currency > Settings: the currencies on the left (by group, archived ones last), the selected
+ * Viewers > Currencies: the currencies on the left (by group, archived ones last), the selected
  * one's settings on the right, and what holds for all currencies below it.
  */
 import { useState } from 'react';

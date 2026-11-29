@@ -81,6 +81,13 @@ describe('definePanel', () => {
       // @ts-expect-error -- not a role
       pages: [{ path: 'list', title: 'Quotes', minRole: 'viewer', component: () => null }],
     });
+    definePanel(quotes, {
+      // @ts-expect-error -- developer is assigned from devOnly, not declared
+      pages: [{ path: 'list', title: 'Quotes', group: 'developer', component: () => null }],
+    });
+    definePanel(quotes, {
+      pages: [{ path: 'list', title: 'Quotes', group: 'chat', component: () => null }],
+    });
   });
 });
 

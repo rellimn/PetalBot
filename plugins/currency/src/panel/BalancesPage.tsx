@@ -1,5 +1,5 @@
 /**
- * Currency > Balances: the chosen currency's balances (or its unclaimed ones), highest first,
+ * Viewers > Balances: the chosen currency's balances (or its unclaimed ones), highest first,
  * and the selected viewer's card with Adjust, their other currencies and history.
  */
 import { useEffect, useState, type ReactNode } from 'react';

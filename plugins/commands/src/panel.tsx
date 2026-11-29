@@ -12,6 +12,7 @@ export default definePanel(commandsContract, {
       path: 'commands',
       title: 'Commands',
       icon: Terminal,
+      group: 'chat',
       minRole: 'mod',
       component: CommandsPage,
     },

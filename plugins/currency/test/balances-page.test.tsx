@@ -168,7 +168,7 @@ describe('Balances page', () => {
     await selectKim(asMod.server);
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
     expect(
-      screen.getByText("Mods can't adjust Petals balances (Currency > Settings).", {
+      screen.getByText("Mods can't adjust Petals balances (Viewers > Currencies).", {
         exact: false,
       }),
     ).toBeTruthy();
