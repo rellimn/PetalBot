@@ -1,10 +1,10 @@
 /**
  * The component gallery (dev only): every @petalbot/ui-sdk component in its states, with a
  * scheme and density switch for checking them. The switch writes the attributes on <html>
- * without saving preferences; a reload restores your own.
+ * without saving preferences; leaving the page restores your own.
  */
 import { Copy, Plus, Settings, Star, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Banner,
   Button,
@@ -71,7 +71,12 @@ function Switcher({
           variant={current === option.value ? 'primary' : 'secondary'}
           aria-pressed={current === option.value}
           onClick={() => {
-            document.documentElement.dataset[attribute] = option.value;
+            const root = document.documentElement;
+            root.dataset[attribute] = option.value;
+            // Native controls (select popups, scrollbars) follow color-scheme, set inline.
+            if (attribute === 'scheme') {
+              root.style.colorScheme = option.value === 'light' ? 'light' : 'dark';
+            }
             setCurrent(option.value);
           }}
         >
@@ -327,7 +332,25 @@ function Feedback() {
   );
 }
 
+/** Puts your own scheme and density back when you leave the gallery. */
+function useRestoreLook() {
+  useEffect(() => {
+    const root = document.documentElement;
+    const saved = {
+      scheme: root.dataset.scheme,
+      density: root.dataset.density,
+      colorScheme: root.style.colorScheme,
+    };
+    return () => {
+      if (saved.scheme !== undefined) root.dataset.scheme = saved.scheme;
+      if (saved.density !== undefined) root.dataset.density = saved.density;
+      root.style.colorScheme = saved.colorScheme;
+    };
+  }, []);
+}
+
 function GalleryPage() {
+  useRestoreLook();
   return (
     <div className={styles.page}>
       <div className={styles.switches}>

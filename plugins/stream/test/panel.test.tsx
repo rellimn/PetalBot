@@ -116,7 +116,7 @@ describe('Activity widget', () => {
     expect(await screen.findByText('Live')).toBeTruthy();
     // The status says "Live"; the row adds the connection and the time.
     const row = within(screen.getByRole('list', { name: 'Connections' })).getByRole('listitem');
-    expect(row.textContent).toMatch(/^Live\s*twitch:robin\s*since \d/);
+    expect(row.textContent).toMatch(/^Live twitch:robin since \d/);
     expect(await screen.findByText('Stream started')).toBeTruthy();
   });
 });

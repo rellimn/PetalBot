@@ -37,4 +37,18 @@ describe('gallery', () => {
     expect(document.documentElement.dataset.density).toBe('compact');
     expect(requests).toEqual([]);
   });
+
+  it('switches native controls too and restores the look on leaving', async () => {
+    const root = document.documentElement;
+    root.dataset.scheme = 'rose';
+    root.dataset.density = 'comfortable';
+    root.style.colorScheme = 'dark';
+    const { unmount } = renderPluginUi(<Page />);
+    await userEvent.click(screen.getByRole('button', { name: 'Light' }));
+    expect(root.style.colorScheme).toBe('light');
+    unmount();
+    expect(root.dataset.scheme).toBe('rose');
+    expect(root.dataset.density).toBe('comfortable');
+    expect(root.style.colorScheme).toBe('dark');
+  });
 });

@@ -61,7 +61,7 @@ describe('Twitch page', () => {
     expect(screen.getByText(REDIRECT)).toBeTruthy();
     // EventSub: a connected socket shows nothing, the bot's says Off.
     expect(screen.queryByText('Disconnected')).toBeNull();
-    expect(screen.getByText('Off')).toBeTruthy();
+    expect(screen.getByText('Off').parentElement?.textContent).toBe('Bot Off');
     expect(screen.getByRole('link', { name: 'Client ID and secret' }).getAttribute('href')).toBe(
       '/settings/twitch',
     );

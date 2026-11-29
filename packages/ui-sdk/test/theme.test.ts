@@ -72,6 +72,27 @@ describe('theme.css', () => {
     }
   });
 
+  it('keeps status, accent text and focus readable on every tone', () => {
+    for (const { id } of [...DARK_SCHEMES, ...LIGHT_SCHEMES]) {
+      const body = block(`:root[data-scheme='${id}']`);
+      const grounds = ['--pb-surface-1', '--pb-bg', '--pb-surface-2', '--pb-raised'];
+      for (const text of ['--pb-success', '--pb-warning', '--pb-danger', '--pb-accent-text']) {
+        for (const ground of grounds) {
+          expect(
+            contrast(hex(body, text), hex(body, ground)),
+            `${id}: ${text} on ${ground}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      for (const ground of grounds) {
+        expect(
+          contrast(hex(body, '--pb-focus-ring'), hex(body, ground)),
+          `${id}: focus ring on ${ground}`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
   it('has square corners', () => {
     const root = block(':root');
     for (const token of ['--pb-radius-sm', '--pb-radius-md', '--pb-radius-lg']) {

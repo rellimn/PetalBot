@@ -237,8 +237,7 @@ function TwitchPage() {
         <div className={styles.sockets}>
           {(['broadcaster', 'bot'] as const).map((kind) => (
             <span key={kind} className={styles.row}>
-              {TITLE[kind]}
-              <SocketMark state={status.eventSub[kind]} />
+              {TITLE[kind]} <SocketMark state={status.eventSub[kind]} />
             </span>
           ))}
         </div>

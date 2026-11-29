@@ -24,8 +24,8 @@ function ActivityWidget() {
         <ul className={styles.status} aria-label="Connections">
           {connections.map(([id, { live, since }]) => (
             <li key={id}>
-              <Status tone={live ? 'live' : 'off'}>{live ? 'Live' : 'Offline'}</Status>
-              <span>{id}</span>
+              <Status tone={live ? 'live' : 'off'}>{live ? 'Live' : 'Offline'}</Status>{' '}
+              <span>{id}</span>{' '}
               {live && since !== undefined ? (
                 <span className={styles.muted}>since {time(since)}</span>
               ) : null}

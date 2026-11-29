@@ -88,12 +88,12 @@
   --pb-text-muted: #5f626a;
   --pb-accent: #ff8e8e;
   --pb-accent-fg: #3d2020;
-  --pb-accent-text: #e0706f;
-  --pb-brand: #e0706f;
-  --pb-success: #2f9e62;
-  --pb-warning: #b7791f;
-  --pb-danger: #d64545;
+  --pb-accent-text: #a8403d;
+  --pb-brand: #c0504d;
+  --pb-success: #1d6b40;
+  --pb-warning: #7a5000;
+  --pb-danger: #b02a2a;
   --pb-danger-fg: #ffffff;
-  --pb-focus-ring: #e0706f;
+  --pb-focus-ring: #c0504d;
   --pb-backdrop: rgb(31 32 36 / 35%);
 }
