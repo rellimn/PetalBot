@@ -119,7 +119,7 @@ worth noticing. Only the Rose and Light color schemes remain.
 | `ConfirmButton`     | `Button` props plus `confirmLabel`, `onConfirm`, `armedMs` (default 3000): a second click confirms; arming is announced to screen readers and `confirmLabel` replaces an `aria-label` while armed; for quick, recoverable actions. Use `ConfirmDialog` for permanent ones |
 | `Card`              | `title`, `actions`, `children`: a surface for widgets and sections                                  |
 | `Tag`               | children: a neutral grey label for a category (Dev only, Default); never a state                   |
-| `Status`            | `tone: 'danger' \| 'warning' \| 'live' \| 'off'`, children: icon and text; mark exceptions only, never the normal state |
+| `Status`            | `tone: 'danger' \| 'warning' \| 'live' \| 'ok' \| 'off'`, children: icon and text; mark exceptions only, never the normal state (`ok`: a healthy connection where people troubleshoot it) |
 | `StatusDot`         | `tone`, `label`, `pulse`: the top bar's health dot only; use `Status` elsewhere                    |
 | `Field`             | `label`, `help`, `error`; wires the `Input`/`Textarea`/`Select` inside it                           |
 | `Input`, `Textarea` | native props                                                                                        |

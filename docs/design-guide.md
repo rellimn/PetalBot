@@ -36,14 +36,18 @@ Until then, follow the rule with what exists and keep the page simple.
 
 ## 3. Status, tags and color
 
-1. **Mark exceptions, not the norm.** A running plugin, an enabled command, a set secret, a
-   connected account show nothing. Off, Stopped, Failed, Not set, Reconnect required are marked.
-2. **Color only where attention is needed:** warning and danger, plus "Live" in green. Otherwise
-   green appears only in success toasts.
+1. **Mark exceptions, not the norm.** A running plugin, an enabled command or a set secret shows
+   nothing. Off, Stopped, Failed, Not set, Reconnect required are marked.
+   **Exception: connections.** Where people troubleshoot a connection (accounts, EventSub), the
+   healthy state is shown too (`Status tone="ok"`: "Connected"), so they can see it is fine.
+2. **Color only where attention is needed:** warning and danger, plus "Live" and a healthy
+   connection in green. Otherwise green appears only in success toasts.
 3. **States are `Status`: an icon and text**, never color alone.
-4. **Categories are `Tag`: neutral and grey** (Dev only, Default, Built-in, Test).
+4. **Categories are `Tag`: neutral and grey** (Dev only, Default, Built-in, Test). The sidebar
+   tags the entries of dev-only plugins with "Dev".
 5. Lists (`SelectionList`) apply this for you: an `ok` status shows nothing, `idle` shows its label
-   as muted text, `warning` and `danger` show a `Status`.
+   as muted text, `warning` and `danger` show a `Status`. A note that is neither a state nor a
+   category (the active stream theme) goes in the row's `hint`: muted text at the end of the row.
 
 ## 4. Buttons and icons
 

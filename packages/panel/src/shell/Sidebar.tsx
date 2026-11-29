@@ -11,18 +11,20 @@ import {
   Variable,
   Workflow,
 } from 'lucide-react';
-import { ExpandChevron, usePlugins, useUser } from '@petalbot/ui-sdk';
+import { ExpandChevron, Tag, usePlugins, useUser } from '@petalbot/ui-sdk';
 import { useState } from 'react';
 import { useKnownPanels } from '../plugins/registry.ts';
 import { buildPluginNav, type NavGroup, type NavLink } from './navigation.ts';
 import styles from './Sidebar.module.css';
 
-function NavItem({ item }: { readonly item: NavLink }) {
+/** `tagDev`: false inside a group, whose header already carries the tag. */
+function NavItem({ item, tagDev = true }: { readonly item: NavLink; readonly tagDev?: boolean }) {
   const Icon = item.icon;
   const content = (
     <>
       {Icon ? <Icon size={16} aria-hidden /> : null}
       {item.label}
+      {tagDev && item.devOnly ? <Tag>Dev</Tag> : null}
     </>
   );
   const props = { className: styles.link, 'data-disabled': item.disabled || undefined };
@@ -53,11 +55,14 @@ function NavGroupView({ group }: { readonly group: NavGroup }) {
       }}
     >
       <summary className={styles.summary}>
-        {group.label}
+        <span className={styles.summaryLabel}>
+          {group.label}
+          {group.devOnly ? <Tag>Dev</Tag> : null}
+        </span>
         <ExpandChevron open={open} />
       </summary>
       {group.items.map((item) => (
-        <NavItem key={item.key} item={item} />
+        <NavItem key={item.key} item={item} tagDev={false} />
       ))}
     </details>
   );

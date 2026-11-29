@@ -137,6 +137,7 @@ function StatusAndTags() {
         <Status tone="danger">Failed</Status>
         <Status tone="warning">Reconnect required</Status>
         <Status tone="live">Live</Status>
+        <Status tone="ok">Connected</Status>
         <Status tone="off">Stopped</Status>
       </Row>
       <Row label="Tags">

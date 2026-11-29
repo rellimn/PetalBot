@@ -17,6 +17,8 @@ export interface NavLink {
   readonly icon?: IconComponent;
   /** The plugin is not running (shown greyed out; still clickable). */
   readonly disabled: boolean;
+  /** The plugin only loads in development (shown with a "Dev" tag). */
+  readonly devOnly: boolean;
   readonly target: NavTarget;
 }
 
@@ -25,6 +27,7 @@ export interface NavGroup {
   readonly id: string;
   readonly label: string;
   readonly disabled: boolean;
+  readonly devOnly: boolean;
   readonly items: readonly NavLink[];
 }
 
@@ -54,6 +57,7 @@ export function buildPluginNav(
       label: page.title,
       ...(page.icon ? { icon: page.icon } : {}),
       disabled,
+      devOnly: info.devOnly,
       target: { to: '/p/$pluginId/$', params: { pluginId: info.id, _splat: page.path } },
     }));
     const settings = role === 'owner' && info.hasSettings !== false;
@@ -64,6 +68,7 @@ export function buildPluginNav(
         label: 'Settings',
         icon: Settings,
         disabled,
+        devOnly: info.devOnly,
         target: { to: '/settings/$pluginId', params: { pluginId: info.id } },
       });
     }
@@ -76,6 +81,7 @@ export function buildPluginNav(
         id: info.id,
         label: info.name,
         disabled,
+        devOnly: info.devOnly,
         items: links,
       });
   }

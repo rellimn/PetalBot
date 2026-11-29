@@ -78,7 +78,8 @@ describe('stream themes page', () => {
     await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list('h1') } });
     const themes = await screen.findByRole('navigation', { name: 'Themes' });
     const active = within(themes).getByRole('button', { name: /Halloween/ });
-    expect(within(active).getByText('Active')).toBeTruthy();
+    // Muted text at the end of the row, not a tag.
+    expect(within(active).getByText('Active').className).toMatch(/hint/);
     expect(within(themes).getByRole('button', { name: /Petal/ }).textContent).not.toContain(
       'Active',
     );

@@ -526,9 +526,10 @@ describe('Status and Tag', () => {
         <Status tone="warning">Degraded</Status>
         <Status tone="live">Live</Status>
         <Status tone="off">Stopped</Status>
+        <Status tone="ok">Connected</Status>
       </>,
     );
-    for (const icon of ['triangle-alert', 'radio', 'circle-pause']) {
+    for (const icon of ['triangle-alert', 'radio', 'circle-pause', 'circle-check']) {
       expect(container.querySelector(`.lucide-${icon}`), icon).not.toBeNull();
     }
   });

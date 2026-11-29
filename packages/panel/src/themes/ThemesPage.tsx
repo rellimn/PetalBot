@@ -3,7 +3,6 @@ import { Copy, Pencil, Star, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import {
   ApiError,
-  Tag,
   Button,
   Card,
   ConfirmDialog,
@@ -99,7 +98,7 @@ function ThemesContent() {
               items: themes.map((theme) => ({
                 id: theme.id,
                 label: theme.name,
-                ...(theme.id === activeId ? { badge: <Tag>Active</Tag> } : {}),
+                ...(theme.id === activeId ? { hint: 'Active' } : {}),
               })),
             },
           ]}

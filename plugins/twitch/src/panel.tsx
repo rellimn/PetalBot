@@ -67,11 +67,11 @@ function useLoginResult(): void {
   }, []);
 }
 
-/** A connected socket shows nothing; everything else says what is off. */
+/** Connections are where people troubleshoot, so the healthy state is explicit too. */
 function SocketMark({ state }: { readonly state: SocketState }) {
   switch (state) {
     case 'connected':
-      return null;
+      return <Status tone="ok">Connected</Status>;
     case 'connecting':
       return <span className={styles.muted}>Connecting...</span>;
     case 'disconnected':
@@ -149,7 +149,9 @@ function AccountCard({
         {account ? (
           <>
             <span>{account.displayName}</span>
-            {account.state === 'connected' ? null : (
+            {account.state === 'connected' ? (
+              <Status tone="ok">Connected</Status>
+            ) : (
               <Status tone="warning">Reconnect required</Status>
             )}
           </>

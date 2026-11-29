@@ -58,6 +58,12 @@
   user-select: none;
 }
 
+.summaryLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+}
+
 .summary::-webkit-details-marker {
   display: none;
 }

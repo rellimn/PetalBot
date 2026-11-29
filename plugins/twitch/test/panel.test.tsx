@@ -59,8 +59,9 @@ describe('Twitch page', () => {
     expect(screen.getByText('PetalBot')).toBeTruthy();
     expect(screen.getByText('Reconnect required')).toBeTruthy();
     expect(screen.getByText(REDIRECT)).toBeTruthy();
-    // EventSub: a connected socket shows nothing, the bot's says Off.
-    expect(screen.queryByText('Disconnected')).toBeNull();
+    // Troubleshooting page: the healthy state is explicit too.
+    expect(screen.getByText('Robin').parentElement?.textContent).toContain('Connected');
+    expect(screen.getAllByText('Connected')).toHaveLength(2); // account + EventSub socket
     expect(screen.getByText('Off').parentElement?.textContent).toBe('Bot Off');
     expect(screen.getByRole('link', { name: 'Client ID and secret' }).getAttribute('href')).toBe(
       '/settings/twitch',

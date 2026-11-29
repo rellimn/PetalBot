@@ -35,6 +35,23 @@ describe('shell navigation', () => {
     );
   });
 
+  it('tags the entries of dev-only plugins', async () => {
+    await renderApp({
+      path: '/p/queue/list',
+      plugins: [pluginInfo('queue', { devOnly: true })],
+      panels: { queue },
+    });
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    const group = (
+      await within(nav).findByText('Queue', { selector: 'summary *, summary' })
+    ).closest('summary');
+    expect(group?.textContent).toContain('Dev');
+    // The group carries the tag; its pages don't repeat it.
+    expect(within(nav).getByRole('link', { name: 'Queue history' }).textContent).toBe(
+      'Queue history',
+    );
+  });
+
   it('hides admin links, settings and owner pages from mods', async () => {
     await renderApp({
       path: '/p/queue/list',

@@ -19,7 +19,8 @@
   color: var(--pb-warning);
 }
 
-.status[data-tone='live'] {
+.status[data-tone='live'],
+.status[data-tone='ok'] {
   color: var(--pb-success);
 }
 

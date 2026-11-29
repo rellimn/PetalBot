@@ -21,6 +21,16 @@ const known = (...panels: PanelDefinition[]) =>
   new Map(panels.map((panel) => [panel.pluginId, panel]));
 
 describe('buildPluginNav', () => {
+  it('marks entries of dev-only plugins', () => {
+    const nav = buildPluginNav(
+      map(pluginInfo('queue', { devOnly: true }), pluginInfo('quotes', { hasSettings: false })),
+      known(queue, quotes),
+      'owner',
+    );
+    expect(nav.find((entry) => entry.label === 'Queue')).toMatchObject({ devOnly: true });
+    expect(nav.find((entry) => entry.label === 'Quotes')).toMatchObject({ devOnly: false });
+  });
+
   it('groups pages and settings per plugin for owners', () => {
     const nav = buildPluginNav(
       map(pluginInfo('queue'), pluginInfo('quotes', { hasSettings: false })),
@@ -33,6 +43,7 @@ describe('buildPluginNav', () => {
         id: 'queue',
         label: 'Queue',
         disabled: false,
+        devOnly: false,
         items: [
           expect.objectContaining({
             label: 'Queue',

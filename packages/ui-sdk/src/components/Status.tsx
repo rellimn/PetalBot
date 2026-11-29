@@ -1,14 +1,21 @@
-import { CircleAlert, CirclePause, Radio, TriangleAlert } from 'lucide-react';
+import { CircleAlert, CircleCheck, CirclePause, Radio, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import styles from './Status.module.css';
 
-export type StatusTone = 'danger' | 'warning' | 'live' | 'off';
+export type StatusTone = 'danger' | 'warning' | 'live' | 'ok' | 'off';
 
-const ICONS = { danger: CircleAlert, warning: TriangleAlert, live: Radio, off: CirclePause };
+const ICONS = {
+  danger: CircleAlert,
+  warning: TriangleAlert,
+  live: Radio,
+  ok: CircleCheck,
+  off: CirclePause,
+};
 
 /**
- * A state worth noticing, as an icon and text (never colour alone). Mark exceptions only:
- * a running plugin or an enabled command shows nothing.
+ * A state worth noticing, as an icon and text (never colour alone). Mark exceptions only: a
+ * running plugin or an enabled command shows nothing. `ok` is for where people troubleshoot a
+ * connection, which shows its healthy state too.
  */
 export function Status({
   tone,
