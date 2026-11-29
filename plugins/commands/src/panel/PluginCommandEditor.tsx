@@ -247,21 +247,23 @@ export function PluginCommandEditor({
     entrySection = (
       <SurfaceSection title={title} info={LIMITS_INFO}>
         <div className={styles.form}>
-          <Field
-            label="Who can use it"
-            reset={resetProp(differs.role, () => {
-              changeEntry(sub, (current) => omit(current, 'role'));
-            })}
-          >
-            <Select
-              disabled={!canEdit}
-              value={changes.role ?? entry.role}
-              options={ROLE_OPTIONS}
-              onChange={(event) => {
-                changeEntry(sub, (current) => ({ ...current, role: event.target.value as Role }));
-              }}
-            />
-          </Field>
+          <div className={styles.grid}>
+            <Field
+              label="Who can use it"
+              reset={resetProp(differs.role, () => {
+                changeEntry(sub, (current) => omit(current, 'role'));
+              })}
+            >
+              <Select
+                disabled={!canEdit}
+                value={changes.role ?? entry.role}
+                options={ROLE_OPTIONS}
+                onChange={(event) => {
+                  changeEntry(sub, (current) => ({ ...current, role: event.target.value as Role }));
+                }}
+              />
+            </Field>
+          </div>
           <LimitsFields
             limits={limits}
             disabled={!canEdit}
@@ -275,7 +277,7 @@ export function PluginCommandEditor({
             }}
           />
           {replyTexts(replies.filter(([, reply]) => reply.advanced !== true))}
-          <MoreOptions key={entryKey(sub)} defaultOpen={foldChanged}>
+          <MoreOptions key={`more:${entryKey(sub)}`} defaultOpen={foldChanged}>
             {replyTexts(replies.filter(([, reply]) => reply.advanced === true))}
             {canEdit ? (
               <Field

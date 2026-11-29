@@ -94,6 +94,7 @@ export function NewCommandDialog({
       >
         <Field label="Name" {...(error === undefined ? {} : { error })}>
           <Input
+            autoFocus
             prefix="!"
             placeholder="hydrate"
             value={name}

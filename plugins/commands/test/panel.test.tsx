@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PanelUser } from '@petalbot/sdk';
 import { renderPluginUi } from '@petalbot/testing/ui';
 import { BUILTIN_INFO } from '../src/builtin.ts';
@@ -852,6 +852,27 @@ describe('New command dialog', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'New command' }));
     return { ...ui, dialog, name: () => dialog.getByLabelText<HTMLInputElement>('Name') };
   };
+
+  it('the name box has the focus when the dialog opens', async () => {
+    const { name } = await openDialog();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(name());
+    });
+  });
+
+  it('opening a plugin command logs no React key warnings', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await open();
+      await select('!points');
+      await findReplyRow('Balance');
+      expect(errors.mock.calls.map((call) => String(call[0]))).not.toContainEqual(
+        expect.stringContaining('same key'),
+      );
+    } finally {
+      errors.mockRestore();
+    }
+  });
 
   it('Enter with an empty name shows Enter a name and sends nothing', async () => {
     const { server, dialog, name } = await openDialog();

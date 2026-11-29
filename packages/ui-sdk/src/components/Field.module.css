@@ -15,6 +15,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--pb-space-1);
+  /* The tag and the button are taller than the label: they mustn't push the control down. */
+  margin-block: -4px;
 }
 
 .label {
