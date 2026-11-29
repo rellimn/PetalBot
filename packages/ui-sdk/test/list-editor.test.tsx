@@ -53,3 +53,18 @@ describe('ListEditor with saved data', () => {
     expect(document.activeElement).toBe(screen.getByPlaceholderText('Reply'));
   });
 });
+
+describe('disabled ListEditor', () => {
+  it('list editor: disabled shows values without remove buttons or an input', () => {
+    render(
+      <Field label="Replies">
+        <ListEditor values={['Hello', 'Bye']} onChange={vi.fn()} disabled />
+      </Field>,
+    );
+    expect(screen.getByText('Hello')).toBeTruthy();
+    expect(screen.getByText('Bye')).toBeTruthy();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+});

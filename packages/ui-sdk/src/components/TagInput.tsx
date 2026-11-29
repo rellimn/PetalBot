@@ -13,10 +13,12 @@ export interface TagInputProps {
   /** Shown before each value and stripped from typed ones ("!" for command names). */
   readonly prefix?: string;
   readonly placeholder?: string;
+  /** Shows the values only: no remove buttons, no input. */
+  readonly disabled?: boolean;
 }
 
 /** Short values as chips: Enter, a comma or leaving the field adds what was typed. */
-export function TagInput({ values, onChange, prefix, placeholder }: TagInputProps) {
+export function TagInput({ values, onChange, prefix, placeholder, disabled }: TagInputProps) {
   const control = useFieldControl();
   const [draft, setDraft] = useState('');
   const field = useRef<HTMLInputElement>(null);
@@ -26,6 +28,20 @@ export function TagInput({ values, onChange, prefix, placeholder }: TagInputProp
     const next = addEntries(values, raw, options);
     if (next.length !== values.length) onChange(next);
   };
+  if (disabled === true) {
+    return (
+      <div id={control.id} className={styles.tags} data-disabled="">
+        {values.map((value, index) => (
+          <span key={index} className={styles.chip} data-disabled="">
+            <span className={styles.chipText}>
+              {prefix}
+              {value}
+            </span>
+          </span>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className={styles.tags} data-invalid={control['aria-invalid'] ?? undefined}>
       {values.map((value, index) => (

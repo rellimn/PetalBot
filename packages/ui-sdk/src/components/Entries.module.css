@@ -21,6 +21,20 @@
   border-color: var(--pb-danger);
 }
 
+/* Disabled: the values stay readable and selectable, nothing to edit. */
+.tags[data-disabled],
+.list[data-disabled] .rows {
+  opacity: 0.6;
+}
+
+.chip[data-disabled] {
+  padding-right: var(--pb-space-2);
+}
+
+.list[data-disabled] .row {
+  padding: 4px var(--pb-space-2);
+}
+
 .chip {
   display: inline-flex;
   align-items: center;

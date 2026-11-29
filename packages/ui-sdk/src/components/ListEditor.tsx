@@ -14,10 +14,18 @@ export interface ListEditorProps {
   readonly placeholder?: string;
   /** Default "Add". */
   readonly addLabel?: string;
+  /** Shows the values only: no remove buttons, no add row. */
+  readonly disabled?: boolean;
 }
 
 /** Longer values (texts that may contain commas), one row each. */
-export function ListEditor({ values, onChange, placeholder, addLabel = 'Add' }: ListEditorProps) {
+export function ListEditor({
+  values,
+  onChange,
+  placeholder,
+  addLabel = 'Add',
+  disabled,
+}: ListEditorProps) {
   const [draft, setDraft] = useState('');
   const field = useRef<HTMLInputElement>(null);
   const add = (raw: string): void => {
@@ -25,6 +33,21 @@ export function ListEditor({ values, onChange, placeholder, addLabel = 'Add' }: 
     const next = addEntries(values, raw, { separator });
     if (next.length !== values.length) onChange(next);
   };
+  if (disabled === true) {
+    return (
+      <div className={styles.list} data-disabled="">
+        {values.length > 0 ? (
+          <ul className={styles.rows}>
+            {values.map((value, index) => (
+              <li key={index} className={styles.row}>
+                <span className={styles.rowText}>{value}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    );
+  }
   return (
     <div className={styles.list}>
       {values.length > 0 ? (

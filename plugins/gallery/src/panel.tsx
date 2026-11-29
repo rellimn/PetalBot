@@ -235,6 +235,18 @@ function Lists() {
           ]}
         />
       </div>
+      <div className={styles.grid}>
+        <Field label="Aliases (disabled)">
+          <TagInput prefix="!" values={['so', 'shoutout']} onChange={() => undefined} disabled />
+        </Field>
+        <Field label="Replies (disabled)">
+          <ListEditor
+            values={['Hello there', 'Welcome back, friend']}
+            onChange={() => undefined}
+            disabled
+          />
+        </Field>
+      </div>
     </Section>
   );
 }

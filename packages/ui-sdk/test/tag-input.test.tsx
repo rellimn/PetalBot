@@ -59,3 +59,17 @@ describe('TagInput with saved data', () => {
     expect(document.activeElement).toBe(screen.getByPlaceholderText('Alias'));
   });
 });
+
+describe('disabled TagInput', () => {
+  it('tag input: disabled shows values without remove buttons or an input', () => {
+    render(
+      <Field label="Aliases">
+        <TagInput values={['a', 'b']} onChange={vi.fn()} prefix="!" disabled />
+      </Field>,
+    );
+    expect(screen.getByText('!a')).toBeTruthy();
+    expect(screen.getByText('!b')).toBeTruthy();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+});
