@@ -109,6 +109,9 @@ reload starts with fresh stores.
 
 ## Components
 
+UI SDK 2.0.0 removed `Badge` and its `Tone` type: use `Tag` for a category and `Status` for a state
+worth noticing. Only the Rose and Light color schemes remain.
+
 | Component           | Props (besides the usual HTML ones)                                                                 |
 | ------------------- | --------------------------------------------------------------------------------------------------- |
 | `Button`            | `variant: 'primary' \| 'secondary' \| 'tertiary' \| 'ghost' \| 'danger'` (primary: the next step, one per view; tertiary: the page's main action next to a save scope), `size: 'md' \| 'sm'`, `icon`, `loading`, `loadingDelay` (ms before the spinner shows; disabled at once), `feedback: 'subtle' \| 'bounce'` (bounce for repeated, additive quick actions whose result shows a moment later) |
@@ -131,9 +134,10 @@ reload starts with fresh stores.
 | `Spinner`           | `size`, `label` (`null` hides it from screen readers)                                               |
 | `EmptyState`        | `title`, `action`                                                                                   |
 | `Numeric`           | tabular figures for numbers and timers                                                              |
-| `SelectionList`     | `label`, `filterLabel`, `groups: { label?, items: { id, label, keywords?, hint?, badge?, status?, disabled? }[] }[]`, `selected`, `onSelect` or `renderLink`: the "pick on the left, edit on the right" list with a filter bar (matches labels, keywords and group labels; Escape clears) |
+| `SelectionList`     | `label`, `filterLabel`, `groups: { label?, items: { id, label, keywords?, hint?, badge?, status?, disabled? }[] }[]`, `selected`, `onSelect` or `renderLink`: the "pick on the left, edit on the right" list with a filter bar (matches labels, keywords and group labels; Escape clears); `status.tone`: `ok` shows nothing, `idle` its label as muted text, `warning`/`danger` a `Status` |
 | `TemplateField`     | `label`, `value`, `onChange`, `groups`, `display`, `insertAs`, `samples`, `rows`: a template text box with "Insert value" (with formats) and a live preview rendered by the server, variables and plugin values included. Put it in a `Field` for a visible header and help; the field's label then names it, otherwise `label` is its accessible name. `strict` names values `groups` doesn't offer as an error ("Unknown value {minimum}. Values: word, min."); check `unknownValues(template, groups)` before saving |
 | `MoreOptions`       | `label` (default "More options"), `defaultOpen`: folds settings most people never change below the ones they do (a native `<details>`) |
+| `ExpandChevron`     | `open`: the expansion indicator for anything that folds open (left when closed, down when open), at the end of its row |
 | `ValuePicker`       | `groups: ValueGroup[]`, `type` (a `FlowType` to assign to, or a test), `display`, `onPick(expr, format?)`, `trigger`, `formats`: the searchable typed value tree; with `formats`, rows whose type has formats get a Format button (`plural` asks for its two words). A `ValueNode` with `inputs: ValueInput[]` (`name`, `label`, `type`, `optional`, `initial`) opens an input step first: one row per input, filled with the flow's values of that type or the input's choices (written by label); Insert adds the inputs that differ from `initial` as arguments. `filterTree`, `fitsType`, `typeLabel`, `unknownValues` come with it |
 
 Every button dips slightly while pressed. Use `feedback="bounce"` only where a click's result isn't visible at once (it plays in full on every click); a spinner (`loading`, with `loadingDelay` for usually-fast actions) shows progress. No motion under reduced-motion settings.
