@@ -80,18 +80,14 @@ export interface SurfaceSectionProps {
 
 /** A part of a surface, separated from the previous one by a line. */
 export function SurfaceSection({ title, info, actions, children }: SurfaceSectionProps) {
-  const id = useId();
   const titled = title !== undefined;
   const headed = titled || info !== undefined || actions !== undefined;
   return (
-    <section className={styles.section} {...(titled ? { 'aria-labelledby': id } : {})}>
+    // Not named: a named <section> would make every part of a form a landmark of its own.
+    <section className={styles.section}>
       {headed ? (
         <header className={styles.sectionHeader}>
-          {titled ? (
-            <h3 id={id} className={styles.sectionTitle}>
-              {title}
-            </h3>
-          ) : null}
+          {titled ? <h3 className={styles.sectionTitle}>{title}</h3> : null}
           {info !== undefined ? (
             <Toggletip label={typeof title === 'string' ? `About ${title}` : 'More information'}>
               {info}

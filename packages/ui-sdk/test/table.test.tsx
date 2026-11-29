@@ -60,6 +60,7 @@ describe('Time', () => {
     expect(time?.getAttribute('datetime')).toBe(new Date(at).toISOString());
     expect(time?.getAttribute('title')).toBe(formatExact(at));
     expect(time?.textContent).toContain('2025');
+    expect(time?.style.whiteSpace).toBe('nowrap');
   });
 
   it('Time in the diagnostic format uses tabular figures', () => {

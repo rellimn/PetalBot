@@ -1,5 +1,7 @@
 .button {
   flex-shrink: 0;
+  /* Doesn't make the label line taller than a label without one. */
+  margin-block: calc((1lh - (var(--pb-control-height) - 6px)) / 2);
   color: var(--pb-text-muted);
 }
 

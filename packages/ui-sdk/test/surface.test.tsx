@@ -123,4 +123,18 @@ describe('Surface', () => {
     await userEvent.click(screen.getByRole('button', { name: 'About Count Limits' }));
     expect(await screen.findByText('Limits count per stream.')).toBeTruthy();
   });
+
+  it('sections are not landmarks of their own', () => {
+    render(
+      <Surface title="!ping">
+        <SurfaceSection title="Replies">
+          <p>replies</p>
+        </SurfaceSection>
+      </Surface>,
+    );
+    expect(
+      screen.getAllByRole('region').map((region) => region.getAttribute('aria-labelledby')),
+    ).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: 'Replies' })).toBeNull();
+  });
 });

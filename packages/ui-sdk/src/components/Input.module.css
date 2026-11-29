@@ -26,7 +26,6 @@
 .affixed {
   display: flex;
   align-items: center;
-  gap: var(--pb-space-1);
 }
 
 .affixed:has(input:focus-visible) {
@@ -46,6 +45,10 @@
   flex-shrink: 0;
   color: var(--pb-text-muted);
   white-space: nowrap;
+}
+
+.bare + .affix {
+  margin-left: var(--pb-space-1);
 }
 
 .bare {

@@ -13,7 +13,12 @@ export function Time({ at, format = 'when' }: TimeProps) {
     <time
       dateTime={new Date(at).toISOString()}
       title={formatExact(at)}
-      {...(format === 'diagnostic' ? { style: { fontVariantNumeric: 'tabular-nums' } } : {})}
+      // A time never breaks over two lines (narrow table columns).
+      style={
+        format === 'diagnostic'
+          ? { whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }
+          : { whiteSpace: 'nowrap' }
+      }
     >
       {format === 'diagnostic' ? formatDiagnostic(at) : formatWhen(at)}
     </time>
