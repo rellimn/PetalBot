@@ -12,7 +12,11 @@ export const DEFAULT_PREFERENCES: Preferences = {
 
 export function usePreferences(): Preferences {
   const api = useApi();
-  const query = useQuery({ queryKey: PREFERENCES_KEY, queryFn: () => loadPreferences(api) });
+  const query = useQuery({
+    queryKey: PREFERENCES_KEY,
+    // A core from before a field existed leaves it out: its default stands in.
+    queryFn: async () => ({ ...DEFAULT_PREFERENCES, ...(await loadPreferences(api)) }),
+  });
   return query.data ?? DEFAULT_PREFERENCES;
 }
 

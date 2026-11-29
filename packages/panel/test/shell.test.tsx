@@ -17,42 +17,40 @@ afterEach(() => {
 });
 
 describe('shell navigation', () => {
-  it('shows the dashboard, plugin groups and admin links to owners', async () => {
+  it('shows the dashboard, plugin pages in their group and system pages to owners', async () => {
     await renderApp({ path: '/p/queue/list', plugins: [pluginInfo('queue')], panels: { queue } });
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Dashboard' })).toBeTruthy();
+    // No group declared: Miscellaneous, open because it holds the current page.
     expect(await within(nav).findByRole('link', { name: 'Queue history' })).toBeTruthy();
-    expect(
-      within(nav)
-        .getAllByRole('link', { name: 'Settings' })
-        .map((link) => link.getAttribute('href')),
-    ).toEqual(['/settings/queue', '/admin/settings']);
-    for (const name of ['Plugins', 'Logs', 'Events']) {
-      expect(within(nav).getByRole('link', { name })).toBeTruthy();
-    }
     expect(within(nav).getByRole('link', { name: 'Queue' }).getAttribute('aria-current')).toBe(
       'page',
     );
+    await userEvent.click(within(nav).getByRole('button', { name: /^System/ }));
+    expect(within(nav).getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe(
+      '/settings',
+    );
+    for (const name of ['Plugins', 'Logs', 'Events', 'Permissions']) {
+      expect(within(nav).getByRole('link', { name })).toBeTruthy();
+    }
   });
 
-  it('tags the entries of dev-only plugins', async () => {
+  it('puts the pages of dev-only plugins under Developer', async () => {
     await renderApp({
       path: '/p/queue/list',
       plugins: [pluginInfo('queue', { devOnly: true })],
       panels: { queue },
     });
     const nav = await screen.findByRole('navigation', { name: 'Main' });
-    const group = (
-      await within(nav).findByText('Queue', { selector: 'summary *, summary' })
-    ).closest('summary');
-    expect(group?.textContent).toContain('Dev');
-    // The group carries the tag; its pages don't repeat it.
+    const developer = await within(nav).findByRole('button', { name: /^Developer/ });
+    expect(developer.getAttribute('aria-expanded')).toBe('true');
     expect(within(nav).getByRole('link', { name: 'Queue history' }).textContent).toBe(
       'Queue history',
     );
+    expect(within(nav).queryByRole('button', { name: /^Miscellaneous/ })).toBeNull();
   });
 
-  it('hides admin links, settings and owner pages from mods', async () => {
+  it('hides owner pages, settings and empty groups from mods', async () => {
     await renderApp({
       path: '/p/queue/list',
       user: modUser,
@@ -62,20 +60,23 @@ describe('shell navigation', () => {
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     expect(await within(nav).findByRole('link', { name: 'Queue' })).toBeTruthy();
     expect(within(nav).queryByRole('link', { name: 'Queue history' })).toBeNull();
+    await userEvent.click(within(nav).getByRole('button', { name: /^System/ }));
+    await userEvent.click(within(nav).getByRole('button', { name: /^Stream/ }));
     expect(within(nav).queryByRole('link', { name: 'Settings' })).toBeNull();
     for (const name of ['Logs', 'Events', 'Plugins', 'Overlays']) {
       expect(within(nav).queryByRole('link', { name })).toBeNull();
     }
     expect(within(nav).getByRole('link', { name: 'Stream themes' })).toBeTruthy();
     expect(within(nav).getByRole('link', { name: 'Permissions' })).toBeTruthy();
+    expect(within(nav).queryByRole('button', { name: /^Developer/ })).toBeNull();
   });
 
   it('links the Permissions page for owners', async () => {
-    await renderApp({ path: '/' });
+    await renderApp({ path: '/admin/permissions' });
     const nav = await screen.findByRole('navigation', { name: 'Main' });
-    expect(within(nav).getByRole('link', { name: 'Permissions' }).getAttribute('href')).toBe(
-      '/admin/permissions',
-    );
+    expect(
+      (await within(nav).findByRole('link', { name: 'Permissions' })).getAttribute('href'),
+    ).toBe('/admin/permissions');
   });
 });
 

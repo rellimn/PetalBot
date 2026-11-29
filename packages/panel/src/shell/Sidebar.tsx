@@ -1,138 +1,240 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useLocation } from '@tanstack/react-router';
 import {
-  Activity,
-  Layers,
+  Ellipsis,
+  FlaskConical,
   LayoutDashboard,
-  Palette,
-  Puzzle,
-  ScrollText,
-  ShieldCheck,
-  SlidersHorizontal,
-  Variable,
-  Workflow,
+  MessageSquare,
+  Search,
+  Server,
+  Star,
+  Tv,
+  Users,
+  X,
+  Zap,
 } from 'lucide-react';
-import { ExpandChevron, Tag, usePlugins, useUser } from '@petalbot/ui-sdk';
-import { useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
+import {
+  ExpandChevron,
+  IconButton,
+  Input,
+  usePlugins,
+  useUser,
+  type IconComponent,
+} from '@petalbot/ui-sdk';
+import { usePreferences, useSavePreferences } from '../app/preferences.ts';
 import { useKnownPanels } from '../plugins/registry.ts';
-import { buildPluginNav, type NavGroup, type NavLink } from './navigation.ts';
+import { buildNav, type NavPage, type NavSection } from './navigation.ts';
+import { useNarrow } from './narrow.ts';
 import styles from './Sidebar.module.css';
 
-/** `tagDev`: false inside a group, whose header already carries the tag. */
-function NavItem({ item, tagDev = true }: { readonly item: NavLink; readonly tagDev?: boolean }) {
-  const Icon = item.icon;
-  const content = (
+const SECTION_ICONS: Readonly<Record<NavSection['id'], IconComponent>> = {
+  pinned: Star,
+  stream: Tv,
+  chat: MessageSquare,
+  viewers: Users,
+  automation: Zap,
+  misc: Ellipsis,
+  developer: FlaskConical,
+  system: Server,
+};
+
+/** The label with the first match of the filter marked. */
+function Highlighted({ text, query }: { readonly text: string; readonly query: string }) {
+  const at = query === '' ? -1 : text.toLowerCase().indexOf(query);
+  if (at < 0) return text;
+  return (
     <>
-      {Icon ? <Icon size={16} aria-hidden /> : null}
-      {item.label}
-      {tagDev && item.devOnly ? <Tag>Dev</Tag> : null}
+      {text.slice(0, at)}
+      <mark className={styles.match}>{text.slice(at, at + query.length)}</mark>
+      {text.slice(at + query.length)}
     </>
   );
-  const props = { className: styles.link, 'data-disabled': item.disabled || undefined };
-  return item.target.to === '/settings/$pluginId' ? (
-    <Link {...props} to="/settings/$pluginId" params={{ pluginId: item.target.params.pluginId }}>
-      {content}
+}
+
+/** `named`: the label carries a match mark, so the name is given whole. */
+function PageLink({
+  page,
+  named,
+  onClick,
+  children,
+}: {
+  readonly page: NavPage;
+  readonly named: boolean;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}) {
+  const props = {
+    className: styles.link,
+    'aria-label': named ? page.label : undefined,
+    'data-disabled': page.disabled || undefined,
+    'data-current': page.current || undefined,
+    'aria-current': page.current ? ('page' as const) : undefined,
+    // The model decides what is current (detail routes included); the router only agrees on
+    // exact matches.
+    activeOptions: { exact: true },
+    onClick,
+  };
+  const { target } = page;
+  return target.to === '/p/$pluginId/$' ? (
+    <Link {...props} to="/p/$pluginId/$" params={target.params}>
+      {children}
     </Link>
   ) : (
-    <Link
-      {...props}
-      to="/p/$pluginId/$"
-      params={{ pluginId: item.target.params.pluginId, _splat: item.target.params._splat }}
-    >
-      {content}
+    <Link {...props} to={target.to}>
+      {children}
     </Link>
   );
 }
 
-function NavGroupView({ group }: { readonly group: NavGroup }) {
-  const [open, setOpen] = useState(true);
+function Section({
+  section,
+  query,
+  onToggle,
+  onNavigate,
+}: {
+  readonly section: NavSection;
+  readonly query: string;
+  readonly onToggle: (section: NavSection) => void;
+  readonly onNavigate: () => void;
+}) {
+  const listId = useId();
+  const Icon = SECTION_ICONS[section.id];
   return (
-    <details
-      className={styles.group}
-      data-disabled={group.disabled || undefined}
-      open
-      onToggle={(event) => {
-        setOpen(event.currentTarget.open);
-      }}
-    >
-      <summary className={styles.summary}>
-        <span className={styles.summaryLabel}>
-          {group.label}
-          {group.devOnly ? <Tag>Dev</Tag> : null}
+    <div className={styles.section}>
+      <button
+        type="button"
+        className={styles.header}
+        aria-expanded={section.open}
+        aria-controls={listId}
+        aria-label={query === '' ? undefined : section.label}
+        onClick={() => {
+          onToggle(section);
+        }}
+      >
+        <Icon size={16} aria-hidden />
+        <span className={styles.headerLabel}>
+          <Highlighted text={section.label} query={query} />
         </span>
-        <ExpandChevron open={open} />
-      </summary>
-      {group.items.map((item) => (
-        <NavItem key={item.key} item={item} tagDev={false} />
-      ))}
-    </details>
+        <ExpandChevron open={section.open} />
+      </button>
+      <ul id={listId} className={styles.pages} hidden={!section.open}>
+        {section.pages.map((page) => (
+          <li key={page.key}>
+            <PageLink page={page} named={query !== ''} onClick={onNavigate}>
+              <Highlighted text={page.label} query={query} />
+            </PageLink>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
-export function Sidebar({ open }: { readonly open: boolean }) {
+/**
+ * The main navigation: a filter, Dashboard, the user's pins and the core groups. On phones it is
+ * a drawer (`open`), inert while closed.
+ */
+export function Sidebar({
+  open,
+  onClose,
+}: {
+  readonly open: boolean;
+  readonly onClose: () => void;
+}) {
   const user = useUser();
   const plugins = usePlugins();
   const known = useKnownPanels();
-  const entries = buildPluginNav(plugins, known, user.role);
-  const owner = user.role === 'owner';
+  const preferences = usePreferences();
+  const savePreferences = useSavePreferences();
+  const path = useLocation({ select: (location) => location.pathname });
+  const narrow = useNarrow();
+  const [filter, setFilter] = useState('');
+  const query = filter.trim().toLowerCase();
+  const nav = buildNav({
+    plugins,
+    known,
+    role: user.role,
+    pinned: preferences.pinned,
+    openGroups: preferences.openGroups,
+    path,
+    filter,
+  });
+
+  // Toggles what the header shows; a section open only because of the current page or the filter
+  // has nothing stored to remove, so the click saves nothing.
+  const toggle = (section: NavSection) => {
+    const stored = preferences.openGroups;
+    const next = section.open
+      ? stored.filter((id) => id !== section.id)
+      : [...stored.filter((id) => id !== section.id), section.id];
+    if (next.length === stored.length && next.every((id, index) => id === stored[index])) return;
+    savePreferences({ ...preferences, openGroups: next });
+  };
+
+  const empty = !nav.dashboard && nav.pinned === undefined && nav.groups.length === 0;
   return (
-    <nav aria-label="Main" className={styles.sidebar} data-open={open || undefined}>
-      <Link to="/" className={styles.link} activeOptions={{ exact: true }}>
-        <LayoutDashboard size={16} aria-hidden />
-        Dashboard
-      </Link>
-      <Link to="/flows" className={styles.link}>
-        <Workflow size={16} aria-hidden />
-        Flows
-      </Link>
-      <Link to="/variables" className={styles.link}>
-        <Variable size={16} aria-hidden />
-        Variables
-      </Link>
-      {entries.length > 0 ? <p className={styles.section}>Plugins</p> : null}
-      {entries.map((entry) =>
-        entry.kind === 'link' ? (
-          <NavItem key={entry.key} item={entry} />
-        ) : (
-          <NavGroupView key={entry.id} group={entry} />
-        ),
-      )}
-      <p className={styles.section}>Admin</p>
-      {owner ? (
-        <>
-          <Link to="/admin/plugins" className={styles.link}>
-            <Puzzle size={16} aria-hidden />
-            Plugins
-          </Link>
-          <Link to="/admin/overlays" className={styles.link}>
-            <Layers size={16} aria-hidden />
-            Overlays
-          </Link>
-        </>
+    <nav
+      id="sidebar"
+      aria-label="Main"
+      className={styles.sidebar}
+      data-open={open || undefined}
+      inert={narrow && !open}
+    >
+      <div className={styles.filter}>
+        <Search size={16} aria-hidden className={styles.filterIcon} />
+        <Input
+          aria-label="Filter pages"
+          placeholder="Filter"
+          className={styles.filterInput}
+          value={filter}
+          onChange={(event) => {
+            setFilter(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || filter === '') return;
+            // Clearing the filter is all this Escape does (it doesn't also close the drawer).
+            event.preventDefault();
+            setFilter('');
+          }}
+        />
+        {filter === '' ? null : (
+          <IconButton
+            label="Clear filter"
+            icon={X}
+            size="sm"
+            className={styles.clear}
+            onClick={() => {
+              setFilter('');
+            }}
+          />
+        )}
+      </div>
+      {nav.dashboard ? (
+        <Link
+          to="/"
+          className={styles.top}
+          activeOptions={{ exact: true }}
+          activeProps={{ 'data-current': true }}
+          aria-label={query === '' ? undefined : 'Dashboard'}
+          onClick={onClose}
+        >
+          <LayoutDashboard size={16} aria-hidden />
+          <Highlighted text="Dashboard" query={query} />
+        </Link>
       ) : null}
-      <Link to="/admin/themes" className={styles.link}>
-        <Palette size={16} aria-hidden />
-        Stream themes
-      </Link>
-      <Link to="/admin/permissions" className={styles.link}>
-        <ShieldCheck size={16} aria-hidden />
-        Permissions
-      </Link>
-      {owner ? (
-        <>
-          <Link to="/admin/logs" className={styles.link}>
-            <ScrollText size={16} aria-hidden />
-            Logs
-          </Link>
-          <Link to="/admin/events" className={styles.link}>
-            <Activity size={16} aria-hidden />
-            Events
-          </Link>
-          <Link to="/admin/settings" className={styles.link}>
-            <SlidersHorizontal size={16} aria-hidden />
-            Settings
-          </Link>
-        </>
+      {nav.pinned ? (
+        <Section section={nav.pinned} query={query} onToggle={toggle} onNavigate={onClose} />
       ) : null}
+      {nav.groups.map((section) => (
+        <Section
+          key={section.id}
+          section={section}
+          query={query}
+          onToggle={toggle}
+          onNavigate={onClose}
+        />
+      ))}
+      {empty ? <p className={styles.empty}>No matches</p> : null}
     </nav>
   );
 }

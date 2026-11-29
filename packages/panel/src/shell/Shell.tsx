@@ -1,7 +1,8 @@
 import { Outlet, useLocation, useRouter } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useConnectionStatus } from '@petalbot/ui-sdk';
 import { FocusContext } from './focus.ts';
+import { useNarrow } from './narrow.ts';
 import { ReconnectBanner } from './ReconnectBanner.tsx';
 import { RouteLeaveGuard } from './RouteLeaveGuard.tsx';
 import { SessionNotice } from './SessionNotice.tsx';
@@ -15,6 +16,10 @@ export function Shell() {
   const status = useConnectionStatus();
   const [focusRequested, setFocused] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const narrow = useNarrow();
+  // The drawer is modal on phones: the page behind it is out of reach while it is open.
+  const drawerOpen = drawer && narrow;
   // Focus belongs to the dashboard and is never restored: any navigation ends it.
   const focused = focusRequested && pathname === '/';
 
@@ -26,6 +31,24 @@ export function Shell() {
       }),
     [router],
   );
+
+  const closeDrawer = () => {
+    setDrawer(false);
+    menuRef.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!drawerOpen) return undefined;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      setDrawer(false);
+      menuRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [drawerOpen]);
 
   useEffect(() => {
     if (!focused) return undefined;
@@ -44,23 +67,30 @@ export function Shell() {
       <div className={styles.shell} data-focus={focused || undefined}>
         {focused ? null : (
           <TopBar
+            menuRef={menuRef}
+            menuOpen={drawer}
             onMenu={() => {
               setDrawer((open) => !open);
             }}
           />
         )}
-        {focused ? null : <Sidebar open={drawer} />}
+        {focused ? null : (
+          <Sidebar
+            open={drawer}
+            onClose={() => {
+              setDrawer(false);
+            }}
+          />
+        )}
         {drawer && !focused ? (
           <button
             type="button"
             className={styles.backdrop}
             aria-label="Close menu"
-            onClick={() => {
-              setDrawer(false);
-            }}
+            onClick={closeDrawer}
           />
         ) : null}
-        <main className={styles.main}>
+        <main className={styles.main} inert={drawerOpen}>
           {focused ? null : <ReconnectBanner />}
           <SessionNotice />
           <div className={styles.content} data-stale={status === 'reconnecting' || undefined}>

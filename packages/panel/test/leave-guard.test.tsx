@@ -48,7 +48,7 @@ describe('leave guard', () => {
     });
     await screen.findByText('dirty editor');
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    await userEvent.click(within(nav).getByRole('link', { name: 'Flows' }));
+    await userEvent.click(within(nav).getByRole('link', { name: 'Dashboard' }));
     await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
     await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     await waitFor(() => {
@@ -57,10 +57,10 @@ describe('leave guard', () => {
     expect(harness.history.location.pathname).toBe('/p/notes/dirty');
     expect(screen.getByText('dirty editor')).toBeTruthy();
 
-    await userEvent.click(within(nav).getByRole('link', { name: 'Flows' }));
+    await userEvent.click(within(nav).getByRole('link', { name: 'Dashboard' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
     await waitFor(() => {
-      expect(harness.history.location.pathname).toBe('/flows');
+      expect(harness.history.location.pathname).toBe('/');
     });
   });
 
@@ -89,9 +89,9 @@ describe('leave guard', () => {
     });
     await screen.findByText('clean editor');
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    await userEvent.click(within(nav).getByRole('link', { name: 'Flows' }));
+    await userEvent.click(within(nav).getByRole('link', { name: 'Dashboard' }));
     await waitFor(() => {
-      expect(harness.history.location.pathname).toBe('/flows');
+      expect(harness.history.location.pathname).toBe('/');
     });
     expect(screen.queryByRole('dialog')).toBeNull();
   });

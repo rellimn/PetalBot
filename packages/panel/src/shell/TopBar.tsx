@@ -1,16 +1,34 @@
 import { Link, useLocation } from '@tanstack/react-router';
 import { Menu as MenuIcon } from 'lucide-react';
+import type { RefObject } from 'react';
 import { IconButton, Menu, Tag, useUser } from '@petalbot/ui-sdk';
 import { useDevAuth, useLeave } from '../app/context.ts';
 import { HealthDot } from './HealthDot.tsx';
 import styles from './TopBar.module.css';
 import { UserMenu } from './UserMenu.tsx';
 
-export function TopBar({ onMenu }: { readonly onMenu: () => void }) {
+export function TopBar({
+  menuRef,
+  menuOpen,
+  onMenu,
+}: {
+  /** The Menu button, which gets the focus back when the drawer closes. */
+  readonly menuRef: RefObject<HTMLButtonElement | null>;
+  readonly menuOpen: boolean;
+  readonly onMenu: () => void;
+}) {
   const devAuth = useDevAuth();
   return (
     <header className={styles.topbar}>
-      <IconButton className={styles.menuButton} label="Menu" icon={MenuIcon} onClick={onMenu} />
+      <IconButton
+        ref={menuRef}
+        className={styles.menuButton}
+        label="Menu"
+        icon={MenuIcon}
+        aria-expanded={menuOpen}
+        aria-controls="sidebar"
+        onClick={onMenu}
+      />
       <Link to="/" className={styles.logo}>
         ✿ PetalBot
       </Link>

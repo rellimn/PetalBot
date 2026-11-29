@@ -77,6 +77,12 @@ const adminPermissionsRoute = createRoute({
   component: PermissionsPage,
 });
 
+const instanceSettingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings',
+  component: InstanceSettingsPage,
+});
+
 const adminSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/admin/settings',
@@ -130,6 +136,7 @@ export const routeTree = rootRoute.addChildren([
   runRoute,
   variablesRoute,
   pluginPageRoute,
+  instanceSettingsRoute,
   settingsRoute,
   adminPluginsRoute,
   adminOverlaysRoute,
