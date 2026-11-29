@@ -97,6 +97,7 @@ export { LoadFailed, type LoadFailedProps } from './components/LoadFailed.tsx';
 export { Notification, type NotificationProps } from './components/Notification.tsx';
 export { ListEditor, type ListEditorProps } from './components/ListEditor.tsx';
 export { TagInput, type TagInputProps } from './components/TagInput.tsx';
+export { SegmentedControl, type SegmentedControlProps } from './components/SegmentedControl.tsx';
 export { Table, type TableProps } from './components/Table.tsx';
 export { Time, type TimeProps } from './components/Time.tsx';
 export {
