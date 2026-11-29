@@ -2,18 +2,23 @@
  * The Commands page: every command on the left (yours and the built-in one, then one group per
  * plugin), the selected one's editor on the right.
  */
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import {
   Button,
-  ConfirmDialog,
   Dialog,
   EmptyState,
   Field,
   Input,
+  ListDetail,
+  LoadFailed,
+  Menu,
   PageActions,
   SelectionList,
   Spinner,
+  Toggletip,
   usePermission,
+  useUnsavedChanges,
   type SelectionGroup,
   type SelectionItem,
 } from '@petalbot/ui-sdk';
@@ -112,42 +117,106 @@ function NewCommandDialog({
   );
 }
 
+type View =
+  { readonly kind: 'command'; readonly key: string | undefined } | { readonly kind: 'messages' };
+
 export function CommandsPage() {
   const list = api.commands.commands.useQuery();
   const variables = api.core.variables.useQuery();
   const types = api.commands.argumentTypes.useQuery();
   const flowUses = useFlowUses();
-  const [selected, setSelected] = useState<string | undefined>(undefined);
+  const [view, setView] = useState<View>({ kind: 'command', key: undefined });
+  // On narrow widths: whether the detail replaces the list.
+  const [showDetail, setShowDetail] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [messages, setMessages] = useState(false);
-  // The open editor's unsaved changes: leaving it asks first.
+  // The open editor's unsaved changes: switching away from them asks first.
   const [dirty, setDirty] = useState(false);
-  const [leaving, setLeaving] = useState<(() => void) | undefined>(undefined);
-  const leave = (go: () => void) => {
-    if (dirty) setLeaving(() => go);
-    else go();
-  };
+  // Bumped when a draft is discarded, so the editor starts over from the stored command.
+  const [generation, setGeneration] = useState(0);
+  const unsaved = useUnsavedChanges(dirty);
   const canEdit = usePermission('commands.editCommands');
 
+  /** Every in-page switch: asks first while the editor holds unsaved changes. */
+  const switchTo = (go: () => void) => {
+    const discarding = dirty;
+    unsaved.leave(() => {
+      if (discarding) {
+        setDirty(false);
+        setGeneration((current) => current + 1);
+      }
+      go();
+    });
+  };
+  const show = (next: View) => {
+    switchTo(() => {
+      setView(next);
+      setShowDetail(true);
+    });
+  };
+
+  const header = (
+    <PageActions>
+      <Menu
+        label="More actions"
+        items={[
+          {
+            label: 'Argument messages',
+            onSelect: () => {
+              show({ kind: 'messages' });
+            },
+          },
+        ]}
+      />
+      {canEdit ? (
+        <Button
+          variant="tertiary"
+          icon={Plus}
+          onClick={() => {
+            setCreating(true);
+          }}
+        >
+          New command
+        </Button>
+      ) : null}
+    </PageActions>
+  );
+
   if (list.data === undefined) {
-    return <Spinner label="Loading commands" />;
+    return (
+      <div className={styles.page}>
+        {header}
+        {list.isError ? (
+          <LoadFailed
+            what="commands"
+            onRetry={() => {
+              void list.refetch();
+            }}
+          />
+        ) : (
+          <Spinner label="Loading commands" />
+        )}
+      </div>
+    );
   }
   const views = list.data;
-  const chosen = views.find((view) => view.key === selected);
+  const selected = view.kind === 'command' ? view.key : undefined;
+  const chosen = views.find((candidate) => candidate.key === selected);
   // A command just created shows once the list has it.
   const waiting = selected !== undefined && chosen === undefined && list.isFetching;
   const current = chosen ?? views[0];
   const pluginTypes = (types.data ?? []).filter((type) => type.id !== '');
 
   let detail;
-  if (waiting) {
+  if (view.kind === 'messages') {
+    detail = <ArgumentMessages canEdit={canEdit} />;
+  } else if (waiting) {
     detail = <Spinner label="Loading the command" />;
   } else if (current === undefined) {
-    detail = <EmptyState title="No commands yet">Create one with "+ New command".</EmptyState>;
+    detail = <EmptyState title="No commands yet">Create one with "New command".</EmptyState>;
   } else if (current.own !== null) {
     detail = (
       <OwnCommandEditor
-        key={current.key}
+        key={`${current.key}:${String(generation)}`}
         view={current}
         command={current.own}
         canEdit={canEdit}
@@ -155,7 +224,8 @@ export function CommandsPage() {
         variables={variables.data ?? []}
         types={pluginTypes}
         onDeleted={() => {
-          setSelected(undefined);
+          setView({ kind: 'command', key: undefined });
+          setShowDetail(false);
         }}
         onDirty={setDirty}
       />
@@ -163,7 +233,7 @@ export function CommandsPage() {
   } else if (current.plugin !== null) {
     detail = (
       <PluginCommandEditor
-        key={current.key}
+        key={`${current.key}:${String(generation)}`}
         view={current}
         info={current.plugin}
         canEdit={canEdit}
@@ -177,68 +247,41 @@ export function CommandsPage() {
 
   return (
     <div className={styles.page}>
-      <PageActions>
-        <Button
-          aria-pressed={messages}
-          className={messages ? styles.pressed : undefined}
-          onClick={() => {
-            leave(() => {
-              setMessages(!messages);
-            });
-          }}
-        >
-          Argument messages
-        </Button>
-        {canEdit ? (
-          <Button
-            variant="primary"
-            onClick={() => {
-              setCreating(true);
-            }}
-          >
-            + New command
-          </Button>
-        ) : null}
-      </PageActions>
+      {header}
       {canEdit ? null : (
-        <p className={styles.muted}>Mods can't edit commands (Admin &gt; Permissions).</p>
+        <p className={styles.permissionNote}>
+          Mods can't edit commands.
+          <Toggletip label="About editing commands">
+            Who may edit commands is set under <a href="/admin/permissions">Permissions</a>.
+          </Toggletip>
+        </p>
       )}
-      <div className={styles.layout}>
-        <SelectionList
-          label="Commands"
-          filterLabel="Filter commands"
-          groups={groupsOf(views)}
-          selected={messages ? undefined : current?.key}
-          onSelect={(key) => {
-            leave(() => {
-              setMessages(false);
-              setSelected(key);
-            });
-          }}
-        />
-        {messages ? <ArgumentMessages canEdit={canEdit} /> : detail}
-      </div>
-      <ConfirmDialog
-        open={leaving !== undefined}
-        title="Discard changes?"
-        message="The command you were editing isn't saved."
-        confirmLabel="Discard"
-        tone="danger"
-        onConfirm={() => {
-          const go = leaving;
-          setLeaving(undefined);
-          setDirty(false);
-          go?.();
+      <ListDetail
+        showDetail={showDetail}
+        backLabel="Commands"
+        onBack={() => {
+          switchTo(() => {
+            setShowDetail(false);
+          });
         }}
-        onCancel={() => {
-          setLeaving(undefined);
-        }}
+        list={
+          <SelectionList
+            label="Commands"
+            filterLabel="Filter commands"
+            groups={groupsOf(views)}
+            selected={view.kind === 'messages' ? undefined : current?.key}
+            onSelect={(key) => {
+              show({ kind: 'command', key });
+            }}
+          />
+        }
+        detail={detail}
       />
       {creating ? (
         <NewCommandDialog
           onCreated={(id) => {
             setCreating(false);
-            setSelected(id);
+            show({ kind: 'command', key: id });
           }}
           onCancel={() => {
             setCreating(false);

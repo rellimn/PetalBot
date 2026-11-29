@@ -200,15 +200,46 @@ const replyRow = (label: string, hidden = false) =>
 const findReplyRow = async (label: string) =>
   await screen.findByRole('button', { name: new RegExp(`^${label} `) });
 const lastInput = (calls: readonly Readonly<Record<string, unknown>>[]) => calls.at(-1)?.input;
+/** Picks an item of the page header's "..." menu. */
+const fromMenu = async (item: string) => {
+  await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+};
+const guard = async () => await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
 
 describe('Commands page', () => {
-  it("puts its toolbar into the host's page header", async () => {
+  it('header has a "..." menu with Argument messages and a tertiary New command with an icon', async () => {
     await open();
     const header = within(screen.getByRole('banner', { name: 'Page actions' }));
-    expect(header.getAllByRole('button').map((button) => button.textContent)).toEqual([
+    const [more, create] = header.getAllByRole('button');
+    expect(more?.getAttribute('aria-label')).toBe('More actions');
+    expect(create?.textContent).toBe('New command');
+    expect(create?.getAttribute('data-variant')).toBe('tertiary');
+    expect(create?.querySelector('svg')).not.toBeNull();
+    await userEvent.click(header.getByRole('button', { name: 'More actions' }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
       'Argument messages',
-      '+ New command',
     ]);
+  });
+
+  it('shows LoadFailed with Retry when the commands query fails, and Retry loads the list', async () => {
+    const ui = renderPluginUi(<CommandsPage />, { http: () => undefined });
+    await waitFor(() => {
+      expect(ui.server.calls('commands.commands')).toHaveLength(1);
+    });
+    act(() => {
+      ui.server.fail('commands.commands', 'internal', 'Boom');
+    });
+    expect(await screen.findByText("Couldn't load commands.")).toBeTruthy();
+    expect(screen.queryByRole('status', { name: 'Loading commands' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(ui.server.calls('commands.commands')).toHaveLength(2);
+    });
+    act(() => {
+      ui.server.answer('commands.commands', LIST);
+    });
+    expect(await screen.findByRole('navigation', { name: 'Commands' })).toBeTruthy();
   });
 
   it('lists commands grouped with a filter', async () => {
@@ -228,7 +259,7 @@ describe('Commands page', () => {
 
   it('creates and edits a text command', async () => {
     const { server } = await open();
-    await userEvent.click(screen.getByRole('button', { name: '+ New command' }));
+    await userEvent.click(screen.getByRole('button', { name: 'New command' }));
     const dialog = await screen.findByRole('dialog', { name: 'New command' });
     await userEvent.type(within(dialog).getByLabelText('Name'), '!Hydrate');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
@@ -515,8 +546,8 @@ describe('Commands page', () => {
 
   it('is read-only for mods without edit rights', async () => {
     await open({ user: mod, modsMayEdit: false });
-    expect(screen.queryByRole('button', { name: '+ New command' })).toBeNull();
-    expect(screen.getByText("Mods can't edit commands (Admin > Permissions).")).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'New command' })).toBeNull();
+    expect(screen.getByText("Mods can't edit commands.")).toBeTruthy();
     await select('!discord');
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>('Name').disabled).toBe(true);
@@ -580,7 +611,7 @@ const PROBLEMS = [
 
 async function openMessages(options: Options = {}) {
   const ui = await open(options);
-  await userEvent.click(screen.getByRole('button', { name: 'Argument messages' }));
+  await fromMenu('Argument messages');
   await waitFor(() => {
     expect(ui.server.calls('commands.problemTexts').length).toBeGreaterThan(0);
   });
@@ -743,22 +774,64 @@ describe('Commands page fixes', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
   });
 
-  it('asks before leaving an unsaved command', async () => {
+  const replyText = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' });
+
+  it('switching commands with unsaved changes asks once through the shared guard', async () => {
     await open();
     await select('!discord');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Reply text' }), '!');
-    await userEvent.click(screen.getByRole('button', { name: 'Argument messages' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Discard changes?')).toBeTruthy();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
-      'Join {vars.deaths}!',
-    );
+    await userEvent.type(replyText(), '!');
     await select('!so');
-    await userEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard' }),
-    );
+    const dialog = await guard();
+    expect(screen.queryByText('Discard changes?')).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    expect(replyText().value).toBe('Join {vars.deaths}!');
+    expect(screen.queryAllByRole('dialog', { hidden: true })).toHaveLength(0);
+    await select('!so');
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Discard' }));
     expect(await screen.findByRole('heading', { name: '!so' })).toBeTruthy();
+    await select('!discord');
+    expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
+    expect(replyText().value).toBe('Join {vars.deaths}');
+  });
+
+  it('opening Argument messages with unsaved changes asks first', async () => {
+    await open();
+    await select('!discord');
+    await userEvent.type(replyText(), '!');
+    await fromMenu('Argument messages');
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Keep editing' }));
+    expect(replyText().value).toBe('Join {vars.deaths}!');
+    await fromMenu('Argument messages');
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Discard' }));
+    expect(await screen.findByRole('status', { name: 'Loading argument messages' })).toBeTruthy();
+  });
+
+  it('the back link asks before dropping unsaved changes', async () => {
+    const { container } = await open();
+    await select('!discord');
+    const layout = container.querySelector('[data-show]');
+    expect(layout?.getAttribute('data-show')).toBe('detail');
+    await userEvent.type(replyText(), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Commands' }));
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Keep editing' }));
+    expect(layout?.getAttribute('data-show')).toBe('detail');
+    expect(replyText().value).toBe('Join {vars.deaths}!');
+    await userEvent.click(screen.getByRole('button', { name: 'Commands' }));
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => {
+      expect(layout?.getAttribute('data-show')).toBe('list');
+    });
+    expect(replyText().value).toBe('Join {vars.deaths}');
+  });
+
+  it('mods see a note with a link to Permissions', async () => {
+    await open({ user: mod, modsMayEdit: false });
+    await userEvent.click(screen.getByRole('button', { name: 'About editing commands' }));
+    const link = await screen.findByRole('link', { name: 'Permissions' });
+    expect(link.getAttribute('href')).toBe('/admin/permissions');
+    // Argument messages stay readable.
+    await fromMenu('Argument messages');
+    expect(await screen.findByRole('status', { name: 'Loading argument messages' })).toBeTruthy();
   });
 
   it('argument messages explain themselves', async () => {

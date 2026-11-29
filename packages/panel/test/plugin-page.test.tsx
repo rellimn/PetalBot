@@ -154,4 +154,25 @@ describe('plugin pages', () => {
     });
     expect(await screen.findByText('Unknown plugin')).toBeTruthy();
   });
+
+  it('shows a spinner, not Unknown plugin, while plugins load', async () => {
+    let release: () => void = () => undefined;
+    const loaded = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await renderApp({
+      path: '/p/quotes/list',
+      panels: { quotes: panel },
+      routes: {
+        'GET /api/plugins': async () => {
+          await loaded;
+          return { plugins: [pluginInfo('quotes')], problems: [] };
+        },
+      },
+    });
+    expect(await screen.findByRole('status', { name: 'Loading plugins' })).toBeTruthy();
+    expect(screen.queryByText('Unknown plugin')).toBeNull();
+    release();
+    expect(await screen.findByText('quote list')).toBeTruthy();
+  });
 });
