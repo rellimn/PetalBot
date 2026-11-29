@@ -3,7 +3,7 @@
  * The Twitch page against a fake server: accounts, the redirect URL, the bot role warning,
  * connect links, disconnect, live refresh and the OAuth result toast.
  */
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, within, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderPluginUi } from '@petalbot/testing/ui';
@@ -61,8 +61,13 @@ describe('Twitch page', () => {
     expect(screen.getByText(REDIRECT)).toBeTruthy();
     // Troubleshooting page: the healthy state is explicit too.
     expect(screen.getByText('Robin').parentElement?.textContent).toContain('Connected');
-    expect(screen.getAllByText('Connected')).toHaveLength(2); // account + EventSub socket
-    expect(screen.getByText('Off').parentElement?.textContent).toBe('Bot Off');
+    // Each account card also says whether its live events connection is up; no separate card.
+    const card = (name: string) => within(screen.getByRole('region', { name }));
+    expect(card('Broadcaster').getByText('Events').parentElement?.textContent).toBe(
+      'Events Connected',
+    );
+    expect(card('Bot').getByText('Events').parentElement?.textContent).toBe('Events Off');
+    expect(screen.queryByRole('region', { name: 'EventSub' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Client ID and secret' }).getAttribute('href')).toBe(
       '/settings/twitch',
     );

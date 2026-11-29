@@ -103,11 +103,14 @@ function missingScopesText(
 function AccountCard({
   kind,
   account,
+  events,
   canConnect,
   children,
 }: {
   readonly kind: AccountKind;
   readonly account: AccountStatus | null;
+  /** The account's live events connection (EventSub). */
+  readonly events: SocketState;
   /** Owners, and mods with Connect accounts. */
   readonly canConnect: boolean;
   readonly children?: ReactNode;
@@ -158,6 +161,9 @@ function AccountCard({
         ) : (
           <span className={styles.muted}>Not connected</span>
         )}
+      </div>
+      <div className={styles.row}>
+        <span>Events</span> <SocketMark state={events} />
       </div>
       {account && account.missingScopes.length > 0 ? (
         <Banner tone="warning">{missingScopesText(kind, account.missingScopes, canConnect)}</Banner>
@@ -231,19 +237,20 @@ function TwitchPage() {
       {canConnect ? null : (
         <p className={styles.muted}>Mods can't connect accounts (Admin &gt; Permissions).</p>
       )}
-      <AccountCard kind="broadcaster" account={status.broadcaster} canConnect={canConnect} />
-      <AccountCard kind="bot" account={status.bot} canConnect={canConnect}>
+      <AccountCard
+        kind="broadcaster"
+        account={status.broadcaster}
+        events={status.eventSub.broadcaster}
+        canConnect={canConnect}
+      />
+      <AccountCard
+        kind="bot"
+        account={status.bot}
+        events={status.eventSub.bot}
+        canConnect={canConnect}
+      >
         <BotNotes status={status} />
       </AccountCard>
-      <Card title="EventSub">
-        <div className={styles.sockets}>
-          {(['broadcaster', 'bot'] as const).map((kind) => (
-            <span key={kind} className={styles.row}>
-              {TITLE[kind]} <SocketMark state={status.eventSub[kind]} />
-            </span>
-          ))}
-        </div>
-      </Card>
     </div>
   );
 }

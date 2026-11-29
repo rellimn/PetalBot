@@ -47,9 +47,3 @@
   outline: none;
   box-shadow: var(--pb-focus-ring);
 }
-
-.sockets {
-  display: flex;
-  gap: var(--pb-space-3);
-  align-items: center;
-}
