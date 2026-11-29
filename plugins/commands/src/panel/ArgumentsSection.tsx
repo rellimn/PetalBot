@@ -1,6 +1,6 @@
-import { X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Button, Card, Checkbox, IconButton, Input, Select } from '@petalbot/ui-sdk';
+import { Button, Checkbox, IconButton, Input, Select, SurfaceSection } from '@petalbot/ui-sdk';
 import { usageLine } from '../args.ts';
 import type { ArgSpec } from '../model.ts';
 import styles from '../panel.module.css';
@@ -105,7 +105,7 @@ function ArgumentOptions({
 }
 
 /** The arguments table of an own command, with its usage line and usage reply field. */
-export function ArgumentsCard({
+export function ArgumentsSection({
   name,
   args,
   onChange,
@@ -131,7 +131,10 @@ export function ArgumentsCard({
   };
   const placeholder = (type: string) => types.find((t) => t.id === type)?.placeholder;
   return (
-    <Card title="Arguments">
+    <SurfaceSection
+      title="Arguments"
+      info={'Optional arguments come last; the last one can be "Rest of the message".'}
+    >
       <div className={styles.form}>
         {args.length === 0 ? (
           <p className={styles.muted}>No arguments: anything after the name is ignored.</p>
@@ -250,21 +253,19 @@ export function ArgumentsCard({
           <div className={styles.inline}>
             <Button
               size="sm"
+              icon={Plus}
               disabled={args.length >= 10}
               onClick={() => {
                 onChange([...args, { name: freeName(args), type: 'word', required: true }]);
               }}
             >
-              + Add argument
+              Add argument
             </Button>
-            <span className={styles.muted}>
-              Optional ones come last; the last one can be "Rest of the message".
-            </span>
           </div>
         )}
         <p className={styles.usage}>Usage: {usageLine(name, null, args, placeholder)}</p>
         {children}
       </div>
-    </Card>
+    </SurfaceSection>
   );
 }

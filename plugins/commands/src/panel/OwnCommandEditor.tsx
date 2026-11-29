@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import type { CoreVariableInfo, TriggerFields } from '@petalbot/sdk';
 import {
-  Status,
-  Banner,
-  Button,
-  Card,
   ConfirmDialog,
   Field,
-  Input,
+  Menu,
   MoreOptions,
+  Notification,
+  SegmentedControl,
   Select,
+  Status,
+  Surface,
+  SurfaceSection,
   Switch,
   TemplateField,
+  toast,
   unknownValues,
 } from '@petalbot/ui-sdk';
 import { usageLine } from '../args.ts';
@@ -19,10 +21,12 @@ import { api } from '../client.ts';
 import type { ArgSpec, CommandView, OwnCommand, Role } from '../model.ts';
 import styles from '../panel.module.css';
 import { DEFAULT_USAGE, argFields } from '../templates.ts';
-import { ArgumentsCard, type ArgumentType } from './ArgumentsCard.tsx';
+import { ArgumentsSection, type ArgumentType } from './ArgumentsSection.tsx';
+import { CommandBasics } from './CommandBasics.tsx';
 import type { FlowUse } from './flows.ts';
-import { ROLE_OPTIONS, namesOf, omit } from './labels.ts';
-import { LimitsCard } from './LimitsCard.tsx';
+import { ROLE_OPTIONS, omit } from './labels.ts';
+import { LimitsSection } from './LimitsSection.tsx';
+import { nameProblem } from './NewCommandDialog.tsx';
 import { previewValues, valueGroups } from './values.ts';
 
 type FieldType = TriggerFields[string][string]['type'];
@@ -35,9 +39,31 @@ function changedArgs(before: readonly ArgSpec[], after: readonly ArgSpec[]): Arg
   });
 }
 
+/** What the usage reply says when it is left empty. */
+export const defaultUsage = (usage: string): string => DEFAULT_USAGE.replace('{usage}', usage);
+
 /** What the usage reply's help says: when it goes out, and what it says when left empty. */
 export const usageHelp = (usage: string): string =>
-  `Sent when the arguments don't fit. Empty: ${DEFAULT_USAGE.replace('{usage}', usage)}`;
+  `Sent when the arguments don't fit. Empty: ${defaultUsage(usage)}`;
+
+/** A read-only text for mods: its label and the text as stored. */
+export function ReadOnlyText({ label, text }: { readonly label: string; readonly text: string }) {
+  return (
+    <div className={styles.form}>
+      <span className={styles.label}>{label}</span>
+      <p className={styles.code}>{text}</p>
+    </div>
+  );
+}
+
+/** Save failures other than a taken name: a toast; the draft stays. */
+export const saveFailed = (message?: string) => {
+  toast({
+    title: 'Could not save the command',
+    ...(message === undefined ? {} : { description: message }),
+    tone: 'danger',
+  });
+};
 
 export function UsedBy({ flows }: { readonly flows: readonly FlowUse[] }) {
   if (flows.length === 0) return null;
@@ -55,7 +81,7 @@ export function UsedBy({ flows }: { readonly flows: readonly FlowUse[] }) {
   );
 }
 
-/** Editing one of your commands: basics, arguments, limits and the response. */
+/** Editing one of your commands: one surface with basics, arguments, limits and the response. */
 export function OwnCommandEditor({
   view,
   command,
@@ -78,10 +104,21 @@ export function OwnCommandEditor({
   readonly onDirty?: (dirty: boolean) => void;
 }) {
   const [draft, setDraft] = useState<OwnCommand>(command);
-  const [aliases, setAliases] = useState(command.aliases.map((a) => `!${a}`).join(', '));
+  // The name the server said is taken, until the name changes.
+  const [taken, setTaken] = useState<string | undefined>(undefined);
   const [confirming, setConfirming] = useState<string | undefined>(undefined);
   const [deleting, setDeleting] = useState(false);
-  const update = api.commands.update.useMutation({ success: 'Saved' });
+  const update = api.commands.update.useMutation({
+    success: 'Saved',
+    onSuccess: (result) => {
+      if (result.ok) return;
+      if (result.error.code === 'command-name-taken') setTaken(result.error.name);
+      else saveFailed(result.message);
+    },
+    onError: (error) => {
+      saveFailed(error.message);
+    },
+  });
   const remove = api.commands.remove.useMutation({ error: 'Could not delete the command' });
   const setEnabled = api.commands.setEnabled.useMutation({
     error: 'Could not switch the command',
@@ -105,20 +142,21 @@ export function OwnCommandEditor({
     usage: { kind: 'text' },
   });
   const used = flows ?? [];
-  const dirty =
-    JSON.stringify(draft) !== JSON.stringify(command) ||
-    namesOf(aliases).join(',') !== command.aliases.join(',');
+  const dirty = JSON.stringify(draft) !== JSON.stringify(command);
   useEffect(() => {
     onDirty?.(dirty);
   }, [dirty, onDirty]);
+  const nameError =
+    nameProblem(draft.name) ?? (taken === draft.name ? `!${taken} already exists` : undefined);
   // A template using a value that doesn't exist would send broken text: no saving until fixed.
   const broken =
     (draft.response.kind === 'text' && unknownValues(draft.response.template, groups).length > 0) ||
     unknownValues(draft.usage ?? '', usageGroups).length > 0;
+  const blocked = nameError ?? (broken ? 'Fix the unknown values in the texts' : undefined);
 
   const save = () => {
     setConfirming(undefined);
-    update.mutate({ ...draft, aliases: namesOf(aliases) });
+    update.mutate(draft);
   };
   const trySave = () => {
     const changed = changedArgs(command.args, draft.args);
@@ -131,53 +169,62 @@ export function OwnCommandEditor({
   };
 
   return (
-    <div className={styles.detail}>
-      <Card
-        title={`!${command.name}`}
-        actions={
-          <span className={styles.inline}>
-            <span className={styles.muted}>On</span>
-            <Switch
-              label="On"
-              checked={view.enabled}
-              disabled={!canEdit}
-              onCheckedChange={(enabled) => {
-                setEnabled.mutate({ command: command.id, enabled });
-              }}
+    <Surface
+      title={`!${command.name}`}
+      actions={
+        <>
+          <Switch
+            label="On"
+            checked={view.enabled}
+            disabled={!canEdit}
+            onCheckedChange={(enabled) => {
+              setEnabled.mutate({ command: command.id, enabled });
+            }}
+          />
+          {canEdit ? (
+            <Menu
+              label={`More actions for !${command.name}`}
+              items={[
+                {
+                  label: 'Delete',
+                  tone: 'danger',
+                  onSelect: () => {
+                    setDeleting(true);
+                  },
+                },
+              ]}
             />
-            {canEdit ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setDeleting(true);
-                }}
-              >
-                Delete
-              </Button>
-            ) : null}
-          </span>
-        }
-      >
-        <div className={styles.grid}>
-          <Field label="Name">
-            <Input
-              disabled={!canEdit}
-              value={draft.name}
-              onChange={(event) => {
-                setDraft({ ...draft, name: event.target.value.replace(/^!/, '').toLowerCase() });
-              }}
-            />
-          </Field>
-          <Field label="Aliases" help="Separated by commas">
-            <Input
-              disabled={!canEdit}
-              value={aliases}
-              onChange={(event) => {
-                setAliases(event.target.value);
-              }}
-            />
-          </Field>
+          ) : null}
+        </>
+      }
+      {...(canEdit
+        ? {
+            save: {
+              dirty,
+              saving: update.isPending,
+              ...(blocked === undefined ? {} : { blocked }),
+              onSave: trySave,
+              onDiscard: () => {
+                setDraft(command);
+                setTaken(undefined);
+              },
+            },
+          }
+        : {})}
+    >
+      <SurfaceSection>
+        <CommandBasics
+          name={draft.name}
+          aliases={draft.aliases}
+          disabled={!canEdit}
+          nameError={nameError}
+          onName={(name) => {
+            setDraft({ ...draft, name });
+          }}
+          onAliases={(aliases) => {
+            setDraft({ ...draft, aliases });
+          }}
+        >
           <Field label="Who can use it">
             <Select
               disabled={!canEdit}
@@ -188,13 +235,15 @@ export function OwnCommandEditor({
               }}
             />
           </Field>
-        </div>
+        </CommandBasics>
         {view.conflict === null ? null : (
-          <Banner tone="warning">{`${view.conflict}: rename it to use it.`}</Banner>
+          <Notification tone="warning" title={`${view.conflict}.`}>
+            Rename it to use it.
+          </Notification>
         )}
-      </Card>
+      </SurfaceSection>
 
-      <ArgumentsCard
+      <ArgumentsSection
         name={draft.name}
         args={draft.args}
         types={types}
@@ -205,9 +254,10 @@ export function OwnCommandEditor({
       >
         <MoreOptions>
           {canEdit ? (
-            <Field label="Usage reply" help={usageHelp(usage)}>
+            <Field label="Usage reply">
               <TemplateField
                 value={draft.usage ?? ''}
+                placeholder={defaultUsage(usage)}
                 onChange={(text) => {
                   setDraft(text === '' ? omit(draft, 'usage') : { ...draft, usage: text });
                 }}
@@ -218,12 +268,12 @@ export function OwnCommandEditor({
               />
             </Field>
           ) : (
-            <p className={styles.muted}>{usageHelp(usage)}</p>
+            <ReadOnlyText label="Usage reply" text={draft.usage ?? defaultUsage(usage)} />
           )}
         </MoreOptions>
-      </ArgumentsCard>
+      </ArgumentsSection>
 
-      <LimitsCard
+      <LimitsSection
         limits={draft.limits}
         disabled={!canEdit}
         onChange={(limits) => {
@@ -231,34 +281,23 @@ export function OwnCommandEditor({
         }}
       />
 
-      <Card title="Response">
+      <SurfaceSection title="Response">
         <div className={styles.form}>
-          <div className={styles.segmented} role="group" aria-label="Response">
-            <Button
-              size="sm"
-              variant={draft.response.kind === 'text' ? 'primary' : 'ghost'}
-              aria-pressed={draft.response.kind === 'text'}
-              disabled={!canEdit}
-              onClick={() => {
-                if (draft.response.kind !== 'text') {
-                  setDraft({ ...draft, response: { kind: 'text', template: '' } });
-                }
-              }}
-            >
-              Text
-            </Button>
-            <Button
-              size="sm"
-              variant={draft.response.kind === 'flows' ? 'primary' : 'ghost'}
-              aria-pressed={draft.response.kind === 'flows'}
-              disabled={!canEdit}
-              onClick={() => {
-                setDraft({ ...draft, response: { kind: 'flows' } });
-              }}
-            >
-              Handled by flows
-            </Button>
-          </div>
+          <SegmentedControl
+            label="Response"
+            value={draft.response.kind}
+            disabled={!canEdit}
+            options={[
+              { value: 'text', label: 'Text' },
+              { value: 'flows', label: 'Handled by flows' },
+            ]}
+            onChange={(kind) => {
+              setDraft({
+                ...draft,
+                response: kind === 'text' ? { kind: 'text', template: '' } : { kind: 'flows' },
+              });
+            }}
+          />
           {draft.response.kind === 'text' ? (
             canEdit ? (
               <Field label="Reply text">
@@ -275,10 +314,7 @@ export function OwnCommandEditor({
                 />
               </Field>
             ) : (
-              <div className={styles.form}>
-                <span className={styles.label}>Reply text</span>
-                <p className={styles.code}>{draft.response.template}</p>
-              </div>
+              <ReadOnlyText label="Reply text" text={draft.response.template} />
             )
           ) : (
             <p className={styles.muted}>No text reply: flows react to "Command used".</p>
@@ -290,15 +326,7 @@ export function OwnCommandEditor({
             </span>
           ) : null}
         </div>
-      </Card>
-
-      {canEdit ? (
-        <div className={styles.actions}>
-          <Button variant="primary" loading={update.isPending} disabled={broken} onClick={trySave}>
-            Save
-          </Button>
-        </div>
-      ) : null}
+      </SurfaceSection>
 
       <ConfirmDialog
         open={confirming !== undefined}
@@ -336,6 +364,6 @@ export function OwnCommandEditor({
           setDeleting(false);
         }}
       />
-    </div>
+    </Surface>
   );
 }

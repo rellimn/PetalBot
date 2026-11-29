@@ -296,7 +296,7 @@ describe('Commands page', () => {
   it('edits arguments and limits', async () => {
     const { server } = await open();
     await select('!discord');
-    await userEvent.click(screen.getByRole('button', { name: '+ Add argument' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add argument' }));
     const name = screen.getByLabelText<HTMLInputElement>('Argument 1 name');
     await userEvent.clear(name);
     await userEvent.type(name, 'count');
@@ -977,5 +977,161 @@ describe('New command dialog', () => {
     expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
       'Join {vars.deaths}!',
     );
+  });
+});
+
+describe('own command editor', () => {
+  const footer = () => {
+    const save = screen.getByRole('button', { name: 'Save' });
+    const element = save.closest('footer');
+    if (element === null) throw new Error('no footer');
+    return within(element);
+  };
+
+  it('aliases are tags with !', async () => {
+    const { server } = await open();
+    await select('!so');
+    expect(screen.getByText('!shoutout')).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Aliases'), 'p,');
+    expect(screen.getByText('!p')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.update'))).toMatchObject({
+      id: 'c-so',
+      aliases: ['shoutout', 'p'],
+    });
+  });
+
+  it('the name has a fixed ! and an invalid name blocks Save with the fix', async () => {
+    await open();
+    await select('!discord');
+    const name = screen.getByLabelText<HTMLInputElement>('Name');
+    expect(name.value).toBe('discord');
+    await userEvent.type(name, '-x');
+    // By the field, and as the reason Save is blocked.
+    expect(screen.getAllByText('Use letters, digits and _ (at most 30)')).toHaveLength(2);
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+  });
+
+  it('a taken name on save shows the error on Name and keeps the draft', async () => {
+    const { server } = await open();
+    await select('!discord');
+    const name = screen.getByLabelText<HTMLInputElement>('Name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'so');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('commands.update', {
+        ok: false,
+        reason: 'custom',
+        error: { code: 'command-name-taken', name: 'so' },
+        message: '!so already exists.',
+      });
+    });
+    expect(await screen.findAllByText('!so already exists')).toHaveLength(2);
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(name.value).toBe('so');
+  });
+
+  it('a failed save toasts and keeps the draft', async () => {
+    const { server } = await open();
+    await select('!discord');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reply text' }), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+    act(() => {
+      server.fail('commands.update', 'internal', 'Boom');
+    });
+    expect((await screen.findAllByText('Could not save the command')).length).toBeGreaterThan(0);
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
+      'Join {vars.deaths}!',
+    );
+    expect(footer().getByText('Unsaved changes')).toBeTruthy();
+  });
+
+  it('unknown values block Save with the reason in the footer', async () => {
+    await open();
+    await select('!discord');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reply text' }), ' {{nope}');
+    expect(footer().getByText('Fix the unknown values in the texts')).toBeTruthy();
+  });
+
+  it('0 caps show No cap and an emptied cap saves 0', async () => {
+    const { server } = await open();
+    await select('!discord');
+    const limits = card('Limits');
+    const perShow = limits.getByLabelText<HTMLInputElement>('Uses per stream');
+    expect(perShow.value).toBe('');
+    expect(perShow.placeholder).toBe('No cap');
+    await userEvent.type(perShow, '5');
+    await userEvent.clear(perShow);
+    const cooldown = limits.getByLabelText<HTMLInputElement>('Cooldown');
+    await userEvent.clear(cooldown);
+    await userEvent.type(cooldown, '30');
+    expect(limits.getAllByText('s').length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.update'))).toMatchObject({
+      limits: { perShow: 0, cooldownSeconds: 30 },
+    });
+  });
+
+  it('Delete is in the "..." menu and asks first', async () => {
+    const { server } = await open();
+    await select('!discord');
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for !discord' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete !discord?' });
+    expect(server.calls('commands.remove')).toHaveLength(0);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(server.calls('commands.remove')).toHaveLength(1);
+    });
+  });
+
+  it('mods see the editor read-only with tags and no menu', async () => {
+    await open({ user: mod, modsMayEdit: false });
+    await select('!so');
+    expect(screen.getByText('!shoutout')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove !shoutout' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions for !so' })).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>('switch', { name: 'On' }).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  it('Response uses a segmented control', async () => {
+    const { server } = await open();
+    await select('!discord');
+    const group = within(screen.getByRole('group', { name: 'Response' }));
+    expect(group.getByRole('button', { name: 'Text' }).getAttribute('aria-pressed')).toBe('true');
+    expect(group.getByRole('button', { name: 'Text' }).getAttribute('data-variant')).toBeNull();
+    await userEvent.click(group.getByRole('button', { name: 'Handled by flows' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.update'))).toMatchObject({
+      response: { kind: 'flows' },
+    });
+  });
+
+  it('the usage reply shows its default as the placeholder', async () => {
+    await open();
+    await select('!so');
+    const usage = screen.getByRole<HTMLTextAreaElement>('textbox', {
+      name: 'Usage reply',
+      hidden: true,
+    });
+    expect(usage.placeholder).toBe('{problem} Usage: !so @user');
   });
 });

@@ -29,10 +29,10 @@ import {
 } from '../model.ts';
 import styles from '../panel.module.css';
 import { argFields } from '../templates.ts';
-import type { ArgumentType } from './ArgumentsCard.tsx';
+import type { ArgumentType } from './ArgumentsSection.tsx';
 import type { FlowUse } from './flows.ts';
 import { ROLE_OPTIONS, limitsSummary, namesOf, omit, roleLabel } from './labels.ts';
-import { LimitsFields } from './LimitsCard.tsx';
+import { LimitsFields } from './LimitsSection.tsx';
 import { UsedBy, usageHelp } from './OwnCommandEditor.tsx';
 import { ReplyTexts } from './ReplyTexts.tsx';
 import { itemValueGroups, previewValues, valueGroups } from './values.ts';
