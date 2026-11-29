@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEATHS_ID,
   commandEvents,
+  message,
   modUser,
   panel,
   robin,
@@ -572,6 +573,32 @@ describe('writes', () => {
     ).resolves.toMatchObject({ ok: true });
     await say(harness, '!a');
     expect(w.replies).toEqual([]);
+    await harness.stop();
+  });
+});
+
+describe('name checks while templates resolve', () => {
+  it("a create and a chat !commands add with the same name can't both pass", async () => {
+    const w = world();
+    const harness = await start(w);
+    let release: () => void = () => undefined;
+    w.variablesGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const created = panel(harness, 'commands.create', textCommand('hydrate', 'Drink!'));
+    harness.emit(
+      'chat.message',
+      message('!commands add hydrate Water!', { badges: { broadcaster: true } }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    release();
+    const result = (await created) as { ok: boolean };
+    await harness.idle();
+    const list = (await panel(harness, 'commands.commands', undefined)) as { name: string }[];
+    expect(list.filter((command) => command.name === 'hydrate')).toHaveLength(1);
+    const chatTaken = w.replies.some((reply) => reply.text.includes('already exists'));
+    // Exactly one passed: the panel's create, or the chat's add.
+    expect(result.ok).toBe(chatTaken);
     await harness.stop();
   });
 });

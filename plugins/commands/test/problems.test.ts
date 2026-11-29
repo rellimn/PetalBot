@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_PROBLEMS, problemTemplate } from '../src/problems.ts';
+import { BUILTIN_PROBLEMS, problemTemplate, problemValueText } from '../src/problems.ts';
 
 describe('built-in problem texts', () => {
   it('every built-in default matches the table', () => {
@@ -80,5 +80,14 @@ describe('problemTemplate lookups', () => {
       problemTemplate({ type: 'number', key: 'notANumber', values: {} }, {}, { number: {} })
         .template,
     ).toBe('"{word}" isn\'t a number.');
+  });
+});
+
+describe('problem values', () => {
+  it('an object problem value renders as JSON', () => {
+    expect(problemValueText({ a: 1 })).toBe('{"a":1}');
+    expect(problemValueText(3)).toBe('3');
+    expect(problemValueText('word')).toBe('word');
+    expect(problemValueText({ long: 'x'.repeat(200) })).toHaveLength(100);
   });
 });

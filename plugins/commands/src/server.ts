@@ -32,7 +32,7 @@ import {
 } from './contract.ts';
 import { commands, overrides, uses } from './db/schema.ts';
 import { Cooldowns, UsageThrottle } from './limits.ts';
-import { buildIndex, matchMessage, type Index, type IndexCommand } from './match.ts';
+import { buildIndex, matchMessage, type Index, type IndexCommand, type Match } from './match.ts';
 import {
   CommandName,
   NO_LIMITS,
@@ -51,7 +51,13 @@ import {
 } from './model.ts';
 import { Registry, type RunInput } from './registry.ts';
 import { allows, roleOf, skipsLimits } from './roles.ts';
-import { own, problemTemplate, BUILTIN_PROBLEMS, type Problem } from './problems.ts';
+import {
+  own,
+  problemTemplate,
+  problemValueText,
+  BUILTIN_PROBLEMS,
+  type Problem,
+} from './problems.ts';
 import { CommandStore } from './store.ts';
 import { DEFAULT_USAGE, argFields, renderTypes, variableIdsOf } from './templates.ts';
 import { tokenize } from './tokenize.ts';
@@ -314,11 +320,14 @@ export default definePlugin(commandsContract, {
           : command.response,
     });
 
+    // Every write resolves what it awaits first, then checks names and writes with no await in
+    // between: two writes with the same name can't both pass the check.
     const addOwn = async (input: Omit<OwnCommand, 'id'>) => {
+      const stored = await withIds(input);
       const taken = takenName([input.name, ...input.aliases], undefined);
       if (taken !== undefined) return { taken } as const;
       if (store.size >= MAX_COMMANDS) return { full: true } as const;
-      const created = store.add(await withIds(input));
+      const created = store.add(stored);
       await changed();
       return { created } as const;
     };
@@ -374,9 +383,12 @@ export default definePlugin(commandsContract, {
         return 'full' in result ? 'full' : 'added';
       },
       edit: async (key, text) => {
+        if (store.get(key)?.response.kind !== 'text') return 'notText';
+        const template = templateWithIds(text, await variables());
+        // Read again after the await: a panel edit meanwhile keeps its other changes.
         const command = store.get(key);
         if (command?.response.kind !== 'text') return 'notText';
-        store.update(await withIds({ ...command, response: { kind: 'text', template: text } }));
+        store.update({ ...command, response: { kind: 'text', template } });
         await changed();
         return 'edited';
       },
@@ -484,6 +496,12 @@ export default definePlugin(commandsContract, {
         forgetOtherShows(ctx.db, current.id);
       }
       return showBucket(current, last);
+    };
+
+    /** Whether `show` is still the show uses count toward (no newer one was seen since). */
+    const stillCurrent = async (show: string): Promise<boolean> => {
+      const last = await ctx.kv.get('lastShow');
+      return last === undefined || last === show;
     };
 
     /** The connection's platform as pages name it ("Twitch"). */
@@ -636,10 +654,10 @@ export default definePlugin(commandsContract, {
           problem: problem.key,
         });
       }
-      // Problem values are words and numbers; templates see them as text.
+      // Problem values are words and numbers (objects as JSON); templates see them as text.
       const values: Record<string, string> = chosen.known
         ? Object.fromEntries(
-            Object.entries(problem.values).map(([name, value]) => [name, String(value)]),
+            Object.entries(problem.values).map(([name, value]) => [name, problemValueText(value)]),
           )
         : { word: typeof problem.values.word === 'string' ? problem.values.word : '' };
       const types = Object.fromEntries(
@@ -650,9 +668,15 @@ export default definePlugin(commandsContract, {
       return (await text(chosen.template)) ?? (await text(chosen.fallback));
     };
 
+    /**
+     * The match each message was given its lane by: a use runs the command it was queued for,
+     * even when a rename or alias edit changed what the text matches while it waited.
+     */
+    const dispatched = new WeakMap<ChatMessage, Match>();
+
     const handle = async (message: ChatMessage) => {
       if (message.fromBot) return;
-      const match = matchMessage(cleaned(message.text), index);
+      const match = dispatched.get(message) ?? matchMessage(cleaned(message.text), index);
       if (match === undefined) return;
       const target = targetOf(match.key, match.sub, match.argsText);
       if (target === undefined) return;
@@ -753,9 +777,18 @@ export default definePlugin(commandsContract, {
         });
         return;
       }
+      if (pluginCommand(target.key)?.running !== true) {
+        ctx.log.warn('A plugin command stopped during its run; the use was dropped', {
+          command: target.key,
+        });
+        return;
+      }
       if (!free) {
         cooldowns.use(target.entryId, scope, viewerKey, target.limits);
-        if (result.outcome === 'done') countUse(ctx.db, show, target.entryId, scope, viewerKey);
+        // A use that started in a show that has ended since isn't counted toward the new one.
+        if (result.outcome === 'done' && (await stillCurrent(show))) {
+          countUse(ctx.db, show, target.entryId, scope, viewerKey);
+        }
       }
       // The arguments as the plugin used them (`all` resolved to an amount, say).
       const args = { ...parsed.values };
@@ -831,7 +864,12 @@ export default definePlugin(commandsContract, {
       },
       {
         lanes: {
-          of: (event) => matchMessage(cleaned(event.payload.text), index)?.key ?? '',
+          of: (event) => {
+            const match = matchMessage(cleaned(event.payload.text), index);
+            if (match === undefined) return '';
+            dispatched.set(event.payload, match);
+            return match.key;
+          },
           max: MAX_PARALLEL,
         },
       },
@@ -1019,10 +1057,11 @@ export default definePlugin(commandsContract, {
 
         update: async (input, meta) => {
           if (!mayWrite(meta)) return refused();
+          const stored = await withIds(input);
           if (store.get(input.id) === undefined) return notFound(input.id);
           const taken = takenName([input.name, ...input.aliases], input.id);
           if (taken !== undefined) return nameTaken(taken);
-          store.update(await withIds(input));
+          store.update(stored);
           await changed();
           return ok({});
         },
@@ -1036,13 +1075,13 @@ export default definePlugin(commandsContract, {
 
         updatePlugin: async ({ key, overrides: changes }, meta) => {
           if (!mayWrite(meta)) return refused();
+          const known = await variables();
           const command = pluginCommand(key);
           if (command === undefined) return notFound(key);
           const name = changes.name ?? command.info.name;
           const aliases = changes.aliases ?? command.info.aliases;
           const taken = takenName([name, ...aliases], key);
           if (taken !== undefined) return nameTaken(taken);
-          const known = await variables();
           store.saveOverrides(key, {
             ...overridesWith(changes, (t) => templateWithIds(t, known)),
             ...(command.overrides?.info === undefined ? {} : { info: command.overrides.info }),

@@ -8,6 +8,7 @@ import {
   fail,
   templateFailed,
   type CoreVariableInfo,
+  type Logger,
   type PanelUser,
   type Viewer,
 } from '@petalbot/sdk';
@@ -36,6 +37,8 @@ export interface World {
   modsMayEdit: boolean;
   viewers: Record<string, Viewer>;
   variables: CoreVariableInfo[];
+  /** `core.variables` waits for it, to test what happens while it is pending. */
+  variablesGate?: Promise<void>;
   values: Record<string, unknown>;
 }
 
@@ -78,9 +81,30 @@ const lookup = (values: Record<string, unknown>, w: World) => (expr: PathExpr) =
     : { ok: true as const, value };
 };
 
-export async function start(w: World, options: { settings?: Record<string, number> } = {}) {
+/** A logger that keeps every line, for checking what reaches the log. */
+export function recordingLogger(): Logger & { readonly lines: string[] } {
+  const lines: string[] = [];
+  const write = (level: string) => (message: string, data?: unknown) => {
+    lines.push(`${level} ${message} ${JSON.stringify(data ?? {})}`);
+  };
+  const logger: Logger & { readonly lines: string[] } = {
+    lines,
+    debug: write('debug'),
+    info: write('info'),
+    warn: write('warn'),
+    error: write('error'),
+    child: () => logger,
+  };
+  return logger;
+}
+
+export async function start(
+  w: World,
+  options: { settings?: Record<string, number>; logger?: Logger } = {},
+) {
   const harness = await createTestHarness(commands, {
     ...(options.settings ? { settings: options.settings } : {}),
+    ...(options.logger ? { logger: options.logger } : {}),
     fakes: {
       chat: {
         rpc: {
@@ -130,7 +154,10 @@ export async function start(w: World, options: { settings?: Record<string, numbe
             });
             return { ok: true as const, text: rendered.text, warnings: [...rendered.warnings] };
           },
-          variables: () => w.variables,
+          variables: async () => {
+            await w.variablesGate;
+            return w.variables;
+          },
           instance: () => ({ timeZone: 'UTC' }),
           reportVariableUses: ({ uses }: { uses: Record<string, string[]> }) => {
             w.reported.push(uses);

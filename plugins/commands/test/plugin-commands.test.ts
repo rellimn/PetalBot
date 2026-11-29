@@ -7,6 +7,7 @@ import {
   commandEvents,
   message,
   panel,
+  recordingLogger,
   robin,
   say,
   start,
@@ -641,6 +642,147 @@ describe('removing a stopped plugin command', () => {
       running: false,
       pluginId,
     });
+    await harness.stop();
+  });
+});
+
+describe('edits and shows while uses wait', () => {
+  const gated = () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return {
+      gate,
+      release: () => {
+        release();
+      },
+    };
+  };
+
+  it("a rename while uses wait keeps one command's uses in one lane", async () => {
+    const w = world();
+    const harness = await start(w);
+    const { gate, release } = gated();
+    const run = vi.fn<Run>(async () => {
+      if (run.mock.calls.length === 1) await gate;
+      return { outcome: 'done', reply: 'balance', values: { points: 1 } };
+    });
+    providePoints(harness, run);
+    await harness.idle();
+    harness.emit('chat.message', message('!points'));
+    harness.emit('chat.message', message('!points', { user: { id: 'u2' } }));
+    await vi.waitFor(() => {
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+    await panel(harness, 'commands.updatePlugin', {
+      key: 'currency:points',
+      overrides: { name: 'coins', entries: {} },
+    });
+    await panel(harness, 'commands.create', {
+      name: 'points',
+      response: { kind: 'text', template: 'Own points' },
+    });
+    harness.emit('chat.message', message('!points', { user: { id: 'u3' } }));
+    // The new !points has its own lane: it answers while the old one's uses wait.
+    await vi.waitFor(() => {
+      expect(w.replies.map((reply) => reply.text)).toEqual(['Own points']);
+    });
+    release();
+    await harness.idle();
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(w.replies.map((reply) => reply.text)).toEqual([
+      'Own points',
+      'You have 1 points.',
+      'You have 1 points.',
+    ]);
+    await harness.stop();
+  });
+
+  it("a use started in the previous show isn't counted", async () => {
+    const w = world();
+    const harness = await start(w);
+    const { gate, release } = gated();
+    const run = vi.fn<Run>(async () => {
+      await gate;
+      return { outcome: 'done', reply: 'balance', values: { points: 1 } };
+    });
+    providePoints(harness, run);
+    await panel(harness, 'commands.create', {
+      name: 'ping',
+      response: { kind: 'text', template: 'Pong!' },
+    });
+    await harness.idle();
+    harness.emit('chat.message', message('!points'));
+    await vi.waitFor(() => {
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+    w.show = { id: 'show2', startedAt: 1, live: ['twitch:madeup'] };
+    // Another use notices the new show and forgets the old one's uses.
+    harness.emit('chat.message', message('!ping', { user: { id: 'u2' } }));
+    await vi.waitFor(() => {
+      expect(w.replies.map((reply) => reply.text)).toEqual(['Pong!']);
+    });
+    release();
+    await harness.idle();
+    expect(w.replies.map((reply) => reply.text)).toEqual(['Pong!', 'You have 1 points.']);
+    const shows = harness.storage.sqlite
+      .prepare('SELECT DISTINCT show FROM commands_uses')
+      .all() as { show: string }[];
+    expect(shows.map((row) => row.show)).toEqual(['show2']);
+    await harness.stop();
+  });
+
+  it('a provider disposed during run drops the use and logs a warning', async () => {
+    const w = world();
+    const logger = recordingLogger();
+    const harness = await start(w, { logger });
+    const { gate, release } = gated();
+    const run = vi.fn<Run>(async () => {
+      await gate;
+      return { outcome: 'done', reply: 'balance', values: { points: 1 } };
+    });
+    const provided = providePoints(harness, run);
+    await harness.idle();
+    harness.emit('chat.message', message('!points'));
+    await vi.waitFor(() => {
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+    provided.dispose();
+    release();
+    await harness.idle();
+    expect(w.replies).toEqual([]);
+    expect(commandEvents(harness)).toEqual([]);
+    expect(harness.storage.sqlite.prepare('SELECT * FROM commands_uses').all()).toEqual([]);
+    expect(logger.lines.some((line) => line.startsWith('warn A plugin command'))).toBe(true);
+    await harness.stop();
+  });
+
+  it('more than 8 waiting uses of one command queue in order', async () => {
+    const w = world();
+    const harness = await start(w);
+    const { gate, release } = gated();
+    const seen: string[] = [];
+    harness.addProvider('commands.pluginCommand', 'currency:points', {
+      info: POINTS,
+      methods: {
+        run: async (input) => {
+          seen.push(input.user.id);
+          if (seen.length === 1) await gate;
+          return { outcome: 'done' as const, reply: 'balance', values: { points: seen.length } };
+        },
+      },
+    });
+    await harness.idle();
+    const ids = Array.from({ length: 12 }, (_, at) => `v${String(at)}`);
+    for (const id of ids) harness.emit('chat.message', message('!points', { user: { id } }));
+    await vi.waitFor(() => {
+      expect(seen).toHaveLength(1);
+    });
+    release();
+    await harness.idle();
+    expect(seen).toEqual(ids);
+    expect(w.replies).toHaveLength(12);
     await harness.stop();
   });
 });

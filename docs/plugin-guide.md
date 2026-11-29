@@ -938,8 +938,9 @@ ctx.provide('commands.pluginCommand', 'currency:points', {
   true, value }` or `{ ok: false, problem: 'tooMuch', values: { balance } }`. Declare every
   problem `parse` may name: its text is an argument message the user can change (Commands page >
   "Argument messages"), rendered with your `values` plus `word` and used as the usage reply's
-  `{problem}`. An undeclared key falls back to "I can't read ..." and logs a warning. Your own
-  commands and the user's can use the type.
+  `{problem}`. Values read as text (an object as JSON, at most 100 characters). An undeclared
+  key falls back to "I can't read ..." and logs a warning. Your own commands and the user's can
+  use the type.
 - **Report what you used.** `run` may answer `args` (e.g. `{ amount: 120 }` for a typed `all`):
   they replace the parsed values of the same name in the "Command used" trigger and in
   `{command.args}`, so flows see what really happened.

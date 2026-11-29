@@ -89,6 +89,14 @@ const declaredProblem = (
   key: string,
 ): ProblemText | undefined => (problems === undefined ? undefined : own(problems, key));
 
+/** How a problem value reads in its text: as is, objects as JSON (at most 100 characters). */
+export function problemValueText(value: unknown): string {
+  if (typeof value === 'object' && value !== null) {
+    return (JSON.stringify(value) as string | undefined)?.slice(0, 100) ?? '';
+  }
+  return String(value);
+}
+
 const UNREADABLE = BUILTIN_PROBLEMS['']?.problems.unreadable?.template ?? '';
 
 /**
