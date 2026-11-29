@@ -1,0 +1,129 @@
+# PetalBot panel design guide
+
+How panel pages look and behave, for core pages and plugin pages alike. The components and tokens
+are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which. The rules follow
+[IBM Carbon](https://carbondesignsystem.com/)'s guidelines, with the deviations listed at the end.
+
+Some parts are **not built yet** and come with the next UI SDK release: the save surface with its
+sticky footer, toggletips, the shared table styles, inline notifications and the time formatter.
+Until then, follow the rule with what exists and keep the page simple.
+
+## 1. Grouping
+
+- **A surface is one thing: one record or one save scope.** Its header carries the thing's name
+  and its immediate controls (an On switch, a "..." menu with Delete). Sections inside a surface
+  are separated by a line and a heading in title case ("Arguments", "Count Limits"). Everything
+  else (labels, buttons, messages) is in sentence case.
+- **Save and Discard sit in the surface's footer**, which stays visible while the surface is on
+  screen. A page with two save scopes has two surfaces.
+- **Cards are for independent objects only** (dashboard widgets, a grid of records), never for
+  grouping the fields of one form.
+
+## 2. Tones and shape
+
+- Three tones: the **shell** (top bar, sidebar) is darkest, the **page** is one step lighter and
+  inputs share its tone, **surfaces** (and menus, dialogs, selected rows) are lightest. In the
+  light scheme the same order holds with white surfaces. Use the tokens (`--pb-surface-1`,
+  `--pb-bg`, `--pb-surface-2`, `--pb-raised`), never fixed colors.
+- **Corners are square** everywhere. Only round things stay round: status dots, switches,
+  spinners.
+- **One selection style** for "this is where you are": surface fill, a 3 px accent bar on the left,
+  bold text (the sidebar's current page, the selected row of a list). List rows have no fill until
+  selected or hovered.
+- **Expansion indicator:** a chevron pointing left when closed and down when open
+  (`ExpandChevron`), at the end of the row. A dropdown keeps its down chevron: it opens a menu, it
+  doesn't fold anything.
+
+## 3. Status, tags and color
+
+1. **Mark exceptions, not the norm.** A running plugin, an enabled command, a set secret, a
+   connected account show nothing. Off, Stopped, Failed, Not set, Reconnect required are marked.
+2. **Color only where attention is needed:** warning and danger, plus "Live" in green. Otherwise
+   green appears only in success toasts.
+3. **States are `Status`: an icon and text**, never color alone.
+4. **Categories are `Tag`: neutral and grey** (Dev only, Default, Built-in, Test).
+5. Lists (`SelectionList`) apply this for you: an `ok` status shows nothing, `idle` shows its label
+   as muted text, `warning` and `danger` show a `Status`.
+
+## 4. Buttons and icons
+
+- **Primary (filled accent): at most one per view, and it is the next step.** In a save scope that
+  is Save, and only while there are unsaved changes. On a page without a save scope it is the
+  page's main action ("New flow").
+- **Tertiary (accent outline)**: the page's main action when a save scope on the same page can
+  claim the primary ("New command" next to a command editor).
+- **Secondary and ghost** for everything else. Rarely used actions go into a "..." menu, placed
+  left of the main action.
+- **Icons are 16 px**, never smaller. Icon-only buttons are squares at the control height, with a
+  tooltip and an accessible name (`IconButton`'s `label`), and only for actions everybody
+  recognizes: more ("..."), close, pin, settings, copy.
+- **Icons in text buttons only for high-importance actions** (a `plus` on "New ..."; never a typed
+  "+").
+- **A button group is consistent:** all buttons with icons or none. If only one would deserve an
+  icon, use a menu or icon-only buttons instead.
+
+## 5. Saving: edit-first and read-first
+
+- **Switches act immediately** and appear only outside save scopes (a record's On switch, enabling
+  a plugin, a permission grant). **Inside a save scope, on/off options are checkboxes.**
+- **Edit-first pages** (settings, a command, a currency) are save scopes: changes wait for Save,
+  and leaving with unsaved changes asks first.
+- **Read-first views** (tables of live values, balances, logs) show plain values. Editing goes
+  through an explicit action: a popover for one value, a dialog for more, each with its own
+  Save/Cancel (Enter saves). A value that changes while its popover is open says so.
+- Buttons that do something (+1, Run flow, Rotate token) act when clicked. Your own appearance
+  preferences apply immediately.
+
+## 6. Tables, times, dialogs, feedback, empty states
+
+- **Tables:** rows divided by lines, no row fill; header row in the surface tone; text left,
+  numbers and actions right; row actions in a "..." menu. Wide tables scroll inside themselves,
+  never the page. At narrow widths, decide per table which columns stay.
+- **Times** use the viewer's time zone. Under a day: relative ("5 min ago") with the exact date
+  and time on hover. Older: date and time ("18 Nov, 21:14"). Logs and events: the exact time,
+  with the date when it isn't today.
+- **Numbers that change while people watch** (clocks, timers, counters, amounts) use tabular
+  figures (`Numeric`), so they don't jump.
+- **Dialogs:** single-line creation dialogs submit on Enter, with the same checks as the button and
+  never twice. Actions sit in the footer: the primary on the right, Cancel as a ghost button left
+  of it. Errors go next to the field.
+- **Feedback:** an inline notification for a problem tied to a form or section, inside it; a toast
+  for the result of an action you can't see on the page; a banner for a page-wide state ("Currency
+  is not running. Changes apply when it starts."). Every failed action shows something.
+- **Empty states:** a title, one sentence, and the action that fills the page. "No matches" for a
+  filter and a failed load are different states and say so.
+
+## 7. Guidance instead of hint texts
+
+Hints under fields are the exception. Let the controls carry the information:
+
+| What the hint would say | Instead |
+| --- | --- |
+| An input format ("Separated by commas", "Without the !") | The control: a tag input, a list editor, a fixed prefix; a pattern only as an error when broken, worded as a fix |
+| A unit or special value ("Seconds after...", "0 = no cap") | A unit suffix in the field; "No cap" as the empty value |
+| A preview ("1 petal") | A live preview next to the field, styled as output |
+| Where something lives ("Stream themes defines the themes") | A link to that page |
+| A rule or consequence | A toggletip: an (i) next to the label that opens a few sentences |
+| A concept | A short toggletip (a "Learn more" link once docs exist) |
+
+- **Tooltips only name things** (icon-only buttons, truncated text). They never explain: touch
+  screens can't show them and keyboards reach them badly.
+- **Disabled controls say why.** An action someone can never take (a permission) is hidden, and
+  the page says once why. A temporarily disabled action stays visible with its reason.
+- **Errors say what to do**, never raw validation wording.
+- **Labels work on their own.** A plugin's settings field descriptions become toggletips, so the
+  label must make sense without them.
+
+## 8. Deviations from Carbon
+
+- Chevrons point left/down (Carbon: down/up).
+- Section headings are in title case (Carbon: sentence case everywhere; we keep sentence case for
+  everything else).
+- Figtree and PetalBot's own colors instead of IBM Plex and Carbon's themes.
+- Inputs are full boxes in the page tone (Carbon: a bottom border only).
+
+## 9. Overlays
+
+Stream overlays are a separate system: they follow the stream theme (`--theme-*` tokens), keep their
+own fonts and rounded corners, and aren't bound by this guide's look. Value slots default to tabular
+figures.

@@ -396,8 +396,12 @@ export default definePanel(counterContract, {
 - **Settings** get a generated form. Write a custom `settings` component
   (`SettingsFormProps<typeof contract>`: `values`, `schema`, `save(patch)`) only when the
   generated one can't express what you need; the counter deliberately has none.
-- **Styling.** Use `@petalbot/ui-sdk` components (`Button`, `Card`, `Field`, `Input`, …) and CSS
-  Modules with the `--pb-*` tokens, so the plugin follows every color scheme and density.
+- **Styling.** Use `@petalbot/ui-sdk` components (`Button`, `Field`, `Input`, `Status`, `Tag`, ...)
+  and CSS Modules with the `--pb-*` tokens, so the plugin follows every color scheme and density.
+  Follow the [design guide](design-guide.md): one surface per save scope, status only for
+  exceptions, one primary button as the next step, 16 px icons.
+- **Labels work on their own.** Field descriptions in the contract (`.describe()`) are extra
+  information, not a substitute for a clear label.
 
 ## 7. Overlays
 

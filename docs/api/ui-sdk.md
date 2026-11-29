@@ -1,6 +1,6 @@
 # PetalBot UI SDK (`@petalbot/ui-sdk`)
 
-Everything panel and overlay code needs: a typed client, React hooks, components and theme tokens. The panel and the overlay host share their copy with plugin bundles through the import map, so state (connection, toasts, query cache) is shared too.
+Everything panel and overlay code needs: a typed client, React hooks, components and theme tokens. When to use which component, and how pages look and behave, is in the [design guide](../design-guide.md). The panel and the overlay host share their copy with plugin bundles through the import map, so state (connection, toasts, query cache) is shared too.
 
 ## Client
 
