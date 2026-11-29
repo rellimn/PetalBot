@@ -12,6 +12,7 @@ import { OverlayDetail } from './OverlayDetail.tsx';
 import { OverlayList } from './OverlayList.tsx';
 import { TokenDialog } from './TokenDialog.tsx';
 import styles from './overlays.module.css';
+import { PageHeader } from '../shell/PageHeader.tsx';
 
 interface ShownUrl {
   readonly title: string;
@@ -103,8 +104,7 @@ function OverlaysContent() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <h1>Overlays</h1>
+      <PageHeader title="Overlays" pinKey="/admin/overlays">
         <Button
           variant="primary"
           icon={Plus}
@@ -115,7 +115,7 @@ function OverlaysContent() {
         >
           New instance
         </Button>
-      </header>
+      </PageHeader>
       {content}
       {creating && query.data ? (
         <NewOverlayDialog

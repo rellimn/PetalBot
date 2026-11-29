@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, type RenderResult } from '@testing-library/react';
-import { createElement, type ReactNode } from 'react';
+import { createElement, useState, type ReactNode } from 'react';
 import { afterEach } from 'vitest';
 import type { PanelUser } from '@petalbot/sdk';
 import {
@@ -12,6 +12,16 @@ import {
   registerConnection,
   type SocketLike,
 } from '@petalbot/ui-sdk';
+import { PageActionsSlot } from '@petalbot/ui-sdk/host';
+
+/** Stands in for the panel's page header: `PageActions` render into the banner "Page actions". */
+function PageHost({ children }: { readonly children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  return [
+    createElement('header', { key: 'header', 'aria-label': 'Page actions', ref: setSlot }),
+    createElement(PageActionsSlot, { key: 'page', element: slot, children }),
+  ];
+}
 
 // Tests rendered through this helper clean up after themselves.
 afterEach(() => {
@@ -138,7 +148,9 @@ export function renderPluginUi(
       children: createElement(PetalProvider, {
         value: { connection, api, user },
         children: createElement(Toaster, {
-          children: createElement(UnsavedChangesProvider, { children: ui }),
+          children: createElement(UnsavedChangesProvider, {
+            children: createElement(PageHost, { children: ui }),
+          }),
         }),
       }),
     }),

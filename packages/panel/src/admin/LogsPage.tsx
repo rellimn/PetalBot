@@ -20,6 +20,7 @@ import styles from './admin.module.css';
 import { DataDetails } from './DataDetails.tsx';
 import { formatTime, hasData } from './format.ts';
 import { frameBatcher } from './live.ts';
+import { PageHeader } from '../shell/PageHeader.tsx';
 
 export const LOG_PAGE_SIZE = 200;
 /** Live entries kept while the page is open (shown on top of the cached history). */
@@ -114,9 +115,7 @@ function LogsContent() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <h1>Logs</h1>
-      </header>
+      <PageHeader title="Logs" pinKey="/admin/logs" />
       <div className={styles.toolbar}>
         <Field label="Plugin">
           <Select

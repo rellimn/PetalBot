@@ -10,3 +10,8 @@
   justify-content: center;
   padding: var(--pb-space-5);
 }
+
+/* The slot PageActions render into: its children sit in the header's action row. */
+.actions {
+  display: contents;
+}

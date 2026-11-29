@@ -17,6 +17,7 @@ import {
 import { errorText } from '../plugins/actions.tsx';
 import { pluginLabel } from '../shell/navigation.ts';
 import styles from './admin.module.css';
+import { PageHeader } from '../shell/PageHeader.tsx';
 
 /** One declared permission as `GET /api/permissions` lists it. */
 export interface PermissionEntry {
@@ -119,9 +120,7 @@ export function PermissionsPage() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <h1>Permissions</h1>
-      </header>
+      <PageHeader title="Permissions" pinKey="/admin/permissions" />
       <p className={styles.permissionHelp}>
         What mods may do, in the panel and in chat. Owners can always do everything.
       </p>

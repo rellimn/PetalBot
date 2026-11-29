@@ -26,6 +26,7 @@ import { themesKey } from './keys.ts';
 import { NameDialog } from './NameDialog.tsx';
 import { ThemeEditor } from './ThemeEditor.tsx';
 import styles from './themes.module.css';
+import { PageHeader } from '../shell/PageHeader.tsx';
 
 /** Stream themes: everyone sees them; mods change them with Edit themes. */
 export function ThemesPage() {
@@ -224,9 +225,7 @@ function ThemesContent() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <h1>Stream themes</h1>
-      </header>
+      <PageHeader title="Stream themes" pinKey="/admin/themes" />
       <p className={styles.muted}>
         Overlays use the active theme unless an overlay pins another one (Admin {'>'} Overlays).
       </p>

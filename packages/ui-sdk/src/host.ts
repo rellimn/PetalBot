@@ -7,6 +7,7 @@ import type { ClientError } from './client/errors.ts';
 import { useDeclaredQueries, useDeclaredQuery } from './client/plugin-client.ts';
 
 export { useLeaveConfirmation } from './components/UnsavedChanges.tsx';
+export { PageActionsSlot } from './components/PageActions.tsx';
 
 /** One value a `choice()` field may take, as its RPC lists it. */
 export interface ChoiceOption {

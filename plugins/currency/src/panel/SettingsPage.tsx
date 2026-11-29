@@ -11,6 +11,7 @@ import {
   EmptyState,
   Field,
   Input,
+  PageActions,
   Select,
   SelectionList,
   Spinner,
@@ -73,7 +74,7 @@ export function SettingsPage() {
   const current = chosen ?? list[0];
   return (
     <div className={styles.page}>
-      <div className={styles.header}>
+      <PageActions>
         {rights.create ? (
           <Button
             variant="primary"
@@ -84,7 +85,7 @@ export function SettingsPage() {
             + New currency
           </Button>
         ) : null}
-      </div>
+      </PageActions>
       {rights.edit ? null : (
         <p className={styles.muted}>
           Mods can&apos;t edit and delete currencies (Admin &gt; Permissions).

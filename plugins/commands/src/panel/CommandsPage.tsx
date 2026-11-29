@@ -10,6 +10,7 @@ import {
   EmptyState,
   Field,
   Input,
+  PageActions,
   SelectionList,
   Spinner,
   usePermission,
@@ -176,7 +177,7 @@ export function CommandsPage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.header}>
+      <PageActions>
         <Button
           aria-pressed={messages}
           className={messages ? styles.pressed : undefined}
@@ -198,7 +199,7 @@ export function CommandsPage() {
             + New command
           </Button>
         ) : null}
-      </div>
+      </PageActions>
       {canEdit ? null : (
         <p className={styles.muted}>Mods can't edit commands (Admin &gt; Permissions).</p>
       )}

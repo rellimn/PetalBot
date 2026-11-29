@@ -202,6 +202,15 @@ const findReplyRow = async (label: string) =>
 const lastInput = (calls: readonly Readonly<Record<string, unknown>>[]) => calls.at(-1)?.input;
 
 describe('Commands page', () => {
+  it("puts its toolbar into the host's page header", async () => {
+    await open();
+    const header = within(screen.getByRole('banner', { name: 'Page actions' }));
+    expect(header.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Argument messages',
+      '+ New command',
+    ]);
+  });
+
   it('lists commands grouped with a filter', async () => {
     await open();
     // The panel shows the page title.

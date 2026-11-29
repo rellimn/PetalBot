@@ -5,16 +5,6 @@
   min-width: 0;
 }
 
-.header {
-  display: flex;
-  align-items: center;
-  gap: var(--pb-space-3);
-}
-
-.header h1 {
-  flex: 1;
-}
-
 .layout {
   display: grid;
   grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);

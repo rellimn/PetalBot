@@ -29,6 +29,7 @@ import { useCanEditFlows } from './rights.ts';
 import { ExportDialog, ImportDialog } from './TransferDialogs.tsx';
 import { triggersLabel } from './values.ts';
 import styles from './flows.module.css';
+import { PageHeader } from '../shell/PageHeader.tsx';
 
 const RUN_LABELS: Readonly<Record<FlowRunSummary['status'], string>> = {
   running: 'Running',
@@ -90,8 +91,7 @@ export function FlowsPage() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <h1>Flows</h1>
+      <PageHeader title="Flows" pinKey="/flows">
         <Button
           variant="ghost"
           icon={Download}
@@ -137,7 +137,7 @@ export function FlowsPage() {
             </Button>
           </>
         ) : null}
-      </header>
+      </PageHeader>
       {canEdit ? null : (
         <p className={styles.muted}>Mods can't edit flows (Admin &gt; Permissions).</p>
       )}

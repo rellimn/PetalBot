@@ -22,6 +22,7 @@ import { deletePluginData, rescanPlugins } from '../app/endpoints.ts';
 import { OwnerOnly } from '../app/OwnerOnly.tsx';
 import { errorText, usePluginActions } from '../plugins/actions.tsx';
 import styles from './admin.module.css';
+import { PageHeader } from '../shell/PageHeader.tsx';
 
 export function useDiscoveryProblems(): readonly DiscoveryProblem[] {
   const connection = useConnection();
@@ -100,8 +101,7 @@ function PluginsContent() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <h1>Plugins</h1>
+      <PageHeader title="Plugins" pinKey="/admin/plugins">
         <Button
           icon={RefreshCw}
           loading={rescanning}
@@ -111,7 +111,7 @@ function PluginsContent() {
         >
           Rescan
         </Button>
-      </header>
+      </PageHeader>
       {problems.length > 0 ? (
         <Banner tone="warning">
           <div>

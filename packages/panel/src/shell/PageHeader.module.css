@@ -1,0 +1,64 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2) var(--pb-space-3);
+}
+
+.title {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--pb-space-1);
+  min-width: 0;
+}
+
+.title h1 {
+  margin: 0 var(--pb-space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+
+.pin[data-pinned] {
+  color: var(--pb-accent-text);
+}
+
+/* Looks like a ghost IconButton. */
+.gear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--pb-control-height);
+  height: var(--pb-control-height);
+  color: var(--pb-text-muted);
+}
+
+.gear:hover {
+  background: var(--pb-surface-3);
+  color: var(--pb-text);
+}
+
+.gear:focus-visible {
+  outline: 2px solid var(--pb-focus-ring);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2);
+}
+
+/* Empty while the page puts nothing there (a plugin page's slot stays). */
+.actions:empty,
+.actions:has(> :only-child:empty) {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  /* Actions wrap below the title instead of squeezing it. */
+  .actions {
+    flex-basis: 100%;
+  }
+}

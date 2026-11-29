@@ -1,6 +1,10 @@
 import { useParams } from '@tanstack/react-router';
+import { useState } from 'react';
 import { EmptyState, Spinner, usePlugin, useUser } from '@petalbot/ui-sdk';
+import { PageActionsSlot } from '@petalbot/ui-sdk/host';
 import { hasRole } from '../app/roles.ts';
+import { pageKey } from '../shell/navigation.ts';
+import { PageHeader } from '../shell/PageHeader.tsx';
 import { NotRunning } from './NotRunning.tsx';
 import { PluginBoundary } from './PluginBoundary.tsx';
 import styles from './plugins.module.css';
@@ -14,6 +18,7 @@ export function PluginPage() {
   const info = usePlugin(pluginId);
   const state = usePanel(pluginId);
   const user = useUser();
+  const [actions, setActions] = useState<HTMLElement | null>(null);
 
   if (!info) {
     return <EmptyState title="Unknown plugin">There is no plugin called "{pluginId}".</EmptyState>;
@@ -45,10 +50,14 @@ export function PluginPage() {
   }
   return (
     <div className={styles.page}>
-      <h1>{page.title}</h1>
-      <PluginBoundary key={state.entry} pluginId={pluginId} label={page.title}>
-        <page.component />
-      </PluginBoundary>
+      <PageHeader title={page.title} pinKey={pageKey(pluginId, page.path)} settingsOf={info}>
+        <div ref={setActions} className={styles.actions} />
+      </PageHeader>
+      <PageActionsSlot element={actions}>
+        <PluginBoundary key={state.entry} pluginId={pluginId} label={page.title}>
+          <page.component />
+        </PluginBoundary>
+      </PageActionsSlot>
     </div>
   );
 }

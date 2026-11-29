@@ -33,6 +33,7 @@ import { InUseDialog } from '../flows/InUseDialog.tsx';
 import { SetValueDialog } from './SetValueDialog.tsx';
 import { VariableDialog } from './VariableDialog.tsx';
 import styles from './variables.module.css';
+import { PageHeader } from '../shell/PageHeader.tsx';
 
 const PAGE = 50;
 
@@ -83,8 +84,7 @@ export function VariablesPage() {
 
   return (
     <div className={flowStyles.page}>
-      <header className={flowStyles.header}>
-        <h1>Variables</h1>
+      <PageHeader title="Variables" pinKey="/variables">
         {canEdit ? (
           <Button
             variant="primary"
@@ -96,7 +96,7 @@ export function VariablesPage() {
             New variable
           </Button>
         ) : null}
-      </header>
+      </PageHeader>
       {canEdit ? null : (
         <p className={flowStyles.muted}>Mods can't edit variables (Admin &gt; Permissions).</p>
       )}

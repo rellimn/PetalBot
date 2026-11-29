@@ -9,6 +9,7 @@ import styles from './admin.module.css';
 import { DataDetails } from './DataDetails.tsx';
 import { formatTime, hasData } from './format.ts';
 import { frameBatcher } from './live.ts';
+import { PageHeader } from '../shell/PageHeader.tsx';
 
 const EVENT_PAGE_SIZE = 100;
 const LIVE_LIMIT = 1000;
@@ -66,9 +67,7 @@ function EventsContent() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <h1>Events</h1>
-      </header>
+      <PageHeader title="Events" pinKey="/admin/events" />
       <div className={styles.toolbar}>
         <Field label="Filter by name">
           <Input

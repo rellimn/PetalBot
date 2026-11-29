@@ -60,6 +60,15 @@ describe('Currency settings page', () => {
     ]);
   });
 
+  it("puts New currency into the host's page header", async () => {
+    await open();
+    expect(
+      within(screen.getByRole('banner', { name: 'Page actions' })).getByRole('button', {
+        name: '+ New currency',
+      }),
+    ).toBeTruthy();
+  });
+
   it('lists currencies by group with archived ones last', async () => {
     await open();
     const headings = within(list())

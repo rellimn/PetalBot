@@ -95,6 +95,7 @@ export {
 } from './components/Surface.tsx';
 export { LoadFailed, type LoadFailedProps } from './components/LoadFailed.tsx';
 export { Notification, type NotificationProps } from './components/Notification.tsx';
+export { PageActions } from './components/PageActions.tsx';
 export { ListEditor, type ListEditorProps } from './components/ListEditor.tsx';
 export { TagInput, type TagInputProps } from './components/TagInput.tsx';
 export { SegmentedControl, type SegmentedControlProps } from './components/SegmentedControl.tsx';

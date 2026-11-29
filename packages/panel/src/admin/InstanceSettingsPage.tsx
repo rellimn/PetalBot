@@ -10,6 +10,7 @@ import {
 import { OwnerOnly } from '../app/OwnerOnly.tsx';
 import { errorText } from '../plugins/actions.tsx';
 import styles from './admin.module.css';
+import { PageHeader } from '../shell/PageHeader.tsx';
 
 /** The browser's zones, plus UTC and the stored one (its list may name a zone differently). */
 const zones = (current: string): string[] => {
@@ -30,9 +31,7 @@ function SettingsContent() {
   const settings = useInstanceSettings();
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <h1>Settings</h1>
-      </header>
+      <PageHeader title="Settings" pinKey="/settings" />
       {settings.data === undefined ? (
         <Spinner label="Loading the settings" />
       ) : (
