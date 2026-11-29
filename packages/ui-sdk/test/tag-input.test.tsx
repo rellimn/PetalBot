@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Field } from '../src/components/Field.tsx';
 import { TagInput } from '../src/components/TagInput.tsx';
 
@@ -44,5 +44,18 @@ describe('tag input', () => {
     const input = screen.getByLabelText('Aliases');
     fireEvent.paste(input, { clipboardData: { getData: () => ' !lurk ,LURK,, so ' } });
     expect(current()).toBe('so|lurk');
+  });
+});
+
+describe('TagInput with saved data', () => {
+  it('removes only the chosen chip when saved values repeat, and keeps focus in the field', async () => {
+    const onChange = vi.fn();
+    render(
+      <TagInput values={['so', 'so', 'lurk']} onChange={onChange} prefix="!" placeholder="Alias" />,
+    );
+    const [first] = screen.getAllByRole('button', { name: 'Remove !so' });
+    await userEvent.click(first ?? document.body);
+    expect(onChange).toHaveBeenLastCalledWith(['so', 'lurk']);
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Alias'));
   });
 });

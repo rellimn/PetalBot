@@ -23,3 +23,11 @@ describe('controls on the page tone', () => {
     expect(rule(read('Switch.module.css'), '.root')).toContain('background: var(--pb-raised);');
   });
 });
+
+describe('surface children', () => {
+  it('leaves the padding of content placed directly in a surface to that content', () => {
+    // A Notification, LoadFailed or Table keeps its own box; loose content goes in an untitled
+    // SurfaceSection, which is padded.
+    expect(read('Surface.module.css')).not.toMatch(/\.surface\s*>\s*:not\(/);
+  });
+});

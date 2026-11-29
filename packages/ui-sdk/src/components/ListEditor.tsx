@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from './Button.tsx';
 import { addEntries } from './entries.ts';
 import styles from './Entries.module.css';
@@ -19,6 +19,7 @@ export interface ListEditorProps {
 /** Longer values (texts that may contain commas), one row each. */
 export function ListEditor({ values, onChange, placeholder, addLabel = 'Add' }: ListEditorProps) {
   const [draft, setDraft] = useState('');
+  const field = useRef<HTMLInputElement>(null);
   const add = (raw: string): void => {
     setDraft('');
     const next = addEntries(values, raw, { separator });
@@ -28,15 +29,18 @@ export function ListEditor({ values, onChange, placeholder, addLabel = 'Add' }: 
     <div className={styles.list}>
       {values.length > 0 ? (
         <ul className={styles.rows}>
-          {values.map((value) => (
-            <li key={value} className={styles.row}>
+          {values.map((value, index) => (
+            // Saved data may repeat a value: rows are positions, not values.
+            <li key={index} className={styles.row}>
               <span className={styles.rowText}>{value}</span>
               <IconButton
                 label={`Remove ${value}`}
                 icon={X}
                 size="sm"
                 onClick={() => {
-                  onChange(values.filter((entry) => entry !== value));
+                  onChange(values.filter((_, at) => at !== index));
+                  // The button disappears; keep keyboard focus in the editor.
+                  field.current?.focus();
                 }}
               />
             </li>
@@ -45,6 +49,7 @@ export function ListEditor({ values, onChange, placeholder, addLabel = 'Add' }: 
       ) : null}
       <div className={styles.adder}>
         <Input
+          ref={field}
           value={draft}
           placeholder={placeholder}
           onChange={(event) => {

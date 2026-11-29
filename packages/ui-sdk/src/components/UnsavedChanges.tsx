@@ -6,6 +6,8 @@ interface UnsavedChangesRegistry {
   readonly remove: (id: symbol) => void;
   readonly anyDirty: () => boolean;
   readonly confirm: () => Promise<boolean>;
+  /** After a confirmed `leave`: the navigation `go` starts doesn't ask a second time. */
+  readonly passOnce: () => void;
 }
 
 const UnsavedChangesContext = createContext<UnsavedChangesRegistry | undefined>(undefined);
@@ -17,12 +19,13 @@ const UnsavedChangesContext = createContext<UnsavedChangesRegistry | undefined>(
  */
 export function UnsavedChangesProvider({ children }: { readonly children: ReactNode }) {
   const entries = useRef(new Map<symbol, boolean>());
+  const passing = useRef(false);
   const pending = useRef<
     { readonly promise: Promise<boolean>; readonly resolve: (ok: boolean) => void } | undefined
   >(undefined);
   const [asking, setAsking] = useState(false);
   const [registry] = useState<UnsavedChangesRegistry>(() => {
-    const anyDirty = (): boolean => [...entries.current.values()].some(Boolean);
+    const anyDirty = (): boolean => !passing.current && [...entries.current.values()].some(Boolean);
     return {
       set: (id, dirty) => {
         entries.current.set(id, dirty);
@@ -31,6 +34,13 @@ export function UnsavedChangesProvider({ children }: { readonly children: ReactN
         entries.current.delete(id);
       },
       anyDirty,
+      passOnce: () => {
+        passing.current = true;
+        // Long enough for a navigation started by `go` to pass the route blocker.
+        setTimeout(() => {
+          passing.current = false;
+        }, 0);
+      },
       confirm: () => {
         // Two blockers asking at once share one dialog.
         if (pending.current !== undefined) return pending.current.promise;
@@ -111,7 +121,9 @@ export function useUnsavedChanges(dirty: boolean): { readonly leave: (go: () => 
         return;
       }
       void registry.confirm().then((ok) => {
-        if (ok) go();
+        if (!ok) return;
+        registry.passOnce();
+        go();
       });
     },
   };

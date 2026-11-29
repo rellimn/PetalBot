@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Field } from '../src/components/Field.tsx';
 import { ListEditor } from '../src/components/ListEditor.tsx';
 
@@ -40,5 +40,16 @@ describe('list editor', () => {
       clipboardData: { getData: () => 'two, too\n\nONE\nthree' },
     });
     expect(current()).toBe('one|two, too|three');
+  });
+});
+
+describe('ListEditor with saved data', () => {
+  it('removes only the chosen row when saved values repeat, and keeps focus in the editor', async () => {
+    const onChange = vi.fn();
+    render(<ListEditor values={['hi', 'hi', 'bye']} onChange={onChange} placeholder="Reply" />);
+    const [first] = screen.getAllByRole('button', { name: 'Remove hi' });
+    await userEvent.click(first ?? document.body);
+    expect(onChange).toHaveBeenLastCalledWith(['hi', 'bye']);
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Reply'));
   });
 });

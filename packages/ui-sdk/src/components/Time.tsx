@@ -9,6 +9,8 @@ export interface TimeProps {
 
 /** A point in time, with the exact date and time on hover. */
 export function Time({ at, format = 'when' }: TimeProps) {
+  // Bad data (NaN, out of range) shows a dash instead of taking the page down.
+  if (!Number.isFinite(at) || Number.isNaN(new Date(at).getTime())) return <span>-</span>;
   return (
     <time
       dateTime={new Date(at).toISOString()}

@@ -41,12 +41,6 @@
   gap: var(--pb-space-1);
 }
 
-/* Content placed directly in a surface gets the section padding too. */
-.surface > :not(.header, .section, .footer) {
-  margin: 0;
-  padding: 0 var(--pb-space-4) var(--pb-space-3);
-}
-
 .section {
   display: flex;
   flex-direction: column;

@@ -10,6 +10,22 @@ function DirtyEditor() {
   return <p>dirty editor</p>;
 }
 
+/** Navigates itself after asking, like a Cancel button that goes back to a list. */
+let navigateAway: () => void = () => undefined;
+function LeavingEditor() {
+  const guard = useUnsavedChanges(true);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        guard.leave(navigateAway);
+      }}
+    >
+      Back to the list
+    </button>
+  );
+}
+
 function CleanEditor() {
   useUnsavedChanges(false);
   return <p>clean editor</p>;
@@ -19,6 +35,7 @@ const notes = definePanel(defineContract({ id: 'notes', version: '1.0.0' }), {
   pages: [
     { path: 'dirty', title: 'Dirty notes', component: DirtyEditor },
     { path: 'clean', title: 'Clean notes', component: CleanEditor },
+    { path: 'leaving', title: 'Leaving notes', component: LeavingEditor },
   ],
 });
 
@@ -45,6 +62,23 @@ describe('leave guard', () => {
     await waitFor(() => {
       expect(harness.history.location.pathname).toBe('/flows');
     });
+  });
+
+  it('asks once when leaving through the page itself', async () => {
+    const harness = await renderApp({
+      path: '/p/notes/leaving',
+      plugins: [pluginInfo('notes')],
+      panels: { notes },
+    });
+    navigateAway = () => {
+      harness.history.push('/flows');
+    };
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to the list' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/flows');
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('does not ask from a clean page', async () => {

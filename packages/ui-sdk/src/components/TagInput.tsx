@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { addEntries } from './entries.ts';
 import styles from './Entries.module.css';
 import { useFieldControl } from './Field.tsx';
@@ -19,6 +19,7 @@ export interface TagInputProps {
 export function TagInput({ values, onChange, prefix, placeholder }: TagInputProps) {
   const control = useFieldControl();
   const [draft, setDraft] = useState('');
+  const field = useRef<HTMLInputElement>(null);
   const options = prefix === undefined ? { separator } : { separator, prefix };
   const add = (raw: string): void => {
     setDraft('');
@@ -27,8 +28,9 @@ export function TagInput({ values, onChange, prefix, placeholder }: TagInputProp
   };
   return (
     <div className={styles.tags} data-invalid={control['aria-invalid'] ?? undefined}>
-      {values.map((value) => (
-        <span key={value} className={styles.chip}>
+      {values.map((value, index) => (
+        // Saved data may repeat a value: chips are positions, not values.
+        <span key={index} className={styles.chip}>
           <span className={styles.chipText}>
             {prefix}
             {value}
@@ -39,13 +41,16 @@ export function TagInput({ values, onChange, prefix, placeholder }: TagInputProp
             size="sm"
             className={styles.chipRemove}
             onClick={() => {
-              onChange(values.filter((entry) => entry !== value));
+              onChange(values.filter((_, at) => at !== index));
+              // The button disappears; keep keyboard focus in the field.
+              field.current?.focus();
             }}
           />
         </span>
       ))}
       <input
         {...control}
+        ref={field}
         className={styles.tagField}
         value={draft}
         placeholder={placeholder}
