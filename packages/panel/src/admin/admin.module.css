@@ -65,8 +65,16 @@
 }
 
 .details summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pb-space-1);
   color: var(--pb-text-muted);
+  list-style: none;
   cursor: pointer;
+}
+
+.details summary::-webkit-details-marker {
+  display: none;
 }
 
 .details pre {

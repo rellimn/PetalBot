@@ -58,7 +58,14 @@ describe('Flow value fields', () => {
     const picker = await screen.findByRole('dialog', { name: 'Values' });
     const shortcuts = within(picker).getByRole('region', { name: 'Shortcuts' });
     expect(within(shortcuts).getByText('shortcut for message.user')).toBeTruthy();
-    await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
+    const expand = within(picker).getByRole('button', { name: 'Expand message' });
+    expect(expand.querySelector('.lucide-chevron-left')).not.toBeNull();
+    await userEvent.click(expand);
+    expect(
+      within(picker)
+        .getByRole('button', { name: 'Collapse message' })
+        .querySelector('.lucide-chevron-down'),
+    ).not.toBeNull();
     const message = within(picker).getByRole('treeitem', { name: 'message' });
     expect(within(message).getByRole('button', { name: /^user viewer/ })).toBeTruthy();
     expect(within(message).getByRole('button', { name: /^replyTo object, optional/ })).toBeTruthy();

@@ -11,6 +11,7 @@ import {
   Checkbox,
   ConfirmButton,
   ConfirmDialog,
+  ExpandChevron,
   Field,
   IconButton,
   Input,
@@ -467,5 +468,15 @@ describe('Select', () => {
       'Follow',
     ]);
     expect(select.querySelector(':scope > option')?.textContent).toBe('Manually');
+  });
+});
+
+describe('ExpandChevron', () => {
+  it('points left when closed and down when open', () => {
+    const { container, rerender } = render(<ExpandChevron open={false} />);
+    expect(container.querySelector('svg')?.getAttribute('class')).toContain('lucide-chevron-left');
+    rerender(<ExpandChevron open />);
+    expect(container.querySelector('svg')?.getAttribute('class')).toContain('lucide-chevron-down');
+    expect(container.querySelector('svg')?.getAttribute('width')).toBe('16');
   });
 });

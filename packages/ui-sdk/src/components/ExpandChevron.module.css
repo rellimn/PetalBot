@@ -1,0 +1,4 @@
+.chevron {
+  flex: none;
+  color: var(--pb-text-muted);
+}

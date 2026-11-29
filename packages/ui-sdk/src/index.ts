@@ -49,6 +49,7 @@ export {
   type SelectProps,
 } from './components/Input.tsx';
 export { Menu, type MenuItem, type MenuProps } from './components/Menu.tsx';
+export { ExpandChevron } from './components/ExpandChevron.tsx';
 export { MoreOptions, type MoreOptionsProps } from './components/MoreOptions.tsx';
 export { Numeric } from './components/Numeric.tsx';
 export { Popover, type PopoverProps } from './components/Popover.tsx';

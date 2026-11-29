@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronDown, ChevronRight, Wand } from 'lucide-react';
+import { ArrowLeft, Wand } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
   FORMAT_ARITY,
@@ -19,6 +19,7 @@ import {
   type ValueInput,
   type ValueNode,
 } from '../values/values.ts';
+import { ExpandChevron } from './ExpandChevron.tsx';
 import { Button } from './Button.tsx';
 import { IconButton } from './IconButton.tsx';
 import { Input, Select } from './Input.tsx';
@@ -398,11 +399,7 @@ function TreeNode({
               setExpanded(!expanded);
             }}
           >
-            {expanded ? (
-              <ChevronDown size={14} aria-hidden />
-            ) : (
-              <ChevronRight size={14} aria-hidden />
-            )}
+            <ExpandChevron open={expanded} />
           </button>
         ) : (
           <span className={styles.expandSpace} aria-hidden />

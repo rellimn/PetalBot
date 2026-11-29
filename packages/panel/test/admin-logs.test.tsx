@@ -31,6 +31,10 @@ describe('Admin > Logs', () => {
     });
     expect(await screen.findByText('core started')).toBeTruthy();
     expect(screen.getByText('quotes broke')).toBeTruthy();
+    const data = screen.getByText('data').closest('summary');
+    expect(data?.querySelector('.lucide-chevron-left')).not.toBeNull();
+    await userEvent.click(screen.getByText('data'));
+    expect(data?.querySelector('.lucide-chevron-down')).not.toBeNull();
     await waitFor(() => {
       expect(harness.socket.ofType('logs')).toMatchObject([{ enabled: true }]);
     });

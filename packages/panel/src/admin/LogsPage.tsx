@@ -18,6 +18,7 @@ import { loadLogs } from '../app/endpoints.ts';
 import { OwnerOnly } from '../app/OwnerOnly.tsx';
 import { errorText } from '../plugins/actions.tsx';
 import styles from './admin.module.css';
+import { DataDetails } from './DataDetails.tsx';
 import { formatTime, hasData } from './format.ts';
 import { frameBatcher } from './live.ts';
 
@@ -167,12 +168,7 @@ function LogsContent() {
                 <td className={styles.muted}>{entry.plugin ?? 'core'}</td>
                 <td>
                   <div>{entry.message}</div>
-                  {hasData(entry.data) ? (
-                    <details className={styles.details}>
-                      <summary>data</summary>
-                      <pre>{JSON.stringify(entry.data, null, 2)}</pre>
-                    </details>
-                  ) : null}
+                  {hasData(entry.data) ? <DataDetails label="data" value={entry.data} /> : null}
                 </td>
               </tr>
             ))}

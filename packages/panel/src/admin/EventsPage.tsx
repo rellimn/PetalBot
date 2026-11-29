@@ -6,6 +6,7 @@ import { loadEvents } from '../app/endpoints.ts';
 import { OwnerOnly } from '../app/OwnerOnly.tsx';
 import { errorText } from '../plugins/actions.tsx';
 import styles from './admin.module.css';
+import { DataDetails } from './DataDetails.tsx';
 import { formatTime, hasData } from './format.ts';
 import { frameBatcher } from './live.ts';
 
@@ -106,10 +107,7 @@ function EventsContent() {
                 </td>
                 <td>
                   {hasData(event.payload) ? (
-                    <details className={styles.details}>
-                      <summary>payload</summary>
-                      <pre>{JSON.stringify(event.payload, null, 2)}</pre>
-                    </details>
+                    <DataDetails label="payload" value={event.payload} />
                   ) : (
                     <span className={styles.muted}>-</span>
                   )}

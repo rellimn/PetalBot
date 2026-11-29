@@ -11,9 +11,10 @@ import {
   Variable,
   Workflow,
 } from 'lucide-react';
-import { usePlugins, useUser } from '@petalbot/ui-sdk';
+import { ExpandChevron, usePlugins, useUser } from '@petalbot/ui-sdk';
+import { useState } from 'react';
 import { useKnownPanels } from '../plugins/registry.ts';
-import { buildPluginNav, type NavLink } from './navigation.ts';
+import { buildPluginNav, type NavGroup, type NavLink } from './navigation.ts';
 import styles from './Sidebar.module.css';
 
 function NavItem({ item }: { readonly item: NavLink }) {
@@ -37,6 +38,28 @@ function NavItem({ item }: { readonly item: NavLink }) {
     >
       {content}
     </Link>
+  );
+}
+
+function NavGroupView({ group }: { readonly group: NavGroup }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <details
+      className={styles.group}
+      data-disabled={group.disabled || undefined}
+      open
+      onToggle={(event) => {
+        setOpen(event.currentTarget.open);
+      }}
+    >
+      <summary className={styles.summary}>
+        {group.label}
+        <ExpandChevron open={open} />
+      </summary>
+      {group.items.map((item) => (
+        <NavItem key={item.key} item={item} />
+      ))}
+    </details>
   );
 }
 
@@ -65,17 +88,7 @@ export function Sidebar({ open }: { readonly open: boolean }) {
         entry.kind === 'link' ? (
           <NavItem key={entry.key} item={entry} />
         ) : (
-          <details
-            key={entry.id}
-            className={styles.group}
-            data-disabled={entry.disabled || undefined}
-            open
-          >
-            <summary className={styles.summary}>{entry.label}</summary>
-            {entry.items.map((item) => (
-              <NavItem key={item.key} item={item} />
-            ))}
-          </details>
+          <NavGroupView key={entry.id} group={entry} />
         ),
       )}
       <p className={styles.section}>Admin</p>

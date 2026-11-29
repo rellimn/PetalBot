@@ -69,7 +69,7 @@
   padding: var(--pb-row-pad-y) var(--pb-row-pad-x);
   border: 0;
   border-radius: var(--pb-radius-md);
-  background: var(--pb-surface-2);
+  background: transparent;
   color: var(--pb-text);
   font: inherit;
   text-align: left;
@@ -79,7 +79,7 @@
 
 .item:hover,
 .item[aria-current='page'] {
-  background: var(--pb-surface-3);
+  background: var(--pb-surface-2);
 }
 
 .item[aria-current='page'] {

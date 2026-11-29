@@ -1,8 +1,16 @@
 .summary {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-1);
   width: fit-content;
+  list-style: none;
   color: var(--pb-text-muted);
   font-size: var(--pb-font-size-sm);
   cursor: pointer;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
 }
 
 .summary:hover {
