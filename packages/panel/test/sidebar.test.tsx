@@ -108,6 +108,8 @@ describe('sidebar', () => {
     await userEvent.type(filter, 'perm');
     const link = within(nav).getByRole('link', { name: 'Permissions' });
     expect(link.querySelector('mark')?.textContent).toBe('Perm');
+    // One flex item: the link's gap must not split the label around the mark.
+    expect(link.childNodes).toHaveLength(1);
     expect(
       within(nav)
         .getAllByRole('link')

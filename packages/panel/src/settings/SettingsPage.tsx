@@ -7,6 +7,7 @@ import {
   EmptyState,
   Spinner,
   Surface,
+  SurfaceSection,
   useApi,
   usePlugin,
   useToast,
@@ -64,17 +65,19 @@ export function SettingsPage() {
     const settings = query.data;
     const form = Custom ? (
       <Surface title={name}>
-        <PluginBoundary pluginId={pluginId} label="Settings">
-          <Custom
-            values={settings.values}
-            schema={settings.schema}
-            save={async (patch) => {
-              const saved = await saveSettings(api, pluginId, patch);
-              queryClient.setQueryData(settingsKey(pluginId), { ...settings, values: saved });
-              return saved;
-            }}
-          />
-        </PluginBoundary>
+        <SurfaceSection>
+          <PluginBoundary pluginId={pluginId} label="Settings">
+            <Custom
+              values={settings.values}
+              schema={settings.schema}
+              save={async (patch) => {
+                const saved = await saveSettings(api, pluginId, patch);
+                queryClient.setQueryData(settingsKey(pluginId), { ...settings, values: saved });
+                return saved;
+              }}
+            />
+          </PluginBoundary>
+        </SurfaceSection>
       </Surface>
     ) : (
       <GeneratedSettings key={pluginId} pluginId={pluginId} name={name} settings={settings} />
@@ -159,33 +162,35 @@ function GeneratedSettings({
         },
       }}
     >
-      <form
-        className={styles.form}
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (dirty && firstError === undefined) void save();
-        }}
-      >
-        {formError === null ? null : <Banner tone="danger">{formError}</Banner>}
-        <SchemaForm
-          fields={fields}
-          values={values}
-          errors={errors}
-          disabled={saving}
-          onChange={(path, value) => {
-            setValues((current) => setPath(current, path, value));
-            // An edited field no longer shows (or blocks Save with) its old error.
-            const key = path.join('.');
-            setErrors((current) => {
-              if (!current.has(key)) return current;
-              const next = new Map(current);
-              next.delete(key);
-              return next;
-            });
+      <SurfaceSection>
+        <form
+          className={styles.form}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (dirty && firstError === undefined) void save();
           }}
-        />
-      </form>
+        >
+          {formError === null ? null : <Banner tone="danger">{formError}</Banner>}
+          <SchemaForm
+            fields={fields}
+            values={values}
+            errors={errors}
+            disabled={saving}
+            onChange={(path, value) => {
+              setValues((current) => setPath(current, path, value));
+              // An edited field no longer shows (or blocks Save with) its old error.
+              const key = path.join('.');
+              setErrors((current) => {
+                if (!current.has(key)) return current;
+                const next = new Map(current);
+                next.delete(key);
+                return next;
+              });
+            }}
+          />
+        </form>
+      </SurfaceSection>
     </Surface>
   );
 }

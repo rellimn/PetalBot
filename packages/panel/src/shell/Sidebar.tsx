@@ -38,16 +38,16 @@ const SECTION_ICONS: Readonly<Record<NavSection['id'], IconComponent>> = {
   system: Server,
 };
 
-/** The label with the first match of the filter marked. */
+/** The label with the first match of the filter marked; one element, so a flex gap can't split it. */
 function Highlighted({ text, query }: { readonly text: string; readonly query: string }) {
   const at = query === '' ? -1 : text.toLowerCase().indexOf(query);
   if (at < 0) return text;
   return (
-    <>
+    <span>
       {text.slice(0, at)}
       <mark className={styles.match}>{text.slice(at, at + query.length)}</mark>
       {text.slice(at + query.length)}
-    </>
+    </span>
   );
 }
 

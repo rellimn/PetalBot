@@ -1,7 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { localTimeZone } from '@petalbot/flows';
-import { Field, Select, Spinner, Surface, useApi, useToast } from '@petalbot/ui-sdk';
+import {
+  Field,
+  Select,
+  Spinner,
+  Surface,
+  SurfaceSection,
+  useApi,
+  useToast,
+} from '@petalbot/ui-sdk';
 import {
   instanceSettingsKey,
   saveInstanceSettings,
@@ -54,18 +62,20 @@ function GeneralForm({ current }: { readonly current: string }) {
         },
       }}
     >
-      <Field label="Time zone" help="Used to read and show times in flows and commands.">
-        <Select
-          options={zones(current).map((name) => ({
-            value: name,
-            label: name === localTimeZone() ? `${name} (this server)` : name,
-          }))}
-          value={zone}
-          onChange={(event) => {
-            setZone(event.target.value);
-          }}
-        />
-      </Field>
+      <SurfaceSection>
+        <Field label="Time zone" help="Used to read and show times in flows and commands.">
+          <Select
+            options={zones(current).map((name) => ({
+              value: name,
+              label: name === localTimeZone() ? `${name} (this server)` : name,
+            }))}
+            value={zone}
+            onChange={(event) => {
+              setZone(event.target.value);
+            }}
+          />
+        </Field>
+      </SurfaceSection>
     </Surface>
   );
 }
