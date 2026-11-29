@@ -160,7 +160,7 @@ export const counterContract = defineContract({
   `{ ok: false, reason, error: { code, ...details }, message? }`, for outcomes the caller must handle.
 - **Permissions** (`label`, `description`, `dangerous?`, `group?`) are what owners may allow mods
   to do. Owners always may everything; mods get a normal permission until an owner turns it off,
-  a `dangerous` one (say why in its description) only once an owner turns it on (Admin >
+  a `dangerous` one (say why in its description) only once an owner turns it on (System >
   Permissions). Guard an RPC with `expose: { panel: 'mod', permission: 'editQuotes' }` and a
   route with `{ permission: 'editQuotes' }`: the server refuses mods without it before your code
   runs. Chat commands and per-item switches check `ctx.permissions.allows(role, name)` /
@@ -383,8 +383,26 @@ export default definePanel(counterContract, {
 ```
 
 - **Pages** live under `/p/<id>/<path>` and appear in the sidebar. `minRole` is `'owner'` by
-  default; the server still checks every RPC. A plugin with several pages gets a group in the
-  sidebar named after the plugin (Currency > Balances, Currency > Settings).
+  default; the server still checks every RPC.
+- **Sidebar groups** are fixed by the core, not by plugins: `group` on a page is one of
+  `'stream'`, `'chat'`, `'viewers'`, `'automation'`, `'misc'` or `'system'` (the sidebar shows them
+  in that order, as Stream, Chat, Viewers, Automation, Miscellaneous and System). Pick the group by
+  what the page is for, not by which plugin provides it (currency's pages are Viewers > Balances
+  and Viewers > Currencies). A page without `group` lands in Miscellaneous; every page of a
+  `devOnly` plugin lands in Developer, whatever it declares. Owners and mods pin the pages they
+  use most; a page's key for that is its path (`/p/<id>/<path>`).
+- **Page header.** The panel renders the page's title (`title`), the pin star and, for owners of a
+  plugin with settings, a gear to its settings (System > Settings > the plugin). Don't repeat the
+  title in the page. Put the page's own actions ("New quote", a "..." menu) into the header with
+  `PageActions`; it renders nothing outside a panel page:
+
+  ```tsx
+  <PageActions>
+    <Button variant="primary" icon={Plus} onClick={create}>
+      New quote
+    </Button>
+  </PageActions>
+  ```
 - **Files.** A page that uploads a file (an import) posts it with `useApi()` to an own
   `ctx.http.route`, which may raise its body limit with `maxBodyBytes` (up to 16 MiB; WebSocket
   messages stay at 64 KiB). Downloads are plain links (`<a href download>`) to a `GET` route.
@@ -393,7 +411,8 @@ export default definePanel(counterContract, {
   required field opens a configure dialog when it's added, and a stored config that no longer
   fits the schema shows "Needs configuration". Titles get a suffix from the first `choice()`
   field ("Counter · Deaths").
-- **Settings** get a generated form. Write a custom `settings` component
+- **Settings** get a generated form under System > Settings (one entry per plugin, reached from
+  the gear on the plugin's pages too). Write a custom `settings` component
   (`SettingsFormProps<typeof contract>`: `values`, `schema`, `save(patch)`) only when the
   generated one can't express what you need; the counter deliberately has none.
 - **Styling.** Use `@petalbot/ui-sdk` components (`Button`, `Field`, `Input`, `Status`, `Tag`, ...)
@@ -442,10 +461,10 @@ export default defineOverlay(counterContract, 'display', { component: Display })
 - Render nothing while loading: the page is transparent, so OBS shows nothing.
 - Style with CSS Modules and the stream theme's `--theme-*` tokens (`--theme-surface`,
   `--theme-text`, `--theme-space-4`, ...; the list is in [docs/api/ui-sdk.md](api/ui-sdk.md)),
-  not the panel's `--pb-*`. Owners define themes in Admin > Stream themes and may pin a theme or
+  not the panel's `--pb-*`. Owners define themes in Stream > Stream themes and may pin a theme or
   override single tokens per instance, so your overlay follows their branding without code.
 - Overlay bundles are served without a login (OBS has no session). Never put secrets in them.
-- Owners create instances in Admin > Overlays. Each instance has its own config and its own OBS
+- Owners create instances in Stream > Overlays. Each instance has its own config and its own OBS
   URL with a token; the panel shows a live preview (`preview` is true there).
 - The create dialog asks only for config fields without a default; everything else is set in the
   instance's settings afterwards. Give a default to everything an instance can do without.
@@ -504,9 +523,9 @@ expect(await screen.findByText('3')).toBeTruthy();
   bundle; a plugin that failed to start is retried after the next successful build.
 - **Check** with `pnpm check` before committing.
 - **Production** (`pnpm build`, then `pnpm start`): new plugins start **disabled**; the owner
-  enables them in Admin > Plugins. After rebuilding a plugin, use Admin > Plugins > Reload.
+  enables them in System > Plugins. After rebuilding a plugin, use System > Plugins > Reload.
 - **Not built.** A plugin folder without `dist/build.json` (or with one from an older tooling)
-  is listed under Admin > Plugins as "Not built". Run `pnpm build` in it, or start `pnpm dev`.
+  is listed under System > Plugins as "Not built". Run `pnpm build` in it, or start `pnpm dev`.
 - **Dependencies between plugins.** List them in `package.json` (`petalbot.dependencies`,
   `optionalDependencies`, with semver ranges of the contract versions) and pass the contracts to
   `definePlugin({ dependencies: [...] })`. Both lists must match. Enabling a plugin offers to

@@ -75,7 +75,7 @@ typed per command; the step **Turn command on/off** switches one.
 | `!commands edit <command> <text...>` | Mods     | Changes a text command's reply        |
 | `!commands remove <command>`         | Mods     | Deletes one of your text commands     |
 
-Like the Commands page, `add`, `edit` and `remove` follow the permission Edit commands (Admin >
+Like the Commands page, `add`, `edit` and `remove` follow the permission Edit commands (System >
 Permissions): chat moderators count as mods, the broadcaster always may. While mods don't have
 it, they get "Only the broadcaster can change commands." (a reply text you can change).
 

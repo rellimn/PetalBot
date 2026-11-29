@@ -40,8 +40,7 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
 2. **Color only where attention is needed:** warning and danger, plus "Live" and a healthy
    connection in green. Otherwise green appears only in success toasts.
 3. **States are `Status`: an icon and text**, never color alone.
-4. **Categories are `Tag`: neutral and grey** (Dev only, Default, Built-in, Test). The sidebar
-   tags the entries of dev-only plugins with "Dev".
+4. **Categories are `Tag`: neutral and grey** (Dev only, Default, Built-in, Test).
 5. Lists (`SelectionList`) apply this for you: an `ok` status shows nothing, `idle` shows its label
    as muted text, `warning` and `danger` show a `Status`. A note that is neither a state nor a
    category (the active stream theme) goes in the row's `hint`: muted text at the end of the row.
@@ -121,7 +120,22 @@ Hints under fields are the exception. Let the controls carry the information:
 - **Labels work on their own.** A plugin's settings field descriptions become toggletips, so the
   label must make sense without them.
 
-## 8. Deviations from Carbon
+## 8. Navigation
+
+- **The sidebar groups pages by task**, in fixed core groups: Stream, Chat, Viewers, Automation,
+  Miscellaneous (pages without a group), Developer (pages of dev-only plugins) and System. Only
+  Dashboard, Pinned and the group headers have icons; pages are text only. Groups start closed,
+  the current page's group is always shown open, and empty groups are hidden.
+- **Pins** are per user: the star in a page's header pins the page into Pinned at the top. Only
+  sidebar entries have a star; detail pages (a flow, its runs) don't.
+- **The filter** at the top of the sidebar matches page titles and group labels and marks the
+  match; Escape clears it.
+- **Every page has the shared page header:** the title, the pin star, a settings gear on plugin
+  pages (owners, plugins with settings), then the page's actions on the right (plugins add theirs
+  with `PageActions`). At narrow widths the actions wrap below the title.
+- **All settings live in System > Settings:** General first, then one entry per plugin.
+
+## 9. Deviations from Carbon
 
 - Chevrons point left/down (Carbon: down/up).
 - Section headings are in title case (Carbon: sentence case everywhere; we keep sentence case for
@@ -129,7 +143,7 @@ Hints under fields are the exception. Let the controls carry the information:
 - Figtree and PetalBot's own colors instead of IBM Plex and Carbon's themes.
 - Inputs are full boxes in the page tone (Carbon: a bottom border only).
 
-## 9. Overlays
+## 10. Overlays
 
 Stream overlays are a separate system: they follow the stream theme (`--theme-*` tokens), keep their
 own fonts and rounded corners, and aren't bound by this guide's look. Value slots default to tabular

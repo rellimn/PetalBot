@@ -28,18 +28,18 @@ A plugin is a workspace package. `package.json` names the plugin and its depende
 ```
 
 The entries come from the build: `vite build` writes them to `dist/build.json` (see
-"Building"). A plugin without that file is listed in Admin > Plugins as "Not built". Every
+"Building"). A plugin without that file is listed in System > Plugins as "Not built". Every
 overlay the contract declares needs a built `src/overlays/<name>.tsx`, or the plugin doesn't
 start.
 
 The ids listed under `dependencies` and `optionalDependencies` must match the contracts passed to `definePlugin`.
 
-`name` is what the panel shows: sidebar groups, Admin > Permissions and the flow editor's groups
+`name` is what the panel shows: System > Settings, System > Permissions and the flow editor's groups
 of steps and values. Without it the panel shows the id, capitalized ("test-chat" -> "Test-chat").
 `PluginInfo.name` and the flow catalog's `plugins[].name` carry it.
 
 `devOnly` is for examples and test tools (the counter): with `devOnlyPlugins: false` in the
-config the core doesn't even list them. Admin > Plugins marks them "Dev only".
+config the core doesn't even list them. System > Plugins marks them "Dev only".
 
 ## The core contract: `coreContract`
 
@@ -248,7 +248,7 @@ rpc: {
 },
 ```
 
-- Owners can always do everything. A permission says what mods may do; owners grant or withhold it on the panel's Admin > Permissions page (one card per plugin, or per `group`). A normal permission starts granted, a `dangerous` one starts withheld; the `description` of a dangerous one says why.
+- Owners can always do everything. A permission says what mods may do; owners grant or withhold it on the panel's System > Permissions page (one card per plugin, or per `group`). A normal permission starts granted, a `dangerous` one starts withheld; the `description` of a dangerous one says why.
 - `label` up to 60 characters, `description` up to 200, `group` up to 40. Full names are `<plugin>.<key>`, typed like other members.
 - The gateway checks `expose.permission` before the handler runs; a route's `permission` is checked the same way. Server calls between plugins are never checked.
 - In handlers (chat commands, per-item switches) use `ctx.permissions`. `allows(role, name)`: owners yes, mods when granted, no role (`undefined`) no. `mayUse(role, { modsMayUse, permission })`: owners, mods with the item kind's edit permission, mods when the item allows mods. A chatter's role comes from `panelRoleOf(message.user.badges)` (chat contract): broadcaster `owner`, moderator `mod`.
@@ -297,7 +297,7 @@ export default defineConfig({ plugins: petalbotPlugin() });
 Browser bundles are built with the React Compiler. With `dev: true` in the config, the core
 reloads a running plugin when its `dist/build.json` changes (and restarts it if it failed), and
 picks up new plugin folders once they're built: plugins with no stored enabled/disabled choice
-start enabled. Without `dev`, new plugins start disabled; use Admin > Plugins > Reload after a
+start enabled. Without `dev`, new plugins start disabled; use System > Plugins > Reload after a
 rebuild.
 
 The core reads the bundle folders into memory when the plugin starts and serves only that copy,
@@ -331,11 +331,12 @@ export default definePanel(quotesContract, {
 | Field          | Meaning                                                                                                                                                                                                                        |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `pages[].path` | URL under `/p/<pluginId>/`, lower-case segments, e.g. `list` or `list/archive`.                                                                                                                                                |
-| `pages[].icon` | A component such as a `lucide-react` icon (only the icons you import are bundled).                                                                                                                                             |
+| `pages[].icon` | A component such as a `lucide-react` icon (only the icons you import are bundled). The sidebar doesn't show page icons.                                                                                                       |
+| `pages[].group` | The sidebar group (`PageGroup`): `'stream'`, `'chat'`, `'viewers'`, `'automation'`, `'misc'` (default) or `'system'`. Pages of `devOnly` plugins always show under Developer. An unknown group fails at load. |
 | `minRole`      | `'owner'` (default) or `'mod'`, for pages and widgets. The server still checks every RPC.                                                                                                                                      |
 | `widgets`      | Keys must equal the contract's widget ids; a mismatch is a compile error and fails at load. The component gets `WidgetProps` (`{ config, instanceId }`); an optional `configure` component replaces the generated config form. |
 | `settings`     | A component with `SettingsFormProps<typeof contract>` (`values`, `schema`, `save(patch)`); `save` rejects with `ApiError` (`issues` for validation).                                                                           |
-| `overlays`     | `{ <overlay>: { configure } }`: an overlay's own configure form in Admin > Overlays (`OverlayConfigureProps`: `config`, `save`, `instanceId`), for configs the generated form can't edit (lists of objects). Keys must be declared overlays.     |
+| `overlays`     | `{ <overlay>: { configure } }`: an overlay's own configure form in Stream > Overlays (`OverlayConfigureProps`: `config`, `save`, `instanceId`), for configs the generated form can't edit (lists of objects). Keys must be declared overlays.     |
 
 Pages and widgets render inside an error boundary. While the plugin is stopped, pages show
 "not running" and widgets a placeholder; both come back by themselves. Widget instances, their
@@ -428,7 +429,7 @@ export default defineOverlay(alertsContract, 'box', { component: AlertBox });
   stopped the page is empty; after a reload with new code it reloads itself.
 - **Theme:** owners pick the stream theme per instance (the active one, or a pinned one, plus
   token overrides). Changes reach open pages at once; the overlay needs no code for it.
-- **Instances:** owners create instances in Admin > Overlays: each has a name, its own config
+- **Instances:** owners create instances in Stream > Overlays: each has a name, its own config
   and its own URL `/overlay/<plugin>/<overlay>/<instance>?t=<token>` for OBS. The token is shown
   once; rotating or revoking it disconnects open pages. The panel shows a live preview. The
   create dialog asks only for config fields without a default; the rest is set in the instance's

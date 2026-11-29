@@ -5,11 +5,11 @@ safe: whole amounts that never go below 0, every change in one transaction and i
 
 ## Pages
 
-- **Currency > Balances**: pick a currency; its balances, highest first, with a viewer filter,
+- **Viewers > Balances**: pick a currency; its balances, highest first, with a viewer filter,
   "Load more" and the total. Selecting a viewer shows their balance, **Adjust** (Add, Remove or
   Set to, with an optional reason; only with adjust rights), the other currencies they hold and
   their history. While unclaimed balances exist, "Unclaimed (N)" lists them.
-- **Currency > Settings**: every currency by group (archived ones last) with the selected one's
+- **Viewers > Currencies**: every currency by group (archived ones last) with the selected one's
   settings, archive / restore / delete, and import and export; below, what holds for all
   currencies: the default currency, how long history is kept, and logins that never earn while
   watching. Mods without "Edit and delete currencies" see it read-only.
@@ -92,7 +92,7 @@ see the number that moved). Their problem texts are under Argument messages.
 
 ## Import and export
 
-Currency > Settings > a currency > Import and export (permission "Import and export"). Export
+Viewers > Currencies > a currency > Import and export (permission "Import and export"). Export
 downloads `<name>-<YYYY-MM-DD>.json`; import reads the same format, so balances from other bots
 can be converted with a small script:
 

@@ -17,7 +17,7 @@ this from widgets"), or when they have the permission Edit flows (for flows) or 
 
 ## The display overlay
 
-Create one in Admin > Overlays: it asks only for the variable. A new display shows the label and
+Create one in Stream > Overlays: it asks only for the variable. A new display shows the label and
 the value ("hydrate 12") with the built-in **Counter** component, like the counter overlay, with
 low-key animations: a short fade and slide on show, a fade on hide, a small bump when the value
 changes.
@@ -32,7 +32,7 @@ Its settings:
   renaming a slot in the component keeps them.
 - **Starts shown**: whether it is visible until a flow hides it. Flows' changes live in memory,
   so after a restart every overlay starts as configured.
-- **Theme** (Admin > Overlays): the stream theme it follows, plus its own token overrides.
+- **Theme** (Stream > Overlays): the stream theme it follows, plus its own token overrides.
 
 ## Components
 

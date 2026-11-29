@@ -92,6 +92,11 @@ function CounterSettings({ values, save }: SettingsFormProps<typeof counterContr
   - A widget whose config has a required field without a default opens its configure form when it's added.
   - A stored config that no longer parses (the plugin changed its schema) shows "Needs configuration" with a Configure button. The component is never called with an invalid config.
   - Frames are titled "Widget · Label" from the config's first `choice()` field. The label comes from the choice RPC, and a value it no longer lists shows "(deleted)".
+- **Pages:** `PanelPage` is `{ path, title, icon?, group?, minRole?, component }`. `group: PageGroup`
+  (`'stream' | 'chat' | 'viewers' | 'automation' | 'misc' | 'system'`; `PAGE_GROUPS` lists them in
+  sidebar order) places the page in the sidebar; without it the page shows under Miscellaneous,
+  and pages of dev-only plugins always show under Developer. The panel renders the page header
+  (title, pin star, settings gear); actions go in with `PageActions`.
 - **Generated forms:** `choice()` fields render as a select filled by the named RPC, in settings, widget config and overlay config alike. A stored value the RPC no longer lists stays visible as "Unknown: <value>".
 
 ## State
@@ -147,6 +152,7 @@ worth noticing. Only the Rose and Light color schemes remain.
 | `Numeric`           | tabular figures for numbers and timers                                                              |
 | `SelectionList`     | `label`, `filterLabel`, `groups: { label?, items: { id, label, keywords?, hint?, badge?, status?, disabled? }[] }[]`, `selected`, `onSelect` or `renderLink`: the "pick on the left, edit on the right" list with a filter bar (matches labels, keywords and group labels; Escape clears); `status.tone`: `ok` shows nothing, `idle` its label as muted text, `warning`/`danger` a `Status` |
 | `TemplateField`     | `label`, `value`, `onChange`, `groups`, `display`, `insertAs`, `samples`, `rows`: a template text box with "Insert value" (with formats) and a live preview rendered by the server, variables and plugin values included. Put it in a `Field` for a visible header and help; the field's label then names it, otherwise `label` is its accessible name. `strict` names values `groups` doesn't offer as an error ("Unknown value {minimum}. Values: word, min."); check `unknownValues(template, groups)` before saving |
+| `PageActions`       | children: the page's own actions, shown in the panel's page header after the title, the pin star and the settings gear (a portal; renders nothing outside a panel page). In `renderPluginUi` they render into a `banner` named "Page actions" |
 | `MoreOptions`       | `label` (default "More options"), `defaultOpen`: folds settings most people never change below the ones they do (a native `<details>`) |
 | `ExpandChevron`     | `open`: the expansion indicator for anything that folds open (left when closed, down when open), at the end of its row |
 | `ValuePicker`       | `groups: ValueGroup[]`, `type` (a `FlowType` to assign to, or a test), `display`, `onPick(expr, format?)`, `trigger`, `formats`: the searchable typed value tree; with `formats`, rows whose type has formats get a Format button (`plural` asks for its two words). A `ValueNode` with `inputs: ValueInput[]` (`name`, `label`, `type`, `optional`, `initial`) opens an input step first: one row per input, filled with the flow's values of that type or the input's choices (written by label); Insert adds the inputs that differ from `initial` as arguments. `filterTree`, `fitsType`, `typeLabel`, `unknownValues` come with it |
@@ -194,7 +200,7 @@ Schemes: Rose (dark) and Light. Densities: Comfortable (default), Compact. Each 
 ### Overlay tokens (stream theme)
 
 Overlays don't get the `--pb-*` tokens, nor the styling of UI SDK components. The overlay host sets
-the stream theme's tokens on the page instead: the owner defines themes in Admin > Stream themes
+the stream theme's tokens on the page instead: the owner defines themes in Stream > Stream themes
 (one is active; an overlay can pin another and override single tokens). Every theme has this fixed
 set; owners may add their own tokens (`--theme-<name>`), which built-in overlays never rely on.
 

@@ -22,7 +22,7 @@ consumers use `chat.*` and `stream.*` and never see Twitch. How the pieces fit:
 6. Make the bot a moderator (`/mod <bot>`) for the higher rate limit, timeouts and deletions.
 
 Connecting and disconnecting accounts needs the permission Connect accounts, which is dangerous:
-owners always have it, mods only once an owner turns it on (Admin > Permissions). Without it the
+owners always have it, mods only once an owner turns it on (System > Permissions). Without it the
 page is read-only. Changing the
 client ID or secret reconnects; the accounts stay connected.
 
@@ -50,8 +50,8 @@ current secret is saved.
 Stream events (online, offline, follows, subscriptions, gifts, raids, cheers) need only the
 broadcaster. Chat waits for the bot.
 
-An account connected before PetalBot asked for a scope keeps working without it; the Twitch page
-names the missing scopes ("Reconnect the bot to allow: ...") and the feature needing it answers
+An account connected before PetalBot asked for a scope keeps working without it; the Accounts page
+(System > Accounts) names the missing scopes ("Reconnect the bot to allow: ...") and the feature needing it answers
 `permission-denied`. A refreshed token never replaces a stored one with more scopes.
 
 ## Chat
@@ -128,6 +128,6 @@ error messages quote request URLs, so they are redacted first.
 | `src/chat-provider.ts` | `chat.platform` methods and the failure mapping                           |
 | `src/plugin.ts`        | Wiring: routes, rebuilds on changes, token refresh, `status`/`disconnect` |
 | `src/server.ts`        | The entry: the plugin with the real Twurple client                        |
-| `src/panel.tsx`        | The Twitch page                                                           |
+| `src/panel.tsx`        | The Accounts page                                                         |
 
 Tests run against `test/fake-client.ts`; nothing in `pnpm check` talks to Twitch.
