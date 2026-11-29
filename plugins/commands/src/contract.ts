@@ -40,6 +40,11 @@ export const commandNameTaken = defineFailure({
   reason: 'custom',
   details: z.object({ name: z.string() }),
 });
+export const commandRunning = defineFailure({
+  code: 'command-running',
+  reason: 'custom',
+  details: z.object({ command: z.string() }),
+});
 export const tooManyCommands = defineFailure({
   code: 'too-many-commands',
   reason: 'custom',
@@ -188,8 +193,20 @@ export const commandsContract = defineContract({
     },
     /** Changes a plugin command's name, rules and texts (never what it does). */
     updatePlugin: {
-      input: z.object({ key: z.string(), overrides: Overrides.omit({ info: true }) }),
+      input: z.object({
+        key: z.string(),
+        overrides: Overrides.omit({ info: true, pluginId: true }),
+      }),
       output: Result(z.object({}), [commandNotFound, commandNameTaken, notAllowed]),
+      expose: { panel: 'mod', permission: 'editCommands' },
+    },
+    /**
+     * Forgets a stopped plugin's command: its changes and last info go and its names are free.
+     * If the plugin runs again, the command comes back with its defaults.
+     */
+    removePlugin: {
+      input: z.object({ key: z.string() }),
+      output: Result(z.object({}), [commandNotFound, commandRunning, notAllowed]),
       expose: { panel: 'mod', permission: 'editCommands' },
     },
     setEnabled: {

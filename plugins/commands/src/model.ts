@@ -158,6 +158,8 @@ export const Overrides = z.object({
   entries: z.record(z.string(), EntryOverride).default({}),
   /** The provider's info as last seen, so a stopped plugin's command still lists. */
   info: PluginCommandInfo.optional(),
+  /** The plugin that registered it, as last seen (older rows: the key's prefix). */
+  pluginId: z.string().optional(),
 });
 export type Overrides = z.output<typeof Overrides>;
 

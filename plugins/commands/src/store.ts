@@ -93,4 +93,11 @@ export class CommandStore {
       .run();
     this.#overrides.set(key, overrides);
   }
+
+  /** Forgets a plugin command's changes and last info; false when there were none. */
+  removeOverrides(key: string): boolean {
+    if (!this.#overrides.delete(key)) return false;
+    this.#db.delete(schema.overrides).where(eq(schema.overrides.key, key)).run();
+    return true;
+  }
 }

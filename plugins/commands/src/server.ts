@@ -25,6 +25,7 @@ import { capBlocked, countUse, forgetOtherShows, showBucket } from './caps.ts';
 import {
   commandNameTaken,
   commandNotFound,
+  commandRunning,
   commandsContract,
   problemTextUnknown,
   tooManyCommands,
@@ -185,7 +186,14 @@ export default definePlugin(commandsContract, {
       const stopped = [...store.allOverrides()].flatMap(([key, changes]) =>
         keys.has(key) || changes.info === undefined
           ? []
-          : [effective(key, key.slice(0, key.indexOf(':')), changes.info, undefined)],
+          : [
+              effective(
+                key,
+                changes.pluginId ?? key.slice(0, key.indexOf(':')),
+                changes.info,
+                undefined,
+              ),
+            ],
       );
       return [...running, ...stopped];
     };
@@ -398,8 +406,18 @@ export default definePlugin(commandsContract, {
       for (const command of registry.commands()) {
         if (command.key === BUILTIN_KEY) continue;
         const current = store.overrides(command.key);
-        if (JSON.stringify(current?.info) === JSON.stringify(command.info)) continue;
-        store.saveOverrides(command.key, { entries: {}, ...current, info: command.info });
+        if (
+          current?.pluginId === command.pluginId &&
+          JSON.stringify(current.info) === JSON.stringify(command.info)
+        ) {
+          continue;
+        }
+        store.saveOverrides(command.key, {
+          entries: {},
+          ...current,
+          info: command.info,
+          pluginId: command.pluginId,
+        });
       }
     };
     registry.onChange(() => {
@@ -1028,7 +1046,26 @@ export default definePlugin(commandsContract, {
           store.saveOverrides(key, {
             ...overridesWith(changes, (t) => templateWithIds(t, known)),
             ...(command.overrides?.info === undefined ? {} : { info: command.overrides.info }),
+            ...(command.overrides?.pluginId === undefined
+              ? {}
+              : { pluginId: command.overrides.pluginId }),
           });
+          await changed();
+          return ok({});
+        },
+
+        removePlugin: async ({ key }, meta) => {
+          if (!mayWrite(meta)) return refused();
+          const command = pluginCommand(key);
+          if (command === undefined || command.builtin) return notFound(key);
+          if (command.running) {
+            return fail(
+              commandRunning,
+              { command: command.name },
+              `!${command.name} runs; only a stopped plugin's command can be removed.`,
+            );
+          }
+          store.removeOverrides(key);
           await changed();
           return ok({});
         },

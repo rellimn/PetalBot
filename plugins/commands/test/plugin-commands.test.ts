@@ -555,3 +555,92 @@ describe('problem replies', () => {
     await harness.stop();
   });
 });
+
+describe('removing a stopped plugin command', () => {
+  const listed = async (harness: Harness) =>
+    (await panel(harness, 'commands.commands', undefined)) as {
+      key: string;
+      name: string;
+      pluginId: string | null;
+      running: boolean;
+      overrides: { name?: string } | null;
+    }[];
+  const done = () => ({ outcome: 'done', reply: 'balance', values: { points: 3 } }) as RunResult;
+
+  it('removing a stopped plugin command frees its names', async () => {
+    const harness = await start(world());
+    const provided = providePoints(harness, done);
+    await harness.idle();
+    provided.dispose();
+    await harness.idle();
+    await expect(
+      panel(harness, 'commands.create', { name: 'pts', response: { kind: 'text', template: 'x' } }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'command-name-taken' } });
+    await expect(
+      panel(harness, 'commands.removePlugin', { key: 'currency:points' }),
+    ).resolves.toEqual({ ok: true });
+    expect((await listed(harness)).find((c) => c.key === 'currency:points')).toBeUndefined();
+    await expect(
+      panel(harness, 'commands.create', { name: 'pts', response: { kind: 'text', template: 'x' } }),
+    ).resolves.toMatchObject({ ok: true });
+    await harness.stop();
+  });
+
+  it('a removed command returns with its defaults when its plugin runs again', async () => {
+    const harness = await start(world());
+    const provided = providePoints(harness, done);
+    await harness.idle();
+    await panel(harness, 'commands.updatePlugin', {
+      key: 'currency:points',
+      overrides: { name: 'coins', entries: {} },
+    });
+    provided.dispose();
+    await harness.idle();
+    await panel(harness, 'commands.removePlugin', { key: 'currency:points' });
+    providePoints(harness, done);
+    await harness.idle();
+    expect((await listed(harness)).find((c) => c.key === 'currency:points')).toMatchObject({
+      name: 'points',
+      running: true,
+      overrides: { entries: {} },
+    });
+    expect(
+      (await listed(harness)).find((c) => c.key === 'currency:points')?.overrides?.name,
+    ).toBeUndefined();
+    await harness.stop();
+  });
+
+  it('removePlugin refuses a running command', async () => {
+    const harness = await start(world());
+    providePoints(harness, done);
+    await harness.idle();
+    await expect(
+      panel(harness, 'commands.removePlugin', { key: 'currency:points' }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'command-running', command: 'points' } });
+    await harness.stop();
+  });
+
+  it('removePlugin of an unknown key is command-not-found', async () => {
+    const harness = await start(world());
+    await expect(panel(harness, 'commands.removePlugin', { key: 'nope:x' })).resolves.toMatchObject(
+      { ok: false, error: { code: 'command-not-found' } },
+    );
+    await harness.stop();
+  });
+
+  it('a stopped command keeps the group of the plugin that registered it', async () => {
+    const harness = await start(world());
+    const provided = providePoints(harness, done);
+    await harness.idle();
+    const pluginId = (await listed(harness)).find((c) => c.key === 'currency:points')?.pluginId;
+    // The harness registers providers as its caller plugin, not as "currency".
+    expect(pluginId).not.toBe('currency');
+    provided.dispose();
+    await harness.idle();
+    expect((await listed(harness)).find((c) => c.key === 'currency:points')).toMatchObject({
+      running: false,
+      pluginId,
+    });
+    await harness.stop();
+  });
+});
