@@ -27,6 +27,36 @@ import {
 } from '../src/index.ts';
 
 describe('Button and IconButton', () => {
+  it('renders a tertiary button', () => {
+    render(<Button variant="tertiary">New command</Button>);
+    expect(screen.getByRole('button', { name: 'New command' }).dataset.variant).toBe('tertiary');
+  });
+
+  it('icon buttons use 16 px glyphs in both sizes', () => {
+    render(
+      <>
+        <IconButton label="Pin" icon={Star} />
+        <IconButton label="Pin small" icon={Star} size="sm" />
+      </>,
+    );
+    for (const name of ['Pin', 'Pin small']) {
+      expect(screen.getByRole('button', { name }).querySelector('svg')?.getAttribute('width')).toBe(
+        '16',
+      );
+    }
+  });
+
+  it('buttons with an icon use 16 px glyphs', () => {
+    render(
+      <Button icon={Star} size="sm">
+        Star
+      </Button>,
+    );
+    expect(
+      screen.getByRole('button', { name: 'Star' }).querySelector('svg')?.getAttribute('width'),
+    ).toBe('16');
+  });
+
   it('clicks, and is busy and disabled while loading', async () => {
     const onClick = vi.fn();
     const { rerender } = render(

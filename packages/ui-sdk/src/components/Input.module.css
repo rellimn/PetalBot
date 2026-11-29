@@ -40,8 +40,45 @@
 }
 
 .checkbox input {
+  display: inline-grid;
+  place-content: center;
+  flex: none;
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--pb-accent);
+  border: 1px solid var(--pb-text-muted);
+  border-radius: var(--pb-radius-sm);
+  background: var(--pb-bg);
+  appearance: none;
+  cursor: pointer;
+}
+
+/* The check mark: an L rotated into a tick. */
+.checkbox input::after {
+  width: 5px;
+  height: 9px;
+  margin-top: -2px;
+  border: solid var(--pb-accent-fg);
+  border-width: 0 2px 2px 0;
+  content: '';
+  transform: rotate(45deg) scale(0);
+}
+
+.checkbox input:checked {
+  border-color: var(--pb-accent);
+  background: var(--pb-accent);
+}
+
+.checkbox input:checked::after {
+  transform: rotate(45deg) scale(1);
+}
+
+.checkbox input:focus-visible {
+  outline: 2px solid var(--pb-focus-ring);
+  outline-offset: 2px;
+}
+
+.checkbox input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }

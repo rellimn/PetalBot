@@ -79,7 +79,7 @@ export function Toaster({ children }: { readonly children: ReactNode }) {
             ) : null}
           </div>
           <Toast.Close className={styles.close} aria-label="Dismiss">
-            <X size={14} aria-hidden />
+            <X size={16} aria-hidden />
           </Toast.Close>
         </Toast.Root>
       ))}

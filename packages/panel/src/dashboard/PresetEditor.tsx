@@ -323,7 +323,7 @@ function EditableWidget({
       }}
     >
       <div className={styles.widgetHeader}>
-        <GripVertical size={14} aria-hidden />
+        <GripVertical size={16} aria-hidden />
         <span>{title}</span>
         {widget?.config ? (
           <IconButton

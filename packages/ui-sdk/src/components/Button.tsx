@@ -4,7 +4,8 @@ import { playBounce, type ButtonFeedback } from './feedback.ts';
 import { cx, type IconComponent } from './icon.ts';
 import { Spinner } from './Spinner.tsx';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+/** primary: the next step (one per view); tertiary: the page's main action next to a save scope. */
+export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'ghost' | 'danger';
 
 export interface ButtonProps extends ComponentProps<'button'> {
   readonly variant?: ButtonVariant;
@@ -66,11 +67,7 @@ export function Button({
         onClick?.(event);
       }}
     >
-      {spinning ? (
-        <Spinner size={14} label={null} />
-      ) : Icon ? (
-        <Icon size={size === 'sm' ? 14 : 16} aria-hidden />
-      ) : null}
+      {spinning ? <Spinner size={16} label={null} /> : Icon ? <Icon size={16} aria-hidden /> : null}
       {children}
     </button>
   );

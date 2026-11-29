@@ -41,7 +41,7 @@ export function Menu({ label, items, trigger }: MenuProps) {
                   item.onSelect();
                 }}
               >
-                {Icon ? <Icon size={14} aria-hidden /> : null}
+                {Icon ? <Icon size={16} aria-hidden /> : null}
                 {item.label}
               </DropdownMenu.Item>
             );

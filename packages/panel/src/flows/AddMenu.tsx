@@ -111,7 +111,7 @@ export function AddMenu({
             className={styles.addButton}
             aria-label={`Add to ${LANE_NAMES[at.lane]}`}
           >
-            <Plus size={14} aria-hidden /> Add
+            <Plus size={16} aria-hidden /> Add
           </button>
         }
       >

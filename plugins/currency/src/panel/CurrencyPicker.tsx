@@ -39,7 +39,7 @@ export function CurrencyPicker({
       onOpenChange={setOpen}
       trigger={
         <Button aria-label={`Currency: ${selected.name}`}>
-          {selected.name} <ChevronDown size={14} aria-hidden />
+          {selected.name} <ChevronDown size={16} aria-hidden />
         </Button>
       }
     >

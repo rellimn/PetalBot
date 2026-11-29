@@ -39,7 +39,7 @@ export function IconButton({
         onClick?.(event);
       }}
     >
-      <Icon size={size === 'sm' ? 14 : 16} aria-hidden />
+      <Icon size={16} aria-hidden />
     </button>
   );
 }
