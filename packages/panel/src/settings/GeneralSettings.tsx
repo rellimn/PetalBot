@@ -1,16 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { localTimeZone } from '@petalbot/flows';
-import { Button, Card, Field, Select, Spinner, useApi, useToast } from '@petalbot/ui-sdk';
+import { Field, Select, Spinner, Surface, useApi, useToast } from '@petalbot/ui-sdk';
 import {
   instanceSettingsKey,
   saveInstanceSettings,
   useInstanceSettings,
 } from '../app/instance-settings.ts';
-import { OwnerOnly } from '../app/OwnerOnly.tsx';
 import { errorText } from '../plugins/actions.tsx';
-import styles from './admin.module.css';
-import { PageHeader } from '../shell/PageHeader.tsx';
 
 /** The browser's zones, plus UTC and the stored one (its list may name a zone differently). */
 const zones = (current: string): string[] => {
@@ -18,30 +15,17 @@ const zones = (current: string): string[] => {
   return [...new Set([current, 'UTC', ...known])].toSorted();
 };
 
-/** Admin > Settings: instance-wide settings, owners only. */
-export function InstanceSettingsPage() {
-  return (
-    <OwnerOnly>
-      <SettingsContent />
-    </OwnerOnly>
-  );
-}
-
-function SettingsContent() {
+/** System > Settings > General: the instance-wide settings. */
+export function GeneralSettings() {
   const settings = useInstanceSettings();
-  return (
-    <div className={styles.page}>
-      <PageHeader title="Settings" pinKey="/settings" />
-      {settings.data === undefined ? (
-        <Spinner label="Loading the settings" />
-      ) : (
-        <TimeZoneCard current={settings.data.timeZone} />
-      )}
-    </div>
+  return settings.data === undefined ? (
+    <Spinner label="Loading the settings" />
+  ) : (
+    <GeneralForm current={settings.data.timeZone} />
   );
 }
 
-function TimeZoneCard({ current }: { readonly current: string }) {
+function GeneralForm({ current }: { readonly current: string }) {
   const api = useApi();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -57,7 +41,19 @@ function TimeZoneCard({ current }: { readonly current: string }) {
     },
   });
   return (
-    <Card title="Time">
+    <Surface
+      title="General"
+      save={{
+        dirty: zone !== current,
+        saving: save.isPending,
+        onSave: () => {
+          save.mutate();
+        },
+        onDiscard: () => {
+          setZone(current);
+        },
+      }}
+    >
       <Field label="Time zone" help="Used to read and show times in flows and commands.">
         <Select
           options={zones(current).map((name) => ({
@@ -70,18 +66,6 @@ function TimeZoneCard({ current }: { readonly current: string }) {
           }}
         />
       </Field>
-      <div>
-        <Button
-          variant="primary"
-          loading={save.isPending}
-          disabled={zone === current}
-          onClick={() => {
-            save.mutate();
-          }}
-        >
-          Save
-        </Button>
-      </div>
-    </Card>
+    </Surface>
   );
 }

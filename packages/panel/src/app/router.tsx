@@ -2,10 +2,10 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  redirect,
   type RouterHistory,
 } from '@tanstack/react-router';
 import { EventsPage } from '../admin/EventsPage.tsx';
-import { InstanceSettingsPage } from '../admin/InstanceSettingsPage.tsx';
 import { LogsPage } from '../admin/LogsPage.tsx';
 import { PermissionsPage } from '../admin/PermissionsPage.tsx';
 import { PluginsPage } from '../admin/PluginsPage.tsx';
@@ -17,6 +17,8 @@ import { OverlaysPage } from '../overlays/OverlaysPage.tsx';
 import { ThemesPage } from '../themes/ThemesPage.tsx';
 import { NotFoundPage } from '../pages/NotFoundPage.tsx';
 import { PluginPage } from '../plugins/PluginPage.tsx';
+import { GeneralSettings } from '../settings/GeneralSettings.tsx';
+import { SettingsLayout } from '../settings/SettingsLayout.tsx';
 import { SettingsPage } from '../settings/SettingsPage.tsx';
 import { VariablesPage } from '../variables/VariablesPage.tsx';
 import { Shell } from '../shell/Shell.tsx';
@@ -31,7 +33,19 @@ const pluginPageRoute = createRoute({
 
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: '/settings/$pluginId',
+  path: '/settings',
+  component: SettingsLayout,
+});
+
+const generalSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '/',
+  component: GeneralSettings,
+});
+
+const pluginSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: '$pluginId',
   component: SettingsPage,
 });
 
@@ -77,16 +91,14 @@ const adminPermissionsRoute = createRoute({
   component: PermissionsPage,
 });
 
-const instanceSettingsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/settings',
-  component: InstanceSettingsPage,
-});
-
+// Where the instance settings lived before System > Settings.
 const adminSettingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/admin/settings',
-  component: InstanceSettingsPage,
+  beforeLoad: () => {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- TanStack's redirect
+    throw redirect({ to: '/settings' });
+  },
 });
 
 const flowsRoute = createRoute({
@@ -136,8 +148,7 @@ export const routeTree = rootRoute.addChildren([
   runRoute,
   variablesRoute,
   pluginPageRoute,
-  instanceSettingsRoute,
-  settingsRoute,
+  settingsRoute.addChildren([generalSettingsRoute, pluginSettingsRoute]),
   adminPluginsRoute,
   adminOverlaysRoute,
   adminOverlayRoute,

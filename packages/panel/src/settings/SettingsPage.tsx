@@ -4,34 +4,27 @@ import { useState, type ReactNode } from 'react';
 import {
   ApiError,
   Banner,
-  Button,
   EmptyState,
   Spinner,
+  Surface,
   useApi,
   usePlugin,
   useToast,
 } from '@petalbot/ui-sdk';
 import { loadSecrets, loadSettings, saveSettings, type PluginSettings } from '../app/endpoints.ts';
-import { OwnerOnly } from '../app/OwnerOnly.tsx';
 import { errorText } from '../plugins/actions.tsx';
 import { PluginBoundary } from '../plugins/PluginBoundary.tsx';
 import { usePanel } from '../plugins/registry.ts';
 import { SchemaForm } from './SchemaForm.tsx';
 import { SecretsCard, secretsKey } from './SecretsCard.tsx';
 import { fieldPaths, patchOf, setPath, settingsFields, type FormValues } from './schema.ts';
+import { pluginLabel } from '../shell/navigation.ts';
 import styles from './settings.module.css';
 
 export const settingsKey = (pluginId: string) => ['settings', pluginId] as const;
 
+/** System > Settings > a plugin: its settings form and secrets (inside `SettingsLayout`). */
 export function SettingsPage() {
-  return (
-    <OwnerOnly>
-      <SettingsContent />
-    </OwnerOnly>
-  );
-}
-
-function SettingsContent() {
   const { pluginId } = useParams({ from: '/settings/$pluginId' });
   const api = useApi();
   const queryClient = useQueryClient();
@@ -51,7 +44,7 @@ function SettingsContent() {
     <SecretsCard pluginId={pluginId} secrets={secrets.data} />
   ) : null;
 
-  const title = `${pluginId.charAt(0).toUpperCase()}${pluginId.slice(1)} settings`;
+  const name = info?.name ?? pluginLabel(pluginId);
   let content: ReactNode;
   if (query.isPending) {
     content = <Spinner label="Loading settings" />;
@@ -70,19 +63,21 @@ function SettingsContent() {
       info?.state === 'running' && panel?.status === 'ready' ? panel.panel.settings : undefined;
     const settings = query.data;
     const form = Custom ? (
-      <PluginBoundary pluginId={pluginId} label="Settings">
-        <Custom
-          values={settings.values}
-          schema={settings.schema}
-          save={async (patch) => {
-            const saved = await saveSettings(api, pluginId, patch);
-            queryClient.setQueryData(settingsKey(pluginId), { ...settings, values: saved });
-            return saved;
-          }}
-        />
-      </PluginBoundary>
+      <Surface title={name}>
+        <PluginBoundary pluginId={pluginId} label="Settings">
+          <Custom
+            values={settings.values}
+            schema={settings.schema}
+            save={async (patch) => {
+              const saved = await saveSettings(api, pluginId, patch);
+              queryClient.setQueryData(settingsKey(pluginId), { ...settings, values: saved });
+              return saved;
+            }}
+          />
+        </PluginBoundary>
+      </Surface>
     ) : (
-      <GeneratedSettings key={pluginId} pluginId={pluginId} settings={settings} />
+      <GeneratedSettings key={pluginId} pluginId={pluginId} name={name} settings={settings} />
     );
     content = (
       <>
@@ -92,18 +87,22 @@ function SettingsContent() {
     );
   }
   return (
-    <div className={styles.page}>
-      <h1>{title}</h1>
+    <>
+      {info && info.state !== 'running' ? (
+        <Banner tone="warning">{`${name} is not running. Changes apply when it starts.`}</Banner>
+      ) : null}
       {content}
-    </div>
+    </>
   );
 }
 
 function GeneratedSettings({
   pluginId,
+  name,
   settings,
 }: {
   readonly pluginId: string;
+  readonly name: string;
   readonly settings: PluginSettings;
 }) {
   const api = useApi();
@@ -141,30 +140,52 @@ function GeneratedSettings({
     }
   };
 
+  const dirty = JSON.stringify(values) !== JSON.stringify(settings.values);
+  const [firstError] = errors.values();
   return (
-    <form
-      className={styles.form}
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
+    <Surface
+      title={name}
+      save={{
+        dirty,
+        saving,
+        ...(firstError === undefined ? {} : { blocked: firstError }),
+        onSave: () => {
+          void save();
+        },
+        onDiscard: () => {
+          setValues(settings.values);
+          setErrors(new Map());
+          setFormError(null);
+        },
       }}
     >
-      {formError === null ? null : <Banner tone="danger">{formError}</Banner>}
-      <SchemaForm
-        fields={fields}
-        values={values}
-        errors={errors}
-        disabled={saving}
-        onChange={(path, value) => {
-          setValues((current) => setPath(current, path, value));
+      <form
+        className={styles.form}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (dirty && firstError === undefined) void save();
         }}
-      />
-      <div className={styles.actions}>
-        <Button type="submit" variant="primary" loading={saving}>
-          Save
-        </Button>
-      </div>
-    </form>
+      >
+        {formError === null ? null : <Banner tone="danger">{formError}</Banner>}
+        <SchemaForm
+          fields={fields}
+          values={values}
+          errors={errors}
+          disabled={saving}
+          onChange={(path, value) => {
+            setValues((current) => setPath(current, path, value));
+            // An edited field no longer shows (or blocks Save with) its old error.
+            const key = path.join('.');
+            setErrors((current) => {
+              if (!current.has(key)) return current;
+              const next = new Map(current);
+              next.delete(key);
+              return next;
+            });
+          }}
+        />
+      </form>
+    </Surface>
   );
 }

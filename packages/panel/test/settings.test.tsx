@@ -73,6 +73,30 @@ describe('settings page', () => {
     });
     expect(harness.requests.at(-1)?.body).not.toHaveProperty('either');
     expect(await screen.findByText('Settings saved')).toBeTruthy();
+    const surface = screen.getByRole('region', { name: 'Quotes' });
+    await waitFor(() => {
+      expect(within(surface).getByRole('button', { name: 'Save' })).toHaveProperty(
+        'disabled',
+        true,
+      );
+    });
+  });
+
+  it('asks before leaving a changed plugin form', async () => {
+    await renderApp({
+      path: '/settings/quotes',
+      plugins: [pluginInfo('quotes')],
+      panels: { quotes: plainPanel },
+      routes: settingsRoutes((body) => ({ values: { ...values, ...(body as object) } })),
+    });
+    const volume = await screen.findByLabelText('Volume');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    await userEvent.clear(volume);
+    await userEvent.type(volume, '70');
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    await userEvent.click(within(nav).getByRole('link', { name: 'Dashboard' }));
+    expect(await screen.findByRole('dialog', { name: 'Discard unsaved changes?' })).toBeTruthy();
   });
 
   it('maps validation issues onto the fields and keeps the input', async () => {
@@ -93,7 +117,9 @@ describe('settings page', () => {
     await userEvent.clear(volume);
     await userEvent.type(volume, '500');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Too big: expected number to be <=100')).toBeTruthy();
+    // Next to the field, and in the footer as the reason Save is blocked.
+    expect(await screen.findAllByText('Too big: expected number to be <=100')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
     expect(volume.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('Too small')).toBeTruthy();
     expect(screen.getByText('Some values are not valid.')).toBeTruthy();
