@@ -1,0 +1,38 @@
+.notification {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pb-space-2);
+  padding: var(--pb-space-2) var(--pb-space-3);
+  border-left: 3px solid var(--pb-tone);
+  background: var(--pb-raised);
+  --pb-tone: var(--pb-accent);
+}
+
+.notification[data-tone='warning'] {
+  --pb-tone: var(--pb-warning);
+}
+
+.notification[data-tone='danger'] {
+  --pb-tone: var(--pb-danger);
+}
+
+.icon {
+  flex-shrink: 0;
+  /* Centred on the first line of text. */
+  margin-top: calc((1lh - 16px) / 2);
+  color: var(--pb-tone);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  font-weight: var(--pb-font-weight-bold);
+}
+
+.action {
+  flex-shrink: 0;
+  align-self: center;
+}

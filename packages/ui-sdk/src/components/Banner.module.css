@@ -1,28 +1,30 @@
 .banner {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--pb-space-3);
+  gap: var(--pb-space-2);
+  width: 100%;
   padding: var(--pb-space-2) var(--pb-space-3);
-  border: 1px solid var(--pb-border);
-  border-left-width: 4px;
-  border-radius: var(--pb-radius-md);
+  border-left: 3px solid var(--pb-tone);
   background: var(--pb-surface-2);
+  --pb-tone: var(--pb-accent);
 }
 
 .banner[data-tone='success'] {
-  border-left-color: var(--pb-success);
+  --pb-tone: var(--pb-success);
 }
 
 .banner[data-tone='warning'] {
-  border-left-color: var(--pb-warning);
+  --pb-tone: var(--pb-warning);
 }
 
 .banner[data-tone='danger'] {
-  border-left-color: var(--pb-danger);
+  --pb-tone: var(--pb-danger);
 }
 
-.banner[data-tone='info'] {
-  border-left-color: var(--pb-accent);
+.icon {
+  flex-shrink: 0;
+  color: var(--pb-tone);
 }
 
 .text {

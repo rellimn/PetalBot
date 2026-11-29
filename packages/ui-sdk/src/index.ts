@@ -93,6 +93,8 @@ export {
   type SurfaceProps,
   type SurfaceSectionProps,
 } from './components/Surface.tsx';
+export { LoadFailed, type LoadFailedProps } from './components/LoadFailed.tsx';
+export { Notification, type NotificationProps } from './components/Notification.tsx';
 export { ListEditor, type ListEditorProps } from './components/ListEditor.tsx';
 export { TagInput, type TagInputProps } from './components/TagInput.tsx';
 export { Toggletip, type ToggletipProps } from './components/Toggletip.tsx';

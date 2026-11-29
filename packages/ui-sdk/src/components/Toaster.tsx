@@ -3,6 +3,7 @@ import { Toast } from 'radix-ui';
 import { useEffect, type ReactNode } from 'react';
 import { createStore, useStore } from '../store.ts';
 import styles from './Toaster.module.css';
+import { TONE_ICONS } from './tone-icons.ts';
 
 export interface ToastInput {
   readonly title: string;
@@ -59,30 +60,34 @@ export function Toaster({ children }: { readonly children: ReactNode }) {
   return (
     <Toast.Provider swipeDirection="right" label="Notifications">
       {children}
-      {shown.map((item) => (
-        <Toast.Root
-          key={item.id}
-          className={styles.toast}
-          data-tone={item.tone ?? 'info'}
-          type={item.tone === 'danger' ? 'foreground' : 'background'}
-          duration={item.durationMs ?? (item.tone === 'danger' ? 10_000 : 5_000)}
-          onOpenChange={(open) => {
-            if (!open) dismiss(item.id);
-          }}
-        >
-          <div className={styles.text}>
-            <Toast.Title className={styles.title}>{item.title}</Toast.Title>
-            {item.description !== undefined ? (
-              <Toast.Description className={styles.description}>
-                {item.description}
-              </Toast.Description>
-            ) : null}
-          </div>
-          <Toast.Close className={styles.close} aria-label="Dismiss">
-            <X size={16} aria-hidden />
-          </Toast.Close>
-        </Toast.Root>
-      ))}
+      {shown.map((item) => {
+        const Icon = TONE_ICONS[item.tone ?? 'info'];
+        return (
+          <Toast.Root
+            key={item.id}
+            className={styles.toast}
+            data-tone={item.tone ?? 'info'}
+            type={item.tone === 'danger' ? 'foreground' : 'background'}
+            duration={item.durationMs ?? (item.tone === 'danger' ? 10_000 : 5_000)}
+            onOpenChange={(open) => {
+              if (!open) dismiss(item.id);
+            }}
+          >
+            <Icon size={16} aria-hidden className={styles.icon} />
+            <div className={styles.text}>
+              <Toast.Title className={styles.title}>{item.title}</Toast.Title>
+              {item.description !== undefined ? (
+                <Toast.Description className={styles.description}>
+                  {item.description}
+                </Toast.Description>
+              ) : null}
+            </div>
+            <Toast.Close className={styles.close} aria-label="Dismiss">
+              <X size={16} aria-hidden />
+            </Toast.Close>
+          </Toast.Root>
+        );
+      })}
       <Toast.Viewport className={styles.viewport} />
     </Toast.Provider>
   );

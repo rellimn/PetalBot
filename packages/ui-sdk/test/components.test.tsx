@@ -578,3 +578,37 @@ describe('Field info and input affixes', () => {
     expect(input.closest('[data-affixed]')?.textContent).toContain('!');
   });
 });
+
+describe('tone icons', () => {
+  it('Banner shows its tone icon', () => {
+    render(
+      <>
+        <Banner tone="danger">Plugin crashed</Banner>
+        <Banner tone="success">All good</Banner>
+      </>,
+    );
+    expect(screen.getByRole('alert').querySelector('.lucide-circle-alert')).not.toBeNull();
+    expect(screen.getByRole('status').querySelector('.lucide-circle-check')).not.toBeNull();
+  });
+
+  it('toasts show their tone icon', () => {
+    render(
+      <Toaster>
+        <p>page</p>
+      </Toaster>,
+    );
+    act(() => {
+      toast({ title: 'Saved', tone: 'success' });
+      toast({ title: 'Careful', tone: 'warning' });
+      toast({ title: 'Broken', tone: 'danger' });
+      toast({ title: 'Heads up' });
+    });
+    const iconOf = (title: string, icon: string): Element | null =>
+      screen.getByText(title, { exact: true }).closest('li')?.querySelector(`.lucide-${icon}`) ??
+      null;
+    expect(iconOf('Saved', 'circle-check')).not.toBeNull();
+    expect(iconOf('Careful', 'triangle-alert')).not.toBeNull();
+    expect(iconOf('Broken', 'circle-alert')).not.toBeNull();
+    expect(iconOf('Heads up', 'info')).not.toBeNull();
+  });
+});
