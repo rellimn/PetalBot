@@ -6,10 +6,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import {
   Button,
-  Dialog,
   EmptyState,
-  Field,
-  Input,
   ListDetail,
   LoadFailed,
   Menu,
@@ -27,7 +24,7 @@ import type { CommandView } from '../model.ts';
 import styles from '../panel.module.css';
 import { ArgumentMessages } from './ArgumentMessages.tsx';
 import { useFlowUses } from './flows.ts';
-import { namesOf } from './labels.ts';
+import { NewCommandDialog } from './NewCommandDialog.tsx';
 import { OwnCommandEditor } from './OwnCommandEditor.tsx';
 import { PluginCommandEditor } from './PluginCommandEditor.tsx';
 
@@ -58,63 +55,6 @@ function groupsOf(views: readonly CommandView[]): SelectionGroup[] {
         .map(itemOf),
     })),
   ];
-}
-
-function NewCommandDialog({
-  onCreated,
-  onCancel,
-}: {
-  readonly onCreated: (id: string) => void;
-  readonly onCancel: () => void;
-}) {
-  const [name, setName] = useState('');
-  const create = api.commands.create.useMutation();
-  const confirm = () => {
-    const [first] = namesOf(name);
-    if (first === undefined) return;
-    create.mutate(
-      { name: first, response: { kind: 'text', template: '' } },
-      {
-        onSuccess: (result) => {
-          if (result.ok) onCreated(result.id);
-        },
-      },
-    );
-  };
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onCancel();
-      }}
-      title="New command"
-      footer={
-        <>
-          <Button variant="ghost" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button variant="primary" loading={create.isPending} onClick={confirm}>
-            Create
-          </Button>
-        </>
-      }
-    >
-      <div className={styles.form}>
-        <Field label="Name" help="Without the !, e.g. hydrate">
-          <Input
-            value={name}
-            maxLength={31}
-            onChange={(event) => {
-              setName(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') confirm();
-            }}
-          />
-        </Field>
-      </div>
-    </Dialog>
-  );
 }
 
 type View =

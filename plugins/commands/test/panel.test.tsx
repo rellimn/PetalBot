@@ -871,3 +871,111 @@ describe('Commands page fixes', () => {
     expect(document.activeElement).toBe(message('Too small'));
   });
 });
+
+describe('New command dialog', () => {
+  const openDialog = async (options: Options = {}) => {
+    const ui = await open(options);
+    await userEvent.click(screen.getByRole('button', { name: 'New command' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New command' }));
+    return { ...ui, dialog, name: () => dialog.getByLabelText<HTMLInputElement>('Name') };
+  };
+
+  it('Enter with an empty name shows Enter a name and sends nothing', async () => {
+    const { server, dialog, name } = await openDialog();
+    expect(dialog.queryByText('Without the !, e.g. hydrate')).toBeNull();
+    expect(name().placeholder).toBe('hydrate');
+    await userEvent.type(name(), '{Enter}');
+    expect(await dialog.findByText('Enter a name')).toBeTruthy();
+    expect(name().getAttribute('aria-invalid')).toBe('true');
+    expect(server.calls('commands.create')).toHaveLength(0);
+  });
+
+  it('an invalid name shows the fix', async () => {
+    const { server, dialog, name } = await openDialog();
+    await userEvent.type(name(), 'hy-drate');
+    await userEvent.click(dialog.getByRole('button', { name: 'Create' }));
+    expect(await dialog.findByText('Use letters, digits and _ (at most 30)')).toBeTruthy();
+    expect(server.calls('commands.create')).toHaveLength(0);
+  });
+
+  it('a taken name shows !discord already exists and keeps the dialog', async () => {
+    const { server, dialog, name } = await openDialog();
+    await userEvent.type(name(), 'Discord{Enter}');
+    await waitFor(() => {
+      expect(server.calls('commands.create')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('commands.create', {
+        ok: false,
+        reason: 'custom',
+        error: { code: 'command-name-taken', name: 'discord' },
+        message: '!discord already exists.',
+      });
+    });
+    expect(await dialog.findByText('!discord already exists')).toBeTruthy();
+    expect(name().value).toBe('Discord');
+    expect(screen.getByRole('dialog', { name: 'New command' })).toBeTruthy();
+  });
+
+  it('too many commands shows the maximum on the field', async () => {
+    const { server, dialog, name } = await openDialog();
+    await userEvent.type(name(), 'hydrate{Enter}');
+    await waitFor(() => {
+      expect(server.calls('commands.create')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('commands.create', {
+        ok: false,
+        reason: 'custom',
+        error: { code: 'too-many-commands' },
+        message: 'Too many.',
+      });
+    });
+    expect(await dialog.findByText('You have the maximum of 200 commands')).toBeTruthy();
+  });
+
+  it('a rejected call shows Could not create the command.', async () => {
+    const { server, dialog, name } = await openDialog();
+    await userEvent.type(name(), 'hydrate{Enter}');
+    await waitFor(() => {
+      expect(server.calls('commands.create')).toHaveLength(1);
+    });
+    act(() => {
+      server.fail('commands.create', 'internal', 'Boom');
+    });
+    expect(await dialog.findByText('Could not create the command.')).toBeTruthy();
+    expect(name().value).toBe('hydrate');
+  });
+
+  it('Enter twice while pending creates once', async () => {
+    const { server, name } = await openDialog();
+    await userEvent.type(name(), 'hydrate{Enter}{Enter}');
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(server.calls('commands.create')).toHaveLength(1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(server.calls('commands.create')).toHaveLength(1);
+  });
+
+  it('creating while an edit is dirty keeps the draft on Keep editing', async () => {
+    const ui = await open();
+    await select('!discord');
+    const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' });
+    await userEvent.type(text, '!');
+    await userEvent.click(screen.getByRole('button', { name: 'New command' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New command' }));
+    await userEvent.type(dialog.getByLabelText('Name'), 'hydrate{Enter}');
+    await waitFor(() => {
+      expect(ui.server.calls('commands.create')).toHaveLength(1);
+    });
+    act(() => {
+      ui.server.answer('commands.create', { ok: true, id: 'c-new' });
+    });
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByRole('dialog', { name: 'New command' })).toBeNull();
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
+      'Join {vars.deaths}!',
+    );
+  });
+});
