@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { renderPluginUi } from '@petalbot/testing/ui';
@@ -18,9 +18,32 @@ describe('gallery', () => {
       'Disclosure',
       'Overlays',
       'Feedback',
+      'Save surface',
+      'Notifications',
+      'Table and times',
     ]) {
       expect(screen.getByRole('heading', { name }), name).toBeTruthy();
     }
+  });
+
+  it('the save surface becomes dirty and saves', async () => {
+    renderPluginUi(<Page />);
+    const surface = screen.getByRole('region', { name: '!lurk' });
+    expect(within(surface).queryByText('Unsaved changes')).toBeNull();
+    await userEvent.type(within(surface).getByLabelText('Name'), 's');
+    expect(within(surface).getByText('Unsaved changes')).toBeTruthy();
+    await userEvent.click(within(surface).getByRole('button', { name: 'Save' }));
+    expect(within(surface).queryByText('Unsaved changes')).toBeNull();
+    expect(screen.getByRole('region', { name: '!lurks' })).toBeTruthy();
+  });
+
+  it('discarding restores the saved values', async () => {
+    renderPluginUi(<Page />);
+    const surface = screen.getByRole('region', { name: '!lurk' });
+    await userEvent.type(within(surface).getByLabelText('Name'), 'x');
+    await userEvent.click(within(surface).getByRole('button', { name: 'Discard' }));
+    expect(within(surface).getByLabelText<HTMLInputElement>('Name').value).toBe('lurk');
+    expect(within(surface).queryByText('Unsaved changes')).toBeNull();
   });
 
   it('switches scheme and density without saving', async () => {

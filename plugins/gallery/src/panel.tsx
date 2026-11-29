@@ -17,27 +17,45 @@ import {
   Field,
   IconButton,
   Input,
+  ListEditor,
+  LoadFailed,
   Menu,
   MoreOptions,
+  Notification,
   Numeric,
   Popover,
+  SegmentedControl,
   Select,
   SelectionList,
   Spinner,
   Status,
   StatusDot,
+  Surface,
+  SurfaceSection,
   Switch,
+  Table,
   Tag,
+  TagInput,
   Textarea,
+  Time,
   definePanel,
   toast,
 } from '@petalbot/ui-sdk';
 import { galleryContract } from './contract.ts';
 import styles from './panel.module.css';
 
-function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+function Section({
+  title,
+  plain = false,
+  children,
+}: {
+  readonly title: string;
+  /** Without the section's own fill, for components that are surfaces themselves. */
+  readonly plain?: boolean;
+  readonly children: ReactNode;
+}) {
   return (
-    <section className={styles.section} aria-label={title}>
+    <section className={styles.section} data-plain={plain || undefined} aria-label={title}>
       <h2 className={styles.heading}>{title}</h2>
       <div className={styles.body}>{children}</div>
     </section>
@@ -333,6 +351,220 @@ function Feedback() {
   );
 }
 
+interface Command {
+  readonly name: string;
+  readonly cooldown: string;
+  readonly maxUses: string;
+  readonly aliases: readonly string[];
+  readonly replies: readonly string[];
+  readonly response: 'text' | 'flows';
+  readonly mods: boolean;
+}
+
+const savedCommand: Command = {
+  name: 'lurk',
+  cooldown: '30',
+  maxUses: '',
+  aliases: ['brb'],
+  replies: ['Enjoy the lurk, {user}!', 'See you soon, {user}.'],
+  response: 'text',
+  mods: false,
+};
+
+const sameCommand = (a: Command, b: Command): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+function SaveSurface() {
+  const [saved, setSaved] = useState(savedCommand);
+  const [draft, setDraft] = useState(savedCommand);
+  const [on, setOn] = useState(true);
+  const change = (patch: Partial<Command>): void => {
+    setDraft((current) => ({ ...current, ...patch }));
+  };
+  const nameMissing = draft.name.trim() === '';
+  return (
+    <Section title="Save surface" plain>
+      <Surface
+        title={`!${saved.name}`}
+        actions={
+          <>
+            <Switch label="On" checked={on} onCheckedChange={setOn} />
+            <Menu
+              label="More"
+              items={[{ label: 'Delete', tone: 'danger', onSelect: () => undefined }]}
+            />
+          </>
+        }
+        save={{
+          dirty: !sameCommand(draft, saved),
+          ...(nameMissing ? { blocked: 'Enter a name to save.' } : {}),
+          onSave: () => {
+            setSaved(draft);
+            toast({ title: `Saved !${draft.name}`, tone: 'success' });
+          },
+          onDiscard: () => {
+            setDraft(saved);
+          },
+        }}
+      >
+        <SurfaceSection>
+          <div className={styles.grid}>
+            <Field label="Name" {...(nameMissing ? { error: 'Enter a name.' } : {})}>
+              <Input
+                prefix="!"
+                value={draft.name}
+                onChange={(event) => {
+                  change({ name: event.target.value });
+                }}
+              />
+            </Field>
+            <Field label="Aliases">
+              <TagInput
+                prefix="!"
+                values={draft.aliases}
+                placeholder="Add an alias"
+                onChange={(aliases) => {
+                  change({ aliases });
+                }}
+              />
+            </Field>
+          </div>
+          <SegmentedControl
+            label="Response"
+            value={draft.response}
+            options={[
+              { value: 'text', label: 'Text' },
+              { value: 'flows', label: 'Handled by flows' },
+            ]}
+            onChange={(response) => {
+              change({ response });
+            }}
+          />
+        </SurfaceSection>
+        <SurfaceSection title="Replies" info="One reply is picked at random each time.">
+          <Field label="Replies">
+            <ListEditor
+              values={draft.replies}
+              placeholder="Add a reply"
+              onChange={(replies) => {
+                change({ replies });
+              }}
+            />
+          </Field>
+        </SurfaceSection>
+        <SurfaceSection title="Count Limits">
+          <div className={styles.grid}>
+            <Field
+              label="Cooldown"
+              info="Viewers wait this long between two uses. Mods are never limited."
+            >
+              <Input
+                unit="s"
+                inputMode="numeric"
+                value={draft.cooldown}
+                onChange={(event) => {
+                  change({ cooldown: event.target.value });
+                }}
+              />
+            </Field>
+            <Field label="Uses per stream">
+              <Input
+                inputMode="numeric"
+                placeholder="No cap"
+                value={draft.maxUses}
+                onChange={(event) => {
+                  change({ maxUses: event.target.value });
+                }}
+              />
+            </Field>
+          </div>
+          <Checkbox
+            label="Only mods can use it"
+            checked={draft.mods}
+            onCheckedChange={(mods) => {
+              change({ mods });
+            }}
+          />
+        </SurfaceSection>
+      </Surface>
+    </Section>
+  );
+}
+
+function Notifications() {
+  return (
+    <Section title="Notifications">
+      <Notification tone="info" title="Applies on the next stream.">
+        The running stream keeps the current settings.
+      </Notification>
+      <Notification
+        tone="warning"
+        title="Twitch is not connected."
+        action={<Button size="sm">Open accounts</Button>}
+      >
+        Replies are saved but not sent.
+      </Notification>
+      <Notification tone="danger" title="Reply too long.">
+        Shorten it to 500 characters.
+      </Notification>
+      <LoadFailed
+        what="commands"
+        onRetry={() => {
+          toast({ title: 'Trying again' });
+        }}
+      />
+    </Section>
+  );
+}
+
+const HOUR = 3_600_000;
+
+function TableAndTimes() {
+  const [now] = useState(() => Date.now());
+  const rows = [
+    { name: '!lurk', uses: 1204, at: now },
+    { name: '!so', uses: 87, at: now - 3 * HOUR },
+    { name: '!points', uses: 31_337, at: now - 2 * 24 * HOUR },
+    { name: '!hug', uses: 5, at: now - 400 * 24 * HOUR },
+  ];
+  return (
+    <Section title="Table and times">
+      <Table label="Commands">
+        <thead>
+          <tr>
+            <th>Command</th>
+            <th data-numeric>Uses</th>
+            <th>Last used</th>
+            <th>Logged</th>
+            <th data-actions>
+              <span className={styles.hidden}>Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.name}>
+              <td>{row.name}</td>
+              <td data-numeric>{row.uses.toLocaleString('en')}</td>
+              <td>
+                <Time at={row.at} />
+              </td>
+              <td>
+                <Time at={row.at} format="diagnostic" />
+              </td>
+              <td data-actions>
+                <Menu
+                  label={`More for ${row.name}`}
+                  items={[{ label: 'Delete', tone: 'danger', onSelect: () => undefined }]}
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    </Section>
+  );
+}
+
 /** Puts your own scheme and density back when you leave the gallery. */
 function useRestoreLook() {
   useEffect(() => {
@@ -377,6 +609,9 @@ function GalleryPage() {
       <Disclosure />
       <Overlays />
       <Feedback />
+      <SaveSurface />
+      <Notifications />
+      <TableAndTimes />
     </div>
   );
 }

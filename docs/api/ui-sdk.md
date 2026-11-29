@@ -121,8 +121,15 @@ worth noticing. Only the Rose and Light color schemes remain.
 | `Tag`               | children: a neutral grey label for a category (Dev only, Default); never a state                   |
 | `Status`            | `tone: 'danger' \| 'warning' \| 'live' \| 'ok' \| 'off'`, children: icon and text; mark exceptions only, never the normal state (`ok`: a healthy connection where people troubleshoot it) |
 | `StatusDot`         | `tone`, `label`, `pulse`: the top bar's health dot only; use `Status` elsewhere                    |
-| `Field`             | `label`, `help`, `error`; wires the `Input`/`Textarea`/`Select` inside it                           |
-| `Input`, `Textarea` | native props                                                                                        |
+| `Surface`           | `title`, `actions`, `save?: { dirty, saving?, blocked?, onSave, onDiscard, saveLabel? }`, children: one record or one save scope (a named `region`, title as `h2`, `actions` at the end of the header). With `save`, a footer that stays at the bottom of the screen: a disabled Save while clean; "Unsaved changes", Discard and a primary Save while dirty; the `blocked` reason and a disabled Save while a field is invalid. It is not a form: Enter in a field doesn't save. A dirty surface guards leaving (see Unsaved changes) |
+| `SurfaceSection`    | `title?` (`h3`, title case as given), `info?` (a toggletip after the heading), `actions?`, children: a part of a surface, separated by a line |
+| `Field`             | `label`, `help`, `error`, `info` (a toggletip after the label, "About <label>"); wires the `Input`/`Textarea`/`Select` inside it |
+| `Toggletip`         | `label` (accessible name, "About Cooldown"), children: an (i) button that opens a few sentences on click, tap or keyboard; Escape closes it. For rules and concepts; tooltips only name things |
+| `Input`             | native props plus `prefix` (fixed text before the value, "!") and `unit` (after it, "s"; also read out with the field), both inside the box |
+| `Textarea`          | native props                                                                                        |
+| `TagInput`          | `values`, `onChange`, `prefix?`, `placeholder?`: short values as chips; Enter, a comma or leaving the field adds, Backspace in the empty field removes the last one, a paste with commas or line breaks adds every part. Entries are trimmed, a leading `prefix` is stripped, empty ones and case-insensitive duplicates are dropped |
+| `ListEditor`        | `values`, `onChange`, `placeholder?`, `addLabel?` (default "Add"): longer values (that may contain commas), one row each with a remove button; Enter or Add adds, a multi-line paste adds every line. Same clean-up as `TagInput` |
+| `SegmentedControl`  | `label`, `options: { value, label }[]`, `value`, `onChange`, `disabled?`: a choice between two to four short options, all visible (a `group` of pressed buttons) |
 | `Select`            | `options: { value, label, group? }[]` + native props (`group` -> `<optgroup>`)                                                    |
 | `Checkbox`          | `label`, `checked`, `onCheckedChange`                                                               |
 | `Switch`            | `label`, `checked`, `onCheckedChange`                                                               |
@@ -130,7 +137,11 @@ worth noticing. Only the Rose and Light color schemes remain.
 | `ConfirmDialog`     | `title`, `message`, `confirmLabel`, `tone`, `busy`, `requireText`, `onConfirm`, `onCancel`          |
 | `Menu`              | `label`, `items: { label, onSelect, tone?, disabled?, icon? }[]`, `trigger?`                        |
 | `Popover`           | `trigger`, `label`, `align`, `open` + `onOpenChange` (controlled when given)                                                                       |
-| `Banner`            | `tone`, `action`                                                                                    |
+| `Banner`            | `tone`, `action`: a page-wide state at the top of the page, with a tone icon                       |
+| `Notification`      | `tone: 'info' \| 'warning' \| 'danger'`, `title?`, children, `action?`: a problem tied to a form or section, shown inside it (`role="alert"` for danger, `status` otherwise) |
+| `LoadFailed`        | `what` ("commands"), `onRetry?`: "Couldn't load <what>." with Try again; the failed-load state (not an empty state) |
+| `Table`             | `label` (names the scrolling region), children (`thead`, `tbody`): the one table style; a wide table scrolls inside itself. Mark number cells `data-numeric` (right, tabular figures) and row action cells `data-actions` (right, as narrow as they fit) |
+| `Time`              | `at` (ms), `format: 'when' \| 'diagnostic'`: a `<time>` with the exact date and time as its title. `when`: "just now", "5 min ago", "3 h ago", then "18 Nov, 21:14" (with the year when it isn't this year). `diagnostic` (logs, events): "11:32:05.120", with the date when it isn't today. `formatWhen`, `formatExact`, `formatDiagnostic` give the same texts |
 | `Spinner`           | `size`, `label` (`null` hides it from screen readers)                                               |
 | `EmptyState`        | `title`, `action`                                                                                   |
 | `Numeric`           | tabular figures for numbers and timers                                                              |
@@ -139,6 +150,16 @@ worth noticing. Only the Rose and Light color schemes remain.
 | `MoreOptions`       | `label` (default "More options"), `defaultOpen`: folds settings most people never change below the ones they do (a native `<details>`) |
 | `ExpandChevron`     | `open`: the expansion indicator for anything that folds open (left when closed, down when open), at the end of its row |
 | `ValuePicker`       | `groups: ValueGroup[]`, `type` (a `FlowType` to assign to, or a test), `display`, `onPick(expr, format?)`, `trigger`, `formats`: the searchable typed value tree; with `formats`, rows whose type has formats get a Format button (`plural` asks for its two words). A `ValueNode` with `inputs: ValueInput[]` (`name`, `label`, `type`, `optional`, `initial`) opens an input step first: one row per input, filled with the flow's values of that type or the input's choices (written by label); Insert adds the inputs that differ from `initial` as arguments. `filterTree`, `fitsType`, `typeLabel`, `unknownValues` come with it |
+
+### Unsaved changes
+
+`useUnsavedChanges(dirty)` registers a component's unsaved changes while it is mounted and returns
+`{ leave(go) }`: `leave` runs `go` at once when this component has no changes, otherwise it asks
+"Discard unsaved changes?" and runs `go` on Discard. A `Surface` with `save` calls it for you.
+While anything on the page is dirty, the panel asks the same before a navigation to another page
+and the browser asks before a reload or closing the tab. A component that unmounts (its record was
+deleted elsewhere) stops counting. Outside the panel (plain tests) nothing is tracked and `leave`
+runs `go` at once; `renderPluginUi` provides the guard like the panel does.
 
 Every button dips slightly while pressed. Use `feedback="bounce"` only where a click's result isn't visible at once (it plays in full on every click); a spinner (`loading`, with `loadingDelay` for usually-fast actions) shows progress. No motion under reduced-motion settings.
 

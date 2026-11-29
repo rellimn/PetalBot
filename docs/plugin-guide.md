@@ -400,6 +400,8 @@ export default definePanel(counterContract, {
   and CSS Modules with the `--pb-*` tokens, so the plugin follows every color scheme and density.
   Follow the [design guide](design-guide.md): one surface per save scope, status only for
   exceptions, one primary button as the next step, 16 px icons.
+- **Save scopes** use `Surface` with `save`: its footer holds Save and Discard, and it asks before
+  unsaved changes are discarded by leaving the page.
 - **Labels work on their own.** Field descriptions in the contract (`.describe()`) are extra
   information, not a substitute for a clear label.
 

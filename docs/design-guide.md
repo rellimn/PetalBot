@@ -4,18 +4,15 @@ How panel pages look and behave, for core pages and plugin pages alike. The comp
 are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which. The rules follow
 [IBM Carbon](https://carbondesignsystem.com/)'s guidelines, with the deviations listed at the end.
 
-Some parts are **not built yet** and come with the next UI SDK release: the save surface with its
-sticky footer, toggletips, the shared table styles, inline notifications and the time formatter.
-Until then, follow the rule with what exists and keep the page simple.
-
 ## 1. Grouping
 
-- **A surface is one thing: one record or one save scope.** Its header carries the thing's name
-  and its immediate controls (an On switch, a "..." menu with Delete). Sections inside a surface
-  are separated by a line and a heading in title case ("Arguments", "Count Limits"). Everything
+- **A surface is one thing: one record or one save scope** (`Surface`). Its header carries the
+  thing's name and its immediate controls (an On switch, a "..." menu with Delete). Sections
+  inside a surface (`SurfaceSection`) are separated by a line and a heading in title case
+  ("Arguments", "Count Limits"). Everything
   else (labels, buttons, messages) is in sentence case.
-- **Save and Discard sit in the surface's footer**, which stays visible while the surface is on
-  screen. A page with two save scopes has two surfaces.
+- **Save and Discard sit in the surface's footer** (`Surface`'s `save`), which stays visible while
+  the surface is on screen. A page with two save scopes has two surfaces.
 - **Cards are for independent objects only** (dashboard widgets, a grid of records), never for
   grouping the fields of one form.
 
@@ -71,7 +68,8 @@ Until then, follow the rule with what exists and keep the page simple.
 - **Switches act immediately** and appear only outside save scopes (a record's On switch, enabling
   a plugin, a permission grant). **Inside a save scope, on/off options are checkboxes.**
 - **Edit-first pages** (settings, a command, a currency) are save scopes: changes wait for Save,
-  and leaving with unsaved changes asks first.
+  and leaving with unsaved changes asks first ("Discard unsaved changes?"; `useUnsavedChanges`,
+  built into `Surface`).
 - **Read-first views** (tables of live values, balances, logs) show plain values. Editing goes
   through an explicit action: a popover for one value, a dialog for more, each with its own
   Save/Cancel (Enter saves). A value that changes while its popover is open says so.
@@ -80,10 +78,10 @@ Until then, follow the rule with what exists and keep the page simple.
 
 ## 6. Tables, times, dialogs, feedback, empty states
 
-- **Tables:** rows divided by lines, no row fill; header row in the surface tone; text left,
+- **Tables** (`Table`): rows divided by lines, no row fill; header row in the surface tone; text left,
   numbers and actions right; row actions in a "..." menu. Wide tables scroll inside themselves,
   never the page. At narrow widths, decide per table which columns stay.
-- **Times** use the viewer's time zone. Under a day: relative ("5 min ago") with the exact date
+- **Times** (`Time`) use the viewer's time zone. Under a day: relative ("5 min ago") with the exact date
   and time on hover. Older: date and time ("18 Nov, 21:14"). Logs and events: the exact time,
   with the date when it isn't today.
 - **Numbers that change while people watch** (clocks, timers, counters, amounts) use tabular
@@ -91,11 +89,14 @@ Until then, follow the rule with what exists and keep the page simple.
 - **Dialogs:** single-line creation dialogs submit on Enter, with the same checks as the button and
   never twice. Actions sit in the footer: the primary on the right, Cancel as a ghost button left
   of it. Errors go next to the field.
-- **Feedback:** an inline notification for a problem tied to a form or section, inside it; a toast
-  for the result of an action you can't see on the page; a banner for a page-wide state ("Currency
-  is not running. Changes apply when it starts."). Every failed action shows something.
-- **Empty states:** a title, one sentence, and the action that fills the page. "No matches" for a
-  filter and a failed load are different states and say so.
+- **Feedback:** an inline notification (`Notification`) for a problem tied to a form or section,
+  inside it; a toast for the result of an action you can't see on the page; a banner (`Banner`)
+  for a page-wide state ("Currency is not running. Changes apply when it starts."). Every failed
+  action shows something.
+- **Empty states** (`EmptyState`): a title, one sentence, and the action that fills the page.
+  "No matches" for a filter and a failed load (`LoadFailed`) are different states and say so.
+- **Choices between two to four short options** that change what the rest of the form shows use a
+  `SegmentedControl`; longer lists use a `Select`.
 
 ## 7. Guidance instead of hint texts
 
@@ -103,13 +104,15 @@ Hints under fields are the exception. Let the controls carry the information:
 
 | What the hint would say | Instead |
 | --- | --- |
-| An input format ("Separated by commas", "Without the !") | The control: a tag input, a list editor, a fixed prefix; a pattern only as an error when broken, worded as a fix |
-| A unit or special value ("Seconds after...", "0 = no cap") | A unit suffix in the field; "No cap" as the empty value |
+| An input format ("Separated by commas", "Without the !") | The control: a tag input (`TagInput`), a list editor (`ListEditor`), a fixed prefix (`Input`'s `prefix`); a pattern only as an error when broken, worded as a fix |
+| A unit or special value ("Seconds after...", "0 = no cap") | A unit suffix in the field (`Input`'s `unit`); "No cap" as the empty value |
 | A preview ("1 petal") | A live preview next to the field, styled as output |
 | Where something lives ("Stream themes defines the themes") | A link to that page |
-| A rule or consequence | A toggletip: an (i) next to the label that opens a few sentences |
+| A rule or consequence | A toggletip: an (i) next to the label that opens a few sentences (`Field`'s `info`, `Toggletip`) |
 | A concept | A short toggletip (a "Learn more" link once docs exist) |
 
+- **"No cap":** an optional limit is an empty field with the placeholder "No cap". Never a
+  special value like 0.
 - **Tooltips only name things** (icon-only buttons, truncated text). They never explain: touch
   screens can't show them and keyboards reach them badly.
 - **Disabled controls say why.** An action someone can never take (a permission) is hidden, and
