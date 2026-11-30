@@ -45,7 +45,7 @@ export function addUnclaimed(
 }
 
 /**
- * Highest first; `count` is the whole currency's, `search` matches login or display name
+ * Highest first; `count` is the whole currency's and `matches` the search's, `search` matches login or display name
  * (ignoring case in JavaScript, so "ä" finds "Ä"; SQLite only folds ASCII).
  */
 export function listUnclaimed(
@@ -53,20 +53,18 @@ export function listUnclaimed(
   currency: string,
   search: string | undefined,
   limit: number,
-): { entries: UnclaimedRow[]; count: number; more: boolean } {
+): { entries: UnclaimedRow[]; count: number; matches: number; more: boolean } {
   const matches = matcher(search);
   const query = db
     .select()
     .from(unclaimed)
     .where(eq(unclaimed.currencyId, currency))
     .orderBy(desc(unclaimed.amount), unclaimed.login);
-  const rows =
+  const found =
     matches === undefined
       ? query.limit(limit + 1).all()
-      : query
-          .all()
-          .filter((row) => matches(row.login) || matches(row.displayName ?? ''))
-          .slice(0, limit + 1);
+      : query.all().filter((row) => matches(row.login) || matches(row.displayName ?? ''));
+  const rows = found.slice(0, limit + 1);
   const count =
     db
       .select({ count: sql<number>`count(*)` })
@@ -82,6 +80,7 @@ export function listUnclaimed(
       since: row.createdAt,
     })),
     count,
+    matches: matches === undefined ? count : found.length,
     more: rows.length > limit,
   };
 }

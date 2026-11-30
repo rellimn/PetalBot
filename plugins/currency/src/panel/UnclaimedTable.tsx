@@ -1,17 +1,31 @@
 /**
  * Unclaimed balances of a currency on the Balances page: imported amounts waiting for their
- * viewer's first chat. With adjust rights, each can be assigned to a viewer found by name or
- * deleted.
+ * viewer's first chat. With adjust rights, each row has "Assign..." (a viewer found by name on
+ * the row's platform) and a "..." menu with Delete.
  */
 import { useState } from 'react';
-import { Button, ConfirmDialog, Input, Popover, Spinner, toast } from '@petalbot/ui-sdk';
+import {
+  Button,
+  ConfirmDialog,
+  EditPopover,
+  EmptyState,
+  Field,
+  Input,
+  LoadFailed,
+  Menu,
+  Spinner,
+  Table,
+  Time,
+  toast,
+} from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import type { Currency, UnclaimedRow } from '../model.ts';
 import styles from '../panel.module.css';
+import { amountText, unitOf } from './format.ts';
 import { PlatformMarker } from './PlatformMarker.tsx';
-import { ago, amountText, unitOf } from './format.ts';
 
 const PAGE = 50;
+const MAX_ROWS = 500;
 
 export function UnclaimedTable({
   currency,
@@ -22,61 +36,80 @@ export function UnclaimedTable({
   readonly search: string;
   readonly mayAdjust: boolean;
 }) {
-  const [limit, setLimit] = useState(PAGE);
-  const rows = api.currency.unclaimed.useQuery({
-    currency: currency.id,
-    ...(search === '' ? {} : { search }),
-    limit,
-  });
+  // "Load more" counts per search: a new search starts from the first page.
+  const [paging, setPaging] = useState({ search, limit: PAGE });
+  if (paging.search !== search) setPaging({ search, limit: PAGE });
+  const limit = paging.search === search ? paging.limit : PAGE;
+  const rows = api.currency.unclaimed.useQuery(
+    { currency: currency.id, ...(search === '' ? {} : { search }), limit },
+    { keepPrevious: true },
+  );
   const data = rows.data;
-  if (data === undefined) return <Spinner label="Loading unclaimed balances" />;
-  if (!data.ok) return <p className={styles.muted}>This currency no longer exists.</p>;
+  if (data === undefined) {
+    return rows.isError ? (
+      <LoadFailed
+        what="unclaimed balances"
+        onRetry={() => {
+          void rows.refetch();
+        }}
+      />
+    ) : (
+      <Spinner label="Loading unclaimed balances" />
+    );
+  }
+  if (!data.ok) return <EmptyState title="This currency no longer exists." />;
+  const footer =
+    search === ''
+      ? `${amountText(data.count)} unclaimed`
+      : `${amountText(data.matches)} ${data.matches === 1 ? 'match' : 'matches'}`;
   return (
     <>
       {data.entries.length === 0 ? (
-        <p className={styles.muted}>No unclaimed balance matches.</p>
+        <EmptyState title="No matches">{`No unclaimed balance matches "${search}".`}</EmptyState>
       ) : (
-        <div className={styles.scroller}>
-          <table className={styles.table} aria-label="Unclaimed balances">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th className={styles.number}>{currency.name}</th>
-                <th>Imported</th>
-                {mayAdjust ? <th>Assign or delete</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {data.entries.map((row) => (
-                <tr key={`${row.platform}:${row.login}`}>
-                  <td>
-                    <span className={styles.inline}>
-                      <PlatformMarker platform={row.platform} />
-                      {row.login}
-                    </span>
+        <Table label="Unclaimed balances">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th data-numeric>{currency.name}</th>
+              <th className={styles.wideOnly}>Imported</th>
+              {mayAdjust ? (
+                <th data-actions>
+                  <span className={styles.visuallyHidden}>Actions</span>
+                </th>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>
+            {data.entries.map((row) => (
+              <tr key={`${row.platform}:${row.login}`}>
+                <td>
+                  <span className={styles.inline}>
+                    <PlatformMarker platform={row.platform} />
+                    {row.login}
+                  </span>
+                </td>
+                <td data-numeric>{amountText(row.amount)}</td>
+                <td className={`${styles.muted ?? ''} ${styles.wideOnly ?? ''}`}>
+                  <Time at={row.since} />
+                </td>
+                {mayAdjust ? (
+                  <td data-actions>
+                    <Actions currency={currency} row={row} />
                   </td>
-                  <td className={styles.number}>{amountText(row.amount)}</td>
-                  <td className={styles.muted}>{ago(row.since)}</td>
-                  {mayAdjust ? (
-                    <td>
-                      <Actions currency={currency} row={row} />
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </Table>
       )}
       <div className={styles.inline}>
-        <span className={[styles.muted, styles.grow].join(' ')}>
-          {`${amountText(data.count)} unclaimed`}
-        </span>
-        {data.more ? (
+        <span className={`${styles.muted ?? ''} ${styles.grow ?? ''}`}>{footer}</span>
+        {data.more && limit < MAX_ROWS ? (
           <Button
             size="sm"
             onClick={() => {
-              setLimit(Math.min(limit + PAGE, 500));
+              setPaging({ search, limit: Math.min(limit + PAGE, MAX_ROWS) });
             }}
           >
             Load more
@@ -89,103 +122,81 @@ export function UnclaimedTable({
 
 function Actions({ currency, row }: { readonly currency: Currency; readonly row: UnclaimedRow }) {
   const [name, setName] = useState('');
-  const [finding, setFinding] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [open, setOpen] = useState(false);
   const connections = api.chat.connections.useQuery();
   const assign = api.currency.assignUnclaimed.useMutation();
-  const remove = api.currency.removeUnclaimed.useMutation();
+  const remove = api.currency.removeUnclaimed.useMutation({
+    success: `Deleted ${row.login}'s unclaimed ${currency.plural}`,
+    error: 'Deleting failed',
+  });
   const connection = (connections.data ?? []).find(
     (candidate) => candidate.platform === row.platform,
   );
-  const submit = async () => {
-    const typed = name.trim().replace(/^@/, '');
-    if (typed === '' || connection === undefined) return;
-    setFinding(true);
+  const typed = name.trim().replace(/^@/, '');
+
+  const submit = async (): Promise<string | null> => {
+    if (connection === undefined) return `No chat connection on ${row.platform}`;
     try {
       const found = await api.chat.findViewer.call({ connection: connection.id, name: typed });
-      if (!found.ok) {
-        toast({ title: `No viewer called ${typed}`, tone: 'warning' });
-        return;
-      }
+      if (!found.ok) return `No viewer called ${typed}`;
       const { id, login, displayName, platform } = found;
-      assign.mutate(
-        {
-          currency: currency.id,
-          platform: row.platform,
-          login: row.login,
-          viewer: { id, login, displayName, platform, connection: found.connection },
-        },
-        {
-          onSuccess: (result) => {
-            if (!result.ok) return;
-            setOpen(false);
-            toast({
-              title: `Assigned ${amountText(row.amount)} ${unitOf(currency, row.amount)} to ${displayName}`,
-              tone: 'success',
-            });
-          },
-        },
-      );
-    } finally {
-      setFinding(false);
+      const result = await assign.mutateAsync({
+        currency: currency.id,
+        platform: row.platform,
+        login: row.login,
+        viewer: { id, login, displayName, platform, connection: found.connection },
+      });
+      if (!result.ok) return result.message ?? 'Assigning was refused.';
+      toast({
+        title: `Assigned ${amountText(row.amount)} ${unitOf(currency, row.amount)} to ${displayName}`,
+        tone: 'success',
+      });
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
     }
   };
+
   return (
-    <>
-      <Popover
+    <span className={styles.rowActions}>
+      <EditPopover
         label={`Assign ${row.login}`}
         align="end"
-        open={open}
-        onOpenChange={setOpen}
         trigger={
           <Button size="sm" variant="ghost">
             Assign...
           </Button>
         }
+        onOpen={() => {
+          setName('');
+        }}
+        invalid={typed === '' || connection === undefined}
+        submitLabel="Assign"
+        failureTitle="Assigning failed"
+        onSubmit={submit}
       >
-        <form
-          className={styles.form}
-          onSubmit={(event) => {
-            event.preventDefault();
-            // React events cross the popover's portal: keep this from submitting an outer form.
-            event.stopPropagation();
-            void submit();
-          }}
-        >
+        <Field label="Viewer name">
           <Input
-            aria-label={`Assign ${row.login} to`}
-            placeholder="Viewer name"
             value={name}
-            disabled={connection === undefined}
+            placeholder={row.login}
             onChange={(event) => {
               setName(event.target.value);
             }}
           />
-          <div className={styles.inline}>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setOpen(false);
-                setDeleting(true);
-              }}
-            >
-              Delete...
-            </Button>
-            <span className={styles.grow} />
-            <Button
-              type="submit"
-              size="sm"
-              variant="primary"
-              loading={finding || assign.isPending}
-              disabled={name.trim() === '' || connection === undefined}
-            >
-              Assign
-            </Button>
-          </div>
-        </form>
-      </Popover>
+        </Field>
+      </EditPopover>
+      <Menu
+        label={`${row.login} actions`}
+        items={[
+          {
+            label: 'Delete...',
+            tone: 'danger',
+            onSelect: () => {
+              setDeleting(true);
+            },
+          },
+        ]}
+      />
       <ConfirmDialog
         open={deleting}
         title={`Delete ${amountText(row.amount)} ${unitOf(currency, row.amount)} waiting for ${row.login}?`}
@@ -207,6 +218,6 @@ function Actions({ currency, row }: { readonly currency: Currency; readonly row:
           setDeleting(false);
         }}
       />
-    </>
+    </span>
   );
 }

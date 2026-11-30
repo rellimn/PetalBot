@@ -328,7 +328,7 @@ export const currencyContract = defineContract({
       output: z.array(z.object({ currency: z.string(), name: z.string(), amount: Amount })),
       expose: { panel: 'mod' },
     },
-    /** Imported balances waiting for their viewer; `count` is the whole currency's. */
+    /** Imported balances waiting for their viewer; `count` is the whole currency's, `matches` the search's. */
     unclaimed: {
       kind: 'query',
       input: z.object({
@@ -337,7 +337,12 @@ export const currencyContract = defineContract({
         limit: z.number().int().min(1).max(500).default(50),
       }),
       output: Result(
-        z.object({ entries: z.array(UnclaimedRow), count: z.number().int(), more: z.boolean() }),
+        z.object({
+          entries: z.array(UnclaimedRow),
+          count: z.number().int(),
+          matches: z.number().int(),
+          more: z.boolean(),
+        }),
         [currencyNotFound],
       ),
       expose: { panel: 'mod' },

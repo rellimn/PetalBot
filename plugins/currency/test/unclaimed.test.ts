@@ -143,7 +143,7 @@ describe('unclaimed balances', () => {
       1,
     );
     const page = listUnclaimed(db, petals, 'ann', 1);
-    expect(page).toMatchObject({ count: 3, more: true });
+    expect(page).toMatchObject({ count: 3, matches: 2, more: true });
     expect(page.entries.map((row) => row.login)).toEqual(['hannah']);
   });
 

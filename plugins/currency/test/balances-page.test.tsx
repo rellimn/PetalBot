@@ -85,6 +85,7 @@ async function open(
     ok: true,
     entries: [],
     count: options.unclaimed ?? 0,
+    matches: options.unclaimed ?? 0,
     more: false,
   });
   await answer('chat.connections', [connection]);
@@ -127,6 +128,30 @@ async function selectKim(server: Awaited<ReturnType<typeof open>>['server']) {
   });
   await screen.findByText(/raffle win/);
   return screen.getByRole('region', { name: 'Kim' });
+}
+
+const UNCLAIMED = { platform: 'twitch', login: 'oldname', displayName: null, amount: 40, since: 0 };
+
+/** Switches to Unclaimed and answers its first page with one row. */
+async function showUnclaimed(
+  server: Awaited<ReturnType<typeof open>>['server'],
+  count = 1,
+  more = false,
+) {
+  await userEvent.click(screen.getByRole('button', { name: /^Unclaimed/ }));
+  await waitFor(() => {
+    expect(server.calls('currency.unclaimed').length).toBeGreaterThan(1);
+  });
+  act(() => {
+    server.answer('currency.unclaimed', {
+      ok: true,
+      entries: [UNCLAIMED],
+      count,
+      matches: count,
+      more,
+    });
+  });
+  await screen.findByText('oldname');
 }
 
 /** Opens the viewer's Adjust popover. */
@@ -342,7 +367,7 @@ describe('Balances page', () => {
     expect(await screen.findByText('Removed 300 petals from Kim (all they had)')).toBeTruthy();
   });
 
-  it('deletes an unclaimed balance after asking', async () => {
+  it('Delete is in the row menu and confirms', async () => {
     const { server } = await open({ unclaimed: 1 });
     await userEvent.click(screen.getByRole('button', { name: /Unclaimed/ }));
     await waitFor(() => {
@@ -355,11 +380,12 @@ describe('Balances page', () => {
           { platform: 'twitch', login: 'oldname', displayName: null, amount: 40, since: 0 },
         ],
         count: 1,
+        matches: 1,
         more: false,
       });
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'Assign...' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete...' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'oldname actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete...' }));
     const dialog = await screen.findByRole('dialog', {
       name: 'Delete 40 petals waiting for oldname?',
     });
@@ -375,7 +401,7 @@ describe('Balances page', () => {
     expect(within(card).getByRole('button', { name: 'Currency: Petals' })).toBeTruthy();
   });
 
-  it('assigns from the row popover and says so', async () => {
+  it('assign to an unknown name shows the text in the popover', async () => {
     const { server } = await open({ unclaimed: 1 });
     await userEvent.click(screen.getByRole('button', { name: /Unclaimed/ }));
     await waitFor(() => {
@@ -388,12 +414,13 @@ describe('Balances page', () => {
           { platform: 'twitch', login: 'oldname', displayName: null, amount: 40, since: 0 },
         ],
         count: 1,
+        matches: 1,
         more: false,
       });
     });
-    expect(screen.queryByRole('textbox', { name: 'Assign oldname to' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Viewer name' })).toBeNull();
     await userEvent.click(await screen.findByRole('button', { name: 'Assign...' }));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Assign oldname to' }), 'nobody');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Viewer name' }), 'nobody');
     await userEvent.click(screen.getByRole('button', { name: 'Assign' }));
     await waitFor(() => {
       expect(server.calls('chat.findViewer')).toHaveLength(1);
@@ -405,13 +432,13 @@ describe('Balances page', () => {
         error: { code: 'viewer-not-found', name: 'nobody' },
       });
     });
-    expect(await screen.findByText('No viewer called nobody')).toBeTruthy();
+    const popover = within(screen.getByRole('dialog', { name: 'Assign oldname' }));
+    expect(await popover.findByText('No viewer called nobody')).toBeTruthy();
+    expect(popover.getByText('Assigning failed')).toBeTruthy();
+    expect(server.calls('currency.assignUnclaimed')).toHaveLength(0);
     // The popover stays with the typed name.
-    expect(screen.getByRole('textbox', { name: 'Assign oldname to' })).toHaveProperty(
-      'value',
-      'nobody',
-    );
-    const name = screen.getByRole('textbox', { name: 'Assign oldname to' });
+    expect(screen.getByRole('textbox', { name: 'Viewer name' })).toHaveProperty('value', 'nobody');
+    const name = screen.getByRole('textbox', { name: 'Viewer name' });
     await userEvent.clear(name);
     await userEvent.type(name, 'kim');
     await userEvent.click(screen.getByRole('button', { name: 'Assign' }));
@@ -449,6 +476,7 @@ describe('Balances page', () => {
           { platform: 'twitch', login: 'oldname', displayName: null, amount: 40, since: 0 },
         ],
         count: 3,
+        matches: 3,
         more: false,
       });
     });
@@ -468,11 +496,12 @@ describe('Balances page', () => {
           { platform: 'twitch', login: 'oldname', displayName: null, amount: 40, since: 0 },
         ],
         count: 1,
+        matches: 1,
         more: false,
       });
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Assign...' }));
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Assign oldname to' }), 'kim');
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Viewer name' }), 'kim');
     await userEvent.click(screen.getByRole('button', { name: 'Assign' }));
     await waitFor(() => {
       expect(server.calls('chat.findViewer')).toHaveLength(1);
@@ -685,5 +714,57 @@ describe('Balances page', () => {
       server.fail('currency.history', 'internal', 'Boom');
     });
     expect(await screen.findByText("Couldn't load history.")).toBeTruthy();
+  });
+
+  it('assign does not call assignUnclaimed when the lookup fails', async () => {
+    const { server } = await open({ unclaimed: 1 });
+    await showUnclaimed(server);
+    await userEvent.click(await screen.findByRole('button', { name: 'Assign...' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Viewer name' }), 'ghost{Enter}');
+    await waitFor(() => {
+      expect(server.calls('chat.findViewer')).toHaveLength(1);
+    });
+    act(() => {
+      server.fail('chat.findViewer', 'internal', 'Chat is down');
+    });
+    expect(await screen.findByText('Chat is down')).toBeTruthy();
+    expect(server.calls('currency.assignUnclaimed')).toHaveLength(0);
+  });
+
+  it('filtered footer counts matches', async () => {
+    const { server } = await open({ unclaimed: 3 });
+    await showUnclaimed(server, 3);
+    expect(screen.getByText('3 unclaimed')).toBeTruthy();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter viewers' }), 'old');
+    await waitFor(() => {
+      expect(server.calls('currency.unclaimed').at(-1)?.input).toMatchObject({ search: 'old' });
+    });
+    act(() => {
+      server.answer('currency.unclaimed', {
+        ok: true,
+        entries: [UNCLAIMED],
+        count: 3,
+        matches: 1,
+        more: false,
+      });
+    });
+    expect(await screen.findByText('1 match')).toBeTruthy();
+  });
+
+  it('Load more resets on a new search', async () => {
+    const { server } = await open({ unclaimed: 80 });
+    await showUnclaimed(server, 80, true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await waitFor(() => {
+      expect(server.calls('currency.unclaimed').at(-1)?.input).toMatchObject({ limit: 100 });
+    });
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter viewers' }), 'old');
+    await waitFor(() => {
+      expect(server.calls('currency.unclaimed').at(-1)?.input).toEqual({
+        currency: 'c1',
+        search: 'old',
+        limit: 50,
+      });
+    });
   });
 });
