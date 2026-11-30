@@ -72,4 +72,37 @@ describe('disabled TagInput', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     expect(screen.queryByRole('textbox')).toBeNull();
   });
+
+  it('words: a space ends a value too', async () => {
+    function Words() {
+      const [values, setValues] = useState<readonly string[]>([]);
+      return (
+        <>
+          <TagInput values={values} onChange={setValues} words aria-label="Choice words" />
+          <output>{values.join('|')}</output>
+        </>
+      );
+    }
+    render(<Words />);
+    await userEvent.type(screen.getByLabelText('Choice words'), 'red green,blue ');
+    expect(current()).toBe('red|green|blue');
+  });
+
+  it('takes its own name and problem outside a Field', () => {
+    render(
+      <>
+        <TagInput
+          values={[]}
+          onChange={() => undefined}
+          aria-label="Argument 1 words"
+          aria-invalid
+          aria-describedby="words-problem"
+        />
+        <p id="words-problem">Enter at least one word</p>
+      </>,
+    );
+    const input = screen.getByLabelText('Argument 1 words');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe('words-problem');
+  });
 });

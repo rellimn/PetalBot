@@ -11,6 +11,12 @@ export interface ListDetailProps {
   readonly backLabel: string;
   /** The page wraps it in its leave guard. */
   readonly onBack: () => void;
+  /**
+   * Change it (a counter) to move the focus to the detail's heading once it has one, at any
+   * width: after creating, deleting or closing something the focus would otherwise drop to the
+   * page.
+   */
+  readonly focusRequest?: number;
 }
 
 /** Below this width of the page area, list and detail are separate screens. */
@@ -21,11 +27,40 @@ const NARROW = 720;
  * (phones), the list and the detail are separate screens: the detail shows while `showDetail`,
  * with a back link above it.
  */
-export function ListDetail({ list, detail, showDetail, backLabel, onBack }: ListDetailProps) {
+export function ListDetail({
+  list,
+  detail,
+  showDetail,
+  backLabel,
+  onBack,
+  focusRequest,
+}: ListDetailProps) {
   const root = useRef<HTMLDivElement>(null);
   const detailPane = useRef<HTMLDivElement>(null);
   const listPane = useRef<HTMLDivElement>(null);
   const shown = useRef(showDetail);
+  const requested = useRef(focusRequest);
+  // A focus request waiting for the detail's heading (it may still be loading).
+  const focusPending = useRef(false);
+  useEffect(() => {
+    if (requested.current === focusRequest) return;
+    requested.current = focusRequest;
+    focusPending.current = true;
+  }, [focusRequest]);
+  useEffect(() => {
+    if (!focusPending.current) return;
+    // On narrow widths with the list showing the detail is hidden: the list keeps the focus.
+    const width = root.current?.clientWidth ?? 0;
+    if (!showDetail && width > 0 && width < NARROW) {
+      focusPending.current = false;
+      return;
+    }
+    const heading = detailPane.current?.querySelector<HTMLElement>('h1, h2, h3');
+    if (!heading) return;
+    focusPending.current = false;
+    if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+    heading.focus();
+  });
   useEffect(() => {
     if (shown.current === showDetail) return;
     shown.current = showDetail;

@@ -1,4 +1,5 @@
 export { presentFailure, type FailurePresenter, type FailurePresenters } from './failure.ts';
+export { sameValue } from './same-value.ts';
 export {
   COLOR_TOKENS,
   DARK_SCHEMES,

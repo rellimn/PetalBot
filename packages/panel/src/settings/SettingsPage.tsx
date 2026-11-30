@@ -5,6 +5,7 @@ import {
   ApiError,
   Banner,
   EmptyState,
+  sameValue,
   Spinner,
   Surface,
   SurfaceSection,
@@ -146,7 +147,7 @@ function GeneratedSettings({
     }
   };
 
-  const dirty = JSON.stringify(values) !== JSON.stringify(settings.values);
+  const dirty = !sameValue(values, settings.values);
   const [firstError] = errors.values();
   return (
     <Surface

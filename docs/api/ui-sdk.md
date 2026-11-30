@@ -133,7 +133,7 @@ worth noticing. Only the Rose and Light color schemes remain.
 | `Toggletip`         | `label` (accessible name, "About Cooldown"), children: an (i) button that opens a few sentences on click, tap or keyboard; Escape closes it. For rules and concepts; tooltips only name things |
 | `Input`             | native props plus `prefix` (fixed text before the value, "!") and `unit` (after it, "s"; also read out with the field), both inside the box |
 | `Textarea`          | native props; `rows={1}` starts one line tall and grows with its text |
-| `TagInput`          | `values`, `onChange`, `prefix?`, `placeholder?`, `disabled?` (values only, no remove buttons or input): short values as chips; Enter, a comma or leaving the field adds, Backspace in the empty field removes the last one, a paste with commas or line breaks adds every part. Entries are trimmed, a leading `prefix` is stripped, empty ones and case-insensitive duplicates are dropped |
+| `TagInput`          | `values`, `onChange`, `prefix?`, `placeholder?`, `disabled?` (values only, no remove buttons or input), `words?` (single words: a space ends a value too), `aria-label?`/`aria-invalid?`/`aria-describedby?` (outside a `Field`): short values as chips; Enter, a comma or leaving the field adds, Backspace in the empty field removes the last one, a paste with commas or line breaks adds every part. Entries are trimmed, a leading `prefix` is stripped, empty ones and case-insensitive duplicates are dropped |
 | `ListEditor`        | `values`, `onChange`, `placeholder?`, `addLabel?` (default "Add"), `disabled?` (rows only, no remove buttons or add row): longer values (that may contain commas), one row each with a remove button; Enter or Add adds, a multi-line paste adds every line. Same clean-up as `TagInput` |
 | `SegmentedControl`  | `label`, `options: { value, label }[]`, `value`, `onChange`, `disabled?`: a choice between two to four short options, all visible (a `group` of pressed buttons) |
 | `Select`            | `options: { value, label, group? }[]` + native props (`group` -> `<optgroup>`)                                                    |
@@ -151,7 +151,7 @@ worth noticing. Only the Rose and Light color schemes remain.
 | `Spinner`           | `size`, `label` (`null` hides it from screen readers)                                               |
 | `EmptyState`        | `title`, `action`                                                                                   |
 | `Numeric`           | tabular figures for numbers and timers                                                              |
-| `ListDetail`        | `list`, `detail`, `showDetail`, `backLabel`, `onBack`: the list/detail page layout. Wide: list left, detail right. When the page area is narrower than 720 px (a container query, so the sidebar counts), they are separate screens: the detail replaces the list while `showDetail`, with a back link (`backLabel`) above it; focus moves to the detail's first heading, and back to the selected list row after `onBack`. Wrap `onBack` in the page's leave guard |
+| `ListDetail`        | `list`, `detail`, `showDetail`, `backLabel`, `onBack`, `focusRequest?` (change it, e.g. a counter, after creating, deleting or closing something: the focus moves to the detail's heading once it shows): the list/detail page layout. Wide: list left, detail right. When the page area is narrower than 720 px (a container query, so the sidebar counts), they are separate screens: the detail replaces the list while `showDetail`, with a back link (`backLabel`) above it; focus moves to the detail's first heading, and back to the selected list row after `onBack`. Wrap `onBack` in the page's leave guard |
 | `SelectionList`     | `label`, `filterLabel`, `groups: { label?, items: { id, label, keywords?, hint?, badge?, status?, disabled? }[] }[]`, `selected`, `onSelect` or `renderLink`: the "pick on the left, edit on the right" list with a filter bar (matches labels, keywords and group labels; Escape clears); `status.tone`: `ok` shows nothing, `idle` its label as muted text, `warning`/`danger` a `Status` |
 | `TemplateField`     | `label`, `value`, `onChange`, `groups`, `display`, `insertAs`, `samples`, `rows`, `placeholder`: a template text box with "Insert value" (with formats) and a live preview rendered by the server, variables and plugin values included. Put it in a `Field` for a visible header and help; the field's label then names it, otherwise `label` is its accessible name. `strict` names values `groups` doesn't offer as an error ("Unknown value {minimum}. Values: word, min."); check `unknownValues(template, groups)` before saving |
 | `PageActions`       | children: the page's own actions, shown in the panel's page header after the title, the pin star and the settings gear (a portal; renders nothing outside a panel page). In `renderPluginUi` they render into a `banner` named "Page actions" |
@@ -222,6 +222,9 @@ set; owners may add their own tokens (`--theme-<name>`), which built-in overlays
 - Radius: `--theme-radius-sm`, `--theme-radius`, `--theme-radius-lg`
 
 ## Failure presentation
+
+`sameValue(a, b)` compares JSON-like values ignoring the order of object keys; use it for dirty
+checks (a server lists keys in its schema's order, a draft in the order they were typed).
 
 `presentFailure(failure, ...presenters)` is a pure helper returning user-facing text: the first
 presenter that returns a string wins, else the category fallback. `FailurePresenter<F extends

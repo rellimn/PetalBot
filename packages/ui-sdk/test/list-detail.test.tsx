@@ -40,4 +40,18 @@ describe('ListDetail', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Commands' }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
+
+  it('focuses the detail heading after a focus request, once there is one', () => {
+    const props = {
+      list: <p>list</p>,
+      showDetail: false,
+      backLabel: 'Commands',
+      onBack: () => undefined,
+    };
+    const { rerender } = render(<ListDetail {...props} detail={<p>loading</p>} focusRequest={0} />);
+    rerender(<ListDetail {...props} detail={<p>loading</p>} focusRequest={1} />);
+    expect(document.activeElement).toBe(document.body);
+    rerender(<ListDetail {...props} detail={<h2>!hydrate</h2>} focusRequest={1} />);
+    expect(document.activeElement?.textContent).toBe('!hydrate');
+  });
 });

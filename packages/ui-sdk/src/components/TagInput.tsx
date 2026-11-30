@@ -6,6 +6,8 @@ import { useFieldControl } from './Field.tsx';
 import { IconButton } from './IconButton.tsx';
 
 const separator = /[,\n]/;
+/** For single words (choice words, names): a space ends a value too. */
+const wordSeparator = /[\s,]/;
 
 export interface TagInputProps {
   readonly values: readonly string[];
@@ -13,16 +15,38 @@ export interface TagInputProps {
   /** Shown before each value and stripped from typed ones ("!" for command names). */
   readonly prefix?: string;
   readonly placeholder?: string;
+  /** Values are single words: a space ends one too. */
+  readonly words?: boolean;
+  /** Its name and problem outside a `Field` (inside one, the field provides them). */
+  readonly 'aria-label'?: string;
+  readonly 'aria-invalid'?: true;
+  readonly 'aria-describedby'?: string;
   /** Shows the values only: no remove buttons, no input. */
   readonly disabled?: boolean;
 }
 
 /** Short values as chips: Enter, a comma or leaving the field adds what was typed. */
-export function TagInput({ values, onChange, prefix, placeholder, disabled }: TagInputProps) {
-  const control = useFieldControl();
+export function TagInput({
+  values,
+  onChange,
+  prefix,
+  placeholder,
+  disabled,
+  words,
+  'aria-label': label,
+  'aria-invalid': invalid,
+  'aria-describedby': describedBy,
+}: TagInputProps) {
+  const control = {
+    ...useFieldControl(),
+    ...(label === undefined ? {} : { 'aria-label': label }),
+    ...(invalid === undefined ? {} : { 'aria-invalid': invalid }),
+    ...(describedBy === undefined ? {} : { 'aria-describedby': describedBy }),
+  };
+  const split = words === true ? wordSeparator : separator;
   const [draft, setDraft] = useState('');
   const field = useRef<HTMLInputElement>(null);
-  const options = prefix === undefined ? { separator } : { separator, prefix };
+  const options = prefix === undefined ? { separator: split } : { separator: split, prefix };
   const add = (raw: string): void => {
     setDraft('');
     const next = addEntries(values, raw, options);
@@ -72,7 +96,7 @@ export function TagInput({ values, onChange, prefix, placeholder, disabled }: Ta
         placeholder={placeholder}
         onChange={(event) => {
           const text = event.target.value;
-          if (separator.test(text)) add(text);
+          if (split.test(text)) add(text);
           else setDraft(text);
         }}
         onKeyDown={(event) => {
@@ -86,7 +110,7 @@ export function TagInput({ values, onChange, prefix, placeholder, disabled }: Ta
         }}
         onPaste={(event) => {
           const text = event.clipboardData.getData('text');
-          if (!separator.test(text)) return;
+          if (!split.test(text)) return;
           event.preventDefault();
           add(`${draft}${text}`);
         }}
