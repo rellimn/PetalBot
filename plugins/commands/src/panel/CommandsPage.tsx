@@ -46,7 +46,9 @@ function groupsOf(views: readonly CommandView[]): SelectionGroup[] {
     ),
   ].sort();
   return [
-    { label: 'Your commands', items: views.filter((view) => view.source !== 'plugin').map(itemOf) },
+    { label: 'Your commands', items: views.filter((view) => view.source === 'own').map(itemOf) },
+    // !commands: shipped with the plugin, edited like a plugin's command, never deleted.
+    { label: 'Built-in', items: views.filter((view) => view.source === 'builtin').map(itemOf) },
     ...plugins.map((plugin) => ({
       // Named as the panel names plugins (navigation, permissions): the id, capitalized.
       label: plugin.charAt(0).toUpperCase() + plugin.slice(1),

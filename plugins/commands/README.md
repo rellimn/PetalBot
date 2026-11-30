@@ -84,8 +84,8 @@ it, they get "Only the broadcaster can change commands." (a reply text you can c
 
 ## The Commands page
 
-Chat > Commands in the panel lists your commands and `!commands` under "Your commands", then one
-group per plugin (greyed while that plugin isn't running). "New command" in the page header
+Chat > Commands in the panel lists your commands under "Your commands", `!commands` under
+"Built-in", then one group per plugin (greyed while that plugin isn't running). "New command" in the page header
 creates one; the "..." menu next to it opens "Argument messages". On a phone the list and the
 selected command are separate screens, with "Commands" to go back.
 

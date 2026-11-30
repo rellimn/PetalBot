@@ -1838,3 +1838,19 @@ describe('UI review fixes', () => {
     expect(screen.queryByRole('heading', { level: 3, name: '!top' })).toBeNull();
   });
 });
+
+describe('list groups', () => {
+  it('the built-in !commands has its own group after your commands', async () => {
+    await open();
+    const headings = list()
+      .getAllByRole('heading')
+      .map((heading) => heading.textContent);
+    expect(headings.slice(0, 3)).toEqual(['Your commands', 'Built-in', 'Currency']);
+    const builtIn = screen.getByRole('heading', { name: 'Built-in' }).parentElement;
+    if (builtIn === null) throw new Error('no group');
+    expect(within(builtIn).getByRole('button', { name: /^!commands/ })).toBeTruthy();
+    const yours = screen.getByRole('heading', { name: 'Your commands' }).parentElement;
+    if (yours === null) throw new Error('no group');
+    expect(within(yours).queryByRole('button', { name: /^!commands/ })).toBeNull();
+  });
+});
