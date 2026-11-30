@@ -129,6 +129,34 @@ async function selectKim(server: Awaited<ReturnType<typeof open>>['server']) {
   return screen.getByRole('region', { name: 'Kim' });
 }
 
+/** Opens the viewer's Adjust popover. */
+async function openAdjust(card: HTMLElement) {
+  await userEvent.click(within(card).getByRole('button', { name: 'Adjust...' }));
+  return within(await screen.findByRole('dialog', { name: /^Adjust .*'s / }));
+}
+
+/** The viewer's balance moves (a viewer earned) while the page shows it. */
+async function balanceMoves(server: Awaited<ReturnType<typeof open>>['server'], to: number) {
+  const before = server.calls('currency.balance').length;
+  act(() => {
+    server.emit('currency.balanceChanged', {
+      currency: 'c1',
+      user: KIM,
+      before: 300,
+      after: to,
+      delta: to - 300,
+      kind: 'watching',
+      actor: { kind: 'plugin', pluginId: 'currency' },
+    });
+  });
+  await waitFor(() => {
+    expect(server.calls('currency.balance').length).toBeGreaterThan(before);
+  });
+  act(() => {
+    server.answer('currency.balance', { ok: true, balance: to });
+  });
+}
+
 describe('Balances page', () => {
   beforeEach(() => {
     // The page keeps its currency in the URL.
@@ -167,35 +195,33 @@ describe('Balances page', () => {
     });
   });
 
-  it('shows Adjust only with adjust rights', async () => {
+  it('mod without rights sees the note, no Adjust...', async () => {
     const asMod = await open({ user: mod });
     await selectKim(asMod.server);
-    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
-    expect(
-      screen.getByText("Mods can't adjust Petals balances (Viewers > Currencies).", {
-        exact: false,
-      }),
-    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Adjust...' })).toBeNull();
+    expect(screen.getByText("Mods can't adjust petals.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'About adjusting' })).toBeTruthy();
     asMod.unmount();
     const asOwner = await open();
     await selectKim(asOwner.server);
-    expect(screen.getByRole('button', { name: 'Apply' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Adjust...' })).toBeTruthy();
   });
 
   it('adjusts with mode, amount and reason', async () => {
     const { server } = await open();
     const card = await selectKim(server);
-    await userEvent.selectOptions(within(card).getByRole('combobox', { name: 'Change' }), 'set');
-    await userEvent.type(within(card).getByRole('spinbutton', { name: 'Amount' }), '42');
-    await userEvent.type(within(card).getByRole('textbox', { name: 'Reason' }), 'fix');
-    await userEvent.click(within(card).getByRole('button', { name: 'Apply' }));
+    await userEvent.click(within(card).getByRole('button', { name: 'Adjust...' }));
+    const popover = within(await screen.findByRole('dialog', { name: "Adjust Kim's petals" }));
+    await userEvent.type(popover.getByRole('textbox', { name: 'Amount' }), '42');
+    await userEvent.type(popover.getByRole('textbox', { name: 'Reason' }), 'fix');
+    await userEvent.click(popover.getByRole('button', { name: 'Apply' }));
     await waitFor(() => {
       expect(server.calls('currency.adjust')).toHaveLength(1);
     });
     expect(server.calls('currency.adjust')[0]?.input).toEqual({
       currency: 'c1',
       viewer: KIM,
-      mode: 'set',
+      mode: 'add',
       amount: 42,
       reason: 'fix',
     });
@@ -223,8 +249,7 @@ describe('Balances page', () => {
 
   it('pages the history with Older', async () => {
     const { server } = await open();
-    await selectKim(server);
-    const history = screen.getByRole('region', { name: 'History' });
+    const history = await selectKim(server);
     expect(within(history).getByText('Added by robin - "raffle win"')).toBeTruthy();
     await userEvent.click(within(history).getByRole('button', { name: 'Older' }));
     await waitFor(() => {
@@ -304,10 +329,10 @@ describe('Balances page', () => {
 
   it('says what a removal took', async () => {
     const { server } = await open();
-    const card = await selectKim(server);
-    await userEvent.selectOptions(within(card).getByRole('combobox', { name: 'Change' }), 'remove');
-    await userEvent.type(within(card).getByRole('spinbutton', { name: 'Amount' }), '500');
-    await userEvent.click(within(card).getByRole('button', { name: 'Apply' }));
+    const popover = await openAdjust(await selectKim(server));
+    await userEvent.click(popover.getByRole('button', { name: 'Remove' }));
+    await userEvent.type(popover.getByRole('textbox', { name: 'Amount' }), '500');
+    await userEvent.click(popover.getByRole('button', { name: 'Apply' }));
     await waitFor(() => {
       expect(server.calls('currency.adjust')).toHaveLength(1);
     });
@@ -569,5 +594,96 @@ describe('Balances page', () => {
     // Not answered yet: the old rows stay.
     expect(within(table()).getByText('1,200')).toBeTruthy();
     expect(screen.queryByRole('status', { name: 'Loading balances' })).toBeNull();
+  });
+
+  it('Set to sends the opened balance as expected', async () => {
+    const { server } = await open();
+    const popover = await openAdjust(await selectKim(server));
+    await userEvent.click(popover.getByRole('button', { name: 'Set to' }));
+    const amount = popover.getByRole('textbox', { name: 'Amount' });
+    expect(amount).toHaveProperty('value', '300');
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '42');
+    await userEvent.click(popover.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => {
+      expect(server.calls('currency.adjust')).toHaveLength(1);
+    });
+    expect(server.calls('currency.adjust')[0]?.input).toEqual({
+      currency: 'c1',
+      viewer: KIM,
+      mode: 'set',
+      amount: 42,
+      expected: 300,
+    });
+  });
+
+  it('a balance change shows Changed to X meanwhile and Use X in Set to only', async () => {
+    const { server } = await open();
+    const popover = await openAdjust(await selectKim(server));
+    await balanceMoves(server, 310);
+    expect(await popover.findByText(/Changed to 310 meanwhile/)).toBeTruthy();
+    expect(popover.queryByRole('button', { name: 'Use 310' })).toBeNull();
+    await userEvent.click(popover.getByRole('button', { name: 'Set to' }));
+    expect(popover.getByRole('button', { name: 'Use 310' })).toBeTruthy();
+  });
+
+  it('after Use X, Apply sends X as expected', async () => {
+    const { server } = await open();
+    const popover = await openAdjust(await selectKim(server));
+    await userEvent.click(popover.getByRole('button', { name: 'Set to' }));
+    await balanceMoves(server, 310);
+    await userEvent.click(await popover.findByRole('button', { name: 'Use 310' }));
+    expect(popover.getByRole('textbox', { name: 'Amount' })).toHaveProperty('value', '310');
+    expect(popover.queryByText(/meanwhile/)).toBeNull();
+    await userEvent.click(popover.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => {
+      expect(server.calls('currency.adjust')).toHaveLength(1);
+    });
+    expect(server.calls('currency.adjust')[0]?.input).toMatchObject({
+      mode: 'set',
+      amount: 310,
+      expected: 310,
+    });
+  });
+
+  it('balance-changed shows in the popover', async () => {
+    const { server } = await open();
+    const popover = await openAdjust(await selectKim(server));
+    await userEvent.click(popover.getByRole('button', { name: 'Set to' }));
+    await userEvent.click(popover.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => {
+      expect(server.calls('currency.adjust')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.adjust', {
+        ok: false,
+        reason: 'custom',
+        error: { code: 'balance-changed', balance: 320 },
+        message: 'The balance changed to 320 meanwhile',
+      });
+    });
+    expect(await popover.findByText('The balance changed to 320 meanwhile')).toBeTruthy();
+    expect(popover.getByText('Adjusting failed')).toBeTruthy();
+  });
+
+  it('Enter applies', async () => {
+    const { server } = await open();
+    const popover = await openAdjust(await selectKim(server));
+    await userEvent.type(popover.getByRole('textbox', { name: 'Amount' }), '5{Enter}');
+    await waitFor(() => {
+      expect(server.calls('currency.adjust')).toHaveLength(1);
+    });
+  });
+
+  it('history failure shows LoadFailed', async () => {
+    const { server } = await open();
+    await userEvent.click(within(table()).getByRole('button', { name: 'Kim' }));
+    await waitFor(() => {
+      expect(server.calls('currency.history')).toHaveLength(1);
+    });
+    act(() => {
+      server.fail('currency.history', 'internal', 'Boom');
+    });
+    expect(await screen.findByText("Couldn't load history.")).toBeTruthy();
   });
 });

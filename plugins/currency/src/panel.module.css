@@ -5,27 +5,6 @@
   min-width: 0;
 }
 
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
-  gap: var(--pb-space-4);
-  align-items: start;
-}
-
-@media (max-width: 900px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.side,
-.detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pb-space-4);
-  min-width: 0;
-}
-
 .form {
   display: flex;
   flex-direction: column;
@@ -56,11 +35,34 @@
   font-size: var(--pb-font-size-sm);
 }
 
-.big {
+.balance {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: var(--pb-font-size-xl);
   font-weight: var(--pb-font-weight-bold);
   font-variant-numeric: tabular-nums;
+}
+
+.balanceRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--pb-space-3);
+}
+
+/* A button that reads as a link (a currency name in a table). */
+.linkButtonText {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pb-accent-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.linkButtonText:hover {
+  text-decoration: underline;
 }
 
 .scroller {
@@ -122,17 +124,6 @@
   height: 8px;
   border-radius: var(--pb-radius-sm);
   background: var(--pb-text-muted);
-}
-
-.segmented {
-  display: inline-flex;
-  gap: var(--pb-space-1);
-}
-
-.pressed {
-  background: var(--pb-accent);
-  border-color: var(--pb-accent);
-  color: var(--pb-accent-fg);
 }
 
 .history {
@@ -224,22 +215,6 @@
 
 .linkButton:hover {
   background: var(--pb-surface-2);
-}
-
-.label {
-  font-weight: var(--pb-font-weight-medium);
-}
-
-/* Change, amount and Apply on one line. */
-.adjustRow {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--pb-space-2);
-  align-items: center;
-}
-
-.fit {
-  width: auto;
 }
 
 .permissionNote {

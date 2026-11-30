@@ -26,7 +26,7 @@ import { useSettled } from './hooks.ts';
 import { useRights } from './rights.ts';
 import { SummaryLine } from './SummaryLine.tsx';
 import { UnclaimedTable } from './UnclaimedTable.tsx';
-import { ViewerCard } from './ViewerCard.tsx';
+import { ViewerDetail } from './ViewerDetail.tsx';
 
 const PAGE = 50;
 const MAX_ROWS = 500;
@@ -225,7 +225,7 @@ function CurrencyBalances({
         selected === undefined ? (
           <EmptyState title="Select a viewer to see their balance and history." />
         ) : (
-          <ViewerCard
+          <ViewerDetail
             key={`${selected.platform}:${selected.id}`}
             currency={currency}
             viewer={selected}
