@@ -88,14 +88,15 @@ export function AdjustPopover({
       watch={{
         value: balance,
         show: amountText,
-        // A relative change stays right when the balance moves; only Set to takes the new one.
+        // A relative change stays right when the balance moves. Set to keeps the typed target:
+        // "Keep 8" only says the new balance was seen, so the next Apply may overwrite it.
         onUse:
-          mode === 'set'
+          mode === 'set' && amount !== undefined
             ? (next) => {
-                setAmount(next);
                 setBase(next);
               }
             : undefined,
+        useLabel: () => `Keep ${amount === undefined ? '' : amountText(amount)}`,
       }}
       onOpen={(opened) => {
         setMode('add');

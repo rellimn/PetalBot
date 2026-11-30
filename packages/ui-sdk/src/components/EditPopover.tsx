@@ -16,6 +16,8 @@ export interface EditPopoverWatch<T> {
   readonly show: (value: T) => string;
   /** When given, the notice offers "Use <X>": calls it and makes X the opened value. */
   readonly onUse?: ((value: T) => void) | undefined;
+  /** The Use button's text when "Use <X>" doesn't fit, e.g. "Keep 8" (the draft stays). */
+  readonly useLabel?: ((value: T) => string) | undefined;
 }
 
 export interface EditPopoverProps<T> {
@@ -129,7 +131,9 @@ export function EditPopover<T>({
                   setFailure(null);
                 }}
               >
-                Use {watch.show(watch.value)}
+                {watch.useLabel === undefined
+                  ? `Use ${watch.show(watch.value)}`
+                  : watch.useLabel(watch.value)}
               </Button>
             )}
           </p>

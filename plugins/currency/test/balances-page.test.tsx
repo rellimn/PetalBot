@@ -668,23 +668,27 @@ describe('Balances page', () => {
     });
   });
 
-  it('a balance change shows Changed to X meanwhile and Use X in Set to only', async () => {
+  it('a balance change shows Changed to X meanwhile and Keep in Set to only', async () => {
     const { server } = await open();
     const popover = await openAdjust(await selectKim(server));
     await balanceMoves(server, 310);
     expect(await popover.findByText(/Changed to 310 meanwhile/)).toBeTruthy();
-    expect(popover.queryByRole('button', { name: 'Use 310' })).toBeNull();
+    expect(popover.queryByRole('button', { name: /^Keep / })).toBeNull();
     await userEvent.click(popover.getByRole('button', { name: 'Set to' }));
-    expect(popover.getByRole('button', { name: 'Use 310' })).toBeTruthy();
+    // Set to starts with the balance at open; Keep names the typed target.
+    expect(popover.getByRole('button', { name: 'Keep 300' })).toBeTruthy();
   });
 
-  it('after Use X, Apply sends X as expected', async () => {
+  it('Keep leaves the typed target and sends the new balance as expected', async () => {
     const { server } = await open();
     const popover = await openAdjust(await selectKim(server));
     await userEvent.click(popover.getByRole('button', { name: 'Set to' }));
+    const box = popover.getByRole('textbox', { name: 'Amount' });
+    await userEvent.clear(box);
+    await userEvent.type(box, '8');
     await balanceMoves(server, 310);
-    await userEvent.click(await popover.findByRole('button', { name: 'Use 310' }));
-    expect(popover.getByRole('textbox', { name: 'Amount' })).toHaveProperty('value', '310');
+    await userEvent.click(await popover.findByRole('button', { name: 'Keep 8' }));
+    expect(popover.getByRole('textbox', { name: 'Amount' })).toHaveProperty('value', '8');
     expect(popover.queryByText(/meanwhile/)).toBeNull();
     await userEvent.click(popover.getByRole('button', { name: 'Apply' }));
     await waitFor(() => {
@@ -692,7 +696,7 @@ describe('Balances page', () => {
     });
     expect(server.calls('currency.adjust')[0]?.input).toMatchObject({
       mode: 'set',
-      amount: 310,
+      amount: 8,
       expected: 310,
     });
   });
