@@ -54,4 +54,28 @@ describe('ListDetail', () => {
     rerender(<ListDetail {...props} detail={<h2>!hydrate</h2>} focusRequest={1} />);
     expect(document.activeElement?.textContent).toBe('!hydrate');
   });
+
+  it('grow="list" puts the wide column on the list', () => {
+    const { container, rerender } = render(
+      <ListDetail
+        list={<p>l</p>}
+        detail={<p>d</p>}
+        showDetail={false}
+        backLabel="B"
+        onBack={vi.fn()}
+      />,
+    );
+    expect(container.firstElementChild?.getAttribute('data-grow')).toBe('detail');
+    rerender(
+      <ListDetail
+        list={<p>l</p>}
+        detail={<p>d</p>}
+        showDetail={false}
+        backLabel="B"
+        onBack={vi.fn()}
+        grow="list"
+      />,
+    );
+    expect(container.firstElementChild?.getAttribute('data-grow')).toBe('list');
+  });
 });

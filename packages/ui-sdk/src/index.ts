@@ -36,6 +36,11 @@ export {
   type DialogProps,
 } from './components/Dialog.tsx';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState.tsx';
+export {
+  EditPopover,
+  type EditPopoverProps,
+  type EditPopoverWatch,
+} from './components/EditPopover.tsx';
 export { Field, useFieldControl, type FieldProps } from './components/Field.tsx';
 export { IconButton, type IconButtonProps } from './components/IconButton.tsx';
 export { ListDetail, type ListDetailProps } from './components/ListDetail.tsx';

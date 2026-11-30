@@ -28,6 +28,17 @@
   cursor: not-allowed;
 }
 
+.text {
+  display: flex;
+  flex-direction: column;
+}
+
+.hint {
+  max-width: 16rem;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
 .item[data-tone='danger'] {
   color: var(--pb-danger);
 }

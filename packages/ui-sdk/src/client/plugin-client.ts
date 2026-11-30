@@ -1,5 +1,6 @@
 import {
   hashKey,
+  keepPreviousData,
   useMutation as useTanstackMutation,
   useQueries as useTanstackQueries,
   useQuery as useTanstackQuery,
@@ -134,6 +135,8 @@ export interface QueryUseOptions {
   readonly enabled?: boolean;
   /** Poll every n milliseconds. */
   readonly refetchInterval?: number;
+  /** Keeps showing the last answer while a new input loads (filters, growing limits). */
+  readonly keepPrevious?: boolean;
 }
 
 type QueryArgs<In> = [In] extends [undefined]
@@ -347,6 +350,7 @@ function useLiveRpc(
     queryFn: () => request(schemas, connection, name, input),
     enabled,
     ...(options?.refetchInterval === undefined ? {} : { refetchInterval: options.refetchInterval }),
+    ...(options?.keepPrevious === true ? { placeholderData: keepPreviousData } : {}),
   });
 }
 

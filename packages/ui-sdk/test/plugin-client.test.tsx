@@ -133,6 +133,43 @@ describe('createPluginClient', () => {
     });
   });
 
+  it('keepPrevious keeps the old data while the input changes', async () => {
+    function Find() {
+      const [text, setText] = useState('a');
+      const found = api.quotes.find.useQuery({ text }, { keepPrevious: true });
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setText('b');
+          }}
+        >
+          found: {found.data ?? '-'}
+        </button>
+      );
+    }
+    const { socket } = renderWithPetal(<Find />);
+    await waitFor(() => {
+      expect(socket.ofType('rpc')).toHaveLength(1);
+    });
+    act(() => {
+      socket.answer('rpc', 'A', (message) => message.name === 'quotes.find');
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'found: A' }));
+    await waitFor(() => {
+      expect(socket.ofType('rpc')).toHaveLength(2);
+    });
+    expect(screen.getByRole('button', { name: 'found: A' })).toBeTruthy();
+    act(() => {
+      socket.answer(
+        'rpc',
+        'B',
+        (message) => (message as { input?: { text?: string } }).input?.text === 'b',
+      );
+    });
+    expect(await screen.findByRole('button', { name: 'found: B' })).toBeTruthy();
+  });
+
   it('calls outside components through the registered connection', async () => {
     const { socket } = renderWithPetal(<p>idle</p>);
     const pending = api.quotes.add.call({ text: 'x' });

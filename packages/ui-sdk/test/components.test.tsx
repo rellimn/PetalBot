@@ -358,6 +358,26 @@ describe('dialogs and menus', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Reload' }));
     expect(onSelect).toHaveBeenCalledOnce();
   });
+
+  it('a disabled item shows its hint', async () => {
+    render(
+      <Menu
+        label="Petals actions"
+        items={[
+          {
+            label: 'Archive',
+            onSelect: () => undefined,
+            disabled: true,
+            hint: 'Make another currency the default first',
+          },
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Petals actions' }));
+    const item = screen.getByRole('menuitem', { name: /Archive/ });
+    expect(item.textContent).toContain('Make another currency the default first');
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+  });
 });
 
 describe('feedback', () => {

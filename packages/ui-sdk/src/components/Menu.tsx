@@ -11,6 +11,8 @@ export interface MenuItem {
   readonly tone?: 'danger';
   readonly disabled?: boolean;
   readonly icon?: IconComponent;
+  /** A short line under the label, e.g. why the item is disabled (also read on touch screens). */
+  readonly hint?: string;
 }
 
 export interface MenuProps {
@@ -42,7 +44,14 @@ export function Menu({ label, items, trigger }: MenuProps) {
                 }}
               >
                 {Icon ? <Icon size={16} aria-hidden /> : null}
-                {item.label}
+                {item.hint === undefined ? (
+                  item.label
+                ) : (
+                  <span className={styles.text}>
+                    {item.label}
+                    <span className={styles.hint}>{item.hint}</span>
+                  </span>
+                )}
               </DropdownMenu.Item>
             );
           })}

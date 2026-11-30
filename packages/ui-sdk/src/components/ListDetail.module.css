@@ -11,6 +11,10 @@
   align-items: start;
 }
 
+.root[data-grow='list'] .grid {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+}
+
 .list,
 .detail {
   display: flex;

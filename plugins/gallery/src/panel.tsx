@@ -12,6 +12,7 @@ import {
   Checkbox,
   ConfirmDialog,
   Dialog,
+  EditPopover,
   EmptyState,
   ExpandChevron,
   Field,
@@ -144,6 +145,12 @@ function Buttons() {
           label="More"
           items={[
             { label: 'Argument messages', onSelect: () => undefined },
+            {
+              label: 'Archive',
+              disabled: true,
+              hint: 'Make another currency the default first',
+              onSelect: () => undefined,
+            },
             { label: 'Delete', tone: 'danger', onSelect: () => undefined },
           ]}
         />
@@ -347,6 +354,111 @@ function ListDetailExample() {
           </Surface>
         }
       />
+    </Section>
+  );
+}
+
+function WideListExample() {
+  const [selected, setSelected] = useState<string | undefined>(undefined);
+  const viewers = [
+    { id: 'mia', amount: 1200 },
+    { id: 'sam', amount: 840 },
+    { id: 'robin', amount: 15 },
+  ];
+  return (
+    <Section title="List and detail (wide list)">
+      <ListDetail
+        grow="list"
+        showDetail={selected !== undefined}
+        backLabel="Balances"
+        onBack={() => {
+          setSelected(undefined);
+        }}
+        list={
+          <Table label="Example balances">
+            <thead>
+              <tr>
+                <th>Viewer</th>
+                <th data-numeric>Petals</th>
+              </tr>
+            </thead>
+            <tbody>
+              {viewers.map((viewer) => (
+                <tr key={viewer.id}>
+                  <td>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      {...(selected === viewer.id ? { 'aria-current': true } : {})}
+                      onClick={() => {
+                        setSelected(viewer.id);
+                      }}
+                    >
+                      {viewer.id}
+                    </Button>
+                  </td>
+                  <td data-numeric>{viewer.amount}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        }
+        detail={
+          selected === undefined ? (
+            <EmptyState title="Select a viewer">The detail column stays narrow.</EmptyState>
+          ) : (
+            <Surface title={selected}>
+              <SurfaceSection>grow="list": the table takes the spare width.</SurfaceSection>
+            </Surface>
+          )
+        }
+      />
+    </Section>
+  );
+}
+
+function EditPopoverExample() {
+  const [value, setValue] = useState(12);
+  const [live, setLive] = useState(12);
+  const [draft, setDraft] = useState<number | undefined>(12);
+  return (
+    <Section title="Edit popover">
+      <Row label="Read-first value">
+        <span>{value}</span>
+        <EditPopover
+          label="Change hugs"
+          trigger={<IconButton size="sm" variant="ghost" icon={Settings} label="Change hugs" />}
+          watch={{ value: live, show: String, onUse: setDraft }}
+          onOpen={(opened) => {
+            setDraft(opened);
+          }}
+          invalid={draft === undefined || Number.isNaN(draft)}
+          failureTitle="Saving the value failed"
+          onSubmit={(opened) => {
+            if (opened !== live) return Promise.resolve(`The value changed to ${String(live)}.`);
+            if (draft !== undefined) {
+              setValue(draft);
+              setLive(draft);
+            }
+            return Promise.resolve(null);
+          }}
+        >
+          <Field
+            label="Value"
+            {...(draft === undefined || Number.isNaN(draft) ? { error: 'Enter a number' } : {})}
+          >
+            <NumberInput steppers value={draft} onChange={setDraft} />
+          </Field>
+        </EditPopover>
+        <Button
+          size="sm"
+          onClick={() => {
+            setLive((current) => current + 1);
+          }}
+        >
+          Change it meanwhile
+        </Button>
+      </Row>
     </Section>
   );
 }
@@ -721,8 +833,10 @@ function GalleryPage() {
       <Lists />
       <TabsExample />
       <ListDetailExample />
+      <WideListExample />
       <Disclosure />
       <Overlays />
+      <EditPopoverExample />
       <Feedback />
       <SaveSurface />
       <Notifications />

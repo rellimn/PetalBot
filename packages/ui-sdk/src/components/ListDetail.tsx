@@ -17,6 +17,11 @@ export interface ListDetailProps {
    * page.
    */
   readonly focusRequest?: number;
+  /**
+   * Which column takes the spare width: the detail (default; a narrow list of names beside an
+   * editor) or the list (a wide table beside a narrow detail column).
+   */
+  readonly grow?: 'detail' | 'list';
 }
 
 /** Below this width of the page area, list and detail are separate screens. */
@@ -34,6 +39,7 @@ export function ListDetail({
   backLabel,
   onBack,
   focusRequest,
+  grow = 'detail',
 }: ListDetailProps) {
   const root = useRef<HTMLDivElement>(null);
   const detailPane = useRef<HTMLDivElement>(null);
@@ -77,7 +83,12 @@ export function ListDetail({
     }
   }, [showDetail]);
   return (
-    <div ref={root} className={styles.root} data-show={showDetail ? 'detail' : 'list'}>
+    <div
+      ref={root}
+      className={styles.root}
+      data-show={showDetail ? 'detail' : 'list'}
+      data-grow={grow}
+    >
       <div className={styles.grid}>
         <div ref={listPane} className={styles.list}>
           {list}

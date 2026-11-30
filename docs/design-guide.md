@@ -15,6 +15,9 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
   the surface is on screen. A page with two save scopes has two surfaces.
 - **Cards are for independent objects only** (dashboard widgets, a grid of records), never for
   grouping the fields of one form.
+- **Don't bend a component into a behaviour it wasn't made for.** When a page needs a pattern no
+  shared component covers cleanly, add a new shared component (with a gallery entry and docs)
+  instead of piling modes onto an old one.
 
 ## 2. Tones and shape
 
@@ -61,6 +64,12 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
   "+").
 - **A button group is consistent:** all buttons with icons or none. If only one would deserve an
   icon, use a menu or icon-only buttons instead.
+- **The most important action is the outermost one** in every group (page headers, surface
+  headers and footers, dialog footers, popovers, row actions): rightmost when the group is
+  right-aligned, leftmost when left-aligned. **Elements that can appear or disappear** (a "Not
+  saved" tag, a conditional button) sit on the inner edge, so the stable actions never shift.
+- **Disabled menu items say why** with a hint under the label ("Make another currency the default
+  first"), never only in a tooltip (touch screens have none).
 
 ## 5. Saving: edit-first and read-first
 
@@ -71,8 +80,9 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
   Save (Save saves, then goes on), or only Keep editing and Discard while Save is blocked
   (`useUnsavedChanges`, built into `Surface`; `useLeave` for in-page switches).
 - **Read-first views** (tables of live values, balances, logs) show plain values. Editing goes
-  through an explicit action: a popover for one value, a dialog for more, each with its own
-  Save/Cancel (Enter saves). A value that changes while its popover is open says so.
+  through an explicit action: a popover for one value (`EditPopover`), a dialog for more, each
+  with its own Save/Cancel (Enter saves). A value that changes while its popover is open says so
+  ("Changed to X meanwhile"), and where saving would overwrite the change, it offers "Use X".
 - Buttons that do something (+1, Run flow, Rotate token) act when clicked. Your own appearance
   preferences apply immediately.
 - **Resets to a default** exist only where a default is declared (a plugin's command texts, a

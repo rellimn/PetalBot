@@ -45,7 +45,7 @@ export function RunWarning() {
   return (
     <Banner tone="warning">
       <strong>This runs the flow.</strong> Any changes the run makes are active immediately.
-      <br/>
+      <br />
       Select a recent event as trigger or enter custom values.
     </Banner>
   );
