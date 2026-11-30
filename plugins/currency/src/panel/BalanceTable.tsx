@@ -115,6 +115,7 @@ export function BalanceTable({
                   <button
                     type="button"
                     className={styles.rowButton}
+                    data-text={row.user.displayName}
                     {...(isSelected ? { 'aria-current': true } : {})}
                     onClick={(event) => {
                       // The row selects too; once is enough.
