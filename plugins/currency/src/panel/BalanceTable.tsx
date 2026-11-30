@@ -1,0 +1,134 @@
+/**
+ * The chosen currency's balances, highest first, with ranks in the whole currency; the selected
+ * viewer's row is marked. A filter that finds nobody offers to look the name up.
+ */
+import { useState } from 'react';
+import { Button, EmptyState, Table, Time, toast } from '@petalbot/ui-sdk';
+import type { Viewer } from '@petalbot/sdk';
+import { api } from '../client.ts';
+import type { BalanceRow, Currency } from '../model.ts';
+import styles from '../panel.module.css';
+import { amountText } from './format.ts';
+import { PlatformMarker } from './PlatformMarker.tsx';
+
+/** Finds a viewer who holds none of the currency yet, so they can be given some. */
+function LookUp({
+  name,
+  onFound,
+}: {
+  readonly name: string;
+  readonly onFound: (viewer: Viewer) => void;
+}) {
+  const connections = api.chat.connections.useQuery();
+  const [finding, setFinding] = useState(false);
+  // The default connection first, then the others, until one knows the name.
+  const list = [...(connections.data ?? [])].sort(
+    (a, b) => Number(b.isDefault) - Number(a.isDefault),
+  );
+  if (list.length === 0) return null;
+  const typed = name.replace(/^@/, '');
+  const find = async () => {
+    for (const connection of list) {
+      const found = await api.chat.findViewer.call({ connection: connection.id, name: typed });
+      if (found.ok) {
+        const { id, login, displayName, platform } = found;
+        onFound({ id, login, displayName, platform, connection: found.connection });
+        return;
+      }
+    }
+    toast({ title: `No viewer called ${typed}`, tone: 'warning' });
+  };
+  return (
+    <Button
+      variant="tertiary"
+      loading={finding}
+      onClick={() => {
+        setFinding(true);
+        void find()
+          .catch((error: unknown) => {
+            toast({
+              title: 'Looking up failed',
+              description: error instanceof Error ? error.message : String(error),
+              tone: 'danger',
+            });
+          })
+          .finally(() => {
+            setFinding(false);
+          });
+      }}
+    >
+      {`Look up ${typed}`}
+    </Button>
+  );
+}
+
+export function BalanceTable({
+  currency,
+  entries,
+  search,
+  selected,
+  onSelect,
+}: {
+  readonly currency: Currency;
+  readonly entries: readonly BalanceRow[];
+  readonly search: string;
+  readonly selected: Viewer | undefined;
+  readonly onSelect: (viewer: Viewer) => void;
+}) {
+  if (entries.length === 0) {
+    return search === '' ? (
+      <EmptyState title={`Nobody has any ${currency.plural} yet.`} />
+    ) : (
+      <EmptyState title="No matches" action={<LookUp name={search} onFound={onSelect} />}>
+        {`No viewer matches "${search}".`}
+      </EmptyState>
+    );
+  }
+  return (
+    <Table label="Balances">
+      <thead>
+        <tr>
+          <th data-numeric>#</th>
+          <th>Viewer</th>
+          <th data-numeric>{currency.name}</th>
+          <th className={styles.wideOnly}>Last change</th>
+        </tr>
+      </thead>
+      <tbody>
+        {entries.map((row) => {
+          const isSelected =
+            selected?.platform === row.user.platform && selected.id === row.user.id;
+          return (
+            <tr
+              key={`${row.user.platform}:${row.user.id}`}
+              className={isSelected ? styles.selectedRow : undefined}
+            >
+              <td data-numeric className={styles.muted}>
+                {row.rank}
+              </td>
+              <td>
+                <span className={styles.inline}>
+                  <PlatformMarker platform={row.user.platform} />
+                  <button
+                    type="button"
+                    className={styles.rowButton}
+                    {...(isSelected ? { 'aria-current': true } : {})}
+                    onClick={() => {
+                      onSelect(row.user);
+                    }}
+                  >
+                    {row.user.displayName}
+                  </button>
+                </span>
+              </td>
+              <td data-numeric>{amountText(row.amount)}</td>
+              <td className={`${styles.muted ?? ''} ${styles.wideOnly ?? ''}`}>
+                <Time at={row.updatedAt} />
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </Table>
+  );
+}

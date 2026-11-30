@@ -92,7 +92,12 @@ async function open(
   return ui;
 }
 
-const table = () => screen.getByRole('table', { name: 'Balances' });
+/** The balances table's scrolling region (the surface around it is named Balances too). */
+const table = () => {
+  const region = document.querySelector<HTMLElement>('[role="region"][aria-label="Balances"]');
+  if (region === null) throw new Error('no balances table');
+  return region;
+};
 
 async function selectKim(server: Awaited<ReturnType<typeof open>>['server']) {
   await userEvent.click(within(table()).getByRole('button', { name: 'Kim' }));
@@ -137,7 +142,6 @@ describe('Balances page', () => {
     expect(within(robin).getByText('1')).toBeTruthy();
     expect(await within(robin).findByRole('img', { name: 'Twitch' })).toBeTruthy();
     expect(within(robin).getByText('1,200')).toBeTruthy();
-    expect(screen.queryByText(/viewers - .* in total/)).toBeNull();
   });
 
   it('loads 50 more', async () => {
@@ -346,32 +350,6 @@ describe('Balances page', () => {
     expect(within(card).getByRole('button', { name: 'Currency: Petals' })).toBeTruthy();
   });
 
-  it('sums the currency up until a viewer is selected', async () => {
-    const { server } = await open();
-    const summary = screen.getByRole('region', { name: /Petals/ });
-    expect(within(summary).getByText('Default')).toBeTruthy();
-    expect(within(summary).getByText('2 viewers')).toBeTruthy();
-    expect(within(summary).getByText('1,500 petals in total')).toBeTruthy();
-    expect(within(summary).getByText('Earn while watching: off')).toBeTruthy();
-    await selectKim(server);
-    expect(screen.queryByRole('region', { name: /Petals/ })).toBeNull();
-  });
-
-  it('the summary follows the currency', async () => {
-    const { server } = await open();
-    await userEvent.click(screen.getByRole('button', { name: 'Currency: Petals' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Seeds' }));
-    await waitFor(() => {
-      expect(server.calls('currency.balances').at(-1)?.input).toMatchObject({ currency: 'c2' });
-    });
-    act(() => {
-      server.answer('currency.balances', page({ holders: 7, total: 70 }));
-    });
-    const summary = await screen.findByRole('region', { name: /Seeds/ });
-    expect(await within(summary).findByText('7 viewers')).toBeTruthy();
-    expect(within(summary).queryByText('Default')).toBeNull();
-  });
-
   it('assigns from the row popover and says so', async () => {
     const { server } = await open({ unclaimed: 1 });
     await userEvent.click(screen.getByRole('button', { name: /Unclaimed/ }));
@@ -490,5 +468,106 @@ describe('Balances page', () => {
       login: 'oldname',
       viewer: KIM,
     });
+  });
+
+  it('summary line shows viewers, total and earning', async () => {
+    const { unmount } = await open();
+    expect(screen.getByText('2 viewers - 1,500 petals - earning off')).toBeTruthy();
+    unmount();
+    const earns = currency('c1', 'Petals', {
+      isDefault: true,
+      earning: { ...earning, enabled: true, chatterBonus: 2, subscriberBonus: 3 },
+    });
+    await open({ currencies: [earns, SEEDS] });
+    expect(
+      screen.getByText(
+        '2 viewers - 1,500 petals - earn 10 every 5 min (+2 chatters, +3 subscribers)',
+      ),
+    ).toBeTruthy();
+    const summary = screen.getByText(/^2 viewers/).parentElement ?? document.body;
+    expect(within(summary).getByText('Default')).toBeTruthy();
+  });
+
+  it('summary stays the whole currency while filtering', async () => {
+    const { server } = await open();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter viewers' }), 'kim');
+    await waitFor(() => {
+      expect(server.calls('currency.balances').at(-1)?.input).toMatchObject({ search: 'kim' });
+    });
+    act(() => {
+      server.answer('currency.balances', page({ entries: [page().entries[1]] }));
+    });
+    await waitFor(() => {
+      expect(within(table()).queryByText('Robin')).toBeNull();
+    });
+    expect(screen.getByText('2 viewers - 1,500 petals - earning off')).toBeTruthy();
+  });
+
+  it('filtered empty shows No matches and Look up', async () => {
+    const { server } = await open();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter viewers' }), 'zed');
+    await waitFor(() => {
+      expect(server.calls('currency.balances').at(-1)?.input).toMatchObject({ search: 'zed' });
+    });
+    act(() => {
+      server.answer('currency.balances', page({ entries: [] }));
+    });
+    expect(await screen.findByText('No matches')).toBeTruthy();
+    expect(screen.getByText('No viewer matches "zed".')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Look up zed' })).toBeTruthy();
+  });
+
+  it('balances failure shows LoadFailed with retry', async () => {
+    const { server } = renderPluginUi(<Page />);
+    await waitFor(() => {
+      expect(server.calls('currency.currencies')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.currencies', [PETALS, SEEDS]);
+    });
+    await waitFor(() => {
+      expect(server.calls('currency.balances')).toHaveLength(1);
+    });
+    act(() => {
+      server.fail('currency.balances', 'internal', 'Boom');
+    });
+    expect(await screen.findByText("Couldn't load balances.")).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(server.calls('currency.balances')).toHaveLength(2);
+    });
+  });
+
+  it('selecting a viewer marks the row aria-current', async () => {
+    const { server } = await open();
+    expect(screen.getByText('Select a viewer to see their balance and history.')).toBeTruthy();
+    await selectKim(server);
+    const kim = within(table()).getByRole('button', { name: 'Kim' });
+    expect(kim.getAttribute('aria-current')).toBe('true');
+    expect(kim.closest('tr')?.getAttribute('aria-selected')).toBeNull();
+    expect(
+      within(table()).getByRole('button', { name: 'Robin' }).getAttribute('aria-current'),
+    ).toBeNull();
+  });
+
+  it('Unclaimed segment only while some exist', async () => {
+    const without = await open();
+    expect(screen.queryByRole('group', { name: 'Show' })).toBeNull();
+    without.unmount();
+    await open({ unclaimed: 2 });
+    const show = screen.getByRole('group', { name: 'Show' });
+    expect(within(show).getByRole('button', { name: 'Accounts' })).toBeTruthy();
+    expect(within(show).getByRole('button', { name: 'Unclaimed (2)' })).toBeTruthy();
+  });
+
+  it("numbers don't vanish while the filter settles", async () => {
+    const { server } = await open();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter viewers' }), 'kim');
+    await waitFor(() => {
+      expect(server.calls('currency.balances').at(-1)?.input).toMatchObject({ search: 'kim' });
+    });
+    // Not answered yet: the old rows stay.
+    expect(within(table()).getByText('1,200')).toBeTruthy();
+    expect(screen.queryByRole('status', { name: 'Loading balances' })).toBeNull();
   });
 });

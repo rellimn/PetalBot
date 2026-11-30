@@ -254,3 +254,33 @@
 .narrow {
   max-width: 14rem;
 }
+
+/* The balances header row: wraps on narrow widths, never scrolls sideways. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--pb-space-2);
+}
+
+.toolbar .grow {
+  flex: 1 1 12rem;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2);
+  margin: 0;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+/* Secondary table columns hide when the page area is narrow (a phone). */
+@container (max-width: 520px) {
+  .wideOnly {
+    display: none;
+  }
+}

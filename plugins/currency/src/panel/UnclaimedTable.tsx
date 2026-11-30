@@ -8,7 +8,7 @@ import { Button, ConfirmDialog, Input, Popover, Spinner, toast } from '@petalbot
 import { api } from '../client.ts';
 import type { Currency, UnclaimedRow } from '../model.ts';
 import styles from '../panel.module.css';
-import { PlatformMarker } from './BalancesPage.tsx';
+import { PlatformMarker } from './PlatformMarker.tsx';
 import { ago, amountText, unitOf } from './format.ts';
 
 const PAGE = 50;

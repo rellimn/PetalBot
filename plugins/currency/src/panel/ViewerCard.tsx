@@ -8,7 +8,8 @@ import type { Viewer } from '@petalbot/sdk';
 import { api } from '../client.ts';
 import type { Currency } from '../model.ts';
 import styles from '../panel.module.css';
-import { PlatformMarker, usePlatforms } from './BalancesPage.tsx';
+import { usePlatforms } from './hooks.ts';
+import { PlatformMarker } from './PlatformMarker.tsx';
 import { ago, amountText, historyText, unitOf } from './format.ts';
 
 type Mode = 'add' | 'remove' | 'set';
