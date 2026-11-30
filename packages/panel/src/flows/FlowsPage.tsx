@@ -9,6 +9,7 @@ import {
   EmptyState,
   LoadFailed,
   Menu,
+  SortHeader,
   Spinner,
   Status,
   Switch,
@@ -16,11 +17,14 @@ import {
   Tag,
   Time,
   Toggletip,
+  sortRows,
   typeLabel,
   useApi,
+  useSort,
   useToast,
   type FlowRunSummary,
   type MenuItem,
+  type SortState,
 } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import {
@@ -203,10 +207,22 @@ function FlowTables({
   readonly onNew: () => void;
 }) {
   const [filter, setFilter] = useState('');
+  // Kept here, so starting or clearing a filter keeps the order.
+  const flowSort = useSort<FlowSort>({ key: 'name', dir: 'asc' }, FLOW_FIRST);
+  const subflowSort = useSort<'name'>({ key: 'name', dir: 'asc' }, { name: 'asc' });
   const needle = filter.trim().toLowerCase();
   const matches = (row: FlowRow) => row.name.toLowerCase().includes(needle);
-  const flows = list.flows.filter((row) => row.kind === 'flow').toSorted(byName);
-  const subflows = list.flows.filter((row) => row.kind === 'subflow').toSorted(byName);
+  const byName = (rows: readonly FlowRow[]) => sortRows(rows, (row) => row.name, 'asc');
+  const flows = sortRows(
+    byName(list.flows.filter((row) => row.kind === 'flow')),
+    (row) => flowSortValue(row, flowSort.sort.key),
+    flowSort.sort.dir,
+  );
+  const subflows = sortRows(
+    byName(list.flows.filter((row) => row.kind === 'subflow')),
+    (row) => row.name,
+    subflowSort.sort.dir,
+  );
   const names = new Map(list.flows.map((row) => [row.id, row.name]));
   const filterBox =
     list.flows.length === 0 ? null : (
@@ -224,13 +240,27 @@ function FlowTables({
         ) : null}
         {shownFlows.length === 0 ? null : (
           <section className={styles.section}>
-            <FlowsTable rows={shownFlows} list={list} catalog={catalog} canEdit={canEdit} />
+            <FlowsTable
+              rows={shownFlows}
+              list={list}
+              catalog={catalog}
+              canEdit={canEdit}
+              sort={flowSort.sort}
+              onSort={flowSort.toggle}
+            />
           </section>
         )}
         {shownSubflows.length === 0 ? null : (
           <section className={styles.section}>
             <h2>Subflows</h2>
-            <SubflowsTable rows={shownSubflows} names={names} list={list} canEdit={canEdit} />
+            <SubflowsTable
+              rows={shownSubflows}
+              names={names}
+              list={list}
+              canEdit={canEdit}
+              sort={subflowSort.sort}
+              onSort={subflowSort.toggle}
+            />
           </section>
         )}
       </>
@@ -256,7 +286,14 @@ function FlowTables({
             A flow starts when something happens and runs its steps in order.
           </EmptyState>
         ) : (
-          <FlowsTable rows={flows} list={list} catalog={catalog} canEdit={canEdit} />
+          <FlowsTable
+            rows={flows}
+            list={list}
+            catalog={catalog}
+            canEdit={canEdit}
+            sort={flowSort.sort}
+            onSort={flowSort.toggle}
+          />
         )}
       </section>
       <section className={styles.section}>
@@ -266,7 +303,14 @@ function FlowTables({
             Subflows are steps you build once and run from flows.
           </EmptyState>
         ) : (
-          <SubflowsTable rows={subflows} names={names} list={list} canEdit={canEdit} />
+          <SubflowsTable
+            rows={subflows}
+            names={names}
+            list={list}
+            canEdit={canEdit}
+            sort={subflowSort.sort}
+            onSort={subflowSort.toggle}
+          />
         )}
       </section>
     </>
@@ -278,21 +322,25 @@ function FlowsTable({
   list,
   catalog,
   canEdit,
+  sort,
+  onSort,
 }: {
   readonly rows: readonly FlowRow[];
   readonly list: FlowList;
   readonly catalog: Catalog;
   readonly canEdit: boolean;
+  readonly sort: SortState<FlowSort>;
+  readonly onSort: (key: FlowSort) => void;
 }) {
   return (
     <Table label="Flows">
       <thead>
         <tr>
           <th>On</th>
-          <th>Name</th>
+          <SortHeader label="Name" sortKey="name" sort={sort} onSort={onSort} />
           <th>Starts when</th>
-          <th>Last run</th>
-          <th data-numeric>Today</th>
+          <SortHeader label="Last run" sortKey="lastRun" sort={sort} onSort={onSort} />
+          <SortHeader label="Today" sortKey="today" sort={sort} onSort={onSort} numeric />
           <th data-actions>
             <span className={styles.hidden}>Actions</span>
           </th>
@@ -318,17 +366,21 @@ function SubflowsTable({
   names,
   list,
   canEdit,
+  sort,
+  onSort,
 }: {
   readonly rows: readonly FlowRow[];
   readonly names: ReadonlyMap<string, string>;
   readonly list: FlowList;
   readonly canEdit: boolean;
+  readonly sort: SortState<'name'>;
+  readonly onSort: (key: 'name') => void;
 }) {
   return (
     <Table label="Subflows">
       <thead>
         <tr>
-          <th>Name</th>
+          <SortHeader label="Name" sortKey="name" sort={sort} onSort={onSort} />
           <th>Takes</th>
           <th>Used by</th>
           <th data-actions>
@@ -345,7 +397,12 @@ function SubflowsTable({
   );
 }
 
-const byName = (a: FlowRow, b: FlowRow): number => a.name.localeCompare(b.name);
+type FlowSort = 'name' | 'lastRun' | 'today';
+const FLOW_FIRST = { name: 'asc', lastRun: 'desc', today: 'desc' } as const;
+
+/** What a flows column sorts by; a flow that never ran has no last run (last either way). */
+const flowSortValue = (row: FlowRow, key: FlowSort): string | number | undefined =>
+  key === 'name' ? row.name : key === 'lastRun' ? row.lastRun?.startedAt : row.runsToday;
 
 function Notes({ row }: { readonly row: FlowRow }) {
   const errors = errorsOf(row.problems).length;

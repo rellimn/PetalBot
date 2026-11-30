@@ -402,6 +402,51 @@ describe('Flows list', () => {
     expect(time?.textContent).toBe('5 min ago');
   });
 
+  it('flows sort by last run, newest first', async () => {
+    const now = Date.now();
+    const [a, b, c] = [
+      '01JAAAAAAAAAAAAAAAAAAAAAA1',
+      '01JAAAAAAAAAAAAAAAAAAAAAA2',
+      '01JAAAAAAAAAAAAAAAAAAAAAA3',
+    ];
+    await renderList(
+      server({
+        flows: [
+          flow({ id: a, name: 'Alpha' }),
+          flow({ id: b, name: 'Beta' }),
+          flow({ id: c, name: 'Gamma' }),
+        ],
+        rows: {
+          [a]: { lastRun: run({ startedAt: now - 3_600_000 }), runsToday: 9 },
+          [c]: { lastRun: run({ startedAt: now - 60_000 }), runsToday: 1 },
+        },
+      }),
+    );
+    const table = await screen.findByRole('region', { name: 'Flows' });
+    const order = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => ['Alpha', 'Beta', 'Gamma'].find((name) => row.textContent.includes(name)));
+    await waitFor(() => {
+      expect(order()).toEqual(['Alpha', 'Beta', 'Gamma']);
+    });
+    expect(
+      within(table).getByRole('columnheader', { name: 'Name' }).getAttribute('aria-sort'),
+    ).toBe('ascending');
+    await userEvent.click(within(table).getByRole('button', { name: 'Last run' }));
+    // Never run comes last.
+    expect(order()).toEqual(['Gamma', 'Alpha', 'Beta']);
+    await userEvent.click(within(table).getByRole('button', { name: 'Last run' }));
+    expect(order()).toEqual(['Alpha', 'Gamma', 'Beta']);
+    await userEvent.click(within(table).getByRole('button', { name: 'Today' }));
+    expect(order()).toEqual(['Alpha', 'Gamma', 'Beta']);
+    await userEvent.click(within(table).getByRole('button', { name: 'Name' }));
+    expect(order()).toEqual(['Alpha', 'Beta', 'Gamma']);
+    await userEvent.click(within(table).getByRole('button', { name: 'Name' }));
+    expect(order()).toEqual(['Gamma', 'Beta', 'Alpha']);
+  });
+
   it('shows an empty flows list with a New flow action', async () => {
     await renderList(server());
     expect(await screen.findByText('No flows yet')).toBeTruthy();

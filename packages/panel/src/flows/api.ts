@@ -228,11 +228,18 @@ export const deleteVariable = async (api: Api, id: string): Promise<void> => {
 export const loadVariableValues = async (
   api: Api,
   id: string,
-  query: { readonly search?: string; readonly offset?: number } = {},
+  query: {
+    readonly search?: string;
+    readonly offset?: number;
+    readonly sort?: 'viewer' | 'value';
+    readonly dir?: 'asc' | 'desc';
+  } = {},
 ) => {
   const params = new URLSearchParams();
   if (query.search) params.set('search', query.search);
   if (query.offset) params.set('offset', String(query.offset));
+  if (query.sort) params.set('sort', query.sort);
+  if (query.dir) params.set('dir', query.dir);
   const search = params.size > 0 ? `?${params.toString()}` : '';
   return (await api.get(`${variablePath(id, 'values')}${search}`)) as VariableValues;
 };

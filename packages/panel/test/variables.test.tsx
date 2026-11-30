@@ -16,6 +16,8 @@ async function renderVariables(
     permissions?: Record<string, boolean>;
     /** raids is used by no flow (so it can be deleted). */
     unused?: boolean;
+    /** More global variables with their values. */
+    globals?: { variable: VariableRow; value: unknown }[];
   } = {},
 ) {
   globalValue = 3;
@@ -29,6 +31,7 @@ async function renderVariables(
         modsMayUse: true,
       },
       { ...hugs, usedBy: [], usedByPlugins: [], modsMayUse: true },
+      ...(options.globals ?? []).map((global) => global.variable),
     ],
   });
   const harness = await renderApp({
@@ -62,6 +65,12 @@ async function renderVariables(
       },
       [`DELETE /api/flows/variables/${raids.id}`]: () =>
         apiError(409, 'in_use', `Used by 1 flow(s): ${FLOW_ID}`),
+      ...Object.fromEntries(
+        (options.globals ?? []).map((global): [string, Handler] => [
+          `GET /api/flows/variables/${global.variable.id}/values`,
+          () => ({ scope: 'global', value: global.value }),
+        ]),
+      ),
       ...options.routes,
     },
   });
@@ -365,6 +374,83 @@ describe('Variables page', () => {
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('No global variables')).toBeTruthy();
+  });
+
+  it('global variables sort by value', async () => {
+    const global = (id: string, name: string, type: 'number' | 'text', value: unknown) => ({
+      variable: {
+        ...raids,
+        id,
+        name,
+        type,
+        default: type === 'number' ? 0 : '',
+        usedBy: [],
+        usedByPlugins: [],
+        modsMayUse: true,
+      },
+      value,
+    });
+    await renderVariables({
+      globals: [
+        global('01JGLOBAL00000000000000000A', 'alpha', 'number', 10),
+        global('01JGLOBAL00000000000000000Z', 'zeta', 'text', 'hi'),
+      ],
+    });
+    const table = await screen.findByRole('region', { name: 'Global variables' });
+    const order = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.querySelector('td')?.textContent);
+    expect(order()).toEqual(['vars.alpha', 'vars.raids', 'vars.zeta']);
+    await within(table).findByText('hi');
+    await within(table).findByText('10');
+    await userEvent.click(within(table).getByRole('button', { name: 'Value' }));
+    // Numbers numerically, then text.
+    expect(order()).toEqual(['vars.raids', 'vars.alpha', 'vars.zeta']);
+    expect(
+      within(table).getByRole('columnheader', { name: 'Value' }).getAttribute('aria-sort'),
+    ).toBe('ascending');
+    await userEvent.click(within(table).getByRole('button', { name: 'Value' }));
+    expect(order()).toEqual(['vars.zeta', 'vars.alpha', 'vars.raids']);
+    await userEvent.click(within(table).getByRole('button', { name: 'Type' }));
+    expect(order()).toEqual(['vars.alpha', 'vars.raids', 'vars.zeta']);
+  });
+
+  it('per-viewer sort asks the server with sort=value and starts at the first page', async () => {
+    const viewer = (n: number) => ({
+      platform: 'twitch',
+      userId: `u${String(n)}`,
+      displayName: `Viewer ${String(n)}`,
+      value: n,
+    });
+    const harness = await renderVariables({
+      routes: {
+        [`GET /api/flows/variables/${hugs.id}/values`]: ({ url }) => {
+          const offset = Number(url.searchParams.get('offset') ?? 0);
+          const all = Array.from({ length: 51 }, (_, n) => viewer(n));
+          if (url.searchParams.get('dir') === 'desc') all.reverse();
+          return { scope: 'viewer', values: all.slice(offset, offset + 50) };
+        },
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    await rowOf('Viewer 0');
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await rowOf('Viewer 50')).toBeTruthy();
+    const table = screen.getByRole('region', { name: 'Values' });
+    expect(
+      within(table).getByRole('columnheader', { name: 'Viewer' }).getAttribute('aria-sort'),
+    ).toBe('ascending');
+    await userEvent.click(within(table).getByRole('button', { name: 'Value' }));
+    await waitFor(() => {
+      const rows = within(screen.getByRole('region', { name: 'Values' })).getAllByRole('row');
+      expect(rows[1]?.textContent).toContain('Viewer 50');
+      expect(rows).toHaveLength(51);
+    });
+    const paths = harness.requests.map((r) => r.path);
+    expect(paths.at(-1)).toBe(`/api/flows/variables/${hugs.id}/values?sort=value&dir=desc`);
+    expect(paths.filter((path) => path.includes('sort=') && path.includes('offset='))).toEqual([]);
   });
 
   it('searches per-viewer values', async () => {

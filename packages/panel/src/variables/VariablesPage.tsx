@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -10,12 +10,15 @@ import {
   Input,
   LoadFailed,
   Select,
+  SortHeader,
   Spinner,
   Table,
   Tabs,
   Toggletip,
+  sortRows,
   typeLabel,
   useApi,
+  useSort,
 } from '@petalbot/ui-sdk';
 import {
   flowsKeys,
@@ -41,6 +44,11 @@ const PAGE = 50;
 
 const viewerRows = (page: VariableValues): readonly ViewerValue[] =>
   page.scope === 'viewer' ? page.values : [];
+
+type GlobalSort = 'name' | 'value' | 'type';
+// Value holds numbers, yes/no and text at once: A-Z first (numbers, then no/yes, then text).
+const GLOBAL_FIRST = { name: 'asc', value: 'asc', type: 'asc' } as const;
+type ViewerSort = 'viewer' | 'value';
 
 export function VariablesPage() {
   useFlowsLive();
@@ -173,7 +181,22 @@ function GlobalTable({
   readonly onEdit: (variable: Variable) => void;
   readonly onNew: () => void;
 }) {
+  const api = useApi();
   const [filter, setFilter] = useState('');
+  const { sort, toggle } = useSort<GlobalSort>({ key: 'name', dir: 'asc' }, GLOBAL_FIRST);
+  // The same queries the value cells read, so sorting by value needs no requests of its own.
+  const loaded = useQueries({
+    queries: variables.map((variable) => ({
+      queryKey: flowsKeys.values(variable.id, ''),
+      queryFn: () => loadVariableValues(api, variable.id),
+    })),
+  });
+  const valueOf = new Map(
+    variables.map((variable, index) => {
+      const data = loaded[index]?.data;
+      return [variable.id, data?.scope === 'global' ? data.value : undefined];
+    }),
+  );
   if (variables.length === 0) {
     return (
       <EmptyState
@@ -193,7 +216,23 @@ function GlobalTable({
     );
   }
   const needle = filter.trim().toLowerCase();
-  const shown = variables.filter((variable) => variable.name.toLowerCase().includes(needle));
+  // By name first, so ties in the chosen column stay in name order.
+  const shown = sortRows(
+    sortRows(
+      variables.filter((variable) => variable.name.toLowerCase().includes(needle)),
+      (variable) => variable.name,
+      'asc',
+    ),
+    (variable) => {
+      if (sort.key === 'name') return variable.name;
+      if (sort.key === 'type') return typeLabel(variableType(variable.type));
+      const value = valueOf.get(variable.id);
+      return typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean'
+        ? value
+        : undefined;
+    },
+    sort.dir,
+  );
   return (
     <>
       <FilterInput label="Filter variables" value={filter} onChange={setFilter} />
@@ -205,9 +244,21 @@ function GlobalTable({
           <Table label="Global variables">
             <thead>
               <tr>
-                <th>Name</th>
-                <th className={styles.valueColumn}>Value</th>
-                <th className={styles.secondary}>Type</th>
+                <SortHeader label="Name" sortKey="name" sort={sort} onSort={toggle} />
+                <SortHeader
+                  label="Value"
+                  sortKey="value"
+                  sort={sort}
+                  onSort={toggle}
+                  className={styles.valueColumn}
+                />
+                <SortHeader
+                  label="Type"
+                  sortKey="type"
+                  sort={sort}
+                  onSort={toggle}
+                  className={styles.secondary}
+                />
                 <th className={styles.secondary}>Default</th>
                 <th className={styles.secondary}>Reset when live</th>
                 <th className={styles.secondary}>Used by</th>
@@ -305,6 +356,12 @@ function ViewerValues({
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   const variable = variables.find((v) => v.id === chosen) ?? variables[0];
+  // Numbers start highest first, the rest A-Z; the server sorts (the list is paged).
+  const { sort, toggle } = useSort<ViewerSort>(
+    { key: 'viewer', dir: 'asc' },
+    { viewer: 'asc', value: variable?.type === 'number' ? 'desc' : 'asc' },
+  );
+  const sorted = sort.key !== 'viewer' || sort.dir !== 'asc';
   useEffect(() => {
     const next = search.trim();
     // Only a changed search drops the loaded pages (this also runs once when the table opens).
@@ -316,14 +373,20 @@ function ViewerValues({
       clearTimeout(timer);
     };
   }, [search, debounced]);
-  // Pages per variable and search: a refresh refetches every loaded page in place, and a page
-  // that arrives after the variable or search changed lands in its own list.
+  // Pages per variable, search and sort: a refresh refetches every loaded page in place, and a
+  // page that arrives after the variable, search or sort changed lands in its own list (a new
+  // sort starts at the first page).
   const values = useInfiniteQuery({
-    queryKey: [...flowsKeys.values(variable?.id ?? '', debounced), 'pages'],
+    queryKey: [
+      ...flowsKeys.values(variable?.id ?? '', debounced),
+      'pages',
+      ...(sorted ? [sort.key, sort.dir] : []),
+    ],
     queryFn: ({ pageParam }) =>
       loadVariableValues(api, variable?.id ?? '', {
         ...(debounced === '' ? {} : { search: debounced }),
         ...(pageParam === 0 ? {} : { offset: pageParam }),
+        ...(sorted ? { sort: sort.key, dir: sort.dir } : {}),
       }),
     initialPageParam: 0,
     getNextPageParam: (last, pages) =>
@@ -387,10 +450,16 @@ function ViewerValues({
           <Table label="Values">
             <thead>
               <tr>
-                <th>Viewer</th>
+                <SortHeader label="Viewer" sortKey="viewer" sort={sort} onSort={toggle} />
                 <th>Platform</th>
                 <th>User id</th>
-                <th className={styles.valueColumn}>Value</th>
+                <SortHeader
+                  label="Value"
+                  sortKey="value"
+                  sort={sort}
+                  onSort={toggle}
+                  className={styles.valueColumn}
+                />
               </tr>
             </thead>
             <tbody>
