@@ -3,7 +3,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { choiceRpcs, type Block, type Catalog, type Flow } from '@petalbot/flows';
 import { useChoiceLists } from '@petalbot/ui-sdk/host';
-import { Button, EmptyState, Spinner, Tag, useApi, useToast } from '@petalbot/ui-sdk';
+import { Button, EmptyState, Spinner, Tag, Time, useApi, useToast } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import {
   flowsKeys,
@@ -16,7 +16,7 @@ import {
   type TraceEntry,
 } from './api.ts';
 import { Canvas } from './Canvas.tsx';
-import { formatWhen, RunBadge, useFlowsData } from './FlowsPage.tsx';
+import { RunBadge, useFlowsData } from './FlowsPage.tsx';
 import { useFlowsLive } from './live.ts';
 import { readDraft } from './draft.ts';
 import { contextOf, triggerLabel } from './values.ts';
@@ -108,7 +108,10 @@ export function RunsPage() {
                   className={styles.runItem}
                   aria-current={summary.id === selectedId ? 'page' : undefined}
                 >
-                  <span className={styles.runWhen}>{formatWhen(summary.startedAt, true)}</span>
+                  <span className={styles.runWhen}>
+                    {/* With seconds: runs of the same minute stay apart. */}
+                    <Time at={summary.startedAt} format="diagnostic" />
+                  </span>
                   <span className={styles.inline}>
                     <RunBadge status={summary.status} />
                     {summary.test ? <Tag>Test</Tag> : null}

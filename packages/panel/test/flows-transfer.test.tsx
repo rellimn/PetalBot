@@ -56,10 +56,16 @@ async function renderList(routes: Record<string, Handler> = {}) {
 
 const fileOf = (content: string) => new File([content], 'flows.json', { type: 'application/json' });
 
+/** Picks `item` from the page header's "More flow actions" menu. */
+const fromMore = async (item: string) => {
+  await userEvent.click(screen.getByRole('button', { name: 'More flow actions' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+};
+
 describe('Export and import', () => {
   it('exports the selected flows', async () => {
     const harness = await renderList();
-    await userEvent.click(screen.getByRole('button', { name: 'Export' }));
+    await fromMore('Export...');
     const dialog = await screen.findByRole('dialog', { name: 'Export flows' });
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Greeter' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Download' }));
@@ -76,7 +82,7 @@ describe('Export and import', () => {
     const harness = await renderList({
       'POST /api/flows/import': () => ({ created: { flows: ['x'], variables: [] } }),
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
+    await fromMore('Import...');
     const dialog = await screen.findByRole('dialog', { name: 'Import flows' });
     await userEvent.upload(
       within(dialog).getByLabelText('Flow file'),
@@ -100,7 +106,7 @@ describe('Export and import', () => {
             }
           : { created: { flows: ['x'], variables: [] } },
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
+    await fromMore('Import...');
     const dialog = await screen.findByRole('dialog', { name: 'Import flows' });
     await userEvent.upload(
       within(dialog).getByLabelText('Flow file'),
@@ -122,7 +128,7 @@ describe('Export and import', () => {
 
   it("rejects a file that isn't JSON", async () => {
     const harness = await renderList();
-    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
+    await fromMore('Import...');
     const dialog = await screen.findByRole('dialog', { name: 'Import flows' });
     await userEvent.upload(within(dialog).getByLabelText('Flow file'), fileOf('{nope'));
     expect(await within(dialog).findByText("This file isn't valid JSON.")).toBeTruthy();

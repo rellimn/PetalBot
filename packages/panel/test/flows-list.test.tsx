@@ -11,7 +11,7 @@ import {
   subflow,
   type FlowsServer,
 } from './flows-fixtures.ts';
-import { modUser, renderApp, reply } from './harness.tsx';
+import { apiError, modUser, renderApp, reply } from './harness.tsx';
 
 const raidFlow = flow({
   name: 'Raid thanks',
@@ -139,7 +139,9 @@ describe('Flows list', () => {
 
   it('creates a flow from a grouped trigger list', async () => {
     const harness = await renderList(server());
-    await userEvent.click(await screen.findByRole('button', { name: 'New flow' }));
+    const [newFlow] = await screen.findAllByRole('button', { name: 'New flow' });
+    if (newFlow === undefined) throw new Error('no New flow button');
+    await userEvent.click(newFlow);
     const dialog = await screen.findByRole('dialog', { name: 'New flow' });
     const select = within(dialog).getByLabelText<HTMLSelectElement>('Starts when');
     const stream = [...select.querySelectorAll('optgroup')].find((g) => g.label === 'stream');
@@ -176,7 +178,8 @@ describe('Flows list', () => {
         }),
       },
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'New subflow' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'More flow actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'New subflow' }));
     const dialog = await screen.findByRole('dialog', { name: 'New subflow' });
     await userEvent.type(within(dialog).getByLabelText('Name'), 'Helper');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
@@ -189,24 +192,96 @@ describe('Flows list', () => {
 
   it('has no mods switch: permissions live on their own page', async () => {
     await renderList(server());
-    expect(await screen.findByRole('button', { name: 'New flow' })).toBeTruthy();
+    expect(await screen.findAllByRole('button', { name: 'New flow' })).not.toHaveLength(0);
     expect(screen.queryByRole('switch', { name: 'Mods may edit flows' })).toBeNull();
   });
 
   it('lets mods with Edit flows create flows', async () => {
     await renderList(server(), { user: modUser, permissions: { 'core.editFlows': true } });
-    expect(await screen.findByRole('button', { name: 'New flow' })).toBeTruthy();
-    expect(screen.queryByText("Mods can't edit flows (Admin > Permissions).")).toBeNull();
+    expect(await screen.findAllByRole('button', { name: 'New flow' })).not.toHaveLength(0);
+    expect(screen.queryByText("Mods can't edit flows.")).toBeNull();
   });
 
   it('hides edit controls from mods without Edit flows', async () => {
     await renderList(server({ flows: [raidFlow] }), { user: modUser });
     const row = await screen.findByRole('row', { name: /Raid thanks/ });
-    expect(screen.getByText("Mods can't edit flows (Admin > Permissions).")).toBeTruthy();
     expect(within(row).getByText('Off')).toBeTruthy();
     expect(within(row).queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('button', { name: 'New flow' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'New subflow' })).toBeNull();
+  });
+
+  it('mods see only Export in the menu and the page note', async () => {
+    await renderList(server({ flows: [raidFlow] }), { user: modUser });
+    await screen.findByRole('row', { name: /Raid thanks/ });
+    expect(screen.getByText("Mods can't edit flows.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'About editing flows' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'More flow actions' }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual(['Export...']);
+  });
+
+  it('header has New flow and a menu with New subflow, Import and Export', async () => {
+    await renderList(server({ flows: [raidFlow] }));
+    const element = screen.getByRole('heading', { level: 1, name: 'Flows' }).closest('header');
+    if (element === null) throw new Error('no page header');
+    const header = within(element);
+    const newFlow = header.getByRole('button', { name: 'New flow' });
+    expect(newFlow.querySelector('.lucide-plus')).not.toBeNull();
+    const more = header.getByRole('button', { name: 'More flow actions' });
+    const buttons = header.getAllByRole('button');
+    expect(buttons.indexOf(more)).toBeLessThan(buttons.indexOf(newFlow));
+    await userEvent.click(more);
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'New subflow',
+      'Import...',
+      'Export...',
+    ]);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Export...' }));
+    expect(await screen.findByRole('dialog', { name: /Export/ })).toBeTruthy();
+  });
+
+  it('flows failure shows Try again', async () => {
+    let fail = true;
+    const state = server({ flows: [raidFlow] });
+    const routes = flowRoutes(state);
+    await renderApp({
+      path: '/flows',
+      routes: {
+        ...routes,
+        'GET /api/flows': (request) =>
+          fail ? apiError(500, 'internal', 'Down') : routes['GET /api/flows']?.(request),
+      },
+    });
+    expect(await screen.findByText("Couldn't load flows.")).toBeTruthy();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('row', { name: /Raid thanks/ })).toBeTruthy();
+  });
+
+  it('subflow inputs show type labels', async () => {
+    const thank = subflow({ inputs: [{ name: 'loud', type: 'yesno' }] });
+    await renderList(server({ flows: [raidFlow, thank] }));
+    const table = await screen.findByRole('region', { name: 'Subflows' });
+    expect(within(table).getByText('loud: yes/no')).toBeTruthy();
+  });
+
+  it('last run shows a time element', async () => {
+    const startedAt = Date.now() - 5 * 60_000;
+    await renderList(
+      server({ flows: [raidFlow], rows: { [FLOW_ID]: { lastRun: run({ startedAt }) } } }),
+    );
+    const row = await screen.findByRole('row', { name: /Raid thanks/ });
+    const time = row.querySelector('time');
+    expect(time?.getAttribute('dateTime')).toBe(new Date(startedAt).toISOString());
+    expect(time?.textContent).toBe('5 min ago');
+  });
+
+  it('shows an empty flows list with a New flow action', async () => {
+    await renderList(server());
+    expect(await screen.findByText('No flows yet')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'New flow' })).toHaveLength(2);
+    expect(screen.getByText('No subflows yet')).toBeTruthy();
   });
 
   it('refreshes when the server announces a change', async () => {

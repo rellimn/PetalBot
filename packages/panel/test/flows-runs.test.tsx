@@ -263,6 +263,15 @@ describe('Run details', () => {
       .map((link) => link.textContent);
     expect(new Set(labels).size).toBe(2);
   });
+
+  it('run times are time elements with the exact time on hover', async () => {
+    const startedAt = Date.UTC(2026, 9, 18, 12, 0, 5);
+    await renderRuns({ runs: [run({ id: '01JRUN00000000000000000005', startedAt })] });
+    const list = screen.getByRole('navigation', { name: 'Runs' });
+    const time = list.querySelector('time');
+    expect(time?.getAttribute('dateTime')).toBe(new Date(startedAt).toISOString());
+    expect(time?.getAttribute('title')).toBeTruthy();
+  });
 });
 
 describe('Subflow runs', () => {

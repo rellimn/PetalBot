@@ -44,29 +44,6 @@
   gap: var(--pb-space-3);
 }
 
-.table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.table th {
-  padding: var(--pb-row-pad-y) var(--pb-row-pad-x);
-  color: var(--pb-text-muted);
-  font-size: var(--pb-font-size-sm);
-  font-weight: var(--pb-font-weight-medium);
-  text-align: left;
-}
-
-.table td {
-  padding: var(--pb-row-pad-y) var(--pb-row-pad-x);
-  border-top: 1px solid var(--pb-border);
-  vertical-align: middle;
-}
-
-.table tbody tr:hover {
-  background: var(--pb-surface-2);
-}
-
 .nameCell {
   display: flex;
   flex-direction: column;
@@ -126,10 +103,6 @@
   align-items: center;
   gap: var(--pb-space-2);
   font-size: var(--pb-font-size-sm);
-}
-
-.actions {
-  text-align: right;
 }
 
 .open {
@@ -858,10 +831,6 @@
   font-weight: var(--pb-font-weight-bold);
 }
 
-.actions .inline {
-  flex-wrap: nowrap;
-}
-
 .valueLine {
   display: flex;
   flex-wrap: wrap;
@@ -886,6 +855,7 @@
 .today {
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: var(--pb-space-1);
 }
 
@@ -914,4 +884,12 @@
   margin: 0;
   color: var(--pb-danger);
   font-size: var(--pb-font-size-sm);
+}
+
+.permissionNote {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-1);
+  margin: 0;
+  color: var(--pb-text-muted);
 }

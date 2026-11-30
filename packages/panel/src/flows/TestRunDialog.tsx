@@ -21,6 +21,7 @@ import {
   Input,
   Select,
   Spinner,
+  Time,
   useApi,
   useConnection,
   useToast,
@@ -33,7 +34,6 @@ import {
   testFlow,
   type RecentEvent,
 } from './api.ts';
-import { formatWhen } from './FlowsPage.tsx';
 import { inputSample, placeholderPayload, sampleOf, TEST_VIEWER, triggerLabel } from './values.ts';
 import styles from './flows.module.css';
 
@@ -219,7 +219,9 @@ export function TestRunDialog({
                       setPicked(recentEvent.id);
                     }}
                   />{' '}
-                  <span className={styles.muted}>{formatWhen(recentEvent.timestamp)}</span>{' '}
+                  <span className={styles.muted}>
+                    <Time at={recentEvent.timestamp} />
+                  </span>{' '}
                   {recentEvent.who === undefined ? null : <strong>{recentEvent.who}</strong>}{' '}
                   {recentEvent.summary}
                 </label>

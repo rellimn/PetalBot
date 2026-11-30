@@ -1,18 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Download, Plus, Upload } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { Catalog, Problem } from '@petalbot/flows';
+import { paramType, type Catalog, type Problem } from '@petalbot/flows';
 import {
   Button,
   EmptyState,
+  LoadFailed,
+  Menu,
   Spinner,
   Status,
   Switch,
+  Table,
   Tag,
+  Time,
+  Toggletip,
+  typeLabel,
   useApi,
   useToast,
   type FlowRunSummary,
+  type MenuItem,
 } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import {
@@ -53,12 +60,6 @@ export function RunBadge({ status }: { readonly status: FlowRunSummary['status']
   }
 }
 
-export const formatWhen = (ms: number, seconds = false): string =>
-  new Date(ms).toLocaleString(undefined, {
-    dateStyle: 'short',
-    timeStyle: seconds ? 'medium' : 'short',
-  });
-
 const errorsOf = (problems: readonly Problem[]) => problems.filter((p) => p.severity === 'error');
 
 /** The catalog and the list, which most flows pages need together. */
@@ -81,65 +82,79 @@ export function FlowsPage() {
     content = <Spinner label="Loading flows" />;
   } else if (catalog.isError || list.isError) {
     content = (
-      <EmptyState title="Flows could not be loaded">
-        {errorText(catalog.error ?? list.error)}
-      </EmptyState>
+      <LoadFailed
+        what="flows"
+        onRetry={() => {
+          if (catalog.isError) void catalog.refetch();
+          if (list.isError) void list.refetch();
+        }}
+      />
     );
   } else {
-    content = <FlowTables list={list.data} catalog={catalog.data} canEdit={canEdit} />;
+    content = (
+      <FlowTables
+        list={list.data}
+        catalog={catalog.data}
+        canEdit={canEdit}
+        onNew={() => {
+          setCreating('flow');
+        }}
+      />
+    );
   }
+
+  const more: MenuItem[] = [
+    ...(canEdit
+      ? [
+          {
+            label: 'New subflow',
+            disabled: !catalog.data,
+            onSelect: () => {
+              setCreating('subflow');
+            },
+          },
+          {
+            label: 'Import...',
+            disabled: !list.data || !catalog.data,
+            onSelect: () => {
+              setTransfer('import');
+            },
+          },
+        ]
+      : []),
+    {
+      label: 'Export...',
+      disabled: !list.data,
+      onSelect: () => {
+        setTransfer('export');
+      },
+    },
+  ];
 
   return (
     <div className={styles.page}>
       <PageHeader title="Flows" pinKey="/flows">
-        <Button
-          variant="ghost"
-          icon={Download}
-          disabled={!list.data}
-          onClick={() => {
-            setTransfer('export');
-          }}
-        >
-          Export
-        </Button>
+        <Menu label="More flow actions" items={more} />
         {canEdit ? (
           <Button
-            variant="ghost"
-            icon={Upload}
-            disabled={!list.data || !catalog.data}
+            variant="primary"
+            icon={Plus}
+            disabled={!catalog.data}
             onClick={() => {
-              setTransfer('import');
+              setCreating('flow');
             }}
           >
-            Import
+            New flow
           </Button>
-        ) : null}
-        {canEdit ? (
-          <>
-            <Button
-              icon={Plus}
-              disabled={!catalog.data}
-              onClick={() => {
-                setCreating('subflow');
-              }}
-            >
-              New subflow
-            </Button>
-            <Button
-              variant="primary"
-              icon={Plus}
-              disabled={!catalog.data}
-              onClick={() => {
-                setCreating('flow');
-              }}
-            >
-              New flow
-            </Button>
-          </>
         ) : null}
       </PageHeader>
       {canEdit ? null : (
-        <p className={styles.muted}>Mods can't edit flows (Admin &gt; Permissions).</p>
+        <p className={styles.permissionNote}>
+          Mods can't edit flows.
+          <Toggletip label="About editing flows">
+            Only the owner can change this, under <a href="/admin/permissions">Permissions</a>.
+          </Toggletip>
+        </p>
       )}
       {content}
       {transfer === 'export' && list.data ? (
@@ -177,31 +192,44 @@ function FlowTables({
   list,
   catalog,
   canEdit,
+  onNew,
 }: {
   readonly list: FlowList;
   readonly catalog: Catalog;
   readonly canEdit: boolean;
+  readonly onNew: () => void;
 }) {
   const flows = list.flows.filter((row) => row.kind === 'flow').toSorted(byName);
   const subflows = list.flows.filter((row) => row.kind === 'subflow').toSorted(byName);
   const names = new Map(list.flows.map((row) => [row.id, row.name]));
   return (
     <>
-      <section aria-label="Flows" className={styles.section}>
+      <section className={styles.section}>
         {flows.length === 0 ? (
-          <EmptyState title="No flows yet">
+          <EmptyState
+            title="No flows yet"
+            {...(canEdit
+              ? {
+                  action: (
+                    <Button icon={Plus} onClick={onNew}>
+                      New flow
+                    </Button>
+                  ),
+                }
+              : {})}
+          >
             A flow starts when something happens and runs its steps in order.
           </EmptyState>
         ) : (
-          <table className={styles.table}>
+          <Table label="Flows">
             <thead>
               <tr>
                 <th>On</th>
                 <th>Name</th>
                 <th>Starts when</th>
                 <th>Last run</th>
-                <th>Today</th>
-                <th>
+                <th data-numeric>Today</th>
+                <th data-actions>
                   <span className={styles.hidden}>Actions</span>
                 </th>
               </tr>
@@ -216,21 +244,23 @@ function FlowTables({
                 />
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </section>
-      <section aria-label="Subflows" className={styles.section}>
+      <section className={styles.section}>
         <h2>Subflows</h2>
         {subflows.length === 0 ? (
-          <p className={styles.muted}>Subflows are steps you build once and run from flows.</p>
+          <EmptyState title="No subflows yet">
+            Subflows are steps you build once and run from flows.
+          </EmptyState>
         ) : (
-          <table className={styles.table}>
+          <Table label="Subflows">
             <thead>
               <tr>
                 <th>Name</th>
                 <th>Takes</th>
                 <th>Used by</th>
-                <th>
+                <th data-actions>
                   <span className={styles.hidden}>Actions</span>
                 </th>
               </tr>
@@ -240,7 +270,7 @@ function FlowTables({
                 <SubflowRowView key={row.id} row={row} names={names} />
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </section>
     </>
@@ -326,13 +356,15 @@ function FlowRowView({
         {row.lastRun ? (
           <span className={styles.lastRun}>
             <RunBadge status={row.lastRun.status} />
-            <span className={styles.muted}>{formatWhen(row.lastRun.startedAt)}</span>
+            <span className={styles.muted}>
+              <Time at={row.lastRun.startedAt} />
+            </span>
           </span>
         ) : (
           <span className={styles.muted}>Never</span>
         )}
       </td>
-      <td>
+      <td data-numeric>
         <span className={styles.today}>
           {row.runsToday}
           {row.skippedToday > 0 ? (
@@ -340,7 +372,7 @@ function FlowRowView({
           ) : null}
         </span>
       </td>
-      <td className={styles.actions}>
+      <td data-actions>
         <Link to="/flows/$flowId" params={{ flowId: row.id }} className={styles.open}>
           Open
         </Link>
@@ -356,7 +388,7 @@ function SubflowRowView({
   readonly row: FlowRow;
   readonly names: ReadonlyMap<string, string>;
 }) {
-  const inputs = row.inputs.map((input) => `${input.name}: ${input.type}`);
+  const inputs = row.inputs.map((input) => `${input.name}: ${typeLabel(paramType(input.type))}`);
   return (
     <tr>
       <td>
@@ -393,7 +425,7 @@ function SubflowRowView({
           </span>
         )}
       </td>
-      <td className={styles.actions}>
+      <td data-actions>
         <Link to="/flows/$flowId" params={{ flowId: row.id }} className={styles.open}>
           Open
         </Link>
