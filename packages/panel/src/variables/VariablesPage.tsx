@@ -278,6 +278,7 @@ function ViewerValues({
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   const [more, setMore] = useState<readonly ViewerValue[]>([]);
+  const [moreState, setMoreState] = useState<'idle' | 'loading' | 'failed'>('idle');
   const variable = variables.find((v) => v.id === chosen) ?? variables[0];
   useEffect(() => {
     const next = search.trim();
@@ -286,6 +287,7 @@ function ViewerValues({
     const timer = setTimeout(() => {
       setDebounced(next);
       setMore([]);
+      setMoreState('idle');
     }, 300);
     return () => {
       clearTimeout(timer);
@@ -302,6 +304,7 @@ function ViewerValues({
   if (pageAt !== values.dataUpdatedAt) {
     setPageAt(values.dataUpdatedAt);
     setMore([]);
+    setMoreState('idle');
   }
   if (variable === undefined) {
     return (
@@ -313,71 +316,60 @@ function ViewerValues({
   const first = values.data?.scope === 'viewer' ? values.data.values : [];
   const rows = [...first, ...more];
   const loadMore = async () => {
-    const page = await loadVariableValues(api, variable.id, {
-      ...(debounced === '' ? {} : { search: debounced }),
-      offset: rows.length,
-    });
-    if (page.scope === 'viewer') setMore([...more, ...page.values]);
+    if (moreState === 'loading') return;
+    setMoreState('loading');
+    try {
+      const page = await loadVariableValues(api, variable.id, {
+        ...(debounced === '' ? {} : { search: debounced }),
+        offset: rows.length,
+      });
+      if (page.scope === 'viewer') setMore([...more, ...page.values]);
+      setMoreState('idle');
+    } catch {
+      // The loaded rows stay; the retry asks for the same page again.
+      setMoreState('failed');
+    }
   };
-  return (
-    <>
-      <div className={styles.toolbar}>
-        <Select
-          aria-label="Variable"
-          options={variables.map((v) => ({ value: v.id, label: `vars.${v.name}` }))}
-          value={variable.id}
-          onChange={(event) => {
-            onChoose(event.target.value);
-            setMore([]);
-          }}
-        />
-        <Input
-          type="search"
-          aria-label="Search viewers"
-          placeholder="Search viewers"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-          }}
-        />
-        <span className={flowStyles.muted}>
-          {typeLabel(variableType(variable.type))}, default {shownValue(variable.default)}
-        </span>
-        <span className={flowStyles.muted}>Used by</span>
-        <UsedBy variable={variable} list={list} />
-        {canEdit ? (
-          <Button
-            size="sm"
-            icon={Plus}
-            onClick={() => {
-              setSetting(true);
-            }}
-          >
-            Set a value
-          </Button>
-        ) : null}
-        {canEdit ? <RowMenu variable={variable} list={list} onEdit={onEdit} /> : null}
-      </div>
-      {setting ? (
-        <SetValueDialog
-          variable={variable}
-          onSaved={() => {
-            setMore([]);
-            void values.refetch();
-          }}
-          onClose={() => {
-            setSetting(false);
-          }}
-        />
-      ) : null}
-      {values.isPending ? <Spinner label="Loading values" /> : null}
-      {!values.isPending && rows.length === 0 ? (
-        <EmptyState title="No values yet">
-          Values appear when flows set them for viewers.
-        </EmptyState>
-      ) : null}
-      {rows.length > 0 ? (
-        <table className={flowStyles.table}>
+  const openSetValue = () => {
+    setSetting(true);
+  };
+
+  let content: ReactNode;
+  if (values.isPending) content = <Spinner label="Loading values" />;
+  else if (values.isError) {
+    content = (
+      <LoadFailed
+        what="values"
+        onRetry={() => {
+          void values.refetch();
+        }}
+      />
+    );
+  } else if (rows.length === 0 && debounced !== '') {
+    content = (
+      <EmptyState title="No matches">No viewer matches &quot;{debounced}&quot;.</EmptyState>
+    );
+  } else if (rows.length === 0) {
+    content = (
+      <EmptyState
+        title="No values yet"
+        {...(canEdit
+          ? {
+              action: (
+                <Button icon={Plus} onClick={openSetValue}>
+                  Set a value
+                </Button>
+              ),
+            }
+          : {})}
+      >
+        Values appear when flows set them for viewers.
+      </EmptyState>
+    );
+  } else {
+    content = (
+      <>
+        <Table label="Values">
           <thead>
             <tr>
               <th>Viewer</th>
@@ -411,19 +403,80 @@ function ViewerValues({
               </tr>
             ))}
           </tbody>
-        </table>
-      ) : null}
-      {rows.length >= PAGE && rows.length % PAGE === 0 ? (
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            void loadMore();
+        </Table>
+        {moreState === 'failed' ? (
+          <LoadFailed
+            what="more values"
+            onRetry={() => {
+              void loadMore();
+            }}
+          />
+        ) : rows.length >= PAGE && rows.length % PAGE === 0 ? (
+          <span>
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={moreState === 'loading'}
+              onClick={() => {
+                void loadMore();
+              }}
+            >
+              Load more
+            </Button>
+          </span>
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className={styles.toolbar}>
+        <Select
+          aria-label="Variable"
+          options={variables.map((v) => ({ value: v.id, label: `vars.${v.name}` }))}
+          value={variable.id}
+          onChange={(event) => {
+            onChoose(event.target.value);
+            setMore([]);
+            setMoreState('idle');
           }}
-        >
-          Load more
-        </Button>
+        />
+        <Input
+          type="search"
+          aria-label="Search viewers"
+          placeholder="Search viewers"
+          value={search}
+          onChange={(event) => {
+            setSearch(event.target.value);
+          }}
+        />
+        <span className={flowStyles.muted}>
+          {typeLabel(variableType(variable.type))}, default {shownValue(variable.default)}
+        </span>
+        <span className={flowStyles.muted}>Used by</span>
+        <UsedBy variable={variable} list={list} />
+        {canEdit ? (
+          <Button size="sm" icon={Plus} onClick={openSetValue}>
+            Set a value
+          </Button>
+        ) : null}
+        {canEdit ? <RowMenu variable={variable} list={list} onEdit={onEdit} /> : null}
+      </div>
+      {setting ? (
+        <SetValueDialog
+          variable={variable}
+          onSaved={() => {
+            setMore([]);
+            setMoreState('idle');
+            void values.refetch();
+          }}
+          onClose={() => {
+            setSetting(false);
+          }}
+        />
       ) : null}
+      {content}
     </>
   );
 }

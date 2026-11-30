@@ -424,6 +424,114 @@ describe('Variables page', () => {
   });
 });
 
+describe('Variables page, per viewer states', () => {
+  const viewer = (n: number) => ({
+    platform: 'twitch',
+    userId: `u${String(n)}`,
+    displayName: `Viewer ${String(n)}`,
+    value: n,
+  });
+
+  it('per viewer search without matches says No matches', async () => {
+    await renderVariables({
+      routes: {
+        [`GET /api/flows/variables/${hugs.id}/values`]: ({ url }) => ({
+          scope: 'viewer',
+          values: url.searchParams.get('search') === 'zz' ? [] : [viewer(1)],
+        }),
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    await rowOf('Viewer 1');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search viewers' }), 'zz');
+    expect(await screen.findByText('No matches', {}, { timeout: 2000 })).toBeTruthy();
+    expect(screen.getByText('No viewer matches "zz".')).toBeTruthy();
+    expect(screen.queryByText('No values yet')).toBeNull();
+  });
+
+  it('failed per viewer values show Try again, not No values yet', async () => {
+    let fail = true;
+    await renderVariables({
+      routes: {
+        [`GET /api/flows/variables/${hugs.id}/values`]: () =>
+          fail ? apiError(500, 'internal', 'Down') : { scope: 'viewer', values: [viewer(1)] },
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    expect(await screen.findByText("Couldn't load values.")).toBeTruthy();
+    expect(screen.queryByText('No values yet')).toBeNull();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await rowOf('Viewer 1')).toBeTruthy();
+  });
+
+  it('failed Load more keeps the rows and retries the same offset', async () => {
+    let failMore = true;
+    const harness = await renderVariables({
+      routes: {
+        [`GET /api/flows/variables/${hugs.id}/values`]: ({ url }) => {
+          const offset = Number(url.searchParams.get('offset') ?? 0);
+          if (offset > 0 && failMore) return apiError(500, 'internal', 'Down');
+          const all = Array.from({ length: 60 }, (_, n) => viewer(n));
+          return { scope: 'viewer', values: all.slice(offset, offset + 50) };
+        },
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    await rowOf('Viewer 0');
+    expect(screen.getByRole('region', { name: 'Values' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText("Couldn't load more values.")).toBeTruthy();
+    expect(screen.getByText('Viewer 49')).toBeTruthy();
+    failMore = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await rowOf('Viewer 59')).toBeTruthy();
+    const offsets = harness.requests
+      .filter((r) => r.path.startsWith(`/api/flows/variables/${hugs.id}/values`))
+      .map((r) => new URLSearchParams(r.path.split('?')[1] ?? '').get('offset'))
+      .filter((offset) => offset !== null);
+    expect(offsets).toEqual(['50', '50']);
+    expect(screen.queryByText("Couldn't load more values.")).toBeNull();
+  });
+
+  it('empty per viewer values offer Set a value', async () => {
+    await renderVariables({
+      routes: {
+        [`GET /api/flows/variables/${hugs.id}/values`]: () => ({ scope: 'viewer', values: [] }),
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    expect(await screen.findByText('No values yet')).toBeTruthy();
+    expect(screen.getByText('Values appear when flows set them for viewers.')).toBeTruthy();
+    // One in the toolbar, one in the empty state.
+    expect(screen.getAllByRole('button', { name: 'Set a value' })).toHaveLength(2);
+  });
+
+  it('per viewer values are edited through the Change popover', async () => {
+    const harness = await renderVariables({
+      routes: {
+        [`PUT /api/flows/variables/${hugs.id}/value`]: ({ body }) => ({
+          value: (body as { value: unknown }).value,
+        }),
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    const row = await rowOf('Mia');
+    await userEvent.click(within(row).getByRole('button', { name: "Change Mia's hugs" }));
+    const popover = await screen.findByRole('dialog', { name: "Change Mia's hugs" });
+    const box = within(popover).getByRole('textbox', { name: 'Value' });
+    await userEvent.clear(box);
+    await userEvent.type(box, '6{Enter}');
+    await waitFor(() => {
+      expect(harness.requests).toContainEqual({
+        method: 'PUT',
+        path: `/api/flows/variables/${hugs.id}/value`,
+        body: { value: 6, viewer: { platform: 'twitch', userId: 'u1', displayName: 'Mia' } },
+      });
+    });
+  });
+});
+
 describe('Variables page, mods switch', () => {
   it('edits the mods switch in the variable dialog', async () => {
     const harness = await renderVariables({
