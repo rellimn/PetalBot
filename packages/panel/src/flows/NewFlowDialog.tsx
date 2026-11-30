@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { Catalog, Trigger, Variable } from '@petalbot/flows';
 import {
   Button,
@@ -75,9 +75,12 @@ export function NewFlowDialog({
   const [variableId, setVariableId] = useState(variables[0]?.id);
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
+  const sending = useRef(false);
   const title = kind === 'flow' ? 'New flow' : 'New subflow';
 
   const create = async (): Promise<void> => {
+    if (sending.current) return;
     const trimmed = name.trim();
     if (trimmed === '') {
       setError('Give it a name.');
@@ -88,6 +91,7 @@ export function NewFlowDialog({
       setError('Create a variable first.');
       return;
     }
+    sending.current = true;
     setBusy(true);
     try {
       const saved = await createFlow(
@@ -112,6 +116,7 @@ export function NewFlowDialog({
         tone: 'danger',
       });
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -128,19 +133,21 @@ export function NewFlowDialog({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            variant="primary"
-            loading={busy}
-            onClick={() => {
-              void create();
-            }}
-          >
+          <Button variant="primary" type="submit" form={formId} loading={busy}>
             Create
           </Button>
         </>
       }
     >
-      <div className={styles.form}>
+      <form
+        id={formId}
+        className={styles.form}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void create();
+        }}
+      >
         <Field label="Name" {...(error === undefined ? {} : { error })}>
           <Input
             value={name}
@@ -177,7 +184,7 @@ export function NewFlowDialog({
             />
           </Field>
         ) : null}
-      </div>
+      </form>
     </Dialog>
   );
 }

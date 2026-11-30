@@ -88,6 +88,9 @@ function FlowView({
   const [testing, setTesting] = useState(false);
   const [running, setRunning] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  /** The delete and run requests in flight: a second confirm sends nothing. */
+  const [removing, setRemoving] = useState(false);
+  const [starting, setStarting] = useState(false);
   const choices = useChoiceLists(choiceRpcs(catalog));
   const context = contextOf(catalog, list, choices);
   const drafts = useDraft(detail.flow.id, detail, context);
@@ -100,6 +103,8 @@ function FlowView({
   const navigate = useNavigate();
 
   const remove = async () => {
+    if (removing) return;
+    setRemoving(true);
     try {
       await deleteFlow(api, detail.flow.id);
       drafts.discard();
@@ -113,11 +118,14 @@ function FlowView({
         tone: 'danger',
       });
     } finally {
+      setRemoving(false);
       setDeleting(false);
     }
   };
 
   const runNow = async () => {
+    if (starting) return;
+    setStarting(true);
     try {
       const { runId } = await runFlow(api, detail.flow.id);
       setRunning(false);
@@ -127,6 +135,8 @@ function FlowView({
       });
     } catch (error) {
       toast({ title: 'The run was refused', description: refusal(error), tone: 'danger' });
+    } finally {
+      setStarting(false);
     }
   };
   const names = new Map(list.flows.map((row) => [row.id, row.name]));
@@ -405,6 +415,7 @@ function FlowView({
         message="The flow, its draft and its runs are deleted."
         confirmLabel="Delete"
         tone="danger"
+        busy={removing}
         onConfirm={() => {
           void remove();
         }}
@@ -417,6 +428,7 @@ function FlowView({
         title="Run the flow?"
         message={<RunWarning />}
         confirmLabel="Run for real"
+        busy={starting}
         onConfirm={() => {
           void runNow();
         }}

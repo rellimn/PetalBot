@@ -19,6 +19,7 @@ import {
   Dialog,
   Field,
   Input,
+  LoadFailed,
   Select,
   Spinner,
   Time,
@@ -206,6 +207,14 @@ export function TestRunDialog({
           </label>
         </fieldset>
         {recent.isPending ? <Spinner label="Loading recent events" /> : null}
+        {recent.isError ? (
+          <LoadFailed
+            what="recent events"
+            onRetry={() => {
+              void recent.refetch();
+            }}
+          />
+        ) : null}
         {chosenSource === 'recent' && chosenEvent ? (
           <ul className={styles.recent} aria-label="Recent events">
             {events.map((recentEvent) => (

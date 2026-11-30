@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Flow } from '@petalbot/flows';
@@ -295,6 +295,52 @@ describe('Test runs', () => {
     await waitFor(() => {
       expect(harness.history.location.pathname).toBe(`/flows/${FLOW_ID}/runs/${RUN_ID}`);
     });
+  });
+});
+
+describe('Test run dialog states', () => {
+  it('run confirmed twice starts one run', async () => {
+    let release: () => void = () => undefined;
+    const harness = await openTest(flow({ triggers: [{ type: 'manual' }] }), {
+      [`POST /api/flows/${FLOW_ID}/run`]: () =>
+        new Promise((resolve) => {
+          release = () => {
+            resolve({ runId: RUN_ID });
+          };
+        }),
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Run the flow?' });
+    const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Run for real' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => {
+      expect(confirm.disabled).toBe(true);
+    });
+    const runs = () =>
+      harness.requests.filter((r) => r.method === 'POST' && r.path === `/api/flows/${FLOW_ID}/run`);
+    expect(runs()).toHaveLength(1);
+    act(() => {
+      release();
+    });
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe(`/flows/${FLOW_ID}/runs/${RUN_ID}`);
+    });
+    expect(runs()).toHaveLength(1);
+  });
+
+  it('test dialog shows a failed recent events load', async () => {
+    let fail = true;
+    await openTest(greeter, {
+      ['POST /api/flows/recent-events']: () =>
+        fail ? apiError(500, 'internal', 'Down') : { events: [recentMessage] },
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    expect(await within(dialog).findByText("Couldn't load recent events.")).toBeTruthy();
+    fail = false;
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    expect(await within(dialog).findByText(/hello bot/)).toBeTruthy();
   });
 });
 

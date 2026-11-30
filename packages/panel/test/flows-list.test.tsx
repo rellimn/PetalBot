@@ -162,6 +162,47 @@ describe('Flows list', () => {
     });
   });
 
+  it('Enter in New flow creates it once', async () => {
+    let release: () => void = () => undefined;
+    const harness = await renderApp({
+      path: '/flows',
+      routes: {
+        ...flowRoutes(server({ flows: [raidFlow] })),
+        'POST /api/flows': ({ body }) =>
+          new Promise((resolve) => {
+            release = () => {
+              resolve(
+                reply(201, {
+                  flow: { ...(body as object), id: '01JNEW0000000000000000000A', schemaVersion: 2 },
+                  problems: [],
+                  updatedAt: 2000,
+                }),
+              );
+            };
+          }),
+      },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'New flow' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New flow' });
+    const name = within(dialog).getByLabelText<HTMLInputElement>('Name');
+    await userEvent.type(name, 'Raid party');
+    act(() => {
+      name.form?.requestSubmit();
+      name.form?.requestSubmit();
+    });
+    await waitFor(() => {
+      expect(harness.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+    });
+    act(() => {
+      release();
+    });
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/flows/01JNEW0000000000000000000A');
+    });
+    expect(harness.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+    localStorage.clear();
+  });
+
   it('opens a new subflow in edit mode', async () => {
     const created = subflow({ id: '01JNEW0000000000000000000B', name: 'Helper' });
     await renderApp({

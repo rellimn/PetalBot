@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Flow } from '@petalbot/flows';
@@ -173,6 +173,40 @@ describe('Editing a flow', () => {
     });
     expect(harness.requests.some((r) => r.method === 'DELETE')).toBe(true);
     expect(localStorage.length).toBe(0);
+  });
+
+  it('delete confirmed twice sends one request', async () => {
+    let release: () => void = () => undefined;
+    const harness = await renderApp({
+      path: `/flows/${FLOW_ID}`,
+      routes: {
+        ...flowRoutes(server({ flows: [flow()] })),
+        [`DELETE /api/flows/${FLOW_ID}`]: () =>
+          new Promise<undefined>((resolve) => {
+            release = () => {
+              resolve(undefined);
+            };
+          }),
+      },
+    });
+    await screen.findByRole('heading', { level: 1 });
+    await startEditing();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete flow' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Greeter?' });
+    const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Delete' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => {
+      expect(confirm.disabled).toBe(true);
+    });
+    expect(harness.requests.filter((r) => r.method === 'DELETE')).toHaveLength(1);
+    act(() => {
+      release();
+    });
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/flows');
+    });
+    expect(harness.requests.filter((r) => r.method === 'DELETE')).toHaveLength(1);
   });
 
   it('shows the callers instead of deleting a used subflow', async () => {
