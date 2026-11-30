@@ -107,7 +107,8 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
 - **The control fits the value.** Short word lists (aliases, choice words) are a `TagInput`
   (`words` when each value is one word), longer lines a `ListEditor`, on/off inside a save scope a
   `Checkbox`, a fixed part of the value an `Input` `prefix`, a unit its `unit`. A number box keeps
-  what was typed and says "Enter a number" instead of dropping it. Never a free-text field that
+  what was typed and says "Enter a number" instead of dropping it; it has no stepper arrows
+  (ArrowUp and ArrowDown step by 1). Never a free-text field that
   splits a list while you type. Values are checked as they are typed: the error sits by the field,
   worded as a fix, and Save waits with the reason in the footer.
 - **Read-only views** (a role without the edit permission) show the same editor with disabled

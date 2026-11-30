@@ -1854,3 +1854,18 @@ describe('list groups', () => {
     expect(within(yours).queryByRole('button', { name: /^!commands/ })).toBeNull();
   });
 });
+
+describe('number boxes', () => {
+  it('ArrowUp and ArrowDown step by 1', async () => {
+    await open();
+    await select('!discord');
+    const cooldown = screen.getByLabelText<HTMLInputElement>('Cooldown');
+    await userEvent.click(cooldown);
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}{ArrowDown}');
+    expect(cooldown.value).toBe('2');
+    // Text that isn't a number stays as typed.
+    await userEvent.clear(cooldown);
+    await userEvent.type(cooldown, 'abc{ArrowUp}');
+    expect(cooldown.value).toBe('abc');
+  });
+});

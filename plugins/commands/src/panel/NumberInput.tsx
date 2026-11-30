@@ -1,6 +1,7 @@
 /**
  * A number box that keeps what was typed: "-" or "1." on the way to a number stay, and text that
  * isn't a number stays too (as NaN, so the form can say "Enter a number" and hold Save back).
+ * No stepper arrows; ArrowUp and ArrowDown step by 1.
  */
 import { useState } from 'react';
 import { Input, type InputProps } from '@petalbot/ui-sdk';
@@ -43,6 +44,18 @@ export function NumberInput({ value, onChange, empty, blankWhen, ...rest }: Numb
       onChange={(event) => {
         setText(event.target.value);
         onChange(valueOf(event.target.value));
+      }}
+      // No stepper arrows (a text box): ArrowUp/ArrowDown step by 1 instead.
+      onKeyDown={(event) => {
+        rest.onKeyDown?.(event);
+        const step = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0;
+        if (step === 0 || event.defaultPrevented) return;
+        const current = valueOf(shown) ?? 0;
+        if (Number.isNaN(current)) return;
+        event.preventDefault();
+        const next = current + step;
+        setText(String(next));
+        onChange(next);
       }}
     />
   );
