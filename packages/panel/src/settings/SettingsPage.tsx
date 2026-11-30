@@ -19,7 +19,14 @@ import { PluginBoundary } from '../plugins/PluginBoundary.tsx';
 import { usePanel } from '../plugins/registry.ts';
 import { SchemaForm } from './SchemaForm.tsx';
 import { SecretsCard, secretsKey } from './SecretsCard.tsx';
-import { fieldPaths, patchOf, setPath, settingsFields, type FormValues } from './schema.ts';
+import {
+  fieldPaths,
+  patchOf,
+  setPath,
+  settingsFields,
+  withNumberErrors,
+  type FormValues,
+} from './schema.ts';
 import { pluginLabel } from '../shell/navigation.ts';
 import styles from './settings.module.css';
 
@@ -148,7 +155,8 @@ function GeneratedSettings({
   };
 
   const dirty = !sameValue(values, settings.values);
-  const [firstError] = errors.values();
+  const shownErrors = withNumberErrors(errors, fields, values);
+  const [firstError] = shownErrors.values();
   return (
     <Surface
       title={name}
@@ -177,7 +185,7 @@ function GeneratedSettings({
           <SchemaForm
             fields={fields}
             values={values}
-            errors={errors}
+            errors={shownErrors}
             disabled={saving}
             onChange={(path, value) => {
               setValues((current) => setPath(current, path, value));

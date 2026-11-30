@@ -13,7 +13,13 @@ import {
 import { createOverlay, type DeclaredOverlay, type OverlayToken } from '../app/endpoints.ts';
 import { errorText } from '../plugins/actions.tsx';
 import { SchemaForm } from '../settings/SchemaForm.tsx';
-import { patchOf, setPath, settingsFields, type FormValues } from '../settings/schema.ts';
+import {
+  numberErrors,
+  patchOf,
+  setPath,
+  settingsFields,
+  type FormValues,
+} from '../settings/schema.ts';
 import settingsStyles from '../settings/settings.module.css';
 import { formErrors, NO_ERRORS, type FormErrors } from './form-errors.ts';
 import styles from './overlays.module.css';
@@ -42,8 +48,12 @@ export function NewOverlayDialog({
     (field) => field.required && !field.hasDefault,
   );
 
+  // Number boxes with text that isn't a number hold Create back.
+  const numbers = numberErrors(fields, config);
+  const configErrors = numbers.size === 0 ? errors.config : new Map([...errors.config, ...numbers]);
+
   const create = async (): Promise<void> => {
-    if (!declared) return;
+    if (!declared || numbers.size > 0) return;
     const trimmed = name.trim();
     if (trimmed === '') {
       setErrors({ ...NO_ERRORS, name: 'Give the instance a name.' });
@@ -89,6 +99,7 @@ export function NewOverlayDialog({
           <Button
             variant="primary"
             loading={busy}
+            disabled={numbers.size > 0}
             onClick={() => {
               void create();
             }}
@@ -135,7 +146,7 @@ export function NewOverlayDialog({
             <SchemaForm
               fields={fields}
               values={config}
-              errors={errors.config}
+              errors={configErrors}
               disabled={busy}
               onChange={(path, value) => {
                 setConfig((current) => setPath(current, path, value));

@@ -148,6 +148,25 @@ describe('settings page', () => {
     expect((volume as HTMLInputElement).value).toBe('500');
   });
 
+  it('settings page blocks Save while a number box says Enter a number', async () => {
+    const harness = await renderApp({
+      path: '/settings/quotes',
+      plugins: [pluginInfo('quotes')],
+      panels: { quotes: plainPanel },
+      routes: settingsRoutes((body) => ({ values: { ...values, ...(body as object) } })),
+    });
+    const volume = await screen.findByLabelText<HTMLInputElement>('Volume');
+    expect(volume.getAttribute('type')).not.toBe('number');
+    await userEvent.clear(volume);
+    await userEvent.type(volume, '12a');
+    expect(volume.value).toBe('12a');
+    // Next to the field, and in the footer as the reason Save is blocked.
+    expect(await screen.findAllByText('Enter a number')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    await userEvent.type(volume, '{Enter}');
+    expect(harness.requests.some((r) => r.method === 'PATCH')).toBe(false);
+  });
+
   it('keeps the input when the session ended while editing', async () => {
     const harness = await renderApp({
       path: '/settings/quotes',

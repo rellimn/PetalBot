@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Banner, Checkbox, Field, Input, Select, Textarea } from '@petalbot/ui-sdk';
+import { Banner, Checkbox, Field, Input, NumberInput, Select, Textarea } from '@petalbot/ui-sdk';
 import { offeredChoices, useChoices } from '@petalbot/ui-sdk/host';
 import { isJson, type FieldSpec, type FormValues } from './schema.ts';
 import styles from './settings.module.css';
@@ -92,14 +92,11 @@ function FieldControl({ field, value, errors, onChange, disabled }: ControlProps
     case 'number':
       return (
         <Field {...fieldProps}>
-          <Input
-            type="number"
-            step={field.integer ? 1 : 'any'}
-            value={typeof value === 'number' ? String(value) : ''}
+          <NumberInput
+            value={typeof value === 'number' ? value : undefined}
             disabled={disabled}
-            onChange={(event) => {
-              const text = event.target.value;
-              onChange(field.path, text === '' ? undefined : Number(text));
+            onChange={(next) => {
+              onChange(field.path, next);
             }}
           />
         </Field>

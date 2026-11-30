@@ -153,6 +153,35 @@ export function patchOf(fields: readonly FieldSpec[], values: FormValues): FormV
   );
 }
 
+/** "Enter a number" for every number field whose box holds text that isn't one (NaN), by path. */
+export function numberErrors(
+  fields: readonly FieldSpec[],
+  values: FormValues,
+): ReadonlyMap<string, string> {
+  const errors = new Map<string, string>();
+  const visit = (specs: readonly FieldSpec[], at: FormValues) => {
+    for (const field of specs) {
+      const value = at[field.key];
+      if (field.kind === 'number' && typeof value === 'number' && Number.isNaN(value)) {
+        errors.set(field.path.join('.'), 'Enter a number');
+      }
+      if (field.kind === 'object' && isJson(value)) visit(field.fields, value);
+    }
+  };
+  visit(fields, values);
+  return errors;
+}
+
+/** Server errors with the number boxes' own errors on top. */
+export function withNumberErrors(
+  errors: ReadonlyMap<string, string>,
+  fields: readonly FieldSpec[],
+  values: FormValues,
+): ReadonlyMap<string, string> {
+  const numbers = numberErrors(fields, values);
+  return numbers.size === 0 ? errors : new Map([...errors, ...numbers]);
+}
+
 /** Every field path as 'a.b', for matching validation issues. */
 export function fieldPaths(fields: readonly FieldSpec[]): string[] {
   return fields.flatMap((field) => [

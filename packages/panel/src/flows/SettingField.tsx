@@ -1,5 +1,5 @@
 import { Braces } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   defaultExpr,
   rootsOf,
@@ -14,6 +14,7 @@ import {
 import {
   IconButton,
   Input,
+  NumberInput,
   Select,
   TemplateField,
   typeLabel,
@@ -31,6 +32,7 @@ import {
   valueTree,
 } from './values.ts';
 import { useTimeZone } from '../app/instance-settings.ts';
+import { numberCheck, useNumberField } from './numbers.ts';
 import styles from './flows.module.css';
 
 /** Previews render with this made-up connection; nothing is sent. */
@@ -242,6 +244,39 @@ function TimeInput({
   );
 }
 
+/** A fixed number: typed text that isn't a valid number stays in the box, not the flow. */
+function FixedNumber({
+  name,
+  type,
+  value,
+  onChange,
+}: {
+  readonly name: string;
+  readonly type: Extract<FlowType, { kind: 'number' }>;
+  readonly value: number | undefined;
+  readonly onChange: (value: number | undefined) => void;
+}) {
+  const errorId = useId();
+  const field = useNumberField(value, onChange, numberCheck(type));
+  return (
+    <>
+      <NumberInput
+        aria-label={name}
+        value={field.value}
+        onChange={field.onChange}
+        {...(field.error === undefined
+          ? {}
+          : { 'aria-invalid': true, 'aria-describedby': errorId })}
+      />
+      {field.error === undefined ? null : (
+        <p id={errorId} className={styles.fieldError}>
+          {field.error}
+        </p>
+      )}
+    </>
+  );
+}
+
 function FixedEditor({ name, field, setting, onChange }: SettingFieldProps) {
   const type = field.type;
   const value: unknown = setting?.kind === 'fixed' ? setting.value : undefined;
@@ -255,17 +290,13 @@ function FixedEditor({ name, field, setting, onChange }: SettingFieldProps) {
   }
   if (type.kind === 'number') {
     return (
-      <Input
-        aria-label={name}
-        type="number"
-        {...(type.min === undefined ? {} : { min: type.min })}
-        {...(type.max === undefined ? {} : { max: type.max })}
-        step={type.integer ? 1 : 'any'}
-        value={typeof value === 'number' ? value : ''}
-        onChange={(event) => {
-          const raw = event.target.value;
-          if (raw === '') onChange(undefined);
-          else set(Number(raw));
+      <FixedNumber
+        name={name}
+        type={type}
+        value={typeof value === 'number' ? value : undefined}
+        onChange={(next) => {
+          if (next === undefined) onChange(undefined);
+          else set(next);
         }}
       />
     );

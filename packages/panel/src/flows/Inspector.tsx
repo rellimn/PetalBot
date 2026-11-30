@@ -25,6 +25,7 @@ import {
   IconButton,
   Input,
   MoreOptions,
+  NumberInput,
   Select,
   typeLabel,
   useConnection,
@@ -38,6 +39,7 @@ import {
   removeTrigger,
   updateBlock,
 } from './blocks.ts';
+import { numberCheck, useNumberField } from './numbers.ts';
 import { CheckLine, ConditionLines, FixedValue, Problems, SettingValue } from './Canvas.tsx';
 import { ConditionEditor } from './ConditionEditor.tsx';
 import { triggerChoice, triggerOf, triggerOptions } from './NewFlowDialog.tsx';
@@ -615,6 +617,32 @@ function TriggerInspector({
 const NO_CHECKS: Condition = { match: 'all', not: false, items: [] };
 
 /** One trigger: what it is, its filter and "Only when" checks, and what steps can use. */
+const MINUTES = numberCheck({ integer: true, min: 1, max: 1440 });
+
+/** A schedule's minutes: typed text that isn't a valid number stays in the box, not the flow. */
+function ScheduleMinutes({
+  minutes,
+  onChange,
+}: {
+  readonly minutes: number;
+  readonly onChange: (minutes: number) => void;
+}) {
+  const field = useNumberField(
+    minutes,
+    (next) => {
+      if (next !== undefined) onChange(next);
+    },
+    MINUTES,
+  );
+  // The minutes are required: an empty box keeps the stored number and says so.
+  const error = field.error ?? (field.value === undefined ? 'Enter a number' : undefined);
+  return (
+    <Field label="Every (minutes)" {...(error === undefined ? {} : { error })}>
+      <NumberInput value={field.value} onChange={field.onChange} />
+    </Field>
+  );
+}
+
 function EntryPanel({
   flow,
   context,
@@ -681,19 +709,12 @@ function EntryPanel({
       ) : null}
       {onChange && trigger.type === 'schedule' ? (
         <>
-          <Field label="Every (minutes)">
-            <Input
-              type="number"
-              min={1}
-              max={1440}
-              value={trigger.everyMinutes}
-              onChange={(event) => {
-                const minutes = Math.round(Number(event.target.value));
-                if (minutes >= 1 && minutes <= 1440)
-                  setTrigger({ ...trigger, everyMinutes: minutes });
-              }}
-            />
-          </Field>
+          <ScheduleMinutes
+            minutes={trigger.everyMinutes}
+            onChange={(everyMinutes) => {
+              setTrigger({ ...trigger, everyMinutes });
+            }}
+          />
           <Checkbox
             label="Only while live (during a show, across platforms)"
             checked={trigger.onlyWhileLive}

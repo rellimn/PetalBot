@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { choice } from '@petalbot/sdk';
-import { humanize, patchOf, setPath, settingsFields } from '../src/settings/schema.ts';
+import {
+  humanize,
+  numberErrors,
+  patchOf,
+  setPath,
+  settingsFields,
+} from '../src/settings/schema.ts';
 
 const schema = z.toJSONSchema(
   z.object({
@@ -102,5 +108,20 @@ describe('form values', () => {
       unknownKey: true,
     });
     expect(patch).toEqual({ volume: 70, limits: { perMinute: 5, hidden: 1 } });
+  });
+
+  it('numberErrors reports NaN number fields', () => {
+    const fields = settingsFields(schema);
+    expect(numberErrors(fields, { volume: 70, count: 3, limits: { perMinute: 20 } })).toEqual(
+      new Map(),
+    );
+    expect(
+      numberErrors(fields, { volume: Number.NaN, count: 3, limits: { perMinute: Number.NaN } }),
+    ).toEqual(
+      new Map([
+        ['volume', 'Enter a number'],
+        ['limits.perMinute', 'Enter a number'],
+      ]),
+    );
   });
 });

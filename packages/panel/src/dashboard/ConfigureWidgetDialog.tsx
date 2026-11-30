@@ -5,7 +5,13 @@ import { Button, Dialog, type PanelWidget } from '@petalbot/ui-sdk';
 import type { WidgetInstance } from '../app/endpoints.ts';
 import { useKnownPanel, usePanel } from '../plugins/registry.ts';
 import { SchemaForm } from '../settings/SchemaForm.tsx';
-import { patchOf, setPath, settingsFields, type FormValues } from '../settings/schema.ts';
+import {
+  patchOf,
+  setPath,
+  settingsFields,
+  withNumberErrors,
+  type FormValues,
+} from '../settings/schema.ts';
 
 const NO_CONFIG = z.object({});
 
@@ -64,6 +70,8 @@ export function ConfigureWidgetDialog({
     );
   }
   const fields = settingsFields(z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }));
+  const shownErrors = withNumberErrors(errors, fields, values);
+  const blocked = shownErrors.size > errors.size;
   return (
     <Dialog
       open
@@ -74,7 +82,7 @@ export function ConfigureWidgetDialog({
           <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
-          <Button variant="primary" type="submit" form={formId} loading={saving}>
+          <Button variant="primary" type="submit" form={formId} loading={saving} disabled={blocked}>
             Save
           </Button>
         </>
@@ -84,6 +92,7 @@ export function ConfigureWidgetDialog({
         id={formId}
         onSubmit={(event) => {
           event.preventDefault();
+          if (blocked) return;
           // Validation problems are shown on the fields; nothing else to report here.
           save(patchOf(fields, values)).catch(() => undefined);
         }}
@@ -91,7 +100,7 @@ export function ConfigureWidgetDialog({
         <SchemaForm
           fields={fields}
           values={values}
-          errors={errors}
+          errors={shownErrors}
           onChange={(path, value) => {
             setValues((current) => setPath(current, path, value));
           }}

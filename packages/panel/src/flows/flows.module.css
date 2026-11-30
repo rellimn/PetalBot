@@ -908,3 +908,10 @@
   display: grid;
   gap: var(--pb-space-1);
 }
+
+/* A problem with a typed value outside a Field (as Field shows it). */
+.fieldError {
+  margin: 0;
+  color: var(--pb-danger);
+  font-size: var(--pb-font-size-sm);
+}

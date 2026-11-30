@@ -1,8 +1,10 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Block, Flow } from '@petalbot/flows';
 import { FLOW_ID, catalog, fixed, flow, flowRoutes, server, step, text } from './flows-fixtures.ts';
+import { readDraft } from '../src/flows/draft.ts';
+import { numberCheck, useNumberField } from '../src/flows/numbers.ts';
 import { renderApp } from './harness.tsx';
 
 afterEach(() => {
@@ -116,13 +118,13 @@ describe('Flow value fields', () => {
   it('switches between fixed and value', async () => {
     const { harness, side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
     const seconds = within(side).getByRole('group', { name: 'seconds' });
-    expect(
-      within(seconds).getByRole<HTMLInputElement>('spinbutton', { name: 'seconds' }).value,
-    ).toBe('60');
+    expect(within(seconds).getByRole<HTMLInputElement>('textbox', { name: 'seconds' }).value).toBe(
+      '60',
+    );
     await userEvent.click(within(seconds).getByRole('button', { name: 'Use a value' }));
     expect(within(seconds).getByRole('button', { name: 'seconds: choose a value' })).toBeTruthy();
     await userEvent.click(within(seconds).getByRole('button', { name: 'Type it in' }));
-    const input = within(seconds).getByRole('spinbutton', { name: 'seconds' });
+    const input = within(seconds).getByRole('textbox', { name: 'seconds' });
     await userEvent.clear(input);
     await userEvent.type(input, '30');
     expect(settingsOf(await save(harness)).seconds).toEqual({ kind: 'fixed', value: 30 });
@@ -225,5 +227,116 @@ describe('Flow value fields', () => {
     expect(select.value).toBe('');
     await userEvent.selectOptions(select, 'no');
     expect(settingsOf(await save(harness)).loud).toEqual({ kind: 'fixed', value: false });
+  });
+
+  it('schedule minutes keep typed text that is not a number', async () => {
+    const scheduled = flow({
+      triggers: [{ type: 'schedule', everyMinutes: 5, onlyWhileLive: false }],
+    });
+    await renderApp({
+      path: `/flows/${FLOW_ID}`,
+      routes: flowRoutes(server({ flows: [scheduled] })),
+    });
+    await screen.findByRole('heading', { level: 1 });
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Every 5 min/ }));
+    const side = screen.getByRole('complementary', { name: 'Selected step' });
+    const minutes = within(side).getByRole<HTMLInputElement>('textbox', {
+      name: 'Every (minutes)',
+    });
+    expect(minutes.value).toBe('5');
+    await userEvent.clear(minutes);
+    await userEvent.type(minutes, '10');
+    expect(readDraft(FLOW_ID)?.flow.triggers[0]).toMatchObject({ everyMinutes: 10 });
+    await userEvent.type(minutes, 'a');
+    expect(minutes.value).toBe('10a');
+    expect(within(side).getByText('Enter a number')).toBeTruthy();
+    expect(minutes.getAttribute('aria-invalid')).toBe('true');
+    expect(readDraft(FLOW_ID)?.flow.triggers[0]).toMatchObject({ everyMinutes: 10 });
+    // Discard puts the stored number back.
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    // A second click right away counts as a double click, not a confirmation.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Every 5 min/ }));
+    expect(
+      within(
+        screen.getByRole('complementary', { name: 'Selected step' }),
+      ).getByRole<HTMLInputElement>('textbox', { name: 'Every (minutes)' }).value,
+    ).toBe('5');
+  });
+
+  it('schedule minutes out of range', async () => {
+    const scheduled = flow({
+      triggers: [{ type: 'schedule', everyMinutes: 5, onlyWhileLive: false }],
+    });
+    await renderApp({
+      path: `/flows/${FLOW_ID}`,
+      routes: flowRoutes(server({ flows: [scheduled] })),
+    });
+    await screen.findByRole('heading', { level: 1 });
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Every 5 min/ }));
+    const side = screen.getByRole('complementary', { name: 'Selected step' });
+    const minutes = within(side).getByRole('textbox', { name: 'Every (minutes)' });
+    await userEvent.clear(minutes);
+    await userEvent.type(minutes, '0');
+    expect(within(side).getByText('Use a number from 1 to 1440')).toBeTruthy();
+    expect(readDraft(FLOW_ID)?.flow.triggers[0] ?? scheduled.triggers[0]).toMatchObject({
+      everyMinutes: 5,
+    });
+  });
+
+  it('fixed number setting with integer type rejects 1.5', async () => {
+    const { side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
+    const seconds = within(side).getByRole('group', { name: 'seconds' });
+    const input = within(seconds).getByRole<HTMLInputElement>('textbox', { name: 'seconds' });
+    await userEvent.clear(input);
+    await userEvent.type(input, '1.5');
+    expect(input.value).toBe('1.5');
+    expect(within(seconds).getByText('Use a whole number')).toBeTruthy();
+    const stored = readDraft(FLOW_ID)?.flow.blocks[0];
+    expect(stored === undefined ? 60 : settingsOf([stored]).seconds).not.toEqual({
+      kind: 'fixed',
+      value: 1.5,
+    });
+  });
+});
+
+describe('useNumberField', () => {
+  it('keeps a rejected value until the stored value changes', () => {
+    const writes: (number | undefined)[] = [];
+    const check = numberCheck({ integer: true, min: 1, max: 1440 });
+    const { result, rerender } = renderHook(
+      ({ stored }: { stored: number | undefined }) =>
+        useNumberField(stored, (value) => writes.push(value), check),
+      { initialProps: { stored: 5 } },
+    );
+    act(() => {
+      result.current.onChange(Number.NaN);
+    });
+    expect(result.current.value).toBeNaN();
+    expect(result.current.error).toBe('Enter a number');
+    act(() => {
+      result.current.onChange(2000);
+    });
+    expect(result.current.error).toBe('Use a number from 1 to 1440');
+    expect(writes).toEqual([]);
+    rerender({ stored: 7 });
+    expect(result.current.value).toBe(7);
+    expect(result.current.error).toBeUndefined();
+    act(() => {
+      result.current.onChange(9);
+    });
+    expect(writes).toEqual([9]);
+  });
+
+  it('numberCheck words each rule as a fix', () => {
+    expect(numberCheck({ integer: true })(1.5)).toBe('Use a whole number');
+    expect(numberCheck({ min: 1, max: 5 })(9)).toBe('Use a number from 1 to 5');
+    expect(numberCheck({ min: 1 })(0)).toBe('Use 1 or more');
+    expect(numberCheck({ max: 5 })(9)).toBe('Use 5 or less');
+    expect(numberCheck({ integer: true, min: 1 })(3)).toBeUndefined();
   });
 });

@@ -25,7 +25,13 @@ import { ValidationError } from '@petalbot/sdk';
 import { errorText } from '../plugins/actions.tsx';
 import { useKnownPanel } from '../plugins/registry.ts';
 import { SchemaForm } from '../settings/SchemaForm.tsx';
-import { patchOf, setPath, settingsFields, type FormValues } from '../settings/schema.ts';
+import {
+  numberErrors,
+  patchOf,
+  setPath,
+  settingsFields,
+  type FormValues,
+} from '../settings/schema.ts';
 import settingsStyles from '../settings/settings.module.css';
 import { formErrors, NO_ERRORS, type FormErrors } from './form-errors.ts';
 import { overlaysKey } from './keys.ts';
@@ -64,6 +70,10 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<'rotate' | 'revoke' | null>(null);
   const [busy, setBusy] = useState(false);
+  // Number boxes with text that isn't a number hold Save back.
+  const numbers =
+    editable && custom === undefined ? numberErrors(fields, config) : new Map<string, string>();
+  const configErrors = numbers.size === 0 ? errors.config : new Map([...errors.config, ...numbers]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: overlaysKey });
   const fail = (title: string, error: unknown): void => {
@@ -73,6 +83,7 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
   };
 
   const save = async (): Promise<void> => {
+    if (numbers.size > 0) return;
     const trimmed = name.trim();
     if (trimmed === '') {
       setErrors({ ...NO_ERRORS, name: 'Give the instance a name.' });
@@ -176,7 +187,7 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
         <SchemaForm
           fields={fields}
           values={config}
-          errors={errors.config}
+          errors={configErrors}
           disabled={saving}
           onChange={(path, value) => {
             setConfig((current) => setPath(current, path, value));
@@ -241,7 +252,7 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
         </Field>
         {custom === undefined ? configuration : null}
         <div className={styles.actions}>
-          <Button type="submit" variant="primary" loading={saving}>
+          <Button type="submit" variant="primary" loading={saving} disabled={numbers.size > 0}>
             Save
           </Button>
         </div>
