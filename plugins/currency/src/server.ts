@@ -97,7 +97,10 @@ export default definePlugin(currencyContract, {
       meta.caller === 'client' && meta.client?.kind === 'panel' ? meta.client.user.role : null;
 
     /** Panel users need the permission (checked again for callers that skip the gateway). */
-    const mayDo = (meta: RpcMeta, permission: 'createCurrencies' | 'editCurrencies'): boolean => {
+    const mayDo = (
+      meta: RpcMeta,
+      permission: 'createCurrencies' | 'editCurrencies' | 'transfer',
+    ): boolean => {
       if (meta.caller !== 'client') return true;
       const role = roleOf(meta);
       return role !== null && ctx.permissions.allows(role, `currency.${permission}`);
@@ -541,7 +544,11 @@ export default definePlugin(currencyContract, {
           return preview === undefined ? expired() : ok({ preview });
         },
 
-        importApply: ({ id, mode, skipBelow }, { actor }) => {
+        importApply: ({ id, mode, skipBelow }, meta) => {
+          if (!mayDo(meta, 'transfer')) {
+            return fail(notAllowed, {}, "The owner hasn't allowed mods to import balances");
+          }
+          const { actor } = meta;
           const currencyId = previews.currencyOf(id);
           const plan = previews.plan(id);
           if (currencyId === undefined || plan === undefined) return expired();

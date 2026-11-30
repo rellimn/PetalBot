@@ -146,6 +146,8 @@ export const ImportPreview = z.discriminatedUnion('phase', [
     phase: z.literal('looking-up'),
     done: z.number().int(),
     total: z.number().int(),
+    /** The platform whose names are being looked up (once lookups started). */
+    platform: z.string().optional(),
   }),
   z.object({ phase: z.literal('failed'), message: z.string() }),
   z.object({

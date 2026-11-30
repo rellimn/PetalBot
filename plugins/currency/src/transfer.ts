@@ -51,7 +51,7 @@ export interface ImportPlan {
 }
 
 type State =
-  | { readonly phase: 'looking-up'; done: number; readonly total: number }
+  | { readonly phase: 'looking-up'; done: number; readonly total: number; platform?: string }
   | { readonly phase: 'failed'; readonly message: string }
   | { readonly phase: 'ready'; readonly plan: ImportPlan };
 
@@ -62,6 +62,8 @@ interface Kept {
   state: State;
   readonly invalid: readonly string[];
   readonly settled: Promise<void>;
+  /** Evicted or dropped: its lookups stop. */
+  stopped: boolean;
 }
 
 /** The entries an import can use and the ones it can't (numbered from 1). */
@@ -100,13 +102,21 @@ export class ImportPreviews {
     const id = randomUUID();
     const now = this.#deps.now();
     const { entries, invalid } = readEntries(rows);
-    const lookups = entries.filter((entry) => entry.id === undefined).length;
+    // Names to look up: one per platform and login, however often it is listed.
+    const lookups = new Set(
+      entries.flatMap((entry) =>
+        entry.id === undefined && entry.login !== undefined
+          ? [`${entry.platform}:${entry.login.toLowerCase()}`]
+          : [],
+      ),
+    ).size;
     const kept: Kept = {
       currency,
       started: now,
       lastUse: now,
       state: { phase: 'looking-up', done: 0, total: lookups },
       invalid,
+      stopped: false,
       settled: Promise.resolve().then(async () => {
         try {
           kept.state = await this.#plan(entries, kept);
@@ -121,7 +131,7 @@ export class ImportPreviews {
     const oldest = [...this.#kept.entries()].sort((a, b) => a[1].started - b[1].started);
     while (oldest.length > MAX_PREVIEWS) {
       const dropped = oldest.shift();
-      if (dropped !== undefined) this.#kept.delete(dropped[0]);
+      if (dropped !== undefined) this.drop(dropped[0]);
     }
     return id;
   }
@@ -165,6 +175,8 @@ export class ImportPreviews {
   }
 
   drop(id: string): void {
+    const kept = this.#kept.get(id);
+    if (kept !== undefined) kept.stopped = true;
     this.#kept.delete(id);
   }
 
@@ -234,20 +246,32 @@ export class ImportPreviews {
     }
 
     let done = 0;
+    const progress = (platform?: string) => {
+      if (kept.state.phase !== 'looking-up') return;
+      kept.state.done = done;
+      if (platform !== undefined) kept.state.platform = platform;
+    };
     for (const [platform, list] of byPlatform) {
       const connection = connectionOf(platform);
       const names = [...new Set(list.map((entry) => entry.login.toLowerCase()))];
       const found = new Map<string, Viewer>();
+      let looked = 0;
       // Without a connection (or lookups) on the platform, every name stays unclaimed.
       for (let start = 0; connection !== undefined && start < names.length; start += LOOKUP_BATCH) {
+        if (kept.stopped) return { phase: 'failed', message: 'This preview was replaced' };
+        progress(platform);
         const batch = names.slice(start, start + LOOKUP_BATCH);
         const answer = await this.#deps.findViewers(connection, batch);
         if (answer.kind === 'failed') return { phase: 'failed', message: answer.message };
         if (answer.kind === 'unsupported') break;
         for (const viewer of answer.viewers) found.set(viewer.login.toLowerCase(), viewer);
         done += batch.length;
-        if (kept.state.phase === 'looking-up') kept.state.done = done;
+        looked += batch.length;
+        progress();
       }
+      // Names that weren't looked up (no connection, no lookups) are done too.
+      done += names.length - looked;
+      progress();
       for (const entry of list) {
         const viewer = found.get(entry.login.toLowerCase());
         if (viewer === undefined) addWaiting(entry);

@@ -5,6 +5,7 @@ import { modUser, ownerUser } from './fixtures.ts';
 import { createTestServer, type TestServer } from './helpers.ts';
 
 const sent: string[] = [];
+let optionCalls = 0;
 
 const chat = definePlugin(chatContract, {
   setup: () => ({
@@ -21,10 +22,13 @@ const counter = definePlugin(counterContract, {
   setup: () => ({
     rpc: {
       get: ({ counter: id }) => (id === 'main' ? { id, name: 'Main', value: 7, step: 1 } : null),
-      options: () => [
-        { value: 'main', label: 'Main Counter' },
-        { value: 'theirs', label: 'Their Counter' },
-      ],
+      options: () => {
+        optionCalls += 1;
+        return [
+          { value: 'main', label: 'Main Counter' },
+          { value: 'theirs', label: 'Their Counter' },
+        ];
+      },
       increment: ({ counter: id }) => ({
         ok: true as const,
         counter: { id, name: 'Main', value: 8, step: 1 },
@@ -68,6 +72,16 @@ async function create(server: TestServer, body: unknown = manualFlow()) {
 }
 
 describe('flows API', () => {
+  it('loadChoices calls only used choices', async () => {
+    const server = await setup();
+    optionCalls = 0;
+    await create(server, manualFlow([sendBlock('no counters here')]));
+    expect(optionCalls).toBe(0);
+    await create(server, manualFlow([sendBlock("Count: {counter.get counter='main counter'}")]));
+    expect(optionCalls).toBe(1);
+    await server.close();
+  });
+
   it('stores a choice argument typed by its label as its value', async () => {
     const server = await setup();
     const { flow, problems } = (await create(

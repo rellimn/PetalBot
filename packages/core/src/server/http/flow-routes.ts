@@ -154,10 +154,16 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
     ...(choices === undefined ? {} : { choices }),
   });
 
-  /** The options of the choice lists flow values take; lists that can't be read are left out. */
-  const loadChoices = async (session: Session): Promise<Map<string, ChoiceOption[]>> => {
+  /**
+   * The options of the choice lists the values in `used` (flows being saved) take; lists that
+   * can't be read are left out.
+   */
+  const loadChoices = async (
+    session: Session,
+    used: readonly unknown[],
+  ): Promise<Map<string, ChoiceOption[]>> => {
     const loaded = await Promise.all(
-      choiceRpcs(engine.catalog()).map(async (rpc) => {
+      choiceRpcs(engine.catalog(), used).map(async (rpc) => {
         try {
           const list = await deps.kernel.callAsCore(rpc, undefined, {
             actor: actorOf(session),
@@ -785,7 +791,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           : variable.name;
         variables.save({ ...variable, id, name });
       });
-      const loaded = await loadChoices(session);
+      const loaded = await loadChoices(session, bound);
       bound.forEach((flow, index) => {
         const id = flowIds[index] ?? flow.id;
         const renamed = rewriteReferences({ ...flow, id }, renames, catalog);
@@ -845,7 +851,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
         { inputs: [], outputs: [], ...c.req.valid('json'), schemaVersion: 2, id: ulid() },
         'flow',
       );
-      const saved = save(flow, await loadChoices(session));
+      const saved = save(flow, await loadChoices(session, [flow]));
       return c.json(saved as unknown as z.input<typeof savedBody>, 201);
     },
   );
@@ -904,7 +910,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
           },
         ]);
       }
-      const saved = save(flow, await loadChoices(session));
+      const saved = save(flow, await loadChoices(session, [flow]));
       return c.json(saved as unknown as z.input<typeof savedBody>, 200);
     },
   );
@@ -1093,7 +1099,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
         }
         const { flow: normalized, problems } = normalizeFlow(
           draft,
-          context(await loadChoices(session)),
+          context(await loadChoices(session, [draft])),
         );
         const first = errorsOf(problems)[0];
         if (first !== undefined)

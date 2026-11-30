@@ -116,10 +116,16 @@ describe('argument types', () => {
       ok: true,
       value: 'all',
     });
-    for (const text of ['0', '-3', '1.5', 'abc', '007']) {
-      await expect(parse(harness, 'currency:amount', text)).resolves.toEqual({
+    for (const [text, problem] of [
+      ['0', 'tooSmall'],
+      ['-3', 'tooSmall'],
+      ['1.5', 'notWhole'],
+      ['abc', 'notAnAmount'],
+      ['5x', 'notAnAmount'],
+    ]) {
+      await expect(parse(harness, 'currency:amount', text ?? '')).resolves.toMatchObject({
         ok: false,
-        problem: 'notAnAmount',
+        problem,
       });
     }
     await expect(parse(harness, 'currency:amount', '99999999999999999')).resolves.toEqual({
@@ -480,7 +486,7 @@ describe('deferred fixes', () => {
     const harness = await begin();
     const info = (key: string) => harness.provider('commands.argumentType', key)?.info;
     expect(info('currency:amount')?.problems).toMatchObject({
-      notAnAmount: { label: 'Not an amount', template: '"{word}" isn\'t an amount.' },
+      notAnAmount: { label: 'Not a number', template: '"{word}" isn\'t a number.' },
       tooLarge: { label: 'Too large', template: '"{word}" is more than {max}.' },
     });
     expect(info('currency:currency')?.problems).toMatchObject({
@@ -490,6 +496,31 @@ describe('deferred fixes', () => {
       ok: false,
       problem: 'tooLarge',
       values: { max: '9,007,199,254,740,991' },
+    });
+    await harness.stop();
+  });
+
+  it('typo answers match across subcommands', async () => {
+    const harness = await begin();
+    const info = (key: string) => harness.provider('commands.argumentType', key)?.info;
+    // The same texts as the built-in number type that add and set use.
+    expect(info('currency:amount')?.problems).toMatchObject({
+      notAnAmount: { label: 'Not a number', template: '"{word}" isn\'t a number.' },
+      notWhole: { label: 'Not a whole number', template: '"{word}" isn\'t a whole number.' },
+      tooSmall: { label: 'Too small', template: '"{word}" is less than {min}.' },
+    });
+    await expect(parse(harness, 'currency:amount', 'abc')).resolves.toEqual({
+      ok: false,
+      problem: 'notAnAmount',
+    });
+    await expect(parse(harness, 'currency:amount', '1.5')).resolves.toEqual({
+      ok: false,
+      problem: 'notWhole',
+    });
+    await expect(parse(harness, 'currency:amount', '0')).resolves.toEqual({
+      ok: false,
+      problem: 'tooSmall',
+      values: { min: 1 },
     });
     await harness.stop();
   });

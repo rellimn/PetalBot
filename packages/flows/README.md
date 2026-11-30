@@ -40,7 +40,7 @@ A missing value renders its fallback or empty text with a warning; a failing plu
 
 A choice argument is typed by its label and stored by its value, like step and variable names:
 `normalizeFlow` rewrites it when the context has the choice lists (`FlowContext.choices`, filled
-for the lists `choiceRpcs(catalog)` names) and reports a label that matches no option. Renaming
+for the lists `choiceRpcs(catalog, flows?)` names; with flows, only the lists of values they name) and reports a label that matches no option. Renaming
 the option changes nothing stored; editors show the current label.
 
 `formatsFor(type)` lists the formats that fit a value's type (what the value picker offers), and

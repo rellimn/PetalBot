@@ -154,10 +154,62 @@ describe('import preview', () => {
     await previews.settled(started);
     expect(calls.map((batch) => batch.length)).toEqual([500, 500, 200]);
     expect(seen).toEqual([
-      { phase: 'looking-up', done: 0, total: 1200 },
-      { phase: 'looking-up', done: 500, total: 1200 },
-      { phase: 'looking-up', done: 1000, total: 1200 },
+      { phase: 'looking-up', done: 0, total: 1200, platform: 'twitch' },
+      { phase: 'looking-up', done: 500, total: 1200, platform: 'twitch' },
+      { phase: 'looking-up', done: 1000, total: 1200, platform: 'twitch' },
     ]);
+  });
+
+  it('progress reaches the total', async () => {
+    const seen: unknown[] = [];
+    const { deps } = fakes();
+    const previews = new ImportPreviews({
+      ...deps,
+      findViewers: async (connection, names) => {
+        seen.push(previews.get(started));
+        return await deps.findViewers(connection, names);
+      },
+    });
+    const started = previews.start('c', [
+      { platform: 'youtube', login: 'sam', amount: 1 },
+      { platform: 'twitch', login: 'kim', amount: 1 },
+      { platform: 'twitch', login: 'KIM', amount: 2 },
+      { platform: 'twitch', login: 'robin', amount: 1 },
+    ]);
+    await previews.settled(started);
+    // The unconnected platform counts as done; one name twice is looked up once.
+    expect(seen).toEqual([{ phase: 'looking-up', done: 1, total: 3, platform: 'twitch' }]);
+  });
+
+  it('evicted preview stops looking up', async () => {
+    const batches: string[][] = [];
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    const { deps } = fakes();
+    const previews = new ImportPreviews({
+      ...deps,
+      findViewers: async (connection, names) => {
+        batches.push([...names]);
+        if (names.includes('v0')) await held;
+        return await deps.findViewers(connection, names);
+      },
+    });
+    const names = Array.from({ length: 600 }, (_, i) => ({
+      platform: 'twitch',
+      login: `v${String(i)}`,
+      amount: 1,
+    }));
+    const first = previews.start('c', names);
+    await Promise.resolve();
+    const entry = [{ platform: 'twitch', login: 'kim', amount: 5 }];
+    for (let i = 0; i < 3; i += 1) await preview(previews, entry);
+    expect(previews.get(first)).toBeUndefined();
+    release();
+    // An evicted preview has no `settled` any more: give its lookups time to go on, if they would.
+    await new Promise((done) => setTimeout(done, 20));
+    expect(batches.map((batch) => batch.length)).toEqual([500, 1, 1, 1]);
   });
 
   it('a failed lookup fails the preview', async () => {

@@ -317,4 +317,13 @@ describe('import routes', () => {
     expect((await harness.call('currency.settings')).defaultCurrency).toBe(seeds);
     await harness.stop();
   });
+
+  it('importApply refuses without transfer', async () => {
+    const harness = await start();
+    harness.setPermission('currency.transfer', false);
+    await expect(
+      panel(harness, 'currency.importApply', { id: 'x', mode: 'add' }, mod),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'not-allowed' } });
+    await harness.stop();
+  });
 });

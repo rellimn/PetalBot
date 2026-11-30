@@ -36,7 +36,8 @@ const SAMPLES: Readonly<Record<string, string | number>> = {
   balance: 480,
   viewer: 'Kim',
   word: 'abc',
-  max: MAX_AMOUNT,
+  min: 1,
+  max: MAX_AMOUNT.toLocaleString('en'),
 };
 
 const text = (label: string, template: string, values: string[]) => ({
@@ -238,7 +239,10 @@ export const AMOUNT_TYPE: TypeInfo = {
   placeholder: '<amount>',
   valueType: { kind: 'number', integer: true },
   problems: {
-    notAnAmount: text('Not an amount', '"{word}" isn\'t an amount.', ['word']),
+    // The built-in number type's texts, so `!points add` and `!points remove` answer a typo alike.
+    notAnAmount: text('Not a number', '"{word}" isn\'t a number.', ['word']),
+    notWhole: text('Not a whole number', '"{word}" isn\'t a whole number.', ['word']),
+    tooSmall: text('Too small', '"{word}" is less than {min}.', ['word', 'min']),
     tooLarge: text('Too large', '"{word}" is more than {max}.', ['word', 'max']),
   },
 };
@@ -500,8 +504,10 @@ export function createChatCommands(deps: ChatDeps): {
         info: AMOUNT_TYPE,
         parse: ({ text: typed }) => {
           if (typed.toLowerCase() === 'all') return { ok: true, value: 'all' };
-          if (!/^[1-9]\d*$/.test(typed)) return { ok: false, problem: 'notAnAmount' };
+          if (!/^-?(\d+\.?\d*|\.\d+)$/.test(typed)) return { ok: false, problem: 'notAnAmount' };
           const amount = Number(typed);
+          if (!Number.isInteger(amount)) return { ok: false, problem: 'notWhole' };
+          if (amount < 1) return { ok: false, problem: 'tooSmall', values: { min: 1 } };
           return amount > MAX_AMOUNT
             ? { ok: false, problem: 'tooLarge', values: { max: MAX_AMOUNT.toLocaleString('en') } }
             : { ok: true, value: amount };

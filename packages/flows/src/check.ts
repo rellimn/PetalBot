@@ -55,10 +55,17 @@ export interface ChoiceOption {
   readonly label: string;
 }
 
-/** The choice RPCs the catalog's values take inputs from. */
-export function choiceRpcs(catalog: Catalog): string[] {
+/**
+ * The choice RPCs the catalog's values take inputs from; with `used` (flows), only those of values
+ * the flows name.
+ */
+export function choiceRpcs(catalog: Catalog, used?: readonly unknown[]): string[] {
+  // Values are named in templates and expressions as `plugin.member`; a flow that never names
+  // one doesn't need its lists (a cheap superset: the name anywhere in the flow counts).
+  const text = used === undefined ? undefined : JSON.stringify(used);
   const rpcs = new Set<string>();
   for (const value of catalog.values) {
+    if (text !== undefined && !text.includes(`${value.plugin}.${value.member}`)) continue;
     for (const input of Object.values(value.inputs)) {
       if (input.type.kind === 'text' && input.type.choice !== undefined)
         rpcs.add(input.type.choice);
