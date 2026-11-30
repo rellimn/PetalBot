@@ -227,6 +227,64 @@ describe('VariableStore', () => {
     expect(store.values(hugs.id, {}).map((v) => v.displayName)).toEqual(['Ben', 'Mia']);
   });
 
+  it('values sort by value numerically for number variables', () => {
+    const store = new VariableStore(openDatabase(':memory:'));
+    store.save(hugs);
+    const cara = { ...mia, id: 'u3', login: 'cara', displayName: 'cara' };
+    store.write(hugs.id, 10, mia);
+    store.write(hugs.id, 2, ben);
+    store.write(hugs.id, 33, cara);
+    const names = (query: Parameters<VariableStore['values']>[1]) =>
+      store.values(hugs.id, query).map((v) => v.displayName);
+    expect(names({ sort: 'value', dir: 'asc' })).toEqual(['Ben', 'Mia', 'cara']);
+    expect(names({ sort: 'value', dir: 'desc' })).toEqual(['cara', 'Mia', 'Ben']);
+    // Numbers start highest first.
+    expect(names({ sort: 'value' })).toEqual(['cara', 'Mia', 'Ben']);
+    expect(names({ sort: 'value', dir: 'desc', limit: 2, offset: 1 })).toEqual(['Mia', 'Ben']);
+  });
+
+  it('values sort text values case-insensitively and yes/no as stored', () => {
+    const store = new VariableStore(openDatabase(':memory:'));
+    const note: Variable = {
+      ...hugs,
+      id: '01JEEEEEEEEEEEEEEEEEEEEEEE',
+      name: 'note',
+      type: 'text',
+      default: '',
+    };
+    const seen: Variable = {
+      ...hugs,
+      id: '01JFFFFFFFFFFFFFFFFFFFFFFF',
+      name: 'seen',
+      type: 'yesno',
+      default: false,
+    };
+    store.save(note);
+    store.save(seen);
+    store.write(note.id, 'banana', mia);
+    store.write(note.id, 'Apple', ben);
+    store.write(seen.id, true, mia);
+    store.write(seen.id, false, ben);
+    expect(store.values(note.id, { sort: 'value' }).map((v) => v.value)).toEqual([
+      'Apple',
+      'banana',
+    ]);
+    expect(store.values(seen.id, { sort: 'value', dir: 'desc' }).map((v) => v.value)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
+  it('values sort by viewer desc', () => {
+    const store = new VariableStore(openDatabase(':memory:'));
+    store.save(hugs);
+    store.write(hugs.id, 1, ben);
+    store.write(hugs.id, 2, mia);
+    expect(
+      store.values(hugs.id, { sort: 'viewer', dir: 'desc' }).map((v) => v.displayName),
+    ).toEqual(['Mia', 'Ben']);
+  });
+
   it('remembers the last seen display name', () => {
     const store = new VariableStore(openDatabase(':memory:'));
     store.save(hugs);

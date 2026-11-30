@@ -4193,6 +4193,34 @@
             "required": false,
             "name": "offset",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "viewer",
+                "value"
+              ],
+              "description": "By display name (default) or by value in the variable type"
+            },
+            "required": false,
+            "description": "By display name (default) or by value in the variable type",
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "description": "Default: numbers highest first, the rest A-Z"
+            },
+            "required": false,
+            "description": "Default: numbers highest first, the rest A-Z",
+            "name": "dir",
+            "in": "query"
           }
         ],
         "responses": {

@@ -541,6 +541,38 @@ describe('flows API', () => {
     await server.close();
   });
 
+  it('sorts per-viewer values by the query', async () => {
+    const server = await setup();
+    const created = await json(
+      await server.request('/api/flows/variables', {
+        method: 'POST',
+        body: { name: 'hugs', scope: 'viewer', type: 'number', default: 0 },
+      }),
+    );
+    const id = (created.variable as { id: string }).id;
+    for (const [userId, displayName, value] of [
+      ['u1', 'Mia', 10],
+      ['u2', 'Ben', 2],
+    ] as const) {
+      await server.request(`/api/flows/variables/${id}/value`, {
+        method: 'PUT',
+        body: { value, viewer: { platform: 'twitch', userId, displayName } },
+      });
+    }
+    const names = async (query: string) => {
+      const body = await json(await server.request(`/api/flows/variables/${id}/values?${query}`));
+      return (body.values as { displayName: string }[]).map((v) => v.displayName);
+    };
+    expect(await names('')).toEqual(['Ben', 'Mia']);
+    expect(await names('sort=value&dir=asc')).toEqual(['Ben', 'Mia']);
+    expect(await names('sort=value&dir=desc')).toEqual(['Mia', 'Ben']);
+    expect(await names('sort=viewer&dir=desc')).toEqual(['Mia', 'Ben']);
+    expect((await server.request(`/api/flows/variables/${id}/values?sort=amount`)).status).toBe(
+      400,
+    );
+    await server.close();
+  });
+
   it('exports flows with the subflows and variables they use', async () => {
     const server = await setup();
     const variable = await json(

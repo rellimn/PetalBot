@@ -160,18 +160,43 @@ export class VariableStore {
     })();
   }
 
+  /**
+   * A per-viewer variable's values, 50 per page by default. `sort`: `viewer` (the display name,
+   * case-insensitive; default) or `value` in the variable's type (numbers numerically, text
+   * ignoring ASCII case, no before yes). `dir` defaults to the column's first direction: numbers
+   * highest first, the rest A-Z. Ties fall back to the viewer, so pages continue each other.
+   */
   values(
     id: string,
-    query: { readonly search?: string; readonly limit?: number; readonly offset?: number },
+    query: {
+      readonly search?: string;
+      readonly limit?: number;
+      readonly offset?: number;
+      readonly sort?: 'viewer' | 'value';
+      readonly dir?: 'asc' | 'desc';
+    },
   ): ViewerValue[] {
     const search = `%${(query.search ?? '').toLowerCase()}%`;
+    const sort = query.sort ?? 'viewer';
+    const type = this.get(id)?.type;
+    const first = sort === 'value' && type === 'number' ? 'desc' : 'asc';
+    // Only these two words reach the SQL text.
+    const dir = (query.dir ?? first) === 'asc' ? 'ASC' : 'DESC';
+    const viewer = `lower(display_name) ${dir}, user_id ${dir}`;
+    const value =
+      type === 'number'
+        ? 'CAST(value AS REAL)'
+        : type === 'text'
+          ? "lower(json_extract(value, '$'))"
+          : 'value';
+    const order = sort === 'value' ? `${value} ${dir}, lower(display_name), user_id` : viewer;
     return this.#sqlite
       .prepare<
         [string, string, number, number],
         { platform: string; user_id: string; display_name: string; value: string }
       >(
         'SELECT platform, user_id, display_name, value FROM petalbot_flow_variable_values ' +
-          'WHERE variable_id = ? AND lower(display_name) LIKE ? ORDER BY lower(display_name), user_id LIMIT ? OFFSET ?',
+          `WHERE variable_id = ? AND lower(display_name) LIKE ? ORDER BY ${order} LIMIT ? OFFSET ?`,
       )
       .all(id, search, query.limit ?? 50, query.offset ?? 0)
       .map((row) => ({

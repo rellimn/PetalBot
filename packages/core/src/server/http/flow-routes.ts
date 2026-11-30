@@ -434,6 +434,14 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
         query: z.object({
           search: z.string().max(100).optional().describe('Part of a display name'),
           offset: z.coerce.number().int().min(0).optional(),
+          sort: z
+            .enum(['viewer', 'value'])
+            .optional()
+            .describe('By display name (default) or by value in the variable type'),
+          dir: z
+            .enum(['asc', 'desc'])
+            .optional()
+            .describe('Default: numbers highest first, the rest A-Z'),
         }),
       },
       responses: {
@@ -463,7 +471,7 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
       const variable = findVariable(id);
       if (variable.scope === 'global')
         return c.json({ scope: 'global' as const, value: variables.read(id) }, 200);
-      const { search, offset } = c.req.valid('query');
+      const { search, offset, sort, dir } = c.req.valid('query');
       return c.json(
         {
           scope: 'viewer' as const,
@@ -471,6 +479,8 @@ export function registerFlowRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): voi
             ...(search ? { search } : {}),
             limit: 50,
             offset: offset ?? 0,
+            ...(sort ? { sort } : {}),
+            ...(dir ? { dir } : {}),
           }),
         },
         200,
