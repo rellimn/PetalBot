@@ -54,8 +54,13 @@ function GeneralForm({ current }: { readonly current: string }) {
       save={{
         dirty: zone !== current,
         saving: save.isPending,
-        onSave: () => {
-          save.mutate();
+        onSave: async () => {
+          try {
+            await save.mutateAsync();
+            return true;
+          } catch {
+            return false;
+          }
         },
         onDiscard: () => {
           setZone(current);

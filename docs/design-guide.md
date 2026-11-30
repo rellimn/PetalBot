@@ -67,8 +67,9 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
 - **Switches act immediately** and appear only outside save scopes (a record's On switch, enabling
   a plugin, a permission grant). **Inside a save scope, on/off options are checkboxes.**
 - **Edit-first pages** (settings, a command, a currency) are save scopes: changes wait for Save,
-  and leaving with unsaved changes asks first ("Discard unsaved changes?"; `useUnsavedChanges`,
-  built into `Surface`).
+  and leaving with unsaved changes asks first: "Save your changes?" with Keep editing, Discard and
+  Save (Save saves, then goes on), or only Keep editing and Discard while Save is blocked
+  (`useUnsavedChanges`, built into `Surface`; `useLeave` for in-page switches).
 - **Read-first views** (tables of live values, balances, logs) show plain values. Editing goes
   through an explicit action: a popover for one value, a dialog for more, each with its own
   Save/Cancel (Enter saves). A value that changes while its popover is open says so.

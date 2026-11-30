@@ -126,7 +126,22 @@ export function ArgumentMessages({
   const messageOf = (at: Opened) => groups.find((g) => g.type === at.type)?.problems[at.key];
   const openedMessage = opened === undefined ? undefined : messageOf(opened);
   const dirty = openedMessage !== undefined && draft !== openedMessage.current;
-  const unsaved = useUnsavedChanges(dirty);
+  /** Saves the open message (Save in the leave dialog too); true once stored. */
+  const saveOpened = async (): Promise<boolean> => {
+    if (opened === undefined || openedMessage === undefined) return false;
+    try {
+      const result = await save.mutateAsync({
+        type: opened.type,
+        key: opened.key,
+        text: draft === openedMessage.template ? null : draft,
+      });
+      return result.ok;
+    } catch {
+      return false;
+    }
+  };
+  const canSave = openedMessage !== undefined && !broken(openedMessage, draft);
+  const unsaved = useUnsavedChanges(dirty, canSave ? saveOpened : undefined);
   useEffect(() => {
     onDirty?.(dirty);
   }, [dirty, onDirty]);
@@ -279,11 +294,7 @@ export function ArgumentMessages({
                         onDraft={setDraft}
                         saving={save.isPending}
                         onSave={() => {
-                          save.mutate({
-                            type: group.type,
-                            key,
-                            text: draft === message.template ? null : draft,
-                          });
+                          void saveOpened();
                         }}
                         onCancel={close}
                         onEscape={() => {

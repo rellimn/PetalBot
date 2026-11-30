@@ -372,8 +372,12 @@ export function PluginCommandEditor({
               dirty,
               saving: update.isPending,
               ...(blocked === undefined ? {} : { blocked }),
-              onSave: () => {
-                update.mutate({ key: view.key, overrides: next });
+              onSave: async () => {
+                try {
+                  return (await update.mutateAsync({ key: view.key, overrides: next })).ok;
+                } catch {
+                  return false;
+                }
               },
               onDiscard: () => {
                 setDraft(stored);

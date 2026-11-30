@@ -111,7 +111,12 @@ export {
   type TimeOptions,
 } from './time.ts';
 export { Toggletip, type ToggletipProps } from './components/Toggletip.tsx';
-export { UnsavedChangesProvider, useUnsavedChanges } from './components/UnsavedChanges.tsx';
+export {
+  UnsavedChangesProvider,
+  useLeave,
+  useUnsavedChanges,
+  type LeaveOutcome,
+} from './components/UnsavedChanges.tsx';
 export { Toaster, toast, useToast, type ToastInput } from './components/Toaster.tsx';
 export {
   PetalConnection,

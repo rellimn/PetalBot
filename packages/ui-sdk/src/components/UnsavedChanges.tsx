@@ -1,34 +1,51 @@
 import { createContext, use, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ConfirmDialog } from './Dialog.tsx';
+import { Button } from './Button.tsx';
+import { Dialog } from './Dialog.tsx';
+
+/** How a guarded switch went: nothing to save, saved first, or changes dropped. */
+export type LeaveOutcome = 'clean' | 'saved' | 'discarded';
+
+interface Entry {
+  readonly dirty: boolean;
+  /** Saves this part's changes; true when they are stored. Absent: it can't save (blocked). */
+  readonly save: (() => Promise<boolean>) | undefined;
+}
 
 interface UnsavedChangesRegistry {
-  readonly set: (id: symbol, dirty: boolean) => void;
+  readonly set: (id: symbol, entry: Entry) => void;
   readonly remove: (id: symbol) => void;
   readonly anyDirty: () => boolean;
-  readonly confirm: () => Promise<boolean>;
+  /** Asks; resolves with how it went, or undefined when the person stays. */
+  readonly ask: () => Promise<Exclude<LeaveOutcome, 'clean'> | undefined>;
   /** After a confirmed `leave`: the navigation `go` starts doesn't ask a second time. */
   readonly passOnce: () => void;
 }
 
 const UnsavedChangesContext = createContext<UnsavedChangesRegistry | undefined>(undefined);
 
+type Answer = Exclude<LeaveOutcome, 'clean'> | undefined;
+
 /**
- * Keeps track of unsaved changes below it and asks before they are discarded: a confirmation
- * dialog for `leave()` and the host's route blocker, the browser's own prompt on reload or close.
- * The panel wraps every page in one; plugin pages only call `useUnsavedChanges`.
+ * Keeps track of unsaved changes below it and asks before they are discarded: a dialog for
+ * `leave()` and the host's route blocker (Save, Discard or Keep editing; Save only while every
+ * dirty part can save), the browser's own prompt on reload or close. The panel wraps every page
+ * in one; plugin pages only call `useUnsavedChanges` (a `Surface` with `save` does it for them).
  */
 export function UnsavedChangesProvider({ children }: { readonly children: ReactNode }) {
-  const entries = useRef(new Map<symbol, boolean>());
+  const entries = useRef(new Map<symbol, Entry>());
   const passing = useRef(false);
   const pending = useRef<
-    { readonly promise: Promise<boolean>; readonly resolve: (ok: boolean) => void } | undefined
+    { readonly promise: Promise<Answer>; readonly resolve: (answer: Answer) => void } | undefined
   >(undefined);
-  const [asking, setAsking] = useState(false);
+  // While asking: whether Save is offered.
+  const [asking, setAsking] = useState<{ readonly canSave: boolean } | undefined>(undefined);
+  const [saving, setSaving] = useState(false);
+  const dirtyEntries = (): Entry[] => [...entries.current.values()].filter((entry) => entry.dirty);
   const [registry] = useState<UnsavedChangesRegistry>(() => {
-    const anyDirty = (): boolean => !passing.current && [...entries.current.values()].some(Boolean);
+    const anyDirty = (): boolean => !passing.current && dirtyEntries().length > 0;
     return {
-      set: (id, dirty) => {
-        entries.current.set(id, dirty);
+      set: (id, entry) => {
+        entries.current.set(id, entry);
       },
       remove: (id) => {
         entries.current.delete(id);
@@ -41,15 +58,15 @@ export function UnsavedChangesProvider({ children }: { readonly children: ReactN
           passing.current = false;
         }, 0);
       },
-      confirm: () => {
+      ask: () => {
         // Two blockers asking at once share one dialog.
         if (pending.current !== undefined) return pending.current.promise;
-        let resolve: (ok: boolean) => void = () => undefined;
-        const promise = new Promise<boolean>((done) => {
+        let resolve: (answer: Answer) => void = () => undefined;
+        const promise = new Promise<Answer>((done) => {
           resolve = done;
         });
         pending.current = { promise, resolve };
-        setAsking(true);
+        setAsking({ canSave: dirtyEntries().every((entry) => entry.save !== undefined) });
         return promise;
       },
     };
@@ -66,46 +83,99 @@ export function UnsavedChangesProvider({ children }: { readonly children: ReactN
     };
   }, [registry]);
 
-  const answer = (ok: boolean): void => {
+  const answer = (value: Answer): void => {
     const current = pending.current;
     pending.current = undefined;
-    setAsking(false);
-    current?.resolve(ok);
+    setAsking(undefined);
+    current?.resolve(value);
+  };
+  const saveAll = async (): Promise<void> => {
+    setSaving(true);
+    let saved = true;
+    try {
+      for (const entry of dirtyEntries()) {
+        // A failed save shows its own error (a field, a toast); the person stays.
+        if (entry.save === undefined || !(await entry.save().catch(() => false))) {
+          saved = false;
+          break;
+        }
+      }
+    } finally {
+      setSaving(false);
+    }
+    answer(saved ? 'saved' : undefined);
   };
 
+  const canSave = asking?.canSave === true;
   return (
     <UnsavedChangesContext value={registry}>
       {children}
-      <ConfirmDialog
-        open={asking}
-        title="Discard unsaved changes?"
-        message="Your changes on this page will be lost."
-        confirmLabel="Discard"
-        cancelLabel="Keep editing"
-        tone="danger"
-        onConfirm={() => {
-          answer(true);
+      <Dialog
+        open={asking !== undefined}
+        onOpenChange={(open) => {
+          if (!open && !saving) answer(undefined);
         }}
-        onCancel={() => {
-          answer(false);
-        }}
+        title={canSave ? 'Save your changes?' : 'Discard unsaved changes?'}
+        description={
+          canSave
+            ? 'You have unsaved changes on this page.'
+            : 'Your changes on this page will be lost.'
+        }
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={saving}
+              onClick={() => {
+                answer(undefined);
+              }}
+            >
+              Keep editing
+            </Button>
+            <Button
+              variant={canSave ? 'secondary' : 'danger'}
+              disabled={saving}
+              onClick={() => {
+                answer('discarded');
+              }}
+            >
+              Discard
+            </Button>
+            {canSave ? (
+              <Button
+                variant="primary"
+                loading={saving}
+                onClick={() => {
+                  void saveAll();
+                }}
+              >
+                Save
+              </Button>
+            ) : null}
+          </>
+        }
       />
     </UnsavedChangesContext>
   );
 }
 
 /**
- * Registers this component's unsaved changes while it is mounted. `leave(go)` runs `go` at once
- * when this component has none, otherwise after the user chose Discard. Without a provider
- * nothing is tracked and `leave` runs `go` at once.
+ * Registers this component's unsaved changes while it is mounted. `save` (optional) lets the
+ * leave dialog offer Save: it saves and resolves true once stored (leave it out while saving
+ * isn't possible, e.g. a field is invalid). `leave(go)` runs `go` at once when this component has
+ * none, otherwise after the person chose Save or Discard. Without a provider nothing is tracked
+ * and `leave` runs `go` at once.
  */
-export function useUnsavedChanges(dirty: boolean): { readonly leave: (go: () => void) => void } {
+export function useUnsavedChanges(
+  dirty: boolean,
+  save?: () => Promise<boolean>,
+): { readonly leave: (go: (outcome: LeaveOutcome) => void) => void } {
   const registry = use(UnsavedChangesContext);
   const [id] = useState(() => Symbol('unsaved-changes'));
 
   useEffect(() => {
-    registry?.set(id, dirty);
-  }, [registry, id, dirty]);
+    registry?.set(id, { dirty, save });
+  }, [registry, id, dirty, save]);
 
   useEffect(
     () => () => {
@@ -116,17 +186,39 @@ export function useUnsavedChanges(dirty: boolean): { readonly leave: (go: () => 
 
   return {
     leave: (go) => {
-      if (registry === undefined || !dirty) {
-        go();
-        return;
-      }
-      void registry.confirm().then((ok) => {
-        if (!ok) return;
-        registry.passOnce();
-        go();
-      });
+      guarded(registry, dirty, go);
     },
   };
+}
+
+/**
+ * For in-page switches of a page holding editors (a list next to an editor): `leave(go)` asks
+ * when anything on the page has unsaved changes and tells `go` how it went (e.g. remount the
+ * editor after "discarded"). It registers nothing itself.
+ */
+export function useLeave(): { readonly leave: (go: (outcome: LeaveOutcome) => void) => void } {
+  const registry = use(UnsavedChangesContext);
+  return {
+    leave: (go) => {
+      guarded(registry, registry?.anyDirty() === true, go);
+    },
+  };
+}
+
+function guarded(
+  registry: UnsavedChangesRegistry | undefined,
+  dirty: boolean,
+  go: (outcome: LeaveOutcome) => void,
+): void {
+  if (registry === undefined || !dirty) {
+    go('clean');
+    return;
+  }
+  void registry.ask().then((outcome) => {
+    if (outcome === undefined) return;
+    registry.passOnce();
+    go(outcome);
+  });
 }
 
 /** Host-only (`@petalbot/ui-sdk/host`): what the panel's route blocker asks. */
@@ -135,7 +227,12 @@ export function useLeaveConfirmation(): {
   readonly confirm: () => Promise<boolean>;
 } {
   const registry = use(UnsavedChangesContext);
-  return registry ?? noRegistry;
+  if (registry === undefined) return noRegistry;
+  return {
+    anyDirty: registry.anyDirty,
+    // True once the changes were saved or discarded.
+    confirm: async () => (await registry.ask()) !== undefined,
+  };
 }
 
 const noRegistry = {

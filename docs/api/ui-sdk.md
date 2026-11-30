@@ -126,7 +126,7 @@ worth noticing. Only the Rose and Light color schemes remain.
 | `Tag`               | children: a neutral grey label for a category (Dev only, Default); never a state                   |
 | `Status`            | `tone: 'danger' \| 'warning' \| 'live' \| 'ok' \| 'off'`, children: icon and text; mark exceptions only, never the normal state (`ok`: a healthy connection where people troubleshoot it) |
 | `StatusDot`         | `tone`, `label`, `pulse`: the top bar's health dot only; use `Status` elsewhere                    |
-| `Surface`           | `title`, `info?` (a toggletip after the title, outside the `h2`), `infoLabel?` (its button's name; default "About <title>"), `actions`, `save?: { dirty, saving?, blocked?, onSave, onDiscard, saveLabel? }`, children: one record or one save scope (a named `region`, title as `h2`, `actions` at the end of the header). With `save`, a footer that stays at the bottom of the screen: a disabled Save while clean; "Unsaved changes", Discard and a primary Save while dirty; the `blocked` reason and a disabled Save while a field is invalid. It is not a form: Enter in a field doesn't save. A dirty surface guards leaving (see Unsaved changes) |
+| `Surface`           | `title`, `info?` (a toggletip after the title, outside the `h2`), `infoLabel?` (its button's name; default "About <title>"), `actions`, `save?: { dirty, saving?, blocked?, onSave: () => Promise<boolean>, onDiscard, saveLabel? }`, children: one record or one save scope (a named `region`, title as `h2`, `actions` at the end of the header). With `save`, a footer that stays at the bottom of the screen: a disabled Save while clean; "Unsaved changes", Discard and a primary Save while dirty; the `blocked` reason and a disabled Save while a field is invalid. It is not a form: Enter in a field doesn't save. A dirty surface guards leaving (see Unsaved changes) |
 | `SurfaceSection`    | `title?` (`h3`, title case as given), `info?` (a toggletip after the heading), `actions?`, children: a part of a surface, separated by a line and padded. Put a surface's content in sections; content placed directly in a `Surface` (a `Notification`, a `Table`) keeps its own box |
 | `Field`             | `label`, `help`, `error`, `info` (a toggletip after the label, "About <label>"), `reset?: { changed, onReset? }` (for values with a declared default: a "Changed" tag while `changed`, and with `onReset` a "Reset to default" button that moves focus to the control; read-only views pass `changed` only); wires the `Input`/`Textarea`/`Select` inside it |
 | `ResetToDefault`    | `changed`, `onReset?`: the same "Changed" tag and reset button for a value that isn't a `Field` (e.g. a closed text line) |
@@ -161,9 +161,16 @@ worth noticing. Only the Rose and Light color schemes remain.
 
 ### Unsaved changes
 
-`useUnsavedChanges(dirty)` registers a component's unsaved changes while it is mounted and returns
-`{ leave(go) }`: `leave` runs `go` at once when this component has no changes, otherwise it asks
-"Discard unsaved changes?" and runs `go` on Discard. A `Surface` with `save` calls it for you.
+`useUnsavedChanges(dirty, save?)` registers a component's unsaved changes while it is mounted and
+returns `{ leave(go) }`: `leave` runs `go` at once when this component has no changes, otherwise it
+asks first. The dialog offers Keep editing, Discard and, while every dirty part on the page passed
+a `save` (`() => Promise<boolean>`, true once stored), Save: it saves, then goes on; a failed save
+closes the dialog and stays (the save shows its own error). Leave `save` out while saving isn't
+possible (an invalid field): the dialog then asks "Discard unsaved changes?". `go` receives how it
+went: `'clean'`, `'saved'` or `'discarded'`. A `Surface` with `save` calls it for you (its
+`onSave` returns `Promise<boolean>`; it passes no `save` while `blocked`). `useLeave()` gives a
+page the same `leave(go)` for in-page switches (a list next to an editor): it asks when anything on
+the page is dirty and registers nothing itself.
 While anything on the page is dirty, the panel asks the same before a navigation to another page
 and the browser asks before a reload or closing the tab. A component that unmounts (its record was
 deleted elsewhere) stops counting. Outside the panel (plain tests) nothing is tracked and `leave`

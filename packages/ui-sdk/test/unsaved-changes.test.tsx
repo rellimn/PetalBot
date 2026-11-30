@@ -2,11 +2,24 @@ import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { UnsavedChangesProvider, useUnsavedChanges } from '../src/components/UnsavedChanges.tsx';
+import {
+  UnsavedChangesProvider,
+  useLeave,
+  useUnsavedChanges,
+  type LeaveOutcome,
+} from '../src/components/UnsavedChanges.tsx';
 import { useLeaveConfirmation } from '../src/host.ts';
 
-function Editor({ dirty, go }: { readonly dirty: boolean; readonly go: () => void }) {
-  const guard = useUnsavedChanges(dirty);
+function Editor({
+  dirty,
+  go,
+  save,
+}: {
+  readonly dirty: boolean;
+  readonly go: () => void;
+  readonly save?: () => Promise<boolean>;
+}) {
+  const guard = useUnsavedChanges(dirty, save);
   return (
     <button
       type="button"
@@ -200,5 +213,88 @@ describe('unsaved changes', () => {
     await vi.waitFor(() => {
       expect(second).toBe(true);
     });
+  });
+
+  it('offers Save when every dirty part can save; Save saves and goes on', async () => {
+    const go = vi.fn();
+    const save = vi.fn(async () => await Promise.resolve(true));
+    render(
+      <UnsavedChangesProvider>
+        <Editor dirty go={go} save={save} />
+      </UnsavedChangesProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Save your changes?' });
+    expect(dialog.textContent).toContain('You have unsaved changes on this page.');
+    expect(screen.getByRole('button', { name: 'Keep editing' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => {
+      expect(go).toHaveBeenCalledOnce();
+    });
+    expect(save).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a failed save closes the dialog and stays', async () => {
+    const go = vi.fn();
+    render(
+      <UnsavedChangesProvider>
+        <Editor dirty go={go} save={async () => await Promise.resolve(false)} />
+      </UnsavedChangesProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it('offers no Save while a dirty part cannot save', async () => {
+    render(
+      <UnsavedChangesProvider>
+        <Editor dirty go={() => undefined} save={async () => await Promise.resolve(true)} />
+        <Editor dirty go={() => undefined} />
+      </UnsavedChangesProvider>,
+    );
+    await userEvent.click(screen.getAllByRole('button', { name: 'Leave' })[0] ?? document.body);
+    await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  it('useLeave asks when anything on the page is dirty and says what happened', async () => {
+    const outcomes: LeaveOutcome[] = [];
+    function Page() {
+      const { leave } = useLeave();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            leave((outcome) => {
+              outcomes.push(outcome);
+            });
+          }}
+        >
+          Switch
+        </button>
+      );
+    }
+    const { rerender } = render(
+      <UnsavedChangesProvider>
+        <Page />
+        <Editor dirty go={() => undefined} />
+      </UnsavedChangesProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Switch' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    rerender(
+      <UnsavedChangesProvider>
+        <Page />
+        <Editor dirty={false} go={() => undefined} />
+      </UnsavedChangesProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Switch' }));
+    expect(outcomes).toEqual(['discarded', 'clean']);
   });
 });

@@ -173,18 +173,24 @@ export function OwnCommandEditor({
     (argsBroken ? 'Fix the arguments' : undefined) ??
     (broken ? 'Fix the unknown values in the texts' : undefined);
 
-  const save = () => {
+  /** True once stored; failures show by the field or as a toast (the mutation's handlers). */
+  const save = async (): Promise<boolean> => {
     setConfirming(undefined);
-    update.mutate({ ...draft, enabled: view.enabled });
+    try {
+      return (await update.mutateAsync({ ...draft, enabled: view.enabled })).ok;
+    } catch {
+      return false;
+    }
   };
-  const trySave = () => {
+  const trySave = async (): Promise<boolean> => {
     const changed = changedArgs(command.args, draft.args);
     const first = changed[0];
     if (first !== undefined && used.length > 0) {
+      // Asks first; the leave dialog's Save stays on the page for that question.
       setConfirming(`${String(used.length)} flow(s) use the argument ${first.name}.`);
-      return;
+      return false;
     }
-    save();
+    return await save();
   };
 
   return (
@@ -357,7 +363,9 @@ export function OwnCommandEditor({
         title={`Change !${command.name}?`}
         message={confirming ?? ''}
         confirmLabel="Save anyway"
-        onConfirm={save}
+        onConfirm={() => {
+          void save();
+        }}
         onCancel={() => {
           setConfirming(undefined);
         }}

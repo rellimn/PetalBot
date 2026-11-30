@@ -117,7 +117,8 @@ function GeneratedSettings({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const save = async (): Promise<void> => {
+  /** True once stored (the leave dialog's Save goes on then). */
+  const save = async (): Promise<boolean> => {
     setSaving(true);
     setFormError(null);
     try {
@@ -126,6 +127,7 @@ function GeneratedSettings({
       setErrors(new Map());
       queryClient.setQueryData(settingsKey(pluginId), { ...settings, values: saved });
       toast({ title: 'Settings saved', tone: 'success' });
+      return true;
     } catch (error) {
       if (error instanceof ApiError && error.code === 'validation') {
         setErrors(new Map(error.issues.map((issue) => [issue.path.join('.'), issue.message])));
@@ -138,6 +140,7 @@ function GeneratedSettings({
         // A 401 shows the session notice; the input stays as typed.
         toast({ title: 'Saving failed', description: errorText(error), tone: 'danger' });
       }
+      return false;
     } finally {
       setSaving(false);
     }
@@ -152,9 +155,7 @@ function GeneratedSettings({
         dirty,
         saving,
         ...(firstError === undefined ? {} : { blocked: firstError }),
-        onSave: () => {
-          void save();
-        },
+        onSave: save,
         onDiscard: () => {
           setValues(settings.values);
           setErrors(new Map());

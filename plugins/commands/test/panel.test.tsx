@@ -215,7 +215,9 @@ const fromMenu = async (item: string) => {
   await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
   await userEvent.click(await screen.findByRole('menuitem', { name: item }));
 };
-const guard = async () => await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+/** The shared leave dialog (it offers Save too while the changes can be saved). */
+const guard = async () =>
+  await screen.findByRole('dialog', { name: /^(Save your changes|Discard unsaved changes)\?$/ });
 
 describe('Commands page', () => {
   it('header has a "..." menu with Argument messages and a tertiary New command with an icon', async () => {
@@ -761,7 +763,7 @@ describe('Commands page fixes', () => {
     await userEvent.click(within(await guard()).getByRole('button', { name: 'Discard' }));
     expect(await screen.findByRole('heading', { name: '!so' })).toBeTruthy();
     await select('!discord');
-    expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(replyText().value).toBe('Join {vars.deaths}');
   });
 
@@ -1531,7 +1533,7 @@ describe('page and editor details', () => {
     const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' });
     await userEvent.type(text, '!');
     await select('!discord');
-    expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
       'Join {vars.deaths}!',
     );
@@ -1609,5 +1611,54 @@ describe('Escape in an argument message', () => {
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('textbox', { name: 'Too small' })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Save in the leave dialog', () => {
+  it('switching commands with unsaved changes can save first, then switches', async () => {
+    const { server } = await open();
+    await select('!discord');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reply text' }), '!');
+    await select('!so');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Save your changes?' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.update'))).toMatchObject({
+      id: 'c-discord',
+      response: { kind: 'text', template: 'Join {vars.deaths}!' },
+    });
+    act(() => {
+      server.answer('commands.update', { ok: true });
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: '!so' })).toBeTruthy();
+    });
+  });
+
+  it('a failed save in the leave dialog stays with the draft', async () => {
+    const { server } = await open();
+    await select('!discord');
+    const name = screen.getByLabelText<HTMLInputElement>('Name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'so');
+    await select('!so');
+    const dialog = within(await screen.findByRole('dialog', { name: 'Save your changes?' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('commands.update', {
+        ok: false,
+        reason: 'custom',
+        error: { code: 'command-name-taken', name: 'so' },
+        message: '!so already exists.',
+      });
+    });
+    expect((await screen.findAllByText('!so already exists')).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('so');
+    expect(screen.getByRole('heading', { level: 2, name: '!discord' })).toBeTruthy();
   });
 });

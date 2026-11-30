@@ -96,7 +96,29 @@ describe('settings page', () => {
     expect(screen.getByText('Unsaved changes')).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: 'Main' });
     await userEvent.click(within(nav).getByRole('link', { name: 'Dashboard' }));
-    expect(await screen.findByRole('dialog', { name: 'Discard unsaved changes?' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Save your changes?' })).toBeTruthy();
+  });
+
+  it('Save in the leave dialog saves the form and goes on', async () => {
+    const app = await renderApp({
+      path: '/settings/quotes',
+      plugins: [pluginInfo('quotes')],
+      panels: { quotes: plainPanel },
+      routes: settingsRoutes((body) => ({ values: { ...values, ...(body as object) } })),
+    });
+    const volume = await screen.findByLabelText('Volume');
+    await userEvent.clear(volume);
+    await userEvent.type(volume, '70');
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    await userEvent.click(within(nav).getByRole('link', { name: 'Dashboard' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Save your changes?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(app.history.location.pathname).toBe('/');
+    });
+    expect(
+      app.requests.some((request) => request.method === 'PATCH' && request.path.includes('quotes')),
+    ).toBe(true);
   });
 
   it('maps validation issues onto the fields and keeps the input', async () => {

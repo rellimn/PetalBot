@@ -10,7 +10,8 @@ export interface SaveState {
   readonly saving?: boolean;
   /** Why Save is not possible right now (an invalid field); shown instead of "Unsaved changes". */
   readonly blocked?: ReactNode;
-  readonly onSave: () => void;
+  /** Saves; resolves true once stored (Save in the leave dialog goes on afterwards). */
+  readonly onSave: () => Promise<boolean>;
   readonly onDiscard: () => void;
   /** Default "Save". */
   readonly saveLabel?: string;
@@ -54,7 +55,8 @@ export function Surface({ title, info, infoLabel, actions, save, children }: Sur
 }
 
 function SaveFooter({ save }: { readonly save: SaveState }) {
-  useUnsavedChanges(save.dirty);
+  // The leave dialog offers Save while this scope can save (not blocked by an invalid field).
+  useUnsavedChanges(save.dirty, save.blocked === undefined ? save.onSave : undefined);
   const label = save.saveLabel ?? 'Save';
   const saving = save.saving === true;
   if (!save.dirty) {
@@ -73,7 +75,14 @@ function SaveFooter({ save }: { readonly save: SaveState }) {
       <Button variant="ghost" disabled={saving} onClick={save.onDiscard}>
         Discard
       </Button>
-      <Button variant="primary" loading={saving} disabled={blocked} onClick={save.onSave}>
+      <Button
+        variant="primary"
+        loading={saving}
+        disabled={blocked}
+        onClick={() => {
+          void save.onSave();
+        }}
+      >
         {label}
       </Button>
     </footer>

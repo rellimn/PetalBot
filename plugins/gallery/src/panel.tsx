@@ -463,9 +463,10 @@ function SaveSurface() {
         save={{
           dirty: !sameCommand(draft, saved),
           ...(nameMissing ? { blocked: 'Enter a name to save.' } : {}),
-          onSave: () => {
+          onSave: async () => {
             setSaved(draft);
             toast({ title: `Saved !${draft.name}`, tone: 'success' });
+            return await Promise.resolve(true);
           },
           onDiscard: () => {
             setDraft(saved);

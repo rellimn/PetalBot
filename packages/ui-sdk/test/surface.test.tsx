@@ -3,12 +3,12 @@ import { userEvent } from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Surface, SurfaceSection, type SaveState } from '../src/components/Surface.tsx';
-import { UnsavedChangesProvider } from '../src/components/UnsavedChanges.tsx';
+import { UnsavedChangesProvider, useLeave } from '../src/components/UnsavedChanges.tsx';
 import { useLeaveConfirmation } from '../src/host.ts';
 
 const save = (overrides: Partial<SaveState> = {}): SaveState => ({
   dirty: false,
-  onSave: () => undefined,
+  onSave: async () => await Promise.resolve(true),
   onDiscard: () => undefined,
   ...overrides,
 });
@@ -40,7 +40,7 @@ describe('Surface', () => {
   });
 
   it('a dirty surface shows Unsaved changes, Discard and a primary Save', async () => {
-    const onSave = vi.fn();
+    const onSave = vi.fn(async () => await Promise.resolve(true));
     const onDiscard = vi.fn();
     render(
       <Surface title="!ping" save={save({ dirty: true, onSave, onDiscard })}>
@@ -134,6 +134,78 @@ describe('Surface', () => {
     expect(screen.getByRole('region', { name: '!points' })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'About this command' }));
     expect(await screen.findByText('Currency decides what it does.')).toBeTruthy();
+  });
+
+  it('the leave dialog offers Save, which saves through the surface and goes on', async () => {
+    const onSave = vi.fn(async () => await Promise.resolve(true));
+    const go = vi.fn();
+    function Page() {
+      const { leave } = useLeave();
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              leave(go);
+            }}
+          >
+            Elsewhere
+          </button>
+          <Surface title="!ping" save={{ dirty: true, onSave, onDiscard: () => undefined }}>
+            <p>body</p>
+          </Surface>
+        </>
+      );
+    }
+    render(
+      <UnsavedChangesProvider>
+        <Page />
+      </UnsavedChangesProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Save your changes?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => {
+      expect(go).toHaveBeenCalledWith('saved');
+    });
+    expect(onSave).toHaveBeenCalledOnce();
+  });
+
+  it('a blocked surface only offers Discard in the leave dialog', async () => {
+    function Page() {
+      const { leave } = useLeave();
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              leave(() => undefined);
+            }}
+          >
+            Elsewhere
+          </button>
+          <Surface
+            title="!ping"
+            save={{
+              dirty: true,
+              blocked: 'Enter a name',
+              onSave: async () => await Promise.resolve(true),
+              onDiscard: () => undefined,
+            }}
+          >
+            <p>body</p>
+          </Surface>
+        </>
+      );
+    }
+    render(
+      <UnsavedChangesProvider>
+        <Page />
+      </UnsavedChangesProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+    expect(within(dialog).queryByRole('button', { name: 'Save' })).toBeNull();
   });
 
   it('sections are not landmarks of their own', () => {

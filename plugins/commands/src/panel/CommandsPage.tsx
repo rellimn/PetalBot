@@ -15,7 +15,7 @@ import {
   Spinner,
   Toggletip,
   usePermission,
-  useUnsavedChanges,
+  useLeave,
   type SelectionGroup,
   type SelectionItem,
 } from '@petalbot/ui-sdk';
@@ -71,21 +71,15 @@ export function CommandsPage() {
   // On narrow widths: whether the detail replaces the list.
   const [showDetail, setShowDetail] = useState(false);
   const [creating, setCreating] = useState(false);
-  // The open editor's unsaved changes: switching away from them asks first.
-  const [dirty, setDirty] = useState(false);
   // Bumped when a draft is discarded, so the editor starts over from the stored command.
   const [generation, setGeneration] = useState(0);
-  const unsaved = useUnsavedChanges(dirty);
+  const guard = useLeave();
   const canEdit = usePermission('commands.editCommands');
 
-  /** Every in-page switch: asks first while the editor holds unsaved changes. */
+  /** Every in-page switch: asks first (Save, Discard) while an editor holds unsaved changes. */
   const switchTo = (go: () => void) => {
-    const discarding = dirty;
-    unsaved.leave(() => {
-      if (discarding) {
-        setDirty(false);
-        setGeneration((current) => current + 1);
-      }
+    guard.leave((outcome) => {
+      if (outcome === 'discarded') setGeneration((current) => current + 1);
       go();
     });
   };
@@ -154,7 +148,6 @@ export function CommandsPage() {
       <ArgumentMessages
         key={generation}
         canEdit={canEdit}
-        onDirty={setDirty}
         onClose={() => {
           show({ kind: 'command', key: view.from });
         }}
@@ -178,7 +171,6 @@ export function CommandsPage() {
           setView({ kind: 'command', key: undefined });
           setShowDetail(false);
         }}
-        onDirty={setDirty}
       />
     );
   } else if (current.plugin !== null) {
@@ -189,11 +181,9 @@ export function CommandsPage() {
         info={current.plugin}
         canEdit={canEdit}
         flowUses={flowUses}
-        onDirty={setDirty}
         variables={variables.data ?? []}
         types={pluginTypes}
         onRemoved={() => {
-          setDirty(false);
           setView({ kind: 'command', key: undefined });
           setShowDetail(false);
         }}

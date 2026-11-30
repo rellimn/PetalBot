@@ -89,7 +89,7 @@ describe('System > Settings', () => {
     });
     await userEvent.selectOptions(select, 'Europe/Berlin');
     await userEvent.click(within(await settingsList()).getByRole('link', { name: 'Commands' }));
-    await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+    await screen.findByRole('dialog', { name: 'Save your changes?' });
     await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -99,7 +99,7 @@ describe('System > Settings', () => {
     // A sidebar link asks too.
     const nav = screen.getByRole('navigation', { name: 'Main' });
     await userEvent.click(within(nav).getByRole('link', { name: 'Dashboard' }));
-    expect(await screen.findByRole('dialog', { name: 'Discard unsaved changes?' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Save your changes?' })).toBeTruthy();
   });
 
   it('saves and becomes clean', async () => {
