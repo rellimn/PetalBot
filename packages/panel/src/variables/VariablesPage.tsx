@@ -1,26 +1,24 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { variableType, type Variable } from '@petalbot/flows';
 import {
   Button,
-  ConfirmDialog,
   EmptyState,
-  IconButton,
   Input,
+  LoadFailed,
   Select,
   Spinner,
+  Table,
+  Tabs,
+  Toggletip,
   typeLabel,
   useApi,
-  useToast,
 } from '@petalbot/ui-sdk';
-import { errorText } from '../plugins/actions.tsx';
 import {
-  deleteVariable,
   flowsKeys,
   loadVariableValues,
-  writeVariableValue,
   type FlowList,
   type VariableRow,
   type ViewerValue,
@@ -29,22 +27,15 @@ import { useFlowsData } from '../flows/FlowsPage.tsx';
 import { useFlowsLive } from '../flows/live.ts';
 import { useCanEditVariables } from '../flows/rights.ts';
 import flowStyles from '../flows/flows.module.css';
-import { InUseDialog } from '../flows/InUseDialog.tsx';
+import { RowMenu } from './RowMenu.tsx';
 import { SetValueDialog } from './SetValueDialog.tsx';
+import { ValueEdit } from './ValueEdit.tsx';
 import { VariableDialog } from './VariableDialog.tsx';
+import { shownValue } from './values.ts';
 import styles from './variables.module.css';
 import { PageHeader } from '../shell/PageHeader.tsx';
 
 const PAGE = 50;
-
-const shownValue = (value: unknown): string =>
-  typeof value === 'boolean'
-    ? value
-      ? 'yes'
-      : 'no'
-    : typeof value === 'number' || typeof value === 'string'
-      ? String(value)
-      : '';
 
 export function VariablesPage() {
   useFlowsLive();
@@ -59,64 +50,68 @@ export function VariablesPage() {
     ...(row?.usedByPlugins ?? []),
   ];
 
-  let content: ReactNode;
-  if (list.isPending) content = <Spinner label="Loading variables" />;
-  else if (list.isError) {
-    content = (
-      <EmptyState title="Variables could not be loaded">{errorText(list.error)}</EmptyState>
-    );
-  } else {
-    const variables = list.data.variables.filter((v) => v.scope === tab);
-    content =
-      tab === 'global' ? (
-        <GlobalTable variables={variables} list={list.data} canEdit={canEdit} onEdit={setEditing} />
-      ) : (
-        <ViewerValues
-          variables={variables}
-          list={list.data}
-          canEdit={canEdit}
-          onEdit={setEditing}
-          chosen={chosen}
-          onChoose={setChosen}
+  const newVariable = () => {
+    setEditing('new');
+  };
+  const panel = (scope: 'global' | 'viewer'): ReactNode => {
+    if (list.isPending) return <Spinner label="Loading variables" />;
+    if (list.isError) {
+      return (
+        <LoadFailed
+          what="variables"
+          onRetry={() => {
+            void list.refetch();
+          }}
         />
       );
-  }
+    }
+    const variables = list.data.variables.filter((v) => v.scope === scope);
+    return scope === 'global' ? (
+      <GlobalTable
+        variables={variables}
+        list={list.data}
+        canEdit={canEdit}
+        onEdit={setEditing}
+        onNew={newVariable}
+      />
+    ) : (
+      <ViewerValues
+        variables={variables}
+        list={list.data}
+        canEdit={canEdit}
+        onEdit={setEditing}
+        chosen={chosen}
+        onChoose={setChosen}
+      />
+    );
+  };
 
   return (
     <div className={flowStyles.page}>
       <PageHeader title="Variables" pinKey="/variables">
         {canEdit ? (
-          <Button
-            variant="primary"
-            icon={Plus}
-            onClick={() => {
-              setEditing('new');
-            }}
-          >
+          <Button variant="primary" icon={Plus} onClick={newVariable}>
             New variable
           </Button>
         ) : null}
       </PageHeader>
       {canEdit ? null : (
-        <p className={flowStyles.muted}>Mods can't edit variables (Admin &gt; Permissions).</p>
+        <p className={styles.permissionNote}>
+          Mods can't edit variables.
+          <Toggletip label="About editing variables">
+            Only the owner can change this, under <a href="/admin/permissions">Permissions</a>.
+          </Toggletip>
+        </p>
       )}
-      <div role="tablist" aria-label="Scope" className={styles.tabs}>
-        {(['global', 'viewer'] as const).map((scope) => (
-          <button
-            key={scope}
-            type="button"
-            role="tab"
-            aria-selected={tab === scope}
-            className={styles.tab}
-            onClick={() => {
-              setTab(scope);
-            }}
-          >
-            {scope === 'global' ? 'Global' : 'Per viewer'}
-          </button>
-        ))}
-      </div>
-      {content}
+      <Tabs
+        label="Scope"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: 'global', label: 'Global', content: panel('global') },
+          { value: 'viewer', label: 'Per viewer', content: panel('viewer') },
+        ]}
+      />
       {editing === null ? null : (
         <VariableDialog
           {...(editing === 'new'
@@ -165,21 +160,34 @@ function GlobalTable({
   list,
   canEdit,
   onEdit,
+  onNew,
 }: {
   readonly variables: readonly VariableRow[];
   readonly list: FlowList;
   readonly canEdit: boolean;
   readonly onEdit: (variable: Variable) => void;
+  readonly onNew: () => void;
 }) {
   if (variables.length === 0) {
     return (
-      <EmptyState title="No global variables">
+      <EmptyState
+        title="No global variables"
+        {...(canEdit
+          ? {
+              action: (
+                <Button icon={Plus} onClick={onNew}>
+                  New variable
+                </Button>
+              ),
+            }
+          : {})}
+      >
         A variable keeps a value between runs, like a raid counter.
       </EmptyState>
     );
   }
   return (
-    <table className={flowStyles.table}>
+    <Table label="Global variables">
       <thead>
         <tr>
           <th>Name</th>
@@ -188,9 +196,11 @@ function GlobalTable({
           <th>Default</th>
           <th>Reset when live</th>
           <th>Used by</th>
-          <th>
-            <span className={flowStyles.hidden}>Actions</span>
-          </th>
+          {canEdit ? (
+            <th data-actions>
+              <span className={flowStyles.hidden}>Actions</span>
+            </th>
+          ) : null}
         </tr>
       </thead>
       <tbody>
@@ -208,96 +218,15 @@ function GlobalTable({
             <td>
               <UsedBy variable={variable} list={list} />
             </td>
-            <td className={flowStyles.actions}>
-              {canEdit ? <RowActions variable={variable} list={list} onEdit={onEdit} /> : null}
-            </td>
+            {canEdit ? (
+              <td data-actions>
+                <RowMenu variable={variable} list={list} onEdit={onEdit} />
+              </td>
+            ) : null}
           </tr>
         ))}
       </tbody>
-    </table>
-  );
-}
-
-function RowActions({
-  variable,
-  list,
-  onEdit,
-}: {
-  readonly variable: VariableRow;
-  readonly list: FlowList;
-  readonly onEdit: (variable: Variable) => void;
-}) {
-  const api = useApi();
-  const toast = useToast();
-  const queryClient = useQueryClient();
-  const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const users = variable.usedBy.map((id) => ({
-    id,
-    name: list.flows.find((row) => row.id === id)?.name ?? id,
-  }));
-  const remove = async () => {
-    setBusy(true);
-    try {
-      await deleteVariable(api, variable.id);
-      setConfirm(false);
-      void queryClient.invalidateQueries({ queryKey: flowsKeys.all });
-    } catch (error) {
-      setConfirm(false);
-      toast({
-        title: `${variable.name} can't be deleted`,
-        description: errorText(error),
-        tone: 'danger',
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <span className={flowStyles.inline}>
-      <IconButton
-        size="sm"
-        variant="ghost"
-        icon={Pencil}
-        label={`Change ${variable.name}`}
-        onClick={() => {
-          onEdit(variable);
-        }}
-      />
-      <IconButton
-        size="sm"
-        variant="ghost"
-        icon={Trash2}
-        label={`Delete ${variable.name}`}
-        onClick={() => {
-          setConfirm(true);
-        }}
-      />
-      {confirm && (users.length > 0 || variable.usedByPlugins.length > 0) ? (
-        <InUseDialog
-          name={variable.name}
-          users={users}
-          others={variable.usedByPlugins}
-          onClose={() => {
-            setConfirm(false);
-          }}
-        />
-      ) : null}
-      <ConfirmDialog
-        open={confirm && users.length === 0 && variable.usedByPlugins.length === 0}
-        title={`Delete ${variable.name}?`}
-        message="The variable and all its values are deleted."
-        confirmLabel="Delete"
-        tone="danger"
-        busy={busy}
-        onConfirm={() => {
-          void remove();
-        }}
-        onCancel={() => {
-          setConfirm(false);
-        }}
-      />
-    </span>
+    </Table>
   );
 }
 
@@ -316,97 +245,16 @@ function GlobalValue({
   const value = values.data?.scope === 'global' ? values.data.value : undefined;
   if (values.isPending) return <span className={flowStyles.muted}>...</span>;
   return canEdit ? (
-    <ValueEditor
+    <ValueEdit
       variable={variable}
       value={value}
-      label={`${variable.name} value`}
+      label={variable.name}
       onSaved={() => {
         void values.refetch();
       }}
     />
   ) : (
     <span>{shownValue(value)}</span>
-  );
-}
-
-/** Edits a value in place; saved on Enter or when leaving the field. */
-function ValueEditor({
-  variable,
-  value,
-  label,
-  viewer,
-  onSaved,
-}: {
-  readonly variable: Variable;
-  readonly value: unknown;
-  readonly label: string;
-  readonly viewer?: ViewerValue;
-  readonly onSaved: () => void;
-}) {
-  const api = useApi();
-  const toast = useToast();
-  const [draft, setDraft] = useState<string | null>(null);
-  const write = async (next: number | string | boolean) => {
-    try {
-      await writeVariableValue(
-        api,
-        variable.id,
-        next,
-        viewer && {
-          platform: viewer.platform,
-          userId: viewer.userId,
-          displayName: viewer.displayName,
-        },
-      );
-      onSaved();
-    } catch (error) {
-      toast({ title: 'Saving the value failed', description: errorText(error), tone: 'danger' });
-    }
-  };
-  if (variable.type === 'yesno') {
-    return (
-      <Select
-        aria-label={label}
-        options={[
-          { value: 'yes', label: 'yes' },
-          { value: 'no', label: 'no' },
-        ]}
-        value={value === true ? 'yes' : 'no'}
-        onChange={(event) => {
-          void write(event.target.value === 'yes');
-        }}
-      />
-    );
-  }
-  const commit = () => {
-    if (draft === null) return;
-    // An emptied number field means "no change", not 0.
-    if (variable.type === 'number' && draft.trim() === '') {
-      setDraft(null);
-      return;
-    }
-    const next = variable.type === 'number' ? Number(draft) : draft;
-    setDraft(null);
-    if (next !== value && !(typeof next === 'number' && Number.isNaN(next))) void write(next);
-  };
-  return (
-    <Input
-      aria-label={label}
-      className={styles.valueInput}
-      type={variable.type === 'number' ? 'number' : 'text'}
-      value={draft ?? shownValue(value)}
-      onFocus={() => {
-        setDraft(shownValue(value));
-      }}
-      onChange={(event) => {
-        setDraft(event.target.value);
-      }}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') commit();
-        if (event.key === 'Escape') setDraft(null);
-      }}
-    />
   );
 }
 
@@ -508,7 +356,7 @@ function ViewerValues({
             Set a value
           </Button>
         ) : null}
-        {canEdit ? <RowActions variable={variable} list={list} onEdit={onEdit} /> : null}
+        {canEdit ? <RowMenu variable={variable} list={list} onEdit={onEdit} /> : null}
       </div>
       {setting ? (
         <SetValueDialog
@@ -546,11 +394,11 @@ function ViewerValues({
                 <td className={flowStyles.muted}>{row.userId}</td>
                 <td>
                   {canEdit ? (
-                    <ValueEditor
+                    <ValueEdit
                       variable={variable}
                       value={row.value}
                       viewer={row}
-                      label={`${row.displayName} value`}
+                      label={`${row.displayName}'s ${variable.name}`}
                       onSaved={() => {
                         setMore([]);
                         void values.refetch();

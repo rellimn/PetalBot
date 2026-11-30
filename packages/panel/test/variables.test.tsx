@@ -14,13 +14,20 @@ async function renderVariables(
     routes?: Record<string, Handler>;
     usedByPlugins?: string[];
     permissions?: Record<string, boolean>;
+    /** raids is used by no flow (so it can be deleted). */
+    unused?: boolean;
   } = {},
 ) {
   globalValue = 3;
   const state = server({
     flows: [greeter],
     variables: [
-      { ...raids, usedBy: [FLOW_ID], usedByPlugins: options.usedByPlugins ?? [], modsMayUse: true },
+      {
+        ...raids,
+        usedBy: options.unused === true ? [] : [FLOW_ID],
+        usedByPlugins: options.usedByPlugins ?? [],
+        modsMayUse: true,
+      },
       { ...hugs, usedBy: [], usedByPlugins: [], modsMayUse: true },
     ],
   });
@@ -69,29 +76,59 @@ const rowOf = async (name: string): Promise<HTMLElement> => {
   return row;
 };
 
+/** Picks `item` from the row's "..." menu. */
+const fromMenu = async (row: HTMLElement, name: string, item: string) => {
+  await userEvent.click(within(row).getByRole('button', { name: `${name} actions` }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+};
+
+/** Opens the Edit popover of the global value of raids. */
+const openRaidsValue = async () => {
+  const row = await rowOf('vars.raids');
+  expect(await within(row).findByText('3')).toBeTruthy();
+  await userEvent.click(within(row).getByRole('button', { name: 'Change raids' }));
+  const popover = await screen.findByRole('dialog', { name: 'Change raids' });
+  const box = within(popover).getByRole<HTMLInputElement>('textbox', { name: 'Value' });
+  return { row, popover, box };
+};
+
 describe('Variables page', () => {
   it('lists global variables with their values and users', async () => {
     await renderVariables();
     const row = await rowOf('vars.raids');
     expect(within(row).getByText('number')).toBeTruthy();
     expect(within(row).getByRole('link', { name: 'Greeter' })).toBeTruthy();
-    await waitFor(() => {
-      expect(
-        within(row).getByRole<HTMLInputElement>('spinbutton', { name: 'raids value' }).value,
-      ).toBe('3');
-    });
+    expect(screen.getByRole('region', { name: 'Global variables' })).toBeTruthy();
     expect(screen.queryByRole('row', { name: /vars.hugs/ })).toBeNull();
   });
 
-  it('edits a global value', async () => {
-    const harness = await renderVariables();
+  it('scope tabs switch with the arrow keys', async () => {
+    await renderVariables();
+    expect(screen.getByRole('tablist', { name: 'Scope' })).toBeTruthy();
+    const global = screen.getByRole('tab', { name: 'Global' });
+    expect(global.getAttribute('aria-selected')).toBe('true');
+    global.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Per viewer' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+    expect(await screen.findByRole('combobox', { name: 'Variable' })).toBeTruthy();
+  });
+
+  it('global value is plain text with a Change button', async () => {
+    await renderVariables();
     const row = await rowOf('vars.raids');
-    const input = await within(row).findByRole('spinbutton', { name: 'raids value' });
-    await waitFor(() => {
-      expect((input as HTMLInputElement).value).toBe('3');
-    });
-    await userEvent.clear(input);
-    await userEvent.type(input, '5{Enter}');
+    expect(await within(row).findByText('3')).toBeTruthy();
+    expect(within(row).queryByRole('textbox')).toBeNull();
+    expect(within(row).getByRole('button', { name: 'Change raids' })).toBeTruthy();
+  });
+
+  it('Edit popover saves on Enter', async () => {
+    const harness = await renderVariables();
+    const { box } = await openRaidsValue();
+    expect(box.value).toBe('3');
+    await userEvent.clear(box);
+    await userEvent.type(box, '5{Enter}');
     await waitFor(() => {
       expect(harness.requests).toContainEqual({
         method: 'PUT',
@@ -99,6 +136,88 @@ describe('Variables page', () => {
         body: { value: 5 },
       });
     });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Change raids' })).toBeNull();
+    });
+  });
+
+  it('Edit popover shows Changed meanwhile', async () => {
+    const harness = await renderVariables();
+    const { popover, box } = await openRaidsValue();
+    await userEvent.clear(box);
+    await userEvent.type(box, '5');
+    globalValue = 7;
+    act(() => {
+      harness.socket.receive({ type: 'flows.changed' });
+    });
+    expect(await within(popover).findByText('Changed to 7 meanwhile')).toBeTruthy();
+    expect(box.value).toBe('5');
+    await userEvent.click(within(popover).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(harness.requests.filter((r) => r.method === 'PUT').map((r) => r.body)).toEqual([
+        { value: 5 },
+      ]);
+    });
+  });
+
+  it('Edit popover keeps the typed value when saving fails', async () => {
+    const harness = await renderVariables({
+      routes: {
+        [`PUT /api/flows/variables/${raids.id}/value`]: () =>
+          apiError(500, 'internal', 'Disk full'),
+      },
+    });
+    const { popover, box } = await openRaidsValue();
+    await userEvent.clear(box);
+    await userEvent.type(box, '5{Enter}');
+    expect(await within(popover).findByText('Saving the value failed')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Change raids' })).toBeTruthy();
+    expect(box.value).toBe('5');
+    expect(harness.requests.filter((r) => r.method === 'PUT')).toHaveLength(1);
+  });
+
+  it('number value says Enter a number', async () => {
+    const harness = await renderVariables();
+    const { popover, box } = await openRaidsValue();
+    await userEvent.type(box, 'a');
+    expect(within(popover).getByText('Enter a number')).toBeTruthy();
+    expect(within(popover).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    await userEvent.type(box, '{Enter}');
+    expect(harness.requests.some((r) => r.method === 'PUT')).toBe(false);
+  });
+
+  it('row menu edits the definition and deletes', async () => {
+    const harness = await renderVariables({
+      unused: true,
+      routes: { [`DELETE /api/flows/variables/${raids.id}`]: () => undefined },
+    });
+    const row = await rowOf('vars.raids');
+    await fromMenu(row, 'raids', 'Edit definition...');
+    const dialog = await screen.findByRole('dialog', { name: 'Change raids' });
+    expect(within(dialog).getByRole('combobox', { name: 'Type' })).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await fromMenu(row, 'raids', 'Delete...');
+    const confirm = await screen.findByRole('dialog', { name: 'Delete raids?' });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(harness.requests.some((r) => r.method === 'DELETE')).toBe(true);
+    });
+  });
+
+  it('list failure offers Try again', async () => {
+    let fail = true;
+    await renderApp({
+      path: '/variables',
+      routes: {
+        ...flowRoutes(server({ flows: [greeter], variables: [] })),
+        'GET /api/flows': () =>
+          fail ? apiError(500, 'internal', 'Down') : { flows: [], variables: [], problems: {} },
+      },
+    });
+    expect(await screen.findByText("Couldn't load variables.")).toBeTruthy();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No global variables')).toBeTruthy();
   });
 
   it('searches per-viewer values', async () => {
@@ -132,7 +251,7 @@ describe('Variables page', () => {
   it('shows who uses a variable instead of deleting it', async () => {
     const harness = await renderVariables();
     const row = await rowOf('vars.raids');
-    await userEvent.click(within(row).getByRole('button', { name: 'Delete raids' }));
+    await fromMenu(row, 'raids', 'Delete...');
     const dialog = await screen.findByRole('dialog', { name: "Can't delete raids" });
     expect(within(dialog).getByRole('link', { name: 'Greeter' })).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: 'Delete' })).toBeNull();
@@ -146,7 +265,7 @@ describe('Variables page', () => {
     const row = await rowOf('vars.raids');
     expect(within(row).getByRole('link', { name: 'Greeter' })).toBeTruthy();
     expect(within(row).getByText('!deaths')).toBeTruthy();
-    await userEvent.click(within(row).getByRole('button', { name: 'Delete raids' }));
+    await fromMenu(row, 'raids', 'Delete...');
     const dialog = await screen.findByRole('dialog', { name: "Can't delete raids" });
     expect(within(dialog).getByText('!deaths')).toBeTruthy();
   });
@@ -154,7 +273,7 @@ describe('Variables page', () => {
   it('warns before a type change', async () => {
     await renderVariables();
     const row = await rowOf('vars.raids');
-    await userEvent.click(within(row).getByRole('button', { name: 'Change raids' }));
+    await fromMenu(row, 'raids', 'Edit definition...');
     const dialog = await screen.findByRole('dialog', { name: 'Change raids' });
     expect(within(dialog).queryByText('The value resets to the default.')).toBeNull();
     await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'Type' }), 'text');
@@ -231,29 +350,23 @@ describe('Variables page', () => {
   it('variables are read-only for mods without Edit variables, even with Edit flows', async () => {
     await renderVariables({ user: modUser, permissions: { 'core.editFlows': true } });
     const row = await rowOf('vars.raids');
-    expect(screen.getByText("Mods can't edit variables (Admin > Permissions).")).toBeTruthy();
+    expect(screen.getByText("Mods can't edit variables.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'About editing variables' })).toBeTruthy();
     expect(await within(row).findByText('3')).toBeTruthy();
-    expect(within(row).queryByRole('spinbutton')).toBeNull();
-    expect(within(row).queryByRole('button', { name: 'Delete raids' })).toBeNull();
+    expect(within(row).queryByRole('button', { name: 'Change raids' })).toBeNull();
+    expect(within(row).queryByRole('button', { name: 'raids actions' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New variable' })).toBeNull();
   });
 
   it('updates when flows change values', async () => {
     const harness = await renderVariables();
     const row = await rowOf('vars.raids');
-    const input = await within(row).findByRole<HTMLInputElement>('spinbutton', {
-      name: 'raids value',
-    });
-    await waitFor(() => {
-      expect(input.value).toBe('3');
-    });
+    expect(await within(row).findByText('3')).toBeTruthy();
     globalValue = 9;
     act(() => {
       harness.socket.receive({ type: 'flows.changed' });
     });
-    await waitFor(() => {
-      expect(input.value).toBe('9');
-    });
+    expect(await within(row).findByText('9')).toBeTruthy();
   });
   it('drops loaded pages when the values change', async () => {
     let shifted = false;
@@ -309,20 +422,6 @@ describe('Variables page', () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(screen.getByText('Viewer 50')).toBeTruthy();
   });
-  it('writes nothing when a number is cleared', async () => {
-    const harness = await renderVariables();
-    const row = await rowOf('vars.raids');
-    const input = await within(row).findByRole<HTMLInputElement>('spinbutton', {
-      name: 'raids value',
-    });
-    await waitFor(() => {
-      expect(input.value).toBe('3');
-    });
-    await userEvent.clear(input);
-    await userEvent.tab();
-    expect(harness.requests.some((r) => r.method === 'PUT')).toBe(false);
-    expect(input.value).toBe('3');
-  });
 });
 
 describe('Variables page, mods switch', () => {
@@ -336,7 +435,7 @@ describe('Variables page, mods switch', () => {
       },
     });
     const row = await rowOf('vars.raids');
-    await userEvent.click(within(row).getByRole('button', { name: 'Change raids' }));
+    await fromMenu(row, 'raids', 'Edit definition...');
     const dialog = await screen.findByRole('dialog', { name: 'Change raids' });
     const box = within(dialog).getByRole<HTMLInputElement>('checkbox', {
       name: 'Mods may use this from widgets',
@@ -374,7 +473,7 @@ describe('Variables page, mods switch', () => {
       permissions: { 'core.editVariables': true },
     });
     const row = await rowOf('vars.raids');
-    await userEvent.click(within(row).getByRole('button', { name: 'Change raids' }));
+    await fromMenu(row, 'raids', 'Edit definition...');
     const dialog = await screen.findByRole('dialog', { name: 'Change raids' });
     expect(
       within(dialog).getByRole('checkbox', { name: 'Mods may use this from widgets' }),
