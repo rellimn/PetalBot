@@ -21,6 +21,8 @@ export interface ConnectionState {
   readonly plugins: ReadonlyMap<string, PluginInfo>;
   /** True once the plugin list was loaded at least once (an empty list is then really empty). */
   readonly pluginsLoaded: boolean;
+  /** True while the last attempt to load the plugin list failed (retry: `refreshPlugins`). */
+  readonly pluginsFailed: boolean;
   readonly problems: readonly DiscoveryProblem[];
   /** Overlay connections: the instance's config and bundle; undefined on panel connections. */
   readonly overlay: OverlaySession | undefined;
@@ -99,6 +101,7 @@ export class PetalConnection {
       status: 'connecting',
       plugins: new Map(),
       pluginsLoaded: false,
+      pluginsFailed: false,
       problems: [],
       overlay: undefined,
     },
@@ -271,7 +274,10 @@ export class PetalConnection {
     try {
       list = await load();
     } catch {
-      if (seq === this.#refreshSeq) this.#buffered = undefined;
+      if (seq === this.#refreshSeq) {
+        this.#buffered = undefined;
+        this.#state.set({ pluginsFailed: true });
+      }
       return;
     }
     if (seq !== this.#refreshSeq) return;
@@ -281,7 +287,12 @@ export class PetalConnection {
       else next.set(update.id, update);
     }
     this.#buffered = undefined;
-    this.#state.set({ plugins: next, problems: list.problems, pluginsLoaded: true });
+    this.#state.set({
+      plugins: next,
+      problems: list.problems,
+      pluginsLoaded: true,
+      pluginsFailed: false,
+    });
   }
 
   #id(): string {

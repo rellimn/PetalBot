@@ -1,6 +1,15 @@
 import { useParams } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
-import { EmptyState, Spinner, usePlugin, usePluginsLoaded, useUser } from '@petalbot/ui-sdk';
+import {
+  EmptyState,
+  LoadFailed,
+  Spinner,
+  useConnection,
+  usePlugin,
+  usePluginsFailed,
+  usePluginsLoaded,
+  useUser,
+} from '@petalbot/ui-sdk';
 import { PageActionsSlot } from '@petalbot/ui-sdk/host';
 import { hasRole } from '../app/roles.ts';
 import { pageKey } from '../shell/navigation.ts';
@@ -21,7 +30,21 @@ export function PluginPage() {
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const known = useKnownPanels();
   const loaded = usePluginsLoaded();
+  const failed = usePluginsFailed();
+  const connection = useConnection();
 
+  if (!info && !loaded && failed) {
+    return (
+      <div className={styles.center}>
+        <LoadFailed
+          what="the plugins"
+          onRetry={() => {
+            void connection.refreshPlugins();
+          }}
+        />
+      </div>
+    );
+  }
   if (!info && !loaded) {
     return (
       <div className={styles.center}>

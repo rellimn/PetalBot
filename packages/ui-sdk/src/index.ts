@@ -149,6 +149,7 @@ export {
   usePlugin,
   usePlugins,
   usePluginsLoaded,
+  usePluginsFailed,
   useUser,
   type PetalContextValue,
 } from './client/context.tsx';

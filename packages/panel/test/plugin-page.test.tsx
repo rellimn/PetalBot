@@ -175,4 +175,24 @@ describe('plugin pages', () => {
     release();
     expect(await screen.findByText('quote list')).toBeTruthy();
   });
+
+  it('a failed plugin list shows LoadFailed with Retry instead of a spinner forever', async () => {
+    let fail = true;
+    await renderApp({
+      path: '/p/quotes/list',
+      panels: { quotes: panel },
+      routes: {
+        'GET /api/plugins': () => {
+          return fail
+            ? apiError(500, 'internal', 'boom')
+            : { plugins: [pluginInfo('quotes')], problems: [] };
+        },
+      },
+    });
+    expect(await screen.findByText("Couldn't load the plugins.")).toBeTruthy();
+    expect(screen.queryByRole('status', { name: 'Loading plugins' })).toBeNull();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('quote list')).toBeTruthy();
+  });
 });

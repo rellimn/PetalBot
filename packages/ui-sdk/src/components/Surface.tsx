@@ -18,6 +18,10 @@ export interface SaveState {
 
 export interface SurfaceProps {
   readonly title: ReactNode;
+  /** What the thing is, opened from an (i) button after the title (outside the heading). */
+  readonly info?: ReactNode;
+  /** The (i) button's name; default "About <title>" for a text title. */
+  readonly infoLabel?: string;
   /** At the end of the header: the record's On switch, a "..." menu. */
   readonly actions?: ReactNode;
   /** Makes the surface a save scope with a sticky footer that guards leaving. */
@@ -26,7 +30,7 @@ export interface SurfaceProps {
 }
 
 /** One thing on a page: one record or one save scope. */
-export function Surface({ title, actions, save, children }: SurfaceProps) {
+export function Surface({ title, info, infoLabel, actions, save, children }: SurfaceProps) {
   const id = useId();
   return (
     <section className={styles.surface} aria-labelledby={id}>
@@ -34,6 +38,13 @@ export function Surface({ title, actions, save, children }: SurfaceProps) {
         <h2 id={id} className={styles.title}>
           {title}
         </h2>
+        {info !== undefined ? (
+          <Toggletip
+            label={infoLabel ?? (typeof title === 'string' ? `About ${title}` : 'More information')}
+          >
+            {info}
+          </Toggletip>
+        ) : null}
         {actions !== undefined ? <div className={styles.actions}>{actions}</div> : null}
       </header>
       {children}

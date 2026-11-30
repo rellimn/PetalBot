@@ -124,6 +124,18 @@ describe('Surface', () => {
     expect(await screen.findByText('Limits count per stream.')).toBeTruthy();
   });
 
+  it('a surface explains itself in a toggletip outside its heading', async () => {
+    render(
+      <Surface title="!points" info="Currency decides what it does." infoLabel="About this command">
+        <p>body</p>
+      </Surface>,
+    );
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('!points');
+    expect(screen.getByRole('region', { name: '!points' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'About this command' }));
+    expect(await screen.findByText('Currency decides what it does.')).toBeTruthy();
+  });
+
   it('sections are not landmarks of their own', () => {
     render(
       <Surface title="!ping">

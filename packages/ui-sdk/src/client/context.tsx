@@ -97,3 +97,9 @@ export function usePluginsLoaded(): boolean {
   const connection = useConnection();
   return useStore(connection.state, (state) => state.pluginsLoaded);
 }
+
+/** Whether the last attempt to load the plugin list failed (retry: `connection.refreshPlugins()`). */
+export function usePluginsFailed(): boolean {
+  const connection = useConnection();
+  return useStore(connection.state, (state) => state.pluginsFailed);
+}

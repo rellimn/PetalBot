@@ -117,9 +117,19 @@ export interface CheckboxProps {
   readonly checked: boolean;
   readonly onCheckedChange: (checked: boolean) => void;
   readonly disabled?: boolean;
+  /** For a problem shown next to it (e.g. "Make it optional: ..."). */
+  readonly 'aria-invalid'?: true;
+  readonly 'aria-describedby'?: string;
 }
 
-export function Checkbox({ label, checked, onCheckedChange, disabled = false }: CheckboxProps) {
+export function Checkbox({
+  label,
+  checked,
+  onCheckedChange,
+  disabled = false,
+  'aria-invalid': invalid,
+  'aria-describedby': describedBy,
+}: CheckboxProps) {
   const id = useId();
   return (
     <span className={styles.checkbox}>
@@ -128,6 +138,8 @@ export function Checkbox({ label, checked, onCheckedChange, disabled = false }: 
         type="checkbox"
         checked={checked}
         disabled={disabled}
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
         onChange={(event) => {
           onCheckedChange(event.target.checked);
         }}
