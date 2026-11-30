@@ -4,7 +4,7 @@
  * No stepper arrows; ArrowUp and ArrowDown step by 1.
  */
 import { useState } from 'react';
-import { Input, type InputProps } from '@petalbot/ui-sdk';
+import { Input, type InputProps } from './Input.tsx';
 
 /** Text on the way to a number: nothing yet ("" or "-" or "."), which means no value. */
 const UNFINISHED = /^-?\.?$/;

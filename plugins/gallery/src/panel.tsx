@@ -23,6 +23,7 @@ import {
   Menu,
   MoreOptions,
   Notification,
+  NumberInput,
   Numeric,
   Popover,
   SegmentedControl,
@@ -180,6 +181,8 @@ function Inputs() {
   const [alias, setAlias] = useState('pts');
   const [checked, setChecked] = useState(true);
   const [on, setOn] = useState(true);
+  const [cooldown, setCooldown] = useState<number | undefined>(0);
+  const [amount, setAmount] = useState<number | undefined>(Number.NaN);
   return (
     <Section title="Inputs">
       <div className={styles.grid}>
@@ -197,6 +200,22 @@ function Inputs() {
         </Field>
         <Field label="Cooldown" error="Use a number from 0 to 86400">
           <Input defaultValue="-1" />
+        </Field>
+        <Field label="Cooldown (number box)">
+          <NumberInput
+            unit="s"
+            placeholder="No cap"
+            empty={0}
+            blankWhen={0}
+            value={cooldown}
+            onChange={setCooldown}
+          />
+        </Field>
+        <Field
+          label="Amount (number box)"
+          error={amount !== undefined && Number.isNaN(amount) ? 'Enter a number' : undefined}
+        >
+          <NumberInput value={amount} onChange={setAmount} />
         </Field>
         <Field label="Reply text">
           <Textarea defaultValue="Pong!" />

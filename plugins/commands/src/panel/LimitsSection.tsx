@@ -1,7 +1,6 @@
-import { Field, Select, SurfaceSection, type FieldProps } from '@petalbot/ui-sdk';
+import { Field, NumberInput, Select, SurfaceSection, type FieldProps } from '@petalbot/ui-sdk';
 import type { Limits } from '../model.ts';
 import styles from '../panel.module.css';
-import { NumberInput } from './NumberInput.tsx';
 
 type NumberKey = keyof Omit<Limits, 'countAcross'>;
 

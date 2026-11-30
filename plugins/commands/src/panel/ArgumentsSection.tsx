@@ -5,6 +5,7 @@ import {
   Checkbox,
   IconButton,
   Input,
+  NumberInput,
   Select,
   SurfaceSection,
   TagInput,
@@ -14,7 +15,6 @@ import { usageLine } from '../args.ts';
 import type { ArgSpec } from '../model.ts';
 import styles from '../panel.module.css';
 import { omit } from './labels.ts';
-import { NumberInput } from './NumberInput.tsx';
 
 const BUILTIN_OPTIONS = [
   { value: 'word', label: 'Word' },
