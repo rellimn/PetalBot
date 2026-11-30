@@ -5,7 +5,7 @@ import styles from './Table.module.css';
 export interface TableProps {
   /** Names the scrolling region ("Plugins"). */
   readonly label: string;
-  /** `thead` and `tbody`. Mark number cells `data-numeric` and row action cells `data-actions`. */
+  /** `thead` and `tbody`. Mark number cells `data-numeric`, row action cells `data-actions` and a rank column `data-gutter`. */
   readonly children: ReactNode;
   readonly className?: string;
 }

@@ -98,6 +98,10 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
 - **Tables** (`Table`): rows divided by lines, no row fill; header row in the surface tone; text left,
   numbers and actions right; row actions in a "..." menu. Wide tables scroll inside themselves,
   never the page. At narrow widths, decide per table which columns stay.
+  Tables sort by their columns (`SortHeader`: click a header, again to reverse; text starts A-Z,
+  numbers and times highest/newest first); each starts in its natural order. A table with a
+  natural ranking shows the rank as a muted gutter column (`data-gutter`) that stays the rank
+  while the table is filtered or sorted by another column.
 - **Times** (`Time`) use the viewer's time zone. Under a day: relative ("5 min ago") with the exact date
   and time on hover. Older: date and time ("18 Nov, 21:14"). Logs and events: the exact time,
   with the date when it isn't today.

@@ -43,3 +43,13 @@
   text-align: right;
   white-space: nowrap;
 }
+
+/* The gutter: a rank or position column at the start of a table with a natural ranking. */
+.table [data-gutter] {
+  width: 1%;
+  color: var(--pb-text-muted);
+  font-weight: var(--pb-font-weight-regular);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}

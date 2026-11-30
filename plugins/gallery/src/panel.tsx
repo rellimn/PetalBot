@@ -31,6 +31,7 @@ import {
   SegmentedControl,
   Select,
   SelectionList,
+  SortHeader,
   Spinner,
   Status,
   StatusDot,
@@ -44,7 +45,9 @@ import {
   Textarea,
   Time,
   definePanel,
+  sortRows,
   toast,
+  useSort,
 } from '@petalbot/ui-sdk';
 import { galleryContract } from './contract.ts';
 import styles from './panel.module.css';
@@ -743,22 +746,35 @@ function Notifications() {
 
 const HOUR = 3_600_000;
 
+type CommandColumn = 'name' | 'uses' | 'at';
+
 function TableAndTimes() {
   const [now] = useState(() => Date.now());
-  const rows = [
+  const { sort, toggle } = useSort<CommandColumn>(
+    { key: 'uses', dir: 'desc' },
+    { name: 'asc', uses: 'desc', at: 'desc' },
+  );
+  const commands = [
     { name: '!lurk', uses: 1204, at: now },
     { name: '!so', uses: 87, at: now - 3 * HOUR },
     { name: '!points', uses: 31_337, at: now - 2 * 24 * HOUR },
     { name: '!hug', uses: 5, at: now - 400 * 24 * HOUR },
   ];
+  // The rank is the place by uses, whatever the table is sorted by.
+  const ranked = sortRows(commands, (row) => row.uses, 'desc').map((row, index) => ({
+    ...row,
+    rank: index + 1,
+  }));
+  const rows = sortRows(ranked, (row) => row[sort.key], sort.dir);
   return (
     <Section title="Table and times">
       <Table label="Commands">
         <thead>
           <tr>
-            <th>Command</th>
-            <th data-numeric>Uses</th>
-            <th>Last used</th>
+            <th data-gutter>#</th>
+            <SortHeader label="Command" sortKey="name" sort={sort} onSort={toggle} />
+            <SortHeader label="Uses" sortKey="uses" sort={sort} onSort={toggle} numeric />
+            <SortHeader label="Last used" sortKey="at" sort={sort} onSort={toggle} />
             <th>Logged</th>
             <th data-actions>
               <span className={styles.hidden}>Actions</span>
@@ -768,6 +784,7 @@ function TableAndTimes() {
         <tbody>
           {rows.map((row) => (
             <tr key={row.name}>
+              <td data-gutter>{row.rank}</td>
               <td>{row.name}</td>
               <td data-numeric>{row.uses.toLocaleString('en')}</td>
               <td>
