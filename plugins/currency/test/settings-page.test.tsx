@@ -51,6 +51,9 @@ async function open(options: { user?: PanelUser; grants?: Record<string, boolean
 }
 
 const list = () => screen.getByRole('navigation', { name: 'Currencies' });
+/** The shared leave dialog (it offers Save too while the changes can be saved). */
+const guard = async () =>
+  await screen.findByRole('dialog', { name: /^(Save your changes|Discard unsaved changes)\?$/ });
 
 describe('Currency settings page', () => {
   it('declares Balances and Currencies in the Viewers group', () => {
@@ -64,7 +67,7 @@ describe('Currency settings page', () => {
     await open();
     expect(
       within(screen.getByRole('banner', { name: 'Page actions' })).getByRole('button', {
-        name: '+ New currency',
+        name: 'New currency',
       }),
     ).toBeTruthy();
   });
@@ -99,20 +102,62 @@ describe('Currency settings page', () => {
     await open();
     await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'x');
     await userEvent.click(within(list()).getByRole('button', { name: /Seeds/ }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Discard changes?')).toBeTruthy();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Discard' }));
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'Seeds');
   });
 
-  it('is read-only for mods without Edit and delete currencies', async () => {
+  it('switching currencies asks once and Keep editing keeps the draft', async () => {
+    await open();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'x');
+    await userEvent.click(within(list()).getByRole('button', { name: /Seeds/ }));
+    expect(await screen.findAllByRole('dialog')).toHaveLength(1);
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'Petalsx');
+  });
+
+  it('New currency asks before dropping edits', async () => {
+    await open();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'New currency' }));
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByRole('dialog', { name: 'New currency' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'Petalsx');
+    await userEvent.click(screen.getByRole('button', { name: 'New currency' }));
+    await userEvent.click(within(await guard()).getByRole('button', { name: 'Discard' }));
+    expect(await screen.findByRole('dialog', { name: 'New currency' })).toBeTruthy();
+  });
+
+  it('shows LoadFailed with retry when currencies fail', async () => {
+    const { server } = renderPluginUi(<Page />);
+    await waitFor(() => {
+      expect(server.calls('currency.currencies')).toHaveLength(1);
+    });
+    act(() => {
+      server.fail('currency.currencies', 'internal', 'Boom');
+    });
+    expect(await screen.findByText("Couldn't load currencies.")).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(server.calls('currency.currencies')).toHaveLength(2);
+    });
+  });
+
+  it('marks the default with a tag', async () => {
+    await open();
+    const petals = within(list()).getByRole('button', { name: /Petals/ });
+    expect(within(petals).getByText('Default')).toBeTruthy();
+    const seeds = within(list()).getByRole('button', { name: /Seeds/ });
+    expect(within(seeds).queryByText('Default')).toBeNull();
+  });
+
+  it('mods see the note and no New currency without create rights', async () => {
     await open({ user: mod });
-    expect(
-      screen.getByText("Mods can't edit and delete currencies (Admin > Permissions)."),
-    ).toBeTruthy();
+    expect(screen.getByText("Mods can't edit currencies.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'About editing currencies' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('disabled', true);
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '+ New currency' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New currency' })).toBeNull();
   });
 
   it('offers no "None" default while currencies exist', async () => {
@@ -172,7 +217,7 @@ describe('Currency settings page', () => {
     await open();
     await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'x');
     await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
-    expect(await screen.findByText('Discard changes?')).toBeTruthy();
+    expect(await guard()).toBeTruthy();
   });
 
   it('asks before leaving unsaved page-wide settings', async () => {
@@ -182,8 +227,7 @@ describe('Currency settings page', () => {
     await userEvent.clear(days);
     await userEvent.type(days, '30');
     await userEvent.click(within(list()).getByRole('button', { name: /Seeds/ }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText("Your changes aren't saved.")).toBeTruthy();
+    expect(await guard()).toBeTruthy();
   });
 
   it('shows what One and Many are for', async () => {
@@ -223,7 +267,7 @@ describe('Currency settings page', () => {
 
   it('hides "Mods may adjust balances" from mods without edit when creating', async () => {
     const { server } = await open({ user: mod, grants: { 'currency.createCurrencies': true } });
-    await userEvent.click(await screen.findByRole('button', { name: '+ New currency' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New currency' }));
     const dialog = await screen.findByRole('dialog', { name: 'New currency' });
     expect(within(dialog).queryByRole('switch', { name: 'Mods may adjust balances' })).toBeNull();
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Hearts');
