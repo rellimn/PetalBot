@@ -185,7 +185,7 @@
 .stat strong {
   display: block;
   color: var(--pb-text);
-  font-size: 1.25rem;
+  font-size: var(--pb-font-size-lg);
   font-variant-numeric: tabular-nums;
 }
 
@@ -207,25 +207,6 @@
 .progress {
   width: 100%;
   accent-color: var(--pb-accent);
-}
-
-.radio {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--pb-space-2);
-}
-
-.radio input {
-  accent-color: var(--pb-accent);
-}
-
-.fieldset {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pb-space-3);
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
 
 .linkButton {

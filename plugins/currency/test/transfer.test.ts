@@ -93,8 +93,8 @@ describe('import preview', () => {
       invalid: 2,
     });
     expect(ready?.phase === 'ready' ? ready.invalidLines : []).toEqual([
-      expect.stringMatching(/^entry 6: /),
-      expect.stringMatching(/^entry 7: /),
+      'Entry 6: amount must be a whole number from 0 to 9,007,199,254,740,991',
+      'Entry 7: needs an id or a login',
     ]);
   });
 

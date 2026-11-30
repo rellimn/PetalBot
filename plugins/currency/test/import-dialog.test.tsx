@@ -31,7 +31,7 @@ const ready = {
   unclaimed: 392,
   skipped: 0,
   invalid: 1,
-  invalidLines: ['entry 812: amount Too small'],
+  invalidLines: ['Entry 812: needs an id or a login'],
 };
 
 function open() {
@@ -58,10 +58,11 @@ async function previewReady(server: ReturnType<typeof open>['server'], preview =
   act(() => {
     server.answer('currency.importPreview', {
       ok: true,
-      preview: { phase: 'looking-up', done: 500, total: 1200 },
+      preview: { phase: 'looking-up', done: 500, total: 1200, platform: 'twitch' },
     });
   });
   expect(await screen.findByText('500 of 1,200 names')).toBeTruthy();
+  expect(screen.getByText('Looking up names on twitch')).toBeTruthy();
   await waitFor(
     () => {
       expect(server.calls('currency.importPreview').length).toBeGreaterThan(1);
@@ -94,7 +95,7 @@ describe('Import dialog', () => {
     act(() => {
       server.answer('currency.importApply', { ok: true, imported: 4272 });
     });
-    expect(await screen.findByText('Imported 4,272 balances (392 unclaimed)')).toBeTruthy();
+    expect(await screen.findByText('Imported 4,272 balances, 392 unclaimed')).toBeTruthy();
   });
 
   it('refuses a broken file in the browser', async () => {
@@ -117,7 +118,7 @@ describe('Import dialog', () => {
     expect(posts[0]?.path).toBe('/api/p/currency/import/c1');
     await previewReady(server);
     expect(screen.getByText('392')).toBeTruthy();
-    expect(screen.getByText('entry 812: amount Too small')).toBeTruthy();
+    expect(screen.getByText('Entry 812: needs an id or a login')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Import 4,272 balances' })).toBeTruthy();
   });
 
@@ -125,7 +126,7 @@ describe('Import dialog', () => {
     const { server } = open();
     await choose(FILE);
     await previewReady(server);
-    await userEvent.type(screen.getByRole('spinbutton', { name: 'Skip balances below' }), '50');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Skip balances below' }), '50');
     await waitFor(() => {
       expect(server.calls('currency.importPreview').at(-1)?.input).toEqual({
         id: 'p1',
@@ -149,8 +150,10 @@ describe('Import dialog', () => {
     const { server } = open();
     await choose(FILE);
     await previewReady(server);
-    await userEvent.click(screen.getByRole('radio', { name: /Replace balances/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Import 4,272 balances' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Replace balances' }));
+    const button = screen.getByRole('button', { name: 'Import 4,272 balances' });
+    expect(button.getAttribute('data-variant')).toBe('danger');
+    await userEvent.click(button);
     const confirm = await screen.findByRole('dialog', { name: 'Replace every Petals balance?' });
     await userEvent.type(within(confirm).getByRole('textbox'), 'Petals');
     await userEvent.click(within(confirm).getByRole('button', { name: 'Replace' }));
@@ -177,5 +180,37 @@ describe('Import dialog', () => {
       });
     });
     expect(await screen.findByText('This preview expired; choose the file again.')).toBeTruthy();
+  });
+
+  it('no primary button in the body', async () => {
+    const { server } = open();
+    await choose(FILE);
+    await previewReady(server);
+    const dialog = screen.getByRole('dialog', { name: 'Import into Petals' });
+    const primaries = [...dialog.querySelectorAll('[data-variant="primary"]')];
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0]?.closest('footer')).not.toBeNull();
+    expect(within(dialog).getByRole('group', { name: 'Mode' })).toBeTruthy();
+    expect(within(dialog).queryByRole('radio')).toBeNull();
+  });
+
+  it('a refused import is shown', async () => {
+    const { server, onClose } = open();
+    await choose(FILE);
+    await previewReady(server);
+    await userEvent.click(screen.getByRole('button', { name: 'Import 4,272 balances' }));
+    await waitFor(() => {
+      expect(server.calls('currency.importApply')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.importApply', {
+        ok: false,
+        reason: 'custom',
+        error: { code: 'too-large', max: 9007199254740991 },
+        message: 'Kim would have more than a balance can hold',
+      });
+    });
+    expect(await screen.findByText('Kim would have more than a balance can hold')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

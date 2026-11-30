@@ -66,6 +66,26 @@ interface Kept {
   stopped: boolean;
 }
 
+const FIELD_TEXT: Readonly<Record<string, string>> = {
+  platform: 'platform must be a platform id like twitch',
+  id: 'id must be a text',
+  login: 'login must be 1 to 60 characters',
+  displayName: 'displayName must be up to 60 characters',
+  amount: `amount must be a whole number from 0 to ${MAX_AMOUNT.toLocaleString('en')}`,
+};
+
+/** An entry's first problem in plain words ("needs an id or a login"). */
+function entryProblem(
+  issue: { readonly code: string; readonly path: readonly PropertyKey[] } | undefined,
+): string {
+  const field = issue?.path[0];
+  if (typeof field === 'string' && Object.hasOwn(FIELD_TEXT, field)) {
+    return FIELD_TEXT[field] ?? 'is not a balance';
+  }
+  // The refine; anything else (a row that isn't an object) isn't a balance at all.
+  return issue?.code === 'custom' ? 'needs an id or a login' : 'is not a balance';
+}
+
 /** The entries an import can use and the ones it can't (numbered from 1). */
 export function readEntries(rows: readonly unknown[]): {
   entries: ImportEntry[];
@@ -76,10 +96,8 @@ export function readEntries(rows: readonly unknown[]): {
   rows.forEach((row, index) => {
     const parsed = ImportEntry.safeParse(row);
     if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      const where = issue?.path.join('.') ?? '';
       invalid.push(
-        `entry ${(index + 1).toLocaleString('en')}: ${where === '' ? '' : `${where} `}${issue?.message ?? 'invalid'}`,
+        `Entry ${(index + 1).toLocaleString('en')}: ${entryProblem(parsed.error.issues[0])}`,
       );
       return;
     }
