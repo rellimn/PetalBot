@@ -103,6 +103,11 @@ export function ValuePicker({
     setAsking(node);
   };
   const back = () => {
+    // From a format opened in the input step: back to that step, its inputs kept.
+    if (formatting !== undefined && asking !== undefined) {
+      setFormatting(undefined);
+      return;
+    }
     returning.current = true;
     setFormatting(undefined);
     setAsking(undefined);
@@ -129,8 +134,9 @@ export function ValuePicker({
           }}
         />
       )}
-      {asking === undefined || formatting !== undefined ? null : (
+      {asking === undefined ? null : (
         <InputStep
+          hidden={formatting !== undefined}
           node={asking}
           groups={groups}
           display={display}
@@ -455,9 +461,15 @@ function withInputs(node: ValueNode, chosen: Chosen): string {
   for (const input of node.inputs ?? []) {
     const value = chosen[input.name] ?? '';
     if (value === '' || value === (input.initial ?? '')) continue;
-    args[input.name] = isChoice(input)
-      ? { kind: 'literal', value }
-      : { kind: 'path', path: value.split('.'), args: {}, formats: [] };
+    if (isChoice(input)) {
+      args[input.name] = { kind: 'literal', value };
+      continue;
+    }
+    // The candidate is an expression of its own: parsed, never split by hand.
+    const picked = parseExpr(value);
+    if (picked.ok && picked.expr.kind === 'path') {
+      args[input.name] = { kind: 'path', path: picked.expr.path, args: {}, formats: [] };
+    }
   }
   return printExpr({ ...parsed.expr, args });
 }
@@ -467,6 +479,7 @@ const isChoice = (input: ValueInput): boolean =>
 
 /** Asks for a value's inputs, one row each, before inserting it. */
 function InputStep({
+  hidden,
   node,
   groups,
   display,
@@ -474,6 +487,8 @@ function InputStep({
   onPick,
   onFormat,
 }: {
+  /** While its Format step shows: kept, so Back returns to the chosen inputs. */
+  readonly hidden: boolean;
   readonly node: ValueNode;
   readonly groups: readonly ValueGroup[];
   readonly display: (expr: string) => string;
@@ -487,8 +502,8 @@ function InputStep({
   );
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    heading.current?.focus();
-  }, []);
+    if (!hidden) heading.current?.focus();
+  }, [hidden]);
   const missing = inputs.some((input) => !input.optional && (chosen[input.name] ?? '') === '');
   const choose = (name: string, value: string) => {
     setChosen({ ...chosen, [name]: value });
@@ -496,6 +511,7 @@ function InputStep({
   return (
     <form
       className={styles.picker}
+      hidden={hidden}
       onSubmit={(event) => {
         event.preventDefault();
         // React events cross the popover's portal: keep this from submitting an outer form.
@@ -506,7 +522,7 @@ function InputStep({
       <div className={styles.formatHead}>
         <IconButton label="Back" icon={ArrowLeft} size="sm" variant="ghost" onClick={onBack} />
         <h4 ref={heading} tabIndex={-1}>
-          {display(node.expr)}
+          {node.label ?? display(node.expr)}
         </h4>
       </div>
       {inputs.map((input) =>
@@ -566,11 +582,25 @@ function ValueRow({
   readonly value: string;
   readonly onChange: (value: string) => void;
 }) {
-  const candidates = flatten(groups)
-    .filter((node) => node.inputs === undefined && fitsType(node.type, input.type))
-    .map((node) => node.expr);
+  // By group (the select shows their labels); a path a shortcut stands for shows once, as the
+  // shortcut.
+  const all = groups.flatMap((group) =>
+    flatten([group]).map((node) => ({ node, group: group.label })),
+  );
+  const shortened = new Set(all.flatMap(({ node }) => node.shortcutFor ?? []));
+  const fitting = all.filter(
+    ({ node }) =>
+      node.inputs === undefined && fitsType(node.type, input.type) && !shortened.has(node.expr),
+  );
+  const candidates = fitting.map(({ node }) => node.expr);
+  const options = fitting.map(({ node, group }) => ({
+    value: node.expr,
+    label: display(node.expr),
+    group,
+  }));
   if (input.initial !== undefined && !candidates.includes(input.initial)) {
     candidates.unshift(input.initial);
+    options.unshift({ value: input.initial, label: display(input.initial), group: '' });
   }
   const empty = input.optional ? 'None' : `Pick a ${typeLabel(input.type)}`;
   if (candidates.length === 0 && !input.optional) {
@@ -594,7 +624,9 @@ function ValueRow({
         }}
         options={[
           { value: '', label: empty },
-          ...candidates.map((expr) => ({ value: expr, label: display(expr) })),
+          ...options.map((option) =>
+            option.group === '' ? { value: option.value, label: option.label } : option,
+          ),
         ]}
       />
     </label>

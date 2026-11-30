@@ -1,5 +1,8 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { Choices, defineContract } from '@petalbot/sdk';
+import { createPluginClient } from '../src/client/plugin-client.ts';
 import { offeredChoices, useChoiceLists, useChoices } from '../src/host.ts';
 import { renderWithPetal } from './render.tsx';
 
@@ -53,6 +56,47 @@ describe('useChoiceLists', () => {
     });
     expect(await screen.findByText(/a\.options=Ay/)).toBeTruthy();
     expect(screen.getByText(/b\.options=Bee/)).toBeTruthy();
+  });
+});
+
+describe('useChoiceLists live', () => {
+  it('choice lists refresh after a rename', async () => {
+    const tags = defineContract({
+      id: 'tags',
+      version: '1.0.0',
+      events: { changed: { schema: z.object({}), expose: ['panel'] } },
+      rpc: { options: { kind: 'query', output: Choices, expose: { panel: 'mod' } } },
+    });
+    createPluginClient(tags, { queries: { 'tags.options': { refreshOn: ['tags.changed'] } } });
+    const { socket } = renderWithPetal(<Lists rpcs={['tags.options']} />);
+    await waitFor(() => {
+      expect(socket.ofType('rpc')).toHaveLength(1);
+    });
+    act(() => {
+      socket.answer('rpc', [{ value: 't1', label: 'Old' }]);
+    });
+    expect(await screen.findByText(/tags\.options=Old/)).toBeTruthy();
+    expect(socket.ofType('subscribe')).toMatchObject([{ event: 'tags.changed' }]);
+    act(() => {
+      socket.receive({
+        type: 'event',
+        envelope: {
+          id: 'e1',
+          name: 'tags.changed',
+          payload: {},
+          source: 'tags',
+          timestamp: 1,
+          depth: 0,
+        },
+      });
+    });
+    await waitFor(() => {
+      expect(socket.ofType('rpc')).toHaveLength(2);
+    });
+    act(() => {
+      socket.answer('rpc', [{ value: 't1', label: 'New' }]);
+    });
+    expect(await screen.findByText(/tags\.options=New/)).toBeTruthy();
   });
 });
 

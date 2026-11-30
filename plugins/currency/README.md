@@ -6,13 +6,16 @@ safe: whole amounts that never go below 0, every change in one transaction and i
 ## Pages
 
 - **Viewers > Balances**: pick a currency; its balances, highest first, with a viewer filter,
-  "Load more" and the total. Selecting a viewer shows their balance, **Adjust** (Add, Remove or
-  Set to, with an optional reason; only with adjust rights), the other currencies they hold and
-  their history. While unclaimed balances exist, "Unclaimed (N)" lists them.
-- **Viewers > Currencies**: every currency by group (archived ones last) with the selected one's
-  settings, archive / restore / delete, and import and export; below, what holds for all
-  currencies: the default currency, how long history is kept, and logins that never earn while
-  watching. Mods without "Edit and delete currencies" see it read-only.
+  "Load more" and one line about the whole currency (viewers, total, earning). Selecting a
+  viewer shows their balance with **Adjust...** (Add, Remove or Set to, with an optional reason;
+  only with adjust rights; it says when the balance moved while it was open), the other
+  currencies they hold and their history. While unclaimed balances exist, "Unclaimed (N)" lists
+  them, each with Assign... and Delete.
+- **Viewers > Currencies**: every currency by group (archived ones last, the default tagged)
+  with the selected one's settings; its "..." menu has Make default, Import..., Export, Archive,
+  and on archived ones Restore and Delete.... "All currencies" holds how long history is kept and
+  the logins that never earn while watching. Mods without "Edit and delete currencies" see it
+  read-only.
 
 ## Currencies
 
@@ -32,7 +35,7 @@ user id, so a renamed viewer keeps theirs). Every change writes a history entry:
 it (panel user, viewer, flow, plugin), by how much, the balance after and an optional reason.
 Earning while watching adds to one entry per viewer and show instead of one per minute.
 
-History entries are kept for the retention period (default 1 year, Currency settings). Changes
+History entries are kept for the retention period (default 1 year, Currencies > All currencies). Changes
 people made (panel adjustments, `!points add/remove/set`) and imports are kept as long as the
 currency exists.
 
@@ -41,7 +44,9 @@ currency exists.
 An imported balance whose viewer can't be found by name is kept as an unclaimed balance (per
 currency, platform and login). When a viewer with that login first chats, it moves to their
 balance (history kind `claim`); a currency that is archived keeps it until it is restored. Mods
-with adjust rights can assign one to a viewer or delete it on the Balances page.
+with adjust rights can assign one to a viewer on the same platform (its history entry keeps the
+reason "Assigned from <login>") or delete it on the Balances page. Sums of one login are capped
+at the largest balance.
 
 ## Flows and other plugins
 

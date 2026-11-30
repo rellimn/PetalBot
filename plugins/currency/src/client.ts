@@ -13,6 +13,8 @@ export const api = createPluginClient(currencyContract, {
   queries: {
     'currency.currencies': { refreshOn: ['currency.changed'] },
     'currency.settings': { refreshOn: ['currency.changed'] },
+    // The flow editor's choice lists stay live too (a renamed currency shows at once).
+    'currency.currencyChoices': { refreshOn: ['currency.changed'] },
     'currency.balances': LIVE_BALANCES,
     'currency.balance': LIVE_BALANCES,
     'currency.viewerCurrencies': LIVE_BALANCES,

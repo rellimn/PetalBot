@@ -375,10 +375,38 @@ export function useDeclaredQuery(
 
 /**
  * Several input-less RPC queries by name at once (choice lists), sharing the cache of
- * `useDeclaredQuery`. Not live; the panel uses it for labels it shows in flows.
+ * `useDeclaredQuery`, each as live as its registered definition (a renamed option shows at
+ * once). The panel uses it for labels it shows in flows.
  */
 export function useDeclaredQueries(names: readonly string[]): readonly unknown[] {
   const connection = useConnection();
+  const queryClient = useQueryClient();
+  const declared = names.map((name) => declaredQueries.get(name));
+  // Changes when a name or a live definition changes (a reloaded bundle).
+  const key = names.map((name, index) => `${name}=${declared[index]?.signature ?? ''}`).join('\n');
+  const bind = useEffectEvent(() => {
+    const unbinds = names.flatMap((name, index) => {
+      const definition = declared[index];
+      if (definition === undefined || definition.signature === '') return [];
+      return [
+        bindLiveQuery(
+          queryClient,
+          rpcQueryKey(name, undefined),
+          definition.live,
+          {
+            listen: (event, handler) => listen(definition.schemas, connection, event, handler),
+            state: connection.state,
+          },
+          undefined,
+        ),
+      ];
+    });
+    return () => {
+      for (const unbind of unbinds) unbind();
+    };
+  });
+  // Declared before the queries, like useLiveRpc: subscriptions go out before the rpc frames.
+  useEffect(() => bind(), [connection, queryClient, key]);
   return useTanstackQueries({
     queries: names.map((name) => ({
       queryKey: rpcQueryKey(name, undefined),

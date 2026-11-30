@@ -101,7 +101,7 @@ function nodeOf(
   key: string,
   type: FlowType,
   optional: boolean,
-  extra: Pick<ValueNode, 'typeName' | 'note' | 'inputs'> = {},
+  extra: Pick<ValueNode, 'typeName' | 'note' | 'inputs' | 'label' | 'shortcutFor'> = {},
 ): ValueNode {
   // Lists are leaves: For each takes the whole list.
   const fields = type.kind === 'list' ? {} : fieldsOfType(type);
@@ -266,6 +266,7 @@ export function valueTree(
       nodes: [...targets].map(([shortcut, target]) =>
         nodeOf(shortcut, shortcut, roots.types.get(shortcut) ?? { kind: 'viewer' }, false, {
           note: `shortcut for ${target}`,
+          shortcutFor: target,
         }),
       ),
     });
@@ -345,7 +346,7 @@ export function valueTree(
       value.member,
       value.output,
       value.mayBeMissing,
-      inputs.length === 0 ? {} : { inputs },
+      inputs.length === 0 ? { label: value.label } : { inputs, label: value.label },
     );
     byPlugin.set(value.plugin, [...(byPlugin.get(value.plugin) ?? []), node]);
   }

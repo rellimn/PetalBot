@@ -20,6 +20,10 @@ export interface ValueNode {
   readonly note?: string;
   /** What the value needs (Balance: a viewer, a currency): picking it asks for these first. */
   readonly inputs?: readonly ValueInput[];
+  /** A readable name ("Balance"), the input step's heading. */
+  readonly label?: string;
+  /** This node is a shortcut for that expression (`user` for `message.user`). */
+  readonly shortcutFor?: string;
 }
 
 /** An input a value needs, as the picker's input step asks for it. */

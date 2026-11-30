@@ -269,4 +269,86 @@ describe('ValuePicker input step', () => {
       within(picker).getByRole('button', { name: /^currency\.balance\.\.\./ }),
     );
   });
+
+  it('ValuePicker builds input paths with parseExpr', async () => {
+    const onPick = vi.fn();
+    renderWithPetal(
+      <ValuePicker
+        groups={[
+          { label: 'Steps', nodes: [leaf('steps.Find viewer.viewer', { kind: 'viewer' })] },
+          { label: 'Currency', nodes: [balance()] },
+        ]}
+        type={() => true}
+        display={(expr) => expr}
+        onPick={onPick}
+        trigger={<Button>Insert value</Button>}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
+    const picker = await screen.findByRole('dialog', { name: 'Values' });
+    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.selectOptions(
+      within(picker).getByRole('combobox', { name: 'Viewer' }),
+      'steps.Find viewer.viewer',
+    );
+    await userEvent.click(within(picker).getByRole('button', { name: 'Insert' }));
+    expect(onPick).toHaveBeenCalledWith(
+      'currency.balance viewer=steps.Find viewer.viewer',
+      undefined,
+    );
+  });
+
+  it('back from Format keeps chosen inputs', async () => {
+    const { picker } = await openWithInputs('user', true);
+    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.selectOptions(
+      within(picker).getByRole('combobox', { name: 'Viewer' }),
+      'raid.from',
+    );
+    await userEvent.click(within(picker).getByRole('button', { name: 'Format...' }));
+    await userEvent.click(within(picker).getByRole('button', { name: 'Back' }));
+    expect(within(picker).getByRole('combobox', { name: 'Viewer' })).toHaveProperty(
+      'value',
+      'raid.from',
+    );
+  });
+
+  it('input step shows labels, not raw paths', async () => {
+    const onPick = vi.fn();
+    renderWithPetal(
+      <ValuePicker
+        groups={[
+          {
+            label: 'Shortcuts',
+            nodes: [{ ...leaf('user', { kind: 'viewer' }), shortcutFor: 'message.user' }],
+          },
+          {
+            label: 'Trigger: Chat message',
+            nodes: [
+              {
+                ...leaf('message', { kind: 'unsupported', why: '' }),
+                children: [leaf('message.user', { kind: 'viewer' })],
+              },
+            ],
+          },
+          { label: 'Currency', nodes: [{ ...balance(), label: 'Balance' }] },
+        ]}
+        type={() => true}
+        display={(expr) => expr}
+        onPick={onPick}
+        trigger={<Button>Insert value</Button>}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
+    const picker = await screen.findByRole('dialog', { name: 'Values' });
+    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    expect(within(picker).getByRole('heading', { name: 'Balance' })).toBeTruthy();
+    const viewer = within(picker).getByRole('combobox', { name: 'Viewer' });
+    const options = within(viewer)
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+    // The shortcut stands for message.user: one entry, not two.
+    expect(options).toEqual(['Pick a viewer', 'user']);
+    expect(within(viewer).getByRole('group', { name: 'Shortcuts' })).toBeTruthy();
+  });
 });

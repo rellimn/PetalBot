@@ -234,7 +234,6 @@ ctx.http.route(
 - Request bodies are limited to 1 MiB; `maxBodyBytes` raises a route's limit up to 16 MiB (`MAX_ROUTE_BODY_BYTES`), e.g. for file uploads. Larger bodies get 413 `too_large`.
 - A handler that throws, or returns no `Response`, answers 500 `internal` and counts toward the plugin's `degraded` flag.
 - While the plugin is stopped, its routes answer 404 `unavailable`.
-- Request bodies are limited to 1 MiB.
 
 ## Permissions
 
