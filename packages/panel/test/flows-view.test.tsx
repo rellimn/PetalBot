@@ -268,14 +268,15 @@ describe('Flow page, read-only', () => {
   });
 });
 
-describe('Flow page, mods switch', () => {
+describe('Flow page, mods setting', () => {
   const manual = flow({ name: 'Socials', triggers: [{ type: 'manual' }] });
 
-  it('shows the mods switch to the owner on manual flows', async () => {
+  it('lets the owner allow mods from the menu on manual flows', async () => {
     const { harness } = await renderFlow(manual);
-    const toggle = screen.getByRole('switch', { name: 'Mods may use this from widgets' });
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
-    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole('button', { name: 'More flow actions' }));
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Let mods run it from widgets' }),
+    );
     await waitFor(() => {
       expect(harness.requests).toContainEqual(
         expect.objectContaining({
@@ -287,16 +288,17 @@ describe('Flow page, mods switch', () => {
     });
   });
 
-  it('shows the mods switch disabled to mods', async () => {
+  it('leaves the mods setting out for mods', async () => {
     await renderFlow(manual, { user: modUser, permissions: { 'core.editFlows': true } });
-    expect(screen.getByRole('switch', { name: 'Mods may use this from widgets' })).toHaveProperty(
-      'disabled',
-      true,
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'More flow actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Delete flow...' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /mods run it/ })).toBeNull();
   });
 
-  it('leaves the mods switch out for flows without Manually', async () => {
+  it('leaves the mods setting out for flows without Manually', async () => {
     await renderFlow(flow());
-    expect(screen.queryByRole('switch', { name: 'Mods may use this from widgets' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'More flow actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Delete flow...' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /mods run it/ })).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   paramField,
   variableType,
@@ -41,20 +41,12 @@ import styles from './flows.module.css';
 /** Used when no chat connection is known; sends to it fail. */
 const FALLBACK_CONNECTION = 'twitch:testchannel';
 
-export function TestWarning() {
-  return (
-    <Banner tone="warning">
-      <strong>This test does everything for real.</strong> Messages are sent and currency changes.
-      Use a test viewer.
-    </Banner>
-  );
-}
-
-/** The warning before "Run": a run by hand is not marked Test. */
 export function RunWarning() {
   return (
     <Banner tone="warning">
-      <strong>This runs the flow for real.</strong> Messages are sent and currency changes.
+      <strong>This runs the flow.</strong> Any changes the run makes are active immediately.
+      <br/>
+      Select a recent event as trigger or enter custom values.
     </Banner>
   );
 }
@@ -127,7 +119,11 @@ export function TestRunDialog({
     setIncluded(new Set());
   };
 
+  // Set synchronously, so a second click before the next render sends nothing.
+  const sending = useRef(false);
   const run = async () => {
+    if (sending.current) return;
+    sending.current = true;
     let payload: unknown = {};
     if (event && chosenSource === 'recent' && chosenEvent) payload = chosenEvent.payload;
     else if (event) payload = withoutExcluded(event.payload, placeholders, included, '');
@@ -147,8 +143,9 @@ export function TestRunDialog({
         ignoreBlocker: true,
       });
     } catch (error) {
-      toast({ title: 'The test was refused', description: refusal(error), tone: 'danger' });
+      toast({ title: 'The run was refused', description: refusal(error), tone: 'danger' });
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -293,7 +290,7 @@ export function TestRunDialog({
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title="Test run"
+      title={`Run ${flow.name}`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -312,7 +309,7 @@ export function TestRunDialog({
       }
     >
       <div className={styles.form}>
-        <TestWarning />
+        <RunWarning />
         {flow.triggers.length > 1 ? (
           <Field label="Trigger">
             <Select

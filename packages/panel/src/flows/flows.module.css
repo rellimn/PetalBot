@@ -13,7 +13,6 @@
 }
 
 .header h1 {
-  flex: 1;
   margin: 0;
 }
 
@@ -135,8 +134,10 @@
 }
 
 .back {
+  flex: none;
   color: var(--pb-text-muted);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .usedBy {
@@ -479,8 +480,9 @@
 }
 
 .nameInput {
-  flex: 1;
-  min-width: 12rem;
+  /* The name is one field among the header's items, not the page's main thing. */
+  flex: 0 1 20rem;
+  min-width: 8rem;
   font-size: var(--pb-font-size-lg);
   font-weight: var(--pb-font-weight-bold);
 }
@@ -892,4 +894,34 @@
   gap: var(--pb-space-1);
   margin: 0;
   color: var(--pb-text-muted);
+}
+
+/* The flow page header: the name and its state shrink first; the actions keep their size and
+   wrap below only when even the shrunk name doesn't fit (phones). */
+.headerMain {
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: center;
+  gap: var(--pb-space-3);
+  min-width: 0;
+}
+
+.headerMain h1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headerActions {
+  display: flex;
+  /* Alone on its line (phones) it may narrow and wrap its buttons; never wider than the page. */
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  /* Wrapped buttons stay right, so Save stays the rightmost. */
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--pb-space-3);
+  margin-left: auto;
 }

@@ -165,7 +165,8 @@ describe('Editing a flow', () => {
     });
     await screen.findByRole('heading', { level: 1 });
     await rename('Gone soon');
-    await userEvent.click(screen.getByRole('button', { name: 'Delete flow' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More flow actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete flow...' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete Greeter?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => {
@@ -191,7 +192,8 @@ describe('Editing a flow', () => {
     });
     await screen.findByRole('heading', { level: 1 });
     await startEditing();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete flow' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More flow actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete flow...' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete Greeter?' });
     const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Delete' });
     // Both clicks before React renders the busy state (one task, as a fast double click can be).
@@ -225,7 +227,8 @@ describe('Editing a flow', () => {
     });
     await screen.findByRole('heading', { level: 1 });
     await startEditing();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete flow' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More flow actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete flow...' }));
     const dialog = await screen.findByRole('dialog', { name: "Can't delete Thank" });
     expect(within(dialog).getByRole('link', { name: 'Greeter' })).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: 'Delete' })).toBeNull();
@@ -243,7 +246,8 @@ describe('Editing a flow', () => {
     });
     await screen.findByRole('heading', { level: 1 });
     await startEditing();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete flow' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More flow actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete flow...' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete Greeter?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     expect((await screen.findAllByText(/Used by 1 flow/)).length).toBeGreaterThan(0);

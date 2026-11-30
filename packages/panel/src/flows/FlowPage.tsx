@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { FlaskConical, Pencil, Play, Save, Trash2 } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { Pencil, Play, Save } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { choiceRpcs, normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
 import { useChoiceLists } from '@petalbot/ui-sdk/host';
 import {
@@ -12,18 +12,19 @@ import {
   ConfirmDialog,
   EmptyState,
   Input,
+  Menu,
   Spinner,
   Switch,
   useApi,
   useToast,
   useUser,
+  type MenuItem,
 } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import {
   deleteFlow,
   flowsKeys,
   loadFlow,
-  runFlow,
   saveFlow,
   setFlowEnabled,
   setFlowModsMayUse,
@@ -40,7 +41,7 @@ import { Inspector } from './Inspector.tsx';
 import { NumberErrorsProvider, useNumberErrorRegistry } from './numbers.ts';
 import { useFlowsLive } from './live.ts';
 import { useCanEditFlows } from './rights.ts';
-import { refusal, RunWarning, TestRunDialog } from './TestRunDialog.tsx';
+import { TestRunDialog } from './TestRunDialog.tsx';
 import { contextOf } from './values.ts';
 import styles from './flows.module.css';
 
@@ -87,14 +88,11 @@ function FlowView({
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [running, setRunning] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  /** The delete and run requests in flight: a second confirm sends nothing. */
+  /** The delete request in flight: a second confirm sends nothing. */
   const [removing, setRemoving] = useState(false);
-  const [starting, setStarting] = useState(false);
-  // Guards that hold before the busy state renders (two clicks in one task).
+  // Holds before the busy state renders (two clicks in one task).
   const removingNow = useRef(false);
-  const startingNow = useRef(false);
   const choices = useChoiceLists(choiceRpcs(catalog));
   const context = contextOf(catalog, list, choices);
   const drafts = useDraft(detail.flow.id, detail, context);
@@ -105,6 +103,8 @@ function FlowView({
   const unsaved = editing && drafts.dirty;
   const storedErrors = errorsOf(normalizeFlow(detail.flow, context).problems).length > 0;
   const navigate = useNavigate();
+  const owner = useUser().role === 'owner';
+  const modsToggle = useModsToggle(detail);
   // Number boxes in the inspector report their errors; Save waits while any shows one.
   const [numberErrors, reportNumberError] = useNumberErrorRegistry();
 
@@ -133,24 +133,6 @@ function FlowView({
     }
   };
 
-  const runNow = async () => {
-    if (startingNow.current) return;
-    startingNow.current = true;
-    setStarting(true);
-    try {
-      const { runId } = await runFlow(api, detail.flow.id);
-      setRunning(false);
-      void navigate({
-        to: '/flows/$flowId/runs/$runId',
-        params: { flowId: detail.flow.id, runId },
-      });
-    } catch (error) {
-      toast({ title: 'The run was refused', description: refusal(error), tone: 'danger' });
-    } finally {
-      startingNow.current = false;
-      setStarting(false);
-    }
-  };
   const names = new Map(list.flows.map((row) => [row.id, row.name]));
   const usedBy = list.flows.find((row) => row.id === flow.id)?.usedBy ?? [];
   const callers = usedBy.map((id) => ({ id, name: names.get(id) ?? id }));
@@ -196,145 +178,151 @@ function FlowView({
     drafts.change(next);
   };
 
-  let actions: ReactNode;
-  if (editing) {
-    actions = (
-      <>
-        <Button
-          variant="ghost"
-          icon={Trash2}
-          onClick={() => {
-            setDeleting(true);
-          }}
-        >
-          Delete flow
-        </Button>
-        {unsaved ? <Status tone="warning">Not saved</Status> : null}
-        {unsaved ? (
-          <ConfirmButton
-            variant="ghost"
-            confirmLabel="Discard changes"
-            onConfirm={() => {
-              drafts.discard();
-              setMode('view');
-            }}
-          >
-            Discard
-          </ConfirmButton>
-        ) : (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              drafts.discard();
-              setMode('view');
-            }}
-          >
-            Discard
-          </Button>
-        )}
-        {numberErrors.size > 0 ? <span className={styles.muted}>Fix the number first</span> : null}
-        <Button
-          variant="primary"
-          icon={Save}
-          loading={saving}
-          disabled={numberErrors.size > 0}
-          onClick={() => {
-            void save({});
-          }}
-        >
-          Save
-        </Button>
-      </>
-    );
-  } else if (flow.kind === 'subflow') {
-    actions = (
-      <span className={styles.usedBy}>
-        <span className={styles.muted}>Used by</span>
-        {usedBy.length === 0 ? (
-          <span className={styles.muted}>no flow</span>
-        ) : (
-          usedBy.map((id) => (
-            <Link key={id} to="/flows/$flowId" params={{ flowId: id }}>
-              {names.get(id) ?? id}
-            </Link>
-          ))
-        )}
-      </span>
-    );
-  } else {
-    actions = canEdit ? (
-      <EnabledSwitch detail={detail} />
-    ) : (
-      <span className={styles.muted}>{detail.enabled ? 'On' : 'Off'}</span>
-    );
-  }
+  const manual = detail.flow.triggers.some((t) => t.type === 'manual');
+  // Rare actions: in the "..." menu left of the main ones.
+  const menuItems: MenuItem[] = [
+    ...(owner && flow.kind === 'flow' && manual
+      ? [
+          {
+            label: detail.modsMayUse
+              ? 'Stop mods running it from widgets'
+              : 'Let mods run it from widgets',
+            disabled: modsToggle.isPending,
+            onSelect: () => {
+              modsToggle.mutate(!detail.modsMayUse);
+            },
+          },
+        ]
+      : []),
+    ...(canEdit
+      ? [
+          {
+            label: 'Delete flow...',
+            tone: 'danger' as const,
+            onSelect: () => {
+              setDeleting(true);
+            },
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <Link to="/flows" className={styles.back}>
-          Flows &gt;
-        </Link>
-        {editing ? (
-          <Input
-            aria-label="Flow name"
-            className={styles.nameInput}
-            value={flow.name}
-            maxLength={80}
-            onChange={(event) => {
-              change({ ...flow, name: event.target.value });
-            }}
-          />
-        ) : (
-          <h1>{flow.name}</h1>
-        )}
-        {actions}
-        {!editing && detail.flow.triggers.some((t) => t.type === 'manual') ? (
-          <ModsSwitch detail={detail} />
-        ) : null}
-        {!editing ? (
-          <Link to="/flows/$flowId/runs" params={{ flowId: flow.id }} className={styles.open}>
-            Runs
+        <div className={styles.headerMain}>
+          <Link to="/flows" className={styles.back}>
+            Flows &gt;
           </Link>
-        ) : null}
-        {canEdit &&
-        flow.kind === 'flow' &&
-        detail.flow.triggers.some((t) => t.type === 'manual') ? (
-          <Button
-            icon={Play}
-            title="Start the flow now, as if it was triggered"
-            disabled={storedErrors}
-            onClick={() => {
-              setRunning(true);
-            }}
-          >
-            Run
-          </Button>
-        ) : null}
-        {canEdit ? (
-          <Button
-            variant={editing ? 'secondary' : 'primary'}
-            icon={FlaskConical}
-            title="Start it with values you choose; marked Test"
-            disabled={editing ? errorsOf(problems).length > 0 : storedErrors}
-            onClick={() => {
-              setTesting(true);
-            }}
-          >
-            Test run
-          </Button>
-        ) : null}
-        {canEdit && !editing ? (
-          <Button
-            icon={Pencil}
-            onClick={() => {
-              if (draft === undefined) drafts.start();
-              setMode('edit');
-            }}
-          >
-            Edit
-          </Button>
-        ) : null}
+          {editing ? (
+            <Input
+              aria-label="Flow name"
+              className={styles.nameInput}
+              value={flow.name}
+              maxLength={80}
+              onChange={(event) => {
+                change({ ...flow, name: event.target.value });
+              }}
+            />
+          ) : (
+            <h1>{flow.name}</h1>
+          )}
+          {/* The flow's state sits with its name; actions go right. */}
+          {!editing && flow.kind === 'flow' ? (
+            canEdit ? (
+              <EnabledSwitch detail={detail} />
+            ) : (
+              <span className={styles.muted}>{detail.enabled ? 'On' : 'Off'}</span>
+            )
+          ) : null}
+          {!editing && flow.kind === 'subflow' ? (
+            <span className={styles.usedBy}>
+              <span className={styles.muted}>Used by</span>
+              {usedBy.length === 0 ? (
+                <span className={styles.muted}>no flow</span>
+              ) : (
+                usedBy.map((id) => (
+                  <Link key={id} to="/flows/$flowId" params={{ flowId: id }}>
+                    {names.get(id) ?? id}
+                  </Link>
+                ))
+              )}
+            </span>
+          ) : null}
+          {!editing ? (
+            <Link to="/flows/$flowId/runs" params={{ flowId: flow.id }}>
+              Runs
+            </Link>
+          ) : null}
+        </div>
+        <div className={styles.headerActions}>
+          {unsaved ? <Status tone="warning">Not saved</Status> : null}
+          {editing && numberErrors.size > 0 ? (
+            <span className={styles.muted}>Fix the number first</span>
+          ) : null}
+          {menuItems.length > 0 ? <Menu label="More flow actions" items={menuItems} /> : null}
+          {editing ? (
+            unsaved ? (
+              <ConfirmButton
+                variant="ghost"
+                confirmLabel="Discard changes"
+                onConfirm={() => {
+                  drafts.discard();
+                  setMode('view');
+                }}
+              >
+                Discard
+              </ConfirmButton>
+            ) : (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  drafts.discard();
+                  setMode('view');
+                }}
+              >
+                Discard
+              </Button>
+            )
+          ) : null}
+          {canEdit ? (
+            <Button
+              icon={Play}
+              title="Start it now with values you choose"
+              disabled={editing ? errorsOf(problems).length > 0 : storedErrors}
+              onClick={() => {
+                setTesting(true);
+              }}
+            >
+              Run
+            </Button>
+          ) : null}
+          {canEdit && editing ? (
+            <Button
+              variant="primary"
+              icon={Save}
+              loading={saving}
+              disabled={numberErrors.size > 0}
+              onClick={() => {
+                void save({});
+              }}
+            >
+              Save
+            </Button>
+          ) : null}
+          {canEdit && !editing ? (
+            <Button
+              variant="primary"
+              icon={Pencil}
+              onClick={() => {
+                if (draft === undefined) drafts.start();
+                setMode('edit');
+              }}
+            >
+              Edit
+            </Button>
+          ) : null}
+        </div>
       </header>
       {detail.attention === null ? null : (
         <Banner tone="warning">Needs attention: {detail.attention}</Banner>
@@ -440,19 +428,6 @@ function FlowView({
         }}
       />
       <ConfirmDialog
-        open={running}
-        title="Run the flow?"
-        message={<RunWarning />}
-        confirmLabel="Run for real"
-        busy={starting}
-        onConfirm={() => {
-          void runNow();
-        }}
-        onCancel={() => {
-          setRunning(false);
-        }}
-      />
-      <ConfirmDialog
         open={confirm?.kind === 'conflict'}
         title="Overwrite the newer version?"
         message="Someone saved this flow after you started editing. Saving replaces their version with yours."
@@ -508,36 +483,30 @@ interface Confirm {
 }
 
 /** Owner only: lets mods run this flow from Run flow widgets. */
-function ModsSwitch({ detail }: { readonly detail: FlowDetail }) {
+function useModsToggle(detail: FlowDetail) {
   const api = useApi();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const owner = useUser().role === 'owner';
-  const toggle = useMutation({
+  return useMutation({
     mutationFn: (modsMayUse: boolean) => setFlowModsMayUse(api, detail.flow.id, modsMayUse),
     onSuccess: ({ modsMayUse }) => {
       queryClient.setQueryData<FlowDetail>(flowsKeys.flow(detail.flow.id), (current) =>
         current === undefined ? current : { ...current, modsMayUse },
       );
+      toast({
+        title: modsMayUse ? 'Mods can run it from widgets' : 'Only you can run it from widgets',
+        tone: 'success',
+      });
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: flowsKeys.list }),
     onError: (error) => {
-      toast({ title: 'Changing the switch failed', description: errorText(error), tone: 'danger' });
+      toast({
+        title: 'Changing the setting failed',
+        description: errorText(error),
+        tone: 'danger',
+      });
     },
   });
-  return (
-    <span className={styles.setting} title={owner ? undefined : 'Only the owner changes this'}>
-      <Switch
-        label="Mods may use this from widgets"
-        checked={toggle.isPending ? toggle.variables : detail.modsMayUse}
-        disabled={!owner || toggle.isPending}
-        onCheckedChange={(next) => {
-          toggle.mutate(next);
-        }}
-      />
-      <span aria-hidden>Mods may use this from widgets</span>
-    </span>
-  );
 }
 
 function EnabledSwitch({ detail }: { readonly detail: FlowDetail }) {

@@ -78,9 +78,9 @@ describe('Test runs', () => {
     const harness = await openTest(greeter, {
       ['POST /api/flows/recent-events']: () => ({ events: [recentMessage] }),
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
-    expect(within(dialog).getByText('This test does everything for real.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
+    expect(within(dialog).getByText('This runs the flow.')).toBeTruthy();
     expect(await within(dialog).findByText(/hello bot/)).toBeTruthy();
     expect(within(dialog).getByText(/Mia/)).toBeTruthy();
     expect(
@@ -95,8 +95,8 @@ describe('Test runs', () => {
 
   it('falls back to placeholders without recent events', async () => {
     const harness = await openTest(greeter);
-    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
     await answerConnections(harness);
     await waitFor(() => {
       expect(
@@ -112,8 +112,8 @@ describe('Test runs', () => {
 
   it('leaves optional values out until included', async () => {
     const harness = await openTest(greeter);
-    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
     await answerConnections(harness);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
     await waitFor(() => {
@@ -128,8 +128,8 @@ describe('Test runs', () => {
 
   it("sets a viewer's extra fields", async () => {
     const harness = await openTest(greeter);
-    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
     await answerConnections(harness);
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Moderator' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
@@ -142,8 +142,8 @@ describe('Test runs', () => {
 
   it('includes an optional value when ticked', async () => {
     const harness = await openTest(greeter);
-    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
     await answerConnections(harness);
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Include Reply to' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
@@ -156,8 +156,8 @@ describe('Test runs', () => {
     await openTest(greeter, {
       ['POST /api/flows/recent-events']: () => ({ events: [recentMessage] }),
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
     await within(dialog).findByText(/hello bot/);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Edit values' }));
     expect(within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'text' }).value).toBe(
@@ -176,15 +176,15 @@ describe('Test runs', () => {
           issues: [{ path: ['text'], message: 'Required' }],
         }),
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
     await within(dialog).findByText(/hello bot/);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
     // A toast is announced through a second, hidden copy for a moment.
     expect(
       (await screen.findAllByText(/Invalid trigger values of chat.message/)).length,
     ).toBeGreaterThan(0);
-    expect(screen.getByRole('dialog', { name: 'Test run' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /^Run / })).toBeTruthy();
   });
 
   it('tests the draft in edit mode', async () => {
@@ -192,8 +192,8 @@ describe('Test runs', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     const name = await screen.findByRole('textbox', { name: 'Flow name' });
     await userEvent.type(name, ' 2');
-    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
     expect(within(dialog).queryByText('Tests the saved version')).toBeNull();
     await answerConnections(harness);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
@@ -207,8 +207,8 @@ describe('Test runs', () => {
 
   it('tests the saved version outside edit mode', async () => {
     const harness = await openTest(greeter);
-    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
     await answerConnections(harness);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
     await waitFor(() => {
@@ -228,8 +228,8 @@ describe('Test runs', () => {
         ],
       }),
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
     await answerConnections(harness);
     const which = within(dialog).getByRole('combobox', { name: 'Trigger' });
     await userEvent.selectOptions(which, '2');
@@ -252,8 +252,8 @@ describe('Test runs', () => {
       ],
     });
     const harness = await openTest(helper);
-    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
     await answerConnections(harness);
     expect(within(dialog).getByRole('spinbutton', { name: 'amount' })).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
@@ -271,26 +271,15 @@ describe('Test runs', () => {
     });
   });
 
-  it('confirms Run with its own wording and explains both buttons', async () => {
-    await openTest(flow({ triggers: [{ type: 'manual' }] }));
-    expect(screen.getByRole('button', { name: 'Run' }).title).toBe(
-      'Start the flow now, as if it was triggered',
-    );
-    expect(screen.getByRole('button', { name: 'Test run' }).title).toBe(
-      'Start it with values you choose; marked Test',
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Run the flow?' });
-    expect(within(dialog).getByText('This runs the flow for real.')).toBeTruthy();
-    expect(within(dialog).queryByText(/This test does everything for real/)).toBeNull();
-  });
-
-  it('runs a manual flow', async () => {
-    const harness = await openTest(flow({ triggers: [{ type: 'manual' }] }), {
-      [`POST /api/flows/${FLOW_ID}/run`]: () => ({ runId: RUN_ID }),
-    });
-    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Run the flow?' });
+  it('runs a manual flow through the one Run dialog', async () => {
+    const harness = await openTest(flow({ triggers: [{ type: 'manual' }] }));
+    const run = screen.getByRole('button', { name: 'Run' });
+    expect(run.title).toBe('Start it now with values you choose');
+    expect(screen.getAllByRole('button', { name: /^Run/ })).toHaveLength(1);
+    await userEvent.click(run);
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
+    expect(within(dialog).getByText('This runs the flow.')).toBeTruthy();
+    expect(within(dialog).getByText('This flow needs no values to start.')).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Run for real' }));
     await waitFor(() => {
       expect(harness.history.location.pathname).toBe(`/flows/${FLOW_ID}/runs/${RUN_ID}`);
@@ -302,7 +291,7 @@ describe('Test run dialog states', () => {
   it('run confirmed twice starts one run', async () => {
     let release: () => void = () => undefined;
     const harness = await openTest(flow({ triggers: [{ type: 'manual' }] }), {
-      [`POST /api/flows/${FLOW_ID}/run`]: () =>
+      [`POST /api/flows/${FLOW_ID}/test`]: () =>
         new Promise((resolve) => {
           release = () => {
             resolve({ runId: RUN_ID });
@@ -310,18 +299,17 @@ describe('Test run dialog states', () => {
         }),
     });
     await userEvent.click(screen.getByRole('button', { name: 'Run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Run the flow?' });
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
     const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Run for real' });
     // Both clicks before React renders the busy state (one task, as a fast double click can be).
     act(() => {
       confirm.click();
       confirm.click();
     });
-    await waitFor(() => {
-      expect(confirm.disabled).toBe(true);
-    });
     const runs = () =>
-      harness.requests.filter((r) => r.method === 'POST' && r.path === `/api/flows/${FLOW_ID}/run`);
+      harness.requests.filter(
+        (r) => r.method === 'POST' && r.path === `/api/flows/${FLOW_ID}/test`,
+      );
     expect(runs()).toHaveLength(1);
     act(() => {
       release();
@@ -338,8 +326,8 @@ describe('Test run dialog states', () => {
       ['POST /api/flows/recent-events']: () =>
         fail ? apiError(500, 'internal', 'Down') : { events: [recentMessage] },
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Test run' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Test run' });
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    const dialog = await screen.findByRole('dialog', { name: /^Run / });
     expect(await within(dialog).findByText("Couldn't load recent events.")).toBeTruthy();
     fail = false;
     await userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
