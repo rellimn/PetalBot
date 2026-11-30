@@ -22,19 +22,19 @@ export interface ArgProblem {
 function defaultMessage(key: string, arg: ArgSpec): string {
   switch (key) {
     case 'notANumber':
-      return 'Not a number';
+      return 'Enter a number';
     case 'notWhole':
-      return 'Not a whole number';
+      return 'Enter a whole number';
     case 'tooSmall':
-      return `Below the min (${String(arg.min)})`;
+      return `Enter at least the min (${String(arg.min)})`;
     case 'tooLarge':
-      return `Above the max (${String(arg.max)})`;
+      return `Enter at most the max (${String(arg.max)})`;
     case 'notAChoice':
       return `Use one of: ${(arg.values ?? []).join(', ')}`;
     case 'notATime':
-      return 'Not a time, e.g. 20:00';
+      return 'Enter a time, e.g. 20:00';
     case 'notADuration':
-      return 'Not a duration, e.g. 5m or 1h30m';
+      return 'Enter a duration, e.g. 5m or 1h30m';
     default:
       return "This default doesn't fit the type";
   }
@@ -62,9 +62,16 @@ function valuesProblem(arg: ArgSpec): string | undefined {
   return undefined;
 }
 
+/** Min or max typed as something that isn't a number (the panel keeps it as NaN). */
+function boundTextProblem(arg: ArgSpec, key: 'min' | 'max'): string | undefined {
+  return arg.type === 'number' && Number.isNaN(arg[key]) ? 'Enter a number' : undefined;
+}
+
 function boundsProblem(arg: ArgSpec): string | undefined {
-  if (arg.type !== 'number' || arg.min === undefined || arg.max === undefined) return undefined;
-  if (arg.min > arg.max) return `Must be at least the min (${String(arg.min)})`;
+  if (arg.type !== 'number') return undefined;
+  if (Number.isNaN(arg.max)) return 'Enter a number';
+  if (arg.min === undefined || arg.max === undefined || Number.isNaN(arg.min)) return undefined;
+  if (arg.min > arg.max) return `Enter at least the min (${String(arg.min)})`;
   if (arg.integer === true && Math.ceil(arg.min) > Math.floor(arg.max)) {
     return 'No whole number fits between the min and the max';
   }
@@ -93,6 +100,7 @@ export function argProblems(args: readonly ArgSpec[]): ArgProblem[] {
       add('type', 'Only the last argument can be Rest of the message');
     }
     add('values', valuesProblem(arg));
+    add('min', boundTextProblem(arg, 'min'));
     add('max', boundsProblem(arg));
     add('default', defaultProblem(arg));
   });

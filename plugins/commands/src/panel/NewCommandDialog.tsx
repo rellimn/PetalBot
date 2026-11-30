@@ -3,7 +3,7 @@
  * open with the typed name until the command exists.
  */
 import { useId, useRef, useState } from 'react';
-import { Button, Dialog, Field, Input, Notification } from '@petalbot/ui-sdk';
+import { Button, Dialog, Field, Input, Notification, toast } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import styles from '../panel.module.css';
 import { cleanName, nameProblem } from './names.ts';
@@ -24,6 +24,7 @@ export function NewCommandDialog({
   const create = api.commands.create.useMutation({
     onSuccess: (result) => {
       if (result.ok) {
+        toast({ title: `Created !${cleanName(name)}`, tone: 'success' });
         onCreated(result.id);
         return;
       }

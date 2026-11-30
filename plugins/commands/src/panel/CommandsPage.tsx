@@ -73,6 +73,11 @@ export function CommandsPage() {
   const [creating, setCreating] = useState(false);
   // Bumped when a draft is discarded, so the editor starts over from the stored command.
   const [generation, setGeneration] = useState(0);
+  // Bumped after creating, deleting, removing or closing: the focus goes to the shown editor.
+  const [focusRequest, setFocusRequest] = useState(0);
+  const refocus = () => {
+    setFocusRequest((current) => current + 1);
+  };
   const guard = useLeave();
   const canEdit = usePermission('commands.editCommands');
 
@@ -150,6 +155,7 @@ export function CommandsPage() {
         canEdit={canEdit}
         onClose={() => {
           show({ kind: 'command', key: view.from });
+          refocus();
         }}
       />
     );
@@ -170,6 +176,7 @@ export function CommandsPage() {
         onDeleted={() => {
           setView({ kind: 'command', key: undefined });
           setShowDetail(false);
+          refocus();
         }}
       />
     );
@@ -186,6 +193,7 @@ export function CommandsPage() {
         onRemoved={() => {
           setView({ kind: 'command', key: undefined });
           setShowDetail(false);
+          refocus();
         }}
       />
     );
@@ -198,12 +206,13 @@ export function CommandsPage() {
         <p className={styles.permissionNote}>
           Mods can't edit commands.
           <Toggletip label="About editing commands">
-            Who may edit commands is set under <a href="/admin/permissions">Permissions</a>.
+            Only the owner can change this, under <a href="/admin/permissions">Permissions</a>.
           </Toggletip>
         </p>
       )}
       <ListDetail
         showDetail={showDetail}
+        focusRequest={focusRequest}
         backLabel="Commands"
         onBack={() => {
           switchTo(() => {
@@ -230,6 +239,7 @@ export function CommandsPage() {
           onCreated={(id) => {
             setCreating(false);
             show({ kind: 'command', key: id });
+            refocus();
           }}
           onCancel={() => {
             setCreating(false);

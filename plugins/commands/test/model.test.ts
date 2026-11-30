@@ -57,7 +57,7 @@ describe('model', () => {
     ).toEqual([]);
     // The server refuses what the panel shows by the fields (argcheck.test.ts has every case).
     expect(messages([{ name: 'count', type: 'number', required: false, default: 'lots' }])).toEqual(
-      ['Not a number'],
+      ['Enter a number'],
     );
   });
 

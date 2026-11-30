@@ -376,7 +376,8 @@ function MessageEditor({
           variant="primary"
           size="sm"
           loading={saving}
-          disabled={broken(message, draft)}
+          // Like a surface's Save: off until there is something to save.
+          disabled={draft === message.current || broken(message, draft)}
           onClick={onSave}
         >
           Save

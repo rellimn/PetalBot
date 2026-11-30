@@ -1430,7 +1430,9 @@ describe('review fixes', () => {
     await open();
     await select('!so');
     await userEvent.type(screen.getByLabelText('Aliases'), 'a-b,');
-    expect(screen.getAllByText('Use letters, digits and _ (at most 30)').length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText('!a-b: use letters, digits and _ (at most 30)').length,
+    ).toBeGreaterThan(0);
     expect(saveButton().disabled).toBe(true);
   });
 
@@ -1486,7 +1488,7 @@ describe('argument checks in the editor', () => {
     await userEvent.click(screen.getByLabelText('Argument 1 required'));
     const fallback = screen.getByLabelText('Argument 1 default');
     await userEvent.type(fallback, 'lots');
-    expect(screen.getByText('Not a number')).toBeTruthy();
+    expect(screen.getByText('Enter a number')).toBeTruthy();
     expect(fallback.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
   });
@@ -1498,7 +1500,7 @@ describe('argument checks in the editor', () => {
     await userEvent.selectOptions(screen.getByLabelText('Argument 1 type'), 'number');
     await userEvent.type(screen.getByLabelText('Argument 1 min'), '5');
     await userEvent.type(screen.getByLabelText('Argument 1 max'), '1');
-    expect(screen.getByText('Must be at least the min (5)')).toBeTruthy();
+    expect(screen.getByText('Enter at least the min (5)')).toBeTruthy();
     expect(screen.getByLabelText('Argument 1 max').getAttribute('aria-invalid')).toBe('true');
   });
 
@@ -1660,5 +1662,179 @@ describe('Save in the leave dialog', () => {
     expect((await screen.findAllByText('!so already exists')).length).toBeGreaterThan(0);
     expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('so');
     expect(screen.getByRole('heading', { level: 2, name: '!discord' })).toBeTruthy();
+  });
+});
+
+describe('UI review fixes', () => {
+  const addNumber = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Add argument' }));
+    await userEvent.selectOptions(screen.getByLabelText('Argument 1 type'), 'number');
+  };
+
+  it('choice words are tags: commas and spaces add words', async () => {
+    await open();
+    await select('!discord');
+    await userEvent.click(screen.getByRole('button', { name: 'Add argument' }));
+    await userEvent.selectOptions(screen.getByLabelText('Argument 1 type'), 'choice');
+    const words = screen.getByLabelText('Argument 1 words');
+    await userEvent.type(words, 'red, green blue ');
+    expect(screen.getByText('Usage: !discord on|off|red|green|blue')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove on' }));
+    expect(screen.getByText('Usage: !discord off|red|green|blue')).toBeTruthy();
+  });
+
+  it('min keeps a minus while typing and asks for a number otherwise', async () => {
+    await open();
+    await select('!discord');
+    await addNumber();
+    const min = screen.getByLabelText<HTMLInputElement>('Argument 1 min');
+    await userEvent.type(min, '-');
+    expect(min.value).toBe('-');
+    expect(screen.queryByText('Enter a number')).toBeNull();
+    await userEvent.type(min, '5');
+    expect(min.value).toBe('-5');
+    await userEvent.clear(min);
+    await userEvent.type(min, 'abc');
+    expect(min.value).toBe('abc');
+    expect(screen.getByText('Enter a number')).toBeTruthy();
+    expect(min.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+  });
+
+  it('saving max before min leaves the editor clean after the refresh', async () => {
+    const { server } = await open();
+    await select('!discord');
+    await addNumber();
+    await userEvent.type(screen.getByLabelText('Argument 1 max'), '9');
+    await userEvent.type(screen.getByLabelText('Argument 1 min'), '2');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('commands.update', { ok: true });
+      server.emit('commands.changed', {});
+    });
+    await waitFor(() => {
+      expect(server.calls('commands.commands')).toHaveLength(2);
+    });
+    // The server lists the argument's keys in its schema's order (min before max).
+    act(() => {
+      server.answer('commands.commands', [
+        own({
+          id: 'c-discord',
+          name: 'discord',
+          args: [{ name: 'arg1', type: 'number', required: true, min: 2, max: 9 }],
+          response: { kind: 'text', template: 'Join {vars.deaths}' },
+        }),
+        ...LIST.slice(1),
+      ]);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Unsaved changes')).toBeNull();
+    });
+  });
+
+  it('a cleared cooldown stays empty, and too large a value is refused instead of cut', async () => {
+    await open();
+    await select('!discord');
+    const cooldown = screen.getByLabelText<HTMLInputElement>('Cooldown');
+    await userEvent.clear(cooldown);
+    expect(cooldown.value).toBe('');
+    await userEvent.type(cooldown, '100000');
+    expect(cooldown.value).toBe('100000');
+    expect(screen.getByText('Enter at most 86400')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+  });
+
+  it('a new argument after an optional one starts optional', async () => {
+    await open();
+    await select('!discord');
+    await userEvent.click(screen.getByRole('button', { name: 'Add argument' }));
+    await userEvent.click(screen.getByLabelText('Argument 1 required'));
+    await userEvent.click(screen.getByRole('button', { name: 'Add argument' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Argument 2 required').checked).toBe(false);
+    expect(screen.queryByText('Make it optional: it comes after an optional argument')).toBeNull();
+  });
+
+  it('an invalid alias is named in the error, and a space ends an alias', async () => {
+    await open();
+    await select('!so');
+    await userEvent.type(screen.getByLabelText('Aliases'), 'bar baz a-b,');
+    expect(screen.getByRole('button', { name: 'Remove !bar' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove !baz' })).toBeTruthy();
+    expect(
+      screen.getAllByText('!a-b: use letters, digits and _ (at most 30)').length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('deleting says what happens and confirms with a toast', async () => {
+    const { server } = await open();
+    await select('!discord');
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for !discord' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Delete !discord?' }));
+    expect(dialog.getByText("Viewers can no longer use it. This can't be undone.")).toBeTruthy();
+    await userEvent.click(dialog.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(server.calls('commands.remove')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('commands.remove', { ok: true });
+    });
+    expect(await screen.findByText('Deleted !discord')).toBeTruthy();
+    // The focus lands on the command shown next, not on the page.
+    await waitFor(() => {
+      expect(document.activeElement?.tagName).toBe('H2');
+    });
+  });
+
+  it('creating confirms with a toast', async () => {
+    const { server } = await open();
+    await userEvent.click(screen.getByRole('button', { name: 'New command' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New command' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'hydrate{Enter}');
+    await waitFor(() => {
+      expect(server.calls('commands.create')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('commands.create', { ok: true, id: 'c-new' });
+    });
+    expect(await screen.findByText('Created !hydrate')).toBeTruthy();
+  });
+
+  it('the mods note says only the owner can change it', async () => {
+    await open({ user: mod, modsMayEdit: false });
+    await userEvent.click(screen.getByRole('button', { name: 'About editing commands' }));
+    expect(await screen.findByText(/Only the owner can change this, under/)).toBeTruthy();
+  });
+
+  it("a message line's Save stays off until the text changes", async () => {
+    await openMessages();
+    await userEvent.click(message('Too small'));
+    const box = await screen.findByRole('textbox', { name: 'Too small' });
+    const save = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
+    expect(save().disabled).toBe(true);
+    await userEvent.type(box, '!');
+    expect(save().disabled).toBe(false);
+  });
+
+  it('a whole subcommand row selects it', async () => {
+    await open();
+    await select('!points');
+    await userEvent.click(card('Subcommands').getByText('Mods and up'));
+    expect(screen.getByRole('heading', { level: 3, name: '!points add' })).toBeTruthy();
+    expect(
+      card('Subcommands')
+        .getByRole('button', { name: '!points add @user <amount>' })
+        .getAttribute('aria-current'),
+    ).toBe('true');
+  });
+
+  it('a plugin command without subcommands titles its rules section Rules', async () => {
+    await open();
+    await select('!top');
+    expect(screen.getByRole('heading', { level: 3, name: 'Rules' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 3, name: '!top' })).toBeNull();
   });
 });

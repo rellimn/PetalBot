@@ -189,6 +189,20 @@
   width: 7rem;
 }
 
+/* Min and max: one unit that wraps as a whole. */
+.argBounds {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--pb-space-3);
+}
+
+/* A cell's own label, only while the column headings are hidden. */
+.argNarrowLabel {
+  display: none;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
 /* The checkbox and, on narrow widths, its visible word. */
 .argCheck {
   display: inline-flex;
@@ -244,6 +258,23 @@
     display: inline;
   }
 
+  .argNarrowLabel {
+    display: block;
+  }
+
+  /* The checkbox and remove button line up with the controls under their labels. */
+  .argRequired {
+    justify-content: flex-end;
+  }
+
+  .argRemove {
+    align-self: end;
+  }
+
+  .argBound {
+    width: 6rem;
+  }
+
   .argOptions {
     padding-left: 0;
   }
@@ -259,11 +290,20 @@
   box-shadow: inset 3px 0 0 var(--pb-accent);
 }
 
+/* A subcommand row: any cell selects it. */
+.subRow {
+  cursor: pointer;
+}
+
+.subRow:hover td {
+  background: var(--pb-surface-2);
+}
+
 .rowButton {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--pb-accent-text);
+  color: inherit;
   font: inherit;
   font-family: ui-monospace, monospace;
   text-align: left;
@@ -375,6 +415,7 @@
 .messages {
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -424,4 +465,29 @@ button.messageRow:hover {
 
 .messageOpen {
   padding: var(--pb-space-3);
+}
+
+/* Narrow lists (phones): the label above, the text below it, wrapping instead of cut off. */
+@container (max-width: 479px) {
+  .messageRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--pb-space-1);
+  }
+
+  .messageLabel {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .messageBadges {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .messageText {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
 }

@@ -1,11 +1,20 @@
 import { Plus, X } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
-import { Button, Checkbox, IconButton, Input, Select, SurfaceSection } from '@petalbot/ui-sdk';
+import {
+  Button,
+  Checkbox,
+  IconButton,
+  Input,
+  Select,
+  SurfaceSection,
+  TagInput,
+} from '@petalbot/ui-sdk';
 import { MAX_ARGS, argProblems, type ArgField } from '../argcheck.ts';
 import { usageLine } from '../args.ts';
 import type { ArgSpec } from '../model.ts';
 import styles from '../panel.module.css';
 import { omit } from './labels.ts';
+import { NumberInput } from './NumberInput.tsx';
 
 const BUILTIN_OPTIONS = [
   { value: 'word', label: 'Word' },
@@ -31,9 +40,6 @@ function freeName(args: readonly ArgSpec[]): string {
   }
 }
 
-const numberOrUndefined = (text: string): number | undefined =>
-  text.trim() === '' || !Number.isFinite(Number(text)) ? undefined : Number(text);
-
 function ArgumentOptions({
   arg,
   label,
@@ -55,18 +61,16 @@ function ArgumentOptions({
         </span>
         <Cell className={styles.argWords} problem={problemOf('values')}>
           {(described) => (
-            <Input
+            <TagInput
               aria-label={`${label} words`}
               {...described}
-              placeholder="on, off"
+              words
+              placeholder="Add a word"
               disabled={disabled}
-              value={(arg.values ?? []).join(', ')}
-              onChange={(event) => {
-                const values = event.target.value
-                  .split(/[\s,]+/)
-                  .map((word) => word.toLowerCase())
-                  .filter((word) => word !== '');
-                onChange(values.length === 0 ? omit(arg, 'values') : { ...arg, values });
+              values={arg.values ?? []}
+              onChange={(values) => {
+                const lower = values.map((word) => word.toLowerCase());
+                onChange(lower.length === 0 ? omit(arg, 'values') : { ...arg, values: lower });
               }}
             />
           )}
@@ -75,10 +79,6 @@ function ArgumentOptions({
     );
   }
   if (arg.type === 'number') {
-    const bound = (key: 'min' | 'max', text: string) => {
-      const value = numberOrUndefined(text);
-      onChange(value === undefined ? omit(arg, key) : { ...arg, [key]: value });
-    };
     return (
       <>
         <Checkbox
@@ -89,27 +89,29 @@ function ArgumentOptions({
             onChange({ ...arg, integer });
           }}
         />
-        {(['min', 'max'] as const).map((key) => (
-          <div key={key} className={styles.argPair}>
-            <span aria-hidden className={styles.argOptionLabel}>
-              {key === 'min' ? 'Min' : 'Max'}
-            </span>
-            <Cell className={styles.argBound} problem={problemOf(key)}>
-              {(described) => (
-                <Input
-                  aria-label={`${label} ${key}`}
-                  {...described}
-                  type="number"
-                  disabled={disabled}
-                  value={arg[key] === undefined ? '' : String(arg[key])}
-                  onChange={(event) => {
-                    bound(key, event.target.value);
-                  }}
-                />
-              )}
-            </Cell>
-          </div>
-        ))}
+        {/* Min and max wrap together, never one without the other. */}
+        <div className={styles.argBounds}>
+          {(['min', 'max'] as const).map((key) => (
+            <div key={key} className={styles.argPair}>
+              <span aria-hidden className={styles.argOptionLabel}>
+                {key === 'min' ? 'Min' : 'Max'}
+              </span>
+              <Cell className={styles.argBound} problem={problemOf(key)}>
+                {(described) => (
+                  <NumberInput
+                    aria-label={`${label} ${key}`}
+                    {...described}
+                    disabled={disabled}
+                    value={arg[key]}
+                    onChange={(value) => {
+                      onChange(value === undefined ? omit(arg, key) : { ...arg, [key]: value });
+                    }}
+                  />
+                )}
+              </Cell>
+            </div>
+          ))}
+        </div>
       </>
     );
   }
@@ -121,9 +123,12 @@ function Cell({
   className,
   problem,
   problemId,
+  narrowLabel,
   children,
 }: {
   readonly className: string | undefined;
+  /** Shown above the control only while the column headings are hidden (narrow widths). */
+  readonly narrowLabel?: string;
   readonly problem: string | undefined;
   /** The problem is shown under the whole row (narrow columns): only point to it by this id. */
   readonly problemId?: string;
@@ -136,6 +141,11 @@ function Cell({
   const id = problemId ?? ownId;
   return (
     <div className={className}>
+      {narrowLabel === undefined ? null : (
+        <span aria-hidden className={styles.argNarrowLabel}>
+          {narrowLabel}
+        </span>
+      )}
       {children(problem === undefined ? {} : { 'aria-invalid': true, 'aria-describedby': id })}
       {problem === undefined || problemId !== undefined ? null : (
         <p id={id} className={styles.argError}>
@@ -200,7 +210,11 @@ export function ArgumentsSection({
                 return (
                   <li key={index} className={styles.argItem}>
                     <div role="group" aria-label={label} className={styles.argRow}>
-                      <Cell className={styles.argName} problem={problemOf(index, 'name')}>
+                      <Cell
+                        className={styles.argName}
+                        problem={problemOf(index, 'name')}
+                        narrowLabel="Name"
+                      >
                         {(described) => (
                           <Input
                             aria-label={`${label} name`}
@@ -215,6 +229,7 @@ export function ArgumentsSection({
                       </Cell>
                       <Cell
                         className={styles.argType}
+                        narrowLabel="Type"
                         problem={problemOf(index, 'type')}
                         problemId={rowId(index, 'type')}
                       >
@@ -267,7 +282,11 @@ export function ArgumentsSection({
                           </span>
                         )}
                       </Cell>
-                      <Cell className={styles.argDefault} problem={problemOf(index, 'default')}>
+                      <Cell
+                        className={styles.argDefault}
+                        problem={problemOf(index, 'default')}
+                        {...(arg.required ? {} : { narrowLabel: 'Default' })}
+                      >
                         {(described) =>
                           arg.required ? null : (
                             <Input
@@ -340,7 +359,11 @@ export function ArgumentsSection({
               icon={Plus}
               disabled={args.length >= MAX_ARGS}
               onClick={() => {
-                onChange([...args, { name: freeName(args), type: 'word', required: true }]);
+                // After an optional argument only optional ones fit.
+                onChange([
+                  ...args,
+                  { name: freeName(args), type: 'word', required: args.at(-1)?.required ?? true },
+                ]);
               }}
             >
               Add argument

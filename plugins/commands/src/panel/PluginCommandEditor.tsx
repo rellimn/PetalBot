@@ -7,6 +7,7 @@ import {
   Menu,
   MoreOptions,
   Notification,
+  sameValue,
   Select,
   Surface,
   SurfaceSection,
@@ -35,7 +36,7 @@ import { CommandBasics } from './CommandBasics.tsx';
 import { entryChanges, hasOverrides, normalized, resetAll, type Draft } from './defaults.ts';
 import type { FlowUse } from './flows.ts';
 import { ROLE_OPTIONS, limitsSummary, omit, pluginLabel, roleLabel } from './labels.ts';
-import { LIMITS_INFO, LimitsFields } from './LimitsSection.tsx';
+import { LIMITS_INFO, LimitsFields, limitsBroken } from './LimitsSection.tsx';
 import { namesProblems } from './names.ts';
 import { ReadOnlyText, UsedBy, defaultUsage, saveFailed } from './OwnCommandEditor.tsx';
 import { ReplyTexts } from './ReplyTexts.tsx';
@@ -120,7 +121,7 @@ export function PluginCommandEditor({
   const aliases = draft.aliases ?? info.aliases;
   const placeholder = (type: string) => types.find((t) => t.id === type)?.placeholder;
   const next = normalized(draft, info);
-  const dirty = JSON.stringify(next) !== JSON.stringify(stored);
+  const dirty = !sameValue(next, stored);
   useEffect(() => {
     onDirty?.(dirty);
   }, [dirty, onDirty]);
@@ -139,8 +140,15 @@ export function PluginCommandEditor({
     return replyBroken || usageBroken;
   });
   const names = namesProblems(name, aliases, taken);
+  const limitsWrong = info.entries.some((candidate) => {
+    const limits = draft.entries[entryKey(candidate.sub)]?.limits;
+    return limits !== undefined && limitsBroken(limits);
+  });
   const blocked =
-    names.name ?? names.aliases ?? (broken ? 'Fix the unknown values in the texts' : undefined);
+    names.name ??
+    names.aliases ??
+    (limitsWrong ? 'Fix the limits' : undefined) ??
+    (broken ? 'Fix the unknown values in the texts' : undefined);
   const entry = info.entries.find((candidate) => candidate.sub === selected) ?? info.entries[0];
   const plugin = pluginLabel(view.pluginId ?? 'commands');
 
@@ -161,7 +169,13 @@ export function PluginCommandEditor({
     const limits = changes.limits ?? entry.limits;
     const fields = argFields(entry.args, () => undefined);
     const usage = usageLine(name, entry.sub, entry.args, placeholder);
-    const title = entry.sub === null ? `!${name}` : `!${name} ${entry.sub}`;
+    // Without subcommands the surface already names the command: its section is "Rules".
+    const title =
+      info.entries.length === 1 && entry.sub === null
+        ? 'Rules'
+        : entry.sub === null
+          ? `!${name}`
+          : `!${name} ${entry.sub}`;
     const usagePreview = previewValues(name, {}, USAGE_VALUES, {
       problem: 'Missing <user>.',
       usage,
@@ -439,13 +453,21 @@ export function PluginCommandEditor({
               {info.entries.map((candidate) => (
                 <tr
                   key={entryKey(candidate.sub)}
-                  aria-selected={candidate.sub === entry?.sub}
-                  className={candidate.sub === entry?.sub ? styles.selectedRow : undefined}
+                  className={
+                    candidate.sub === entry?.sub
+                      ? `${styles.subRow ?? ''} ${styles.selectedRow ?? ''}`
+                      : styles.subRow
+                  }
+                  // Any cell selects the row; keyboards use the usage button in it.
+                  onClick={() => {
+                    setSelected(candidate.sub);
+                  }}
                 >
                   <td>
                     <button
                       type="button"
                       className={styles.rowButton}
+                      {...(candidate.sub === entry?.sub ? { 'aria-current': true } : {})}
                       onClick={() => {
                         setSelected(candidate.sub);
                       }}

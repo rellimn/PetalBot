@@ -72,20 +72,14 @@ export const commandsContract = defineContract({
   },
 
   settings: z.object({
-    usageViewerSeconds: z
-      .number()
-      .int()
-      .min(0)
-      .max(3600)
-      .default(30)
-      .describe('Usage reply: per viewer (seconds)'),
-    usageCommandSeconds: z
-      .number()
-      .int()
-      .min(0)
-      .max(600)
-      .default(5)
-      .describe('Usage reply: per command (seconds)'),
+    usageViewerSeconds: z.number().int().min(0).max(3600).default(30).meta({
+      title: 'Usage reply cooldown per viewer (seconds)',
+      description: 'How long one viewer waits before the next usage reply to them.',
+    }),
+    usageCommandSeconds: z.number().int().min(0).max(600).default(5).meta({
+      title: 'Usage reply cooldown per command (seconds)',
+      description: 'How long a command waits before its next usage reply to anyone.',
+    }),
   }),
 
   events: {

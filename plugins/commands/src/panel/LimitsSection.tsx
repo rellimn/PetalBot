@@ -1,6 +1,7 @@
-import { Field, Input, Select, SurfaceSection, type FieldProps } from '@petalbot/ui-sdk';
+import { Field, Select, SurfaceSection, type FieldProps } from '@petalbot/ui-sdk';
 import type { Limits } from '../model.ts';
 import styles from '../panel.module.css';
+import { NumberInput } from './NumberInput.tsx';
 
 type NumberKey = keyof Omit<Limits, 'countAcross'>;
 
@@ -16,6 +17,18 @@ const NUMBERS: readonly {
   { key: 'perShow', label: 'Uses per stream', max: 10_000, cap: true },
   { key: 'perViewerPerShow', label: 'Uses per viewer, per stream', max: 10_000, cap: true },
 ];
+
+/** What's wrong with a typed limit, worded as a fix (the box keeps what was typed). */
+export function limitProblem(value: number, max: number): string | undefined {
+  if (Number.isNaN(value)) return 'Enter a number';
+  if (!Number.isInteger(value)) return 'Enter a whole number';
+  if (value < 0) return 'Enter 0 or more';
+  return value > max ? `Enter at most ${String(max)}` : undefined;
+}
+
+/** Whether any limit needs fixing before Save. */
+export const limitsBroken = (limits: Limits): boolean =>
+  NUMBERS.some((field) => limitProblem(limits[field.key], field.max) !== undefined);
 
 /** What a viewer meets when a limit stops a use: the Limits section's toggletip. */
 export const LIMITS_INFO = 'Blocked uses stay silent. You and your mods skip cooldowns and caps.';
@@ -37,26 +50,27 @@ export function LimitsFields({
 }) {
   return (
     <div className={styles.grid}>
-      {NUMBERS.map((field) => (
-        <Field key={field.key} label={field.label} {...resetProp(resetOf?.(field.key))}>
-          <Input
-            type="number"
-            min={0}
-            max={field.max}
-            step={1}
-            disabled={disabled}
-            {...(field.cap ? { placeholder: 'No cap' } : { unit: 's' })}
-            value={field.cap && limits[field.key] === 0 ? '' : String(limits[field.key])}
-            onChange={(event) => {
-              const value = Math.round(Number(event.target.value));
-              onChange({
-                ...limits,
-                [field.key]: Number.isFinite(value) ? Math.min(Math.max(value, 0), field.max) : 0,
-              });
-            }}
-          />
-        </Field>
-      ))}
+      {NUMBERS.map((field) => {
+        const problem = limitProblem(limits[field.key], field.max);
+        return (
+          <Field
+            key={field.key}
+            label={field.label}
+            {...(problem === undefined ? {} : { error: problem })}
+            {...resetProp(resetOf?.(field.key))}
+          >
+            <NumberInput
+              disabled={disabled}
+              empty={0}
+              {...(field.cap ? { placeholder: 'No cap', blankWhen: 0 } : { unit: 's' })}
+              value={limits[field.key]}
+              onChange={(value) => {
+                onChange({ ...limits, [field.key]: value ?? 0 });
+              }}
+            />
+          </Field>
+        );
+      })}
       <Field label="Count limits" {...resetProp(resetOf?.('countAcross'))}>
         <Select
           disabled={disabled}

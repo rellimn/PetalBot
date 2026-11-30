@@ -71,7 +71,7 @@ describe('argument checks', () => {
 
   it('checks number bounds', () => {
     expect(problems([arg({ name: 'a', type: 'number', min: 5, max: 1 })])).toEqual([
-      '0 max: Must be at least the min (5)',
+      '0 max: Enter at least the min (5)',
     ]);
     expect(
       problems([arg({ name: 'a', type: 'number', integer: true, min: 1.2, max: 1.8 })]),
@@ -81,25 +81,25 @@ describe('argument checks', () => {
   it('checks a default against its type', () => {
     const optional = (spec: Partial<ArgSpec>) => [arg({ name: 'a', required: false, ...spec })];
     expect(problems(optional({ type: 'number', default: 'lots' }))).toEqual([
-      '0 default: Not a number',
+      '0 default: Enter a number',
     ]);
     expect(problems(optional({ type: 'number', integer: true, default: '1.5' }))).toEqual([
-      '0 default: Not a whole number',
+      '0 default: Enter a whole number',
     ]);
     expect(problems(optional({ type: 'number', min: 2, default: '1' }))).toEqual([
-      '0 default: Below the min (2)',
+      '0 default: Enter at least the min (2)',
     ]);
     expect(problems(optional({ type: 'number', max: 2, default: '3' }))).toEqual([
-      '0 default: Above the max (2)',
+      '0 default: Enter at most the max (2)',
     ]);
     expect(problems(optional({ type: 'choice', values: ['on', 'off'], default: 'maybe' }))).toEqual(
       ['0 default: Use one of: on, off'],
     );
     expect(problems(optional({ type: 'duration', default: 'soon' }))).toEqual([
-      '0 default: Not a duration, e.g. 5m or 1h30m',
+      '0 default: Enter a duration, e.g. 5m or 1h30m',
     ]);
     expect(problems(optional({ type: 'time', default: 'later' }))).toEqual([
-      '0 default: Not a time, e.g. 20:00',
+      '0 default: Enter a time, e.g. 20:00',
     ]);
     expect(problems(optional({ type: 'word', default: 'two words' }))).toEqual([
       '0 default: One word only',
@@ -123,5 +123,14 @@ describe('argument checks', () => {
   it('allows at most 10 arguments', () => {
     const eleven = Array.from({ length: 11 }, (_, at) => arg({ name: `a${String(at)}` }));
     expect(problems(eleven)).toEqual(['10 name: At most 10 arguments']);
+  });
+
+  it('asks for numbers in min and max', () => {
+    expect(problems([arg({ name: 'a', type: 'number', min: Number.NaN })])).toEqual([
+      '0 min: Enter a number',
+    ]);
+    expect(problems([arg({ name: 'a', type: 'number', max: Number.NaN })])).toEqual([
+      '0 max: Enter a number',
+    ]);
   });
 });

@@ -52,6 +52,7 @@ export function CommandBasics({
           prefix="!"
           values={aliases}
           placeholder="Add an alias"
+          words
           disabled={disabled}
           onChange={(next) => {
             onAliases(next.map((alias) => alias.toLowerCase()));

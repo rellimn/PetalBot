@@ -25,7 +25,9 @@ export function namesProblems(
   const takenText = taken === undefined ? undefined : `!${taken} already exists`;
   const nameError = nameProblem(name) ?? (taken === name ? takenText : undefined);
   let aliasError: string | undefined;
-  if (aliases.some((alias) => !NAME.test(alias))) aliasError = BAD_NAME;
+  const bad = aliases.find((alias) => !NAME.test(alias));
+  if (bad !== undefined)
+    aliasError = `!${bad}: ${BAD_NAME.charAt(0).toLowerCase()}${BAD_NAME.slice(1)}`;
   else if (aliases.includes(name)) aliasError = "An alias can't repeat the name";
   else if (taken !== undefined && taken !== name && aliases.includes(taken)) aliasError = takenText;
   return { name: nameError, aliases: aliasError };

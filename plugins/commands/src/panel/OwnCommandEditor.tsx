@@ -6,6 +6,7 @@ import {
   Menu,
   MoreOptions,
   Notification,
+  sameValue,
   SegmentedControl,
   Select,
   Status,
@@ -27,7 +28,7 @@ import { ArgumentsSection, type ArgumentType } from './ArgumentsSection.tsx';
 import { CommandBasics } from './CommandBasics.tsx';
 import type { FlowUse } from './flows.ts';
 import { ROLE_OPTIONS, omit } from './labels.ts';
-import { LimitsSection } from './LimitsSection.tsx';
+import { LimitsSection, limitsBroken } from './LimitsSection.tsx';
 import { namesProblems } from './names.ts';
 import { previewValues, valueGroups } from './values.ts';
 
@@ -157,7 +158,7 @@ export function OwnCommandEditor({
     usage: { kind: 'text' },
   });
   const used = flows ?? [];
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const dirty = !sameValue(draft, saved);
   useEffect(() => {
     onDirty?.(dirty);
   }, [dirty, onDirty]);
@@ -171,6 +172,7 @@ export function OwnCommandEditor({
     names.name ??
     names.aliases ??
     (argsBroken ? 'Fix the arguments' : undefined) ??
+    (limitsBroken(draft.limits) ? 'Fix the limits' : undefined) ??
     (broken ? 'Fix the unknown values in the texts' : undefined);
 
   /** True once stored; failures show by the field or as a toast (the mutation's handlers). */
@@ -375,8 +377,8 @@ export function OwnCommandEditor({
         title={`Delete !${command.name}?`}
         message={
           used.length > 0
-            ? `${String(used.length)} flow(s) start from it; they get a problem to fix.`
-            : 'The command is deleted.'
+            ? `${String(used.length)} flow(s) start from it; they get a problem to fix. This can't be undone.`
+            : "Viewers can no longer use it. This can't be undone."
         }
         confirmLabel="Delete"
         tone="danger"
@@ -387,7 +389,9 @@ export function OwnCommandEditor({
             {
               onSuccess: (result) => {
                 setDeleting(false);
-                if (result.ok) onDeleted();
+                if (!result.ok) return;
+                toast({ title: `Deleted !${command.name}`, tone: 'success' });
+                onDeleted();
               },
             },
           );
