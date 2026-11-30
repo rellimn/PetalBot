@@ -103,7 +103,7 @@
 
 .selectableRow:hover td,
 .selectedRow td {
-  background: var(--pb-raised);
+  background: var(--pb-surface-2);
 }
 
 /* The one selection style (as SelectionList): fill, a 3 px accent bar and bold text. */

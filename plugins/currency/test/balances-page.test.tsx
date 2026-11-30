@@ -407,10 +407,10 @@ describe('Balances page', () => {
     });
   });
 
-  it('keeps the currency picker in the table card', async () => {
+  it('puts the table straight on the page, without a surface', async () => {
     await open();
-    const card = table().closest('section') ?? document.createElement('section');
-    expect(within(card).getByRole('button', { name: 'Currency: Petals' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Currency: Petals' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Balances' })).toBeNull();
   });
 
   it('assign to an unknown name shows the text in the popover', async () => {

@@ -12,8 +12,6 @@ import {
   LoadFailed,
   SegmentedControl,
   Spinner,
-  Surface,
-  SurfaceSection,
 } from '@petalbot/ui-sdk';
 import type { Viewer } from '@petalbot/sdk';
 import { api } from '../client.ts';
@@ -180,38 +178,37 @@ function CurrencyBalances({
     );
   }
 
+  // Straight on the page like the Variables and Flows tables: nothing here is a save scope.
   const list = (
-    <Surface title="Balances">
-      <SurfaceSection>
-        {/* Right-aligned: the picker outermost, the segment that comes and goes innermost. */}
-        <div className={styles.toolbar}>
-          <div className={styles.grow}>
-            <FilterInput
-              label="Filter viewers"
-              value={filter}
-              onChange={(next) => {
-                setFilter(next);
-                setLimit(PAGE);
-              }}
-            />
-          </div>
-          {unclaimedCount > 0 ? (
-            <SegmentedControl
-              label="Show"
-              options={[
-                { value: 'accounts', label: 'Accounts' },
-                { value: 'unclaimed', label: `Unclaimed (${amountText(unclaimedCount)})` },
-              ]}
-              value={showing}
-              onChange={setView}
-            />
-          ) : null}
-          <CurrencyPicker currencies={currencies} selected={currency} onSelect={onSwitch} />
+    <>
+      {/* Right-aligned: the picker outermost, the segment that comes and goes innermost. */}
+      <div className={styles.toolbar}>
+        <div className={styles.grow}>
+          <FilterInput
+            label="Filter viewers"
+            value={filter}
+            onChange={(next) => {
+              setFilter(next);
+              setLimit(PAGE);
+            }}
+          />
         </div>
-        <SummaryLine currency={currency} holders={whole?.holders} total={whole?.total} />
-        {table}
-      </SurfaceSection>
-    </Surface>
+        {unclaimedCount > 0 ? (
+          <SegmentedControl
+            label="Show"
+            options={[
+              { value: 'accounts', label: 'Accounts' },
+              { value: 'unclaimed', label: `Unclaimed (${amountText(unclaimedCount)})` },
+            ]}
+            value={showing}
+            onChange={setView}
+          />
+        ) : null}
+        <CurrencyPicker currencies={currencies} selected={currency} onSelect={onSwitch} />
+      </div>
+      <SummaryLine currency={currency} holders={whole?.holders} total={whole?.total} />
+      {table}
+    </>
   );
 
   return (
