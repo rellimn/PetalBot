@@ -45,13 +45,23 @@
   gap: var(--pb-space-2);
 }
 
-/* The global table hides its secondary columns when it is narrow (a phone). */
-.global {
+/* The variables tables: secondary columns hide when narrow (a phone). */
+.tableArea {
   container-type: inline-size;
+}
+
+/* A fixed width, so a longer value (after a save, or changing live) doesn't shift the other
+   columns; room for a 15-digit number and its Change button. */
+.valueColumn {
+  width: 12rem;
 }
 
 @container (max-width: 559px) {
   .secondary {
     display: none;
+  }
+
+  .valueColumn {
+    width: auto;
   }
 }

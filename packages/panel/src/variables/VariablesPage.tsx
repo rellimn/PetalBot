@@ -201,12 +201,12 @@ function GlobalTable({
         <EmptyState title="No matches">No variable matches &quot;{filter.trim()}&quot;.</EmptyState>
       ) : (
         // Narrow (a phone): name, value and actions only; the rest is in Edit definition.
-        <div className={styles.global}>
+        <div className={styles.tableArea}>
           <Table label="Global variables">
             <thead>
               <tr>
                 <th>Name</th>
-                <th>Value</th>
+                <th className={styles.valueColumn}>Value</th>
                 <th className={styles.secondary}>Type</th>
                 <th className={styles.secondary}>Default</th>
                 <th className={styles.secondary}>Reset when live</th>
@@ -383,40 +383,42 @@ function ViewerValues({
   } else {
     content = (
       <>
-        <Table label="Values">
-          <thead>
-            <tr>
-              <th>Viewer</th>
-              <th>Platform</th>
-              <th>User id</th>
-              <th>Value</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={`${row.platform}:${row.userId}`}>
-                <td>{row.displayName}</td>
-                <td>{row.platform}</td>
-                <td className={flowStyles.muted}>{row.userId}</td>
-                <td>
-                  {canEdit ? (
-                    <ValueEdit
-                      variable={variable}
-                      value={row.value}
-                      viewer={row}
-                      label={`${row.displayName}'s ${variable.name}`}
-                      onSaved={() => {
-                        void values.refetch();
-                      }}
-                    />
-                  ) : (
-                    shownValue(row.value)
-                  )}
-                </td>
+        <div className={styles.tableArea}>
+          <Table label="Values">
+            <thead>
+              <tr>
+                <th>Viewer</th>
+                <th>Platform</th>
+                <th>User id</th>
+                <th className={styles.valueColumn}>Value</th>
               </tr>
-            ))}
-          </tbody>
-        </Table>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={`${row.platform}:${row.userId}`}>
+                  <td>{row.displayName}</td>
+                  <td>{row.platform}</td>
+                  <td className={flowStyles.muted}>{row.userId}</td>
+                  <td>
+                    {canEdit ? (
+                      <ValueEdit
+                        variable={variable}
+                        value={row.value}
+                        viewer={row}
+                        label={`${row.displayName}'s ${variable.name}`}
+                        onSaved={() => {
+                          void values.refetch();
+                        }}
+                      />
+                    ) : (
+                      shownValue(row.value)
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </div>
         {values.isFetchNextPageError ? (
           <LoadFailed
             what="more values"
