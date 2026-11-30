@@ -616,6 +616,16 @@ describe('Balances page', () => {
     ).toBeNull();
   });
 
+  it('a click on the amount selects the row', async () => {
+    const { server } = await open();
+    const kimRow = within(table()).getByRole('button', { name: 'Kim' }).closest('tr');
+    if (kimRow === null) throw new Error('no row');
+    await userEvent.click(within(kimRow).getByText('300'));
+    await waitFor(() => {
+      expect(server.calls('currency.balance')).toHaveLength(1);
+    });
+  });
+
   it('Unclaimed segment only while some exist', async () => {
     const without = await open();
     expect(screen.queryByRole('group', { name: 'Show' })).toBeNull();
@@ -703,7 +713,7 @@ describe('Balances page', () => {
         message: 'The balance changed to 320 meanwhile',
       });
     });
-    expect(await popover.findByText('The balance changed to 320 meanwhile')).toBeTruthy();
+    expect(await popover.findByText('Check the new balance, then Apply again.')).toBeTruthy();
     expect(popover.getByText('Adjusting failed')).toBeTruthy();
   });
 

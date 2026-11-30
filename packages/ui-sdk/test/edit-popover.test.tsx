@@ -138,6 +138,35 @@ describe('EditPopover', () => {
     expect(onSubmit).toHaveBeenCalledWith(7);
   });
 
+  it('Use clears an earlier failure', async () => {
+    const onSubmit = vi.fn(() => Promise.resolve('The balance changed'));
+    const { rerender } = render(<Editor onSubmit={onSubmit} onUse={() => undefined} value={5} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    rerender(<Editor onSubmit={onSubmit} onUse={() => undefined} value={7} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('The balance changed')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Use 7' }));
+    expect(screen.queryByText('The balance changed')).toBeNull();
+  });
+
+  it('focuses the first text box, not a button before it', async () => {
+    render(
+      <EditPopover
+        label="Adjust"
+        trigger={<Button>Edit</Button>}
+        failureTitle="Failed"
+        onSubmit={() => Promise.resolve(null)}
+      >
+        <button type="button">Add</button>
+        <input aria-label="Amount" />
+      </EditPopover>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Amount' }));
+    });
+  });
+
   it('no Use button without onUse', async () => {
     const onSubmit = () => Promise.resolve(null);
     const { rerender } = render(<Editor onSubmit={onSubmit} value={5} />);

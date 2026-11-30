@@ -83,10 +83,10 @@ export function UnclaimedTable({
           <tbody>
             {data.entries.map((row) => (
               <tr key={`${row.platform}:${row.login}`}>
-                <td>
-                  <span className={styles.inline}>
+                <td className={styles.nameCell}>
+                  <span className={styles.nameLine} title={row.login}>
                     <PlatformMarker platform={row.platform} />
-                    {row.login}
+                    <span className={styles.ellipsis}>{row.login}</span>
                   </span>
                 </td>
                 <td data-numeric>{amountText(row.amount)}</td>

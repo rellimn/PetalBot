@@ -130,22 +130,6 @@ export function DashboardPage() {
             </Field>
           </div>
           <span className={styles.spacer} />
-          <Button
-            icon={Pencil}
-            onClick={() => {
-              setEditing(true);
-            }}
-          >
-            Edit
-          </Button>
-          <Button
-            icon={Maximize2}
-            onClick={() => {
-              setFocused(true);
-            }}
-          >
-            Focus
-          </Button>
           <Menu
             label="Preset actions"
             items={[
@@ -171,6 +155,22 @@ export function DashboardPage() {
               },
             ]}
           />
+          <Button
+            icon={Maximize2}
+            onClick={() => {
+              setFocused(true);
+            }}
+          >
+            Focus
+          </Button>
+          <Button
+            icon={Pencil}
+            onClick={() => {
+              setEditing(true);
+            }}
+          >
+            Edit
+          </Button>
         </div>
       )}
       {active.columns.every((column) => column.widgets.length === 0) ? (

@@ -260,7 +260,7 @@ function FlowView({
           {editing && numberErrors.size > 0 ? (
             <span className={styles.muted}>Fix the number first</span>
           ) : null}
-          {menuItems.length > 0 ? <Menu label="More flow actions" items={menuItems} /> : null}
+          {/* Discard only shows while editing: on the inner edge, so "..." keeps its place. */}
           {editing ? (
             unsaved ? (
               <ConfirmButton
@@ -285,6 +285,7 @@ function FlowView({
               </Button>
             )
           ) : null}
+          {menuItems.length > 0 ? <Menu label="More flow actions" items={menuItems} /> : null}
           {canEdit ? (
             <Button
               icon={Play}

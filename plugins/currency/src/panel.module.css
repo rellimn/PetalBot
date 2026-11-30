@@ -96,8 +96,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Balance rows select on a click anywhere; the name button is the keyboard target. */
+.selectableRow {
+  cursor: pointer;
+}
+
+.selectableRow:hover td,
 .selectedRow td {
-  background: var(--pb-surface-3);
+  background: var(--pb-raised);
+}
+
+/* The one selection style (as SelectionList): fill, a 3 px accent bar and bold text. */
+.selectedRow td:first-child {
+  box-shadow: inset 3px 0 0 var(--pb-accent);
+}
+
+.selectedRow .rowButton {
+  font-weight: var(--pb-font-weight-bold);
 }
 
 .rowButton {
@@ -260,7 +275,28 @@
   }
 }
 
+/* Long logins shrink with an ellipsis, so the row actions stay in view. */
+.nameCell {
+  width: 100%;
+  max-width: 0;
+}
+
+.nameLine {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+  min-width: 0;
+}
+
+.ellipsis {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .rowActions {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: var(--pb-space-1);

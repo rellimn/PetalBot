@@ -60,7 +60,13 @@ export function AdjustPopover({
         ...(trimmed === '' ? {} : { reason: trimmed }),
         ...(mode === 'set' && opened !== undefined ? { expected: opened } : {}),
       });
-      if (!result.ok) return result.message ?? 'The change was refused.';
+      if (!result.ok) {
+        // The notice above already shows the new balance; say what to do about it.
+        if (result.error.code === 'balance-changed') {
+          return 'Check the new balance, then Apply again.';
+        }
+        return result.message ?? 'The change was refused.';
+      }
       if (mode === 'remove') {
         // Remove stops at 0: only then can it have taken less than asked (the live balance).
         const taken = result.balance === 0 ? Math.min(amount, balance) : amount;

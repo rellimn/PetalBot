@@ -57,6 +57,7 @@ export function EditPopover<T>({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const sending = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
 
   const moved =
     open && watch !== undefined && opened !== undefined && !sameValue(watch.value, opened.value);
@@ -92,8 +93,18 @@ export function EditPopover<T>({
         setOpen(next);
       }}
       trigger={trigger}
+      onOpenAutoFocus={(event) => {
+        // Straight into the value: open, type, Enter (not onto a mode switch before it).
+        const box = form.current?.querySelector<HTMLElement>(
+          'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea',
+        );
+        if (box === null || box === undefined) return;
+        event.preventDefault();
+        box.focus();
+      }}
     >
       <form
+        ref={form}
         className={styles.form}
         noValidate
         onSubmit={(event) => {
@@ -115,6 +126,7 @@ export function EditPopover<T>({
                   // Takes the new value into the draft (not saved); the notice goes.
                   watch.onUse?.(watch.value);
                   setOpened({ value: watch.value });
+                  setFailure(null);
                 }}
               >
                 Use {watch.show(watch.value)}

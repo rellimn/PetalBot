@@ -101,7 +101,10 @@ export function BalanceTable({
           return (
             <tr
               key={`${row.user.platform}:${row.user.id}`}
-              className={isSelected ? styles.selectedRow : undefined}
+              className={`${styles.selectableRow ?? ''} ${isSelected ? (styles.selectedRow ?? '') : ''}`}
+              onClick={() => {
+                onSelect(row.user);
+              }}
             >
               <td data-numeric className={styles.muted}>
                 {row.rank}
@@ -113,7 +116,9 @@ export function BalanceTable({
                     type="button"
                     className={styles.rowButton}
                     {...(isSelected ? { 'aria-current': true } : {})}
-                    onClick={() => {
+                    onClick={(event) => {
+                      // The row selects too; once is enough.
+                      event.stopPropagation();
                       onSelect(row.user);
                     }}
                   >
