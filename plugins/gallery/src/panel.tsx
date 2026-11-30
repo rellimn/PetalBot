@@ -36,6 +36,7 @@ import {
   SurfaceSection,
   Switch,
   Table,
+  Tabs,
   Tag,
   TagInput,
   Textarea,
@@ -288,6 +289,23 @@ function Lists() {
           />
         </Field>
       </div>
+    </Section>
+  );
+}
+
+function TabsExample() {
+  const [scope, setScope] = useState<'global' | 'viewer'>('global');
+  return (
+    <Section title="Tabs">
+      <Tabs
+        label="Scope"
+        value={scope}
+        onChange={setScope}
+        tabs={[
+          { value: 'global', label: 'Global', content: <p>Values shared by everyone.</p> },
+          { value: 'viewer', label: 'Per viewer', content: <p>One value for each viewer.</p> },
+        ]}
+      />
     </Section>
   );
 }
@@ -692,6 +710,7 @@ function GalleryPage() {
       <StatusAndTags />
       <Inputs />
       <Lists />
+      <TabsExample />
       <ListDetailExample />
       <Disclosure />
       <Overlays />

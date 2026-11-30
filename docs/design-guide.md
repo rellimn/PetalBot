@@ -104,6 +104,8 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
   "No matches" for a filter and a failed load (`LoadFailed`) are different states and say so.
 - **Choices between two to four short options** that change what the rest of the form shows use a
   `SegmentedControl`; longer lists use a `Select`.
+- **Tabs** (`Tabs`) switch between views of one page's content (global and per-viewer values); a
+  `SegmentedControl` changes a value or a form.
 - **The control fits the value.** Short word lists (aliases, choice words) are a `TagInput`
   (`words` when each value is one word), longer lines a `ListEditor`, on/off inside a save scope a
   `Checkbox`, a fixed part of the value an `Input` `prefix`, a unit its `unit`. Numbers use
