@@ -3,18 +3,15 @@
  * The popover saves on Save or Enter only, and says when the value moved while it was open.
  */
 import { Pencil } from 'lucide-react';
-import { useRef, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import type { Variable } from '@petalbot/flows';
 import {
-  Button,
+  EditPopover,
   Field,
   IconButton,
   Input,
-  Notification,
   NumberInput,
-  Popover,
   SegmentedControl,
-  sameValue,
   useApi,
 } from '@petalbot/ui-sdk';
 import { writeVariableValue, type ViewerValue } from '../flows/api.ts';
@@ -47,22 +44,12 @@ export function ValueEdit({
   readonly onSaved: () => void;
 }): ReactElement {
   const api = useApi();
-  const [open, setOpen] = useState(false);
-  /** The value when the popover opened. */
-  const [opened, setOpened] = useState<unknown>(value);
   const [draft, setDraft] = useState<Typed>(() => draftOf(variable, value));
-  const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const sending = useRef(false);
 
   const invalid = variable.type === 'number' && (typeof draft !== 'number' || Number.isNaN(draft));
-  const moved = open && !sameValue(value, opened);
 
-  const save = async () => {
-    if (invalid || draft === undefined || sending.current) return;
-    sending.current = true;
-    setSaving(true);
-    setFailure(null);
+  const save = async (): Promise<string | null> => {
+    if (draft === undefined) return null;
     try {
       await writeVariableValue(
         api,
@@ -74,13 +61,10 @@ export function ValueEdit({
           displayName: viewer.displayName,
         },
       );
-      setOpen(false);
       onSaved();
+      return null;
     } catch (error) {
-      setFailure(errorText(error));
-    } finally {
-      sending.current = false;
-      setSaving(false);
+      return errorText(error);
     }
   };
 
@@ -125,71 +109,25 @@ export function ValueEdit({
   return (
     <span className={styles.value}>
       <span>{shownValue(value)}</span>
-      <Popover
+      <EditPopover<unknown>
         label={`Change ${label}`}
-        align="start"
-        open={open}
-        onOpenChange={(next) => {
-          // Open while a save runs, so a failure is seen; Cancel/Escape work again after it.
-          if (!next && saving) return;
-          if (next) {
-            setOpened(value);
-            setDraft(draftOf(variable, value));
-            setFailure(null);
-          }
-          setOpen(next);
-        }}
         trigger={<IconButton size="sm" variant="ghost" icon={Pencil} label={`Change ${label}`} />}
+        watch={{
+          value,
+          show: shownValue,
+          onUse: (next) => {
+            setDraft(draftOf(variable, next));
+          },
+        }}
+        onOpen={(opened) => {
+          setDraft(draftOf(variable, opened));
+        }}
+        invalid={invalid}
+        failureTitle="Saving the value failed"
+        onSubmit={save}
       >
-        <form
-          className={styles.popover}
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            // React events cross the popover's portal: keep this from submitting an outer form.
-            event.stopPropagation();
-            void save();
-          }}
-        >
-          {control}
-          {moved ? (
-            <p className={styles.moved} role="status">
-              Changed to {shownValue(value)} meanwhile
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  // Takes the new value into the box (not saved); the notice goes.
-                  setDraft(draftOf(variable, value));
-                  setOpened(value);
-                }}
-              >
-                Use {shownValue(value)}
-              </Button>
-            </p>
-          ) : null}
-          {failure === null ? null : (
-            <Notification tone="danger" title="Saving the value failed">
-              {failure}
-            </Notification>
-          )}
-          <div className={styles.popoverActions}>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={saving}
-              onClick={() => {
-                setOpen(false);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button size="sm" variant="primary" type="submit" loading={saving} disabled={invalid}>
-              Save
-            </Button>
-          </div>
-        </form>
-      </Popover>
+        {control}
+      </EditPopover>
     </span>
   );
 }

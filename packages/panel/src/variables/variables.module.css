@@ -22,29 +22,6 @@
   overflow-wrap: break-word;
 }
 
-.popover {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pb-space-3);
-  width: min(18rem, calc(100vw - 48px));
-}
-
-.moved {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pb-space-2);
-  margin: 0;
-  color: var(--pb-warning);
-  font-size: var(--pb-font-size-sm);
-}
-
-.popoverActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--pb-space-2);
-}
-
 /* The variables tables: secondary columns hide when narrow (a phone). */
 .tableArea {
   container-type: inline-size;
