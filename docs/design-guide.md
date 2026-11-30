@@ -104,6 +104,15 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
   "No matches" for a filter and a failed load (`LoadFailed`) are different states and say so.
 - **Choices between two to four short options** that change what the rest of the form shows use a
   `SegmentedControl`; longer lists use a `Select`.
+- **The control fits the value.** Short word lists (aliases, choice words) are a `TagInput`
+  (`words` when each value is one word), longer lines a `ListEditor`, on/off inside a save scope a
+  `Checkbox`, a fixed part of the value an `Input` `prefix`, a unit its `unit`. A number box keeps
+  what was typed and says "Enter a number" instead of dropping it. Never a free-text field that
+  splits a list while you type. Values are checked as they are typed: the error sits by the field,
+  worded as a fix, and Save waits with the reason in the footer.
+- **Read-only views** (a role without the edit permission) show the same editor with disabled
+  controls and no menus, resets or Save; "Changed" tags stay, and the page says once who can
+  change it, with a link to Permissions.
 
 ## 7. Guidance instead of hint texts
 
