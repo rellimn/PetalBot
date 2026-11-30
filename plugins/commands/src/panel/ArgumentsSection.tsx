@@ -49,25 +49,29 @@ function ArgumentOptions({
 }) {
   if (arg.type === 'choice') {
     return (
-      <Cell className={styles.argWords} problem={problemOf('values')}>
-        {(described) => (
-          <Input
-            aria-label={`${label} words`}
-            {...described}
-            prefix="Words"
-            placeholder="on, off"
-            disabled={disabled}
-            value={(arg.values ?? []).join(', ')}
-            onChange={(event) => {
-              const values = event.target.value
-                .split(/[\s,]+/)
-                .map((word) => word.toLowerCase())
-                .filter((word) => word !== '');
-              onChange(values.length === 0 ? omit(arg, 'values') : { ...arg, values });
-            }}
-          />
-        )}
-      </Cell>
+      <div className={styles.argPair}>
+        <span aria-hidden className={styles.argOptionLabel}>
+          Words
+        </span>
+        <Cell className={styles.argWords} problem={problemOf('values')}>
+          {(described) => (
+            <Input
+              aria-label={`${label} words`}
+              {...described}
+              placeholder="on, off"
+              disabled={disabled}
+              value={(arg.values ?? []).join(', ')}
+              onChange={(event) => {
+                const values = event.target.value
+                  .split(/[\s,]+/)
+                  .map((word) => word.toLowerCase())
+                  .filter((word) => word !== '');
+                onChange(values.length === 0 ? omit(arg, 'values') : { ...arg, values });
+              }}
+            />
+          )}
+        </Cell>
+      </div>
     );
   }
   if (arg.type === 'number') {
@@ -86,21 +90,25 @@ function ArgumentOptions({
           }}
         />
         {(['min', 'max'] as const).map((key) => (
-          <Cell key={key} className={styles.argBound} problem={problemOf(key)}>
-            {(described) => (
-              <Input
-                aria-label={`${label} ${key}`}
-                {...described}
-                prefix={key === 'min' ? 'Min' : 'Max'}
-                type="number"
-                disabled={disabled}
-                value={arg[key] === undefined ? '' : String(arg[key])}
-                onChange={(event) => {
-                  bound(key, event.target.value);
-                }}
-              />
-            )}
-          </Cell>
+          <div key={key} className={styles.argPair}>
+            <span aria-hidden className={styles.argOptionLabel}>
+              {key === 'min' ? 'Min' : 'Max'}
+            </span>
+            <Cell className={styles.argBound} problem={problemOf(key)}>
+              {(described) => (
+                <Input
+                  aria-label={`${label} ${key}`}
+                  {...described}
+                  type="number"
+                  disabled={disabled}
+                  value={arg[key] === undefined ? '' : String(arg[key])}
+                  onChange={(event) => {
+                    bound(key, event.target.value);
+                  }}
+                />
+              )}
+            </Cell>
+          </div>
         ))}
       </>
     );
@@ -112,20 +120,24 @@ function ArgumentOptions({
 function Cell({
   className,
   problem,
+  problemId,
   children,
 }: {
   readonly className: string | undefined;
   readonly problem: string | undefined;
+  /** The problem is shown under the whole row (narrow columns): only point to it by this id. */
+  readonly problemId?: string;
   readonly children: (described: {
     'aria-invalid'?: true;
     'aria-describedby'?: string;
   }) => ReactNode;
 }) {
-  const id = useId();
+  const ownId = useId();
+  const id = problemId ?? ownId;
   return (
     <div className={className}>
       {children(problem === undefined ? {} : { 'aria-invalid': true, 'aria-describedby': id })}
-      {problem === undefined ? null : (
+      {problem === undefined || problemId !== undefined ? null : (
         <p id={id} className={styles.argError}>
           {problem}
         </p>
@@ -163,6 +175,8 @@ export function ArgumentsSection({
   const problems = argProblems(args);
   const problemOf = (index: number, field: ArgField) =>
     problems.find((problem) => problem.index === index && problem.field === field)?.message;
+  const base = useId();
+  const rowId = (index: number, field: ArgField) => `${base}-${String(index)}-${field}`;
   return (
     <SurfaceSection
       title="Arguments"
@@ -199,7 +213,11 @@ export function ArgumentsSection({
                           />
                         )}
                       </Cell>
-                      <Cell className={styles.argType} problem={problemOf(index, 'type')}>
+                      <Cell
+                        className={styles.argType}
+                        problem={problemOf(index, 'type')}
+                        problemId={rowId(index, 'type')}
+                      >
                         {(described) => (
                           <Select
                             aria-label={`${label} type`}
@@ -222,7 +240,11 @@ export function ArgumentsSection({
                           />
                         )}
                       </Cell>
-                      <Cell className={styles.argRequired} problem={problemOf(index, 'required')}>
+                      <Cell
+                        className={styles.argRequired}
+                        problem={problemOf(index, 'required')}
+                        problemId={rowId(index, 'required')}
+                      >
                         {(described) => (
                           <span className={styles.argCheck}>
                             <Checkbox
@@ -251,6 +273,7 @@ export function ArgumentsSection({
                             <Input
                               aria-label={`${label} default`}
                               {...described}
+                              placeholder="Default"
                               disabled={disabled}
                               value={arg.default ?? ''}
                               onChange={(event) => {
@@ -279,6 +302,14 @@ export function ArgumentsSection({
                         )}
                       </div>
                     </div>
+                    {(['type', 'required'] as const).map((field) => {
+                      const problem = problemOf(index, field);
+                      return problem === undefined ? null : (
+                        <p key={field} id={rowId(index, field)} className={styles.argError}>
+                          {problem}
+                        </p>
+                      );
+                    })}
                     {hasOptions ? (
                       <div
                         role="group"
