@@ -75,6 +75,26 @@ describe('useSort', () => {
     });
     expect(result.current.sort).toEqual({ key: 'amount', dir: 'desc' });
   });
+
+  it('goes back to the initial sort when its scope changes', () => {
+    const { result, rerender } = renderHook(
+      ({ scope }: { scope: string }) =>
+        useSort<'name' | 'amount'>(
+          { key: 'name', dir: 'asc' },
+          { name: 'asc', amount: 'desc' },
+          scope,
+        ),
+      { initialProps: { scope: 'hugs' } },
+    );
+    act(() => {
+      result.current.toggle('amount');
+    });
+    expect(result.current.sort).toEqual({ key: 'amount', dir: 'desc' });
+    rerender({ scope: 'hugs' });
+    expect(result.current.sort).toEqual({ key: 'amount', dir: 'desc' });
+    rerender({ scope: 'titles' });
+    expect(result.current.sort).toEqual({ key: 'name', dir: 'asc' });
+  });
 });
 
 function header(sort: SortState<'name' | 'uses'>, onSort = vi.fn()) {

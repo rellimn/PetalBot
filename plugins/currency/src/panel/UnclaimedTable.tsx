@@ -1,7 +1,8 @@
 /**
  * Unclaimed balances of a currency on the Balances page: imported amounts waiting for their
- * viewer's first chat, sortable by name, amount (the default, highest first) and import time. With adjust rights, each row has "Assign..." (a viewer found by name on
- * the row's platform) and a "..." menu with Delete.
+ * viewer's first chat, sortable by name, amount (the default, highest first) and import time.
+ * With adjust rights, each row has "Assign..." (a viewer found by name on the row's platform)
+ * and a "..." menu with Delete.
  */
 import { useState } from 'react';
 import {

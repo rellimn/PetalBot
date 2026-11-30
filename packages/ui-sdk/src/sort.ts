@@ -15,14 +15,21 @@ export interface SortState<K extends string> {
 export function useSort<K extends string>(
   initial: SortState<K>,
   first: Readonly<Record<K, SortDirection>>,
+  /** What the sort belongs to (e.g. the chosen variable): when it changes, `initial` applies again. */
+  scope?: string,
 ): { readonly sort: SortState<K>; readonly toggle: (key: K) => void } {
-  const [sort, setSort] = useState(initial);
+  const [state, setState] = useState({ scope, sort: initial });
+  // Adjusted during render (as React allows), so the old sort never shows for the new scope.
+  if (state.scope !== scope) setState({ scope, sort: initial });
+  const sort = state.scope === scope ? state.sort : initial;
   const toggle = (key: K) => {
-    setSort((current) =>
-      current.key === key
-        ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' }
-        : { key, dir: first[key] },
-    );
+    setState((current) => ({
+      scope,
+      sort:
+        current.sort.key === key
+          ? { key, dir: current.sort.dir === 'asc' ? 'desc' : 'asc' }
+          : { key, dir: first[key] },
+    }));
   };
   return { sort, toggle };
 }

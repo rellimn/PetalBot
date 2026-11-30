@@ -18,6 +18,7 @@ import {
   sortRows,
   typeLabel,
   useApi,
+  sameValue,
   useSort,
 } from '@petalbot/ui-sdk';
 import {
@@ -360,6 +361,8 @@ function ViewerValues({
   const { sort, toggle } = useSort<ViewerSort>(
     { key: 'viewer', dir: 'asc' },
     { viewer: 'asc', value: variable?.type === 'number' ? 'desc' : 'asc' },
+    // Another variable starts in its own natural order.
+    variable?.id,
   );
   const sorted = sort.key !== 'viewer' || sort.dir !== 'asc';
   useEffect(() => {
@@ -376,12 +379,9 @@ function ViewerValues({
   // Pages per variable, search and sort: a refresh refetches every loaded page in place, and a
   // page that arrives after the variable, search or sort changed lands in its own list (a new
   // sort starts at the first page).
+  const base = flowsKeys.values(variable?.id ?? '', debounced);
   const values = useInfiniteQuery({
-    queryKey: [
-      ...flowsKeys.values(variable?.id ?? '', debounced),
-      'pages',
-      ...(sorted ? [sort.key, sort.dir] : []),
-    ],
+    queryKey: [...base, 'pages', ...(sorted ? [sort.key, sort.dir] : [])],
     queryFn: ({ pageParam }) =>
       loadVariableValues(api, variable?.id ?? '', {
         ...(debounced === '' ? {} : { search: debounced }),
@@ -394,6 +394,10 @@ function ViewerValues({
         ? pages.reduce((sum, page) => sum + viewerRows(page).length, 0)
         : undefined,
     enabled: variable !== undefined,
+    // A new sort keeps the rows (and the focused header) until the new order arrives; another
+    // variable or search doesn't show the old one's rows.
+    placeholderData: (previous, previousQuery) =>
+      sameValue(previousQuery?.queryKey.slice(0, base.length), [...base]) ? previous : undefined,
   });
   if (variable === undefined) {
     return (

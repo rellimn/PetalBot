@@ -451,6 +451,10 @@ describe('Variables page', () => {
     const paths = harness.requests.map((r) => r.path);
     expect(paths.at(-1)).toBe(`/api/flows/variables/${hugs.id}/values?sort=value&dir=desc`);
     expect(paths.filter((path) => path.includes('sort=') && path.includes('offset='))).toEqual([]);
+    // The table stayed while the new order loaded: the pressed header keeps the focus.
+    expect(document.activeElement).toBe(
+      within(screen.getByRole('region', { name: 'Values' })).getByRole('button', { name: 'Value' }),
+    );
   });
 
   it('searches per-viewer values', async () => {

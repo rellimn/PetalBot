@@ -182,14 +182,15 @@ export class VariableStore {
     const first = sort === 'value' && type === 'number' ? 'desc' : 'asc';
     // Only these two words reach the SQL text.
     const dir = (query.dir ?? first) === 'asc' ? 'ASC' : 'DESC';
-    const viewer = `lower(display_name) ${dir}, user_id ${dir}`;
+    const viewer = `lower(display_name) ${dir}, user_id ${dir}, platform ${dir}`;
     const value =
       type === 'number'
         ? 'CAST(value AS REAL)'
         : type === 'text'
           ? "lower(json_extract(value, '$'))"
           : 'value';
-    const order = sort === 'value' ? `${value} ${dir}, lower(display_name), user_id` : viewer;
+    const order =
+      sort === 'value' ? `${value} ${dir}, lower(display_name), user_id, platform` : viewer;
     return this.#sqlite
       .prepare<
         [string, string, number, number],
