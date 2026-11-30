@@ -5,6 +5,7 @@ import {
   ConfirmDialog,
   EmptyState,
   Field,
+  LoadFailed,
   Menu,
   Select,
   Spinner,
@@ -13,7 +14,6 @@ import {
   useUser,
 } from '@petalbot/ui-sdk';
 import { usePreferences, useSavePreferences } from '../app/preferences.ts';
-import { errorText } from '../plugins/actions.tsx';
 import { usePanels } from '../plugins/registry.ts';
 import { useFocus } from '../shell/focus.ts';
 import { usePresetActions, usePresets } from './api.ts';
@@ -62,7 +62,12 @@ export function DashboardPage() {
   if (presets.isPending) return <Spinner label="Loading the dashboard" />;
   if (presets.isError) {
     return (
-      <EmptyState title="The dashboard could not be loaded">{errorText(presets.error)}</EmptyState>
+      <LoadFailed
+        what="the dashboard"
+        onRetry={() => {
+          void presets.refetch();
+        }}
+      />
     );
   }
   const all = presets.data;

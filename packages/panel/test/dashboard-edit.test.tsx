@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { defineContract } from '@petalbot/sdk';
 import { definePanel } from '@petalbot/ui-sdk';
-import { pluginInfo, renderApp } from './harness.tsx';
+import { apiError, pluginInfo, renderApp } from './harness.tsx';
 
 const queue = definePanel(
   defineContract({ id: 'queue', version: '1.0.0', widgets: { list: {}, stats: {} } }),
@@ -50,6 +50,14 @@ async function editLive() {
   expect(screen.getByRole('toolbar', { name: 'Edit preset' })).toBeTruthy();
   return harness;
 }
+
+/** The sidebar's Variables link (Automation opened first). */
+const variablesLink = async () => {
+  const nav = screen.getByRole('navigation', { name: 'Main' });
+  const automation = within(nav).getByRole('button', { name: /^Automation/ });
+  if (automation.getAttribute('aria-expanded') === 'false') await userEvent.click(automation);
+  return within(nav).findByRole('link', { name: 'Variables' });
+};
 
 const lastPut = (harness: Awaited<ReturnType<typeof renderApp>>) =>
   harness.requests
@@ -114,5 +122,67 @@ describe('editing a preset', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByText('queue widget')).toBeTruthy();
     expect(lastPut(harness)).toBeUndefined();
+  });
+
+  it('dirty preset editor asks before a sidebar link', async () => {
+    const harness = await editLive();
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: 'Preset name' });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Stream');
+    await userEvent.click(await variablesLink());
+    const dialog = await screen.findByRole('dialog', { name: 'Save your changes?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    expect(harness.history.location.pathname).toBe('/');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Preset name' }).value).toBe(
+      'Stream',
+    );
+    expect(screen.getAllByRole('group', { name: /^Column/ })).toHaveLength(2);
+    await userEvent.click(await variablesLink());
+    const again = await screen.findByRole('dialog', { name: 'Save your changes?' });
+    await userEvent.click(within(again).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/variables');
+    });
+    expect(lastPut(harness)).toBeUndefined();
+  });
+
+  it('clean preset editor leaves without asking', async () => {
+    const harness = await editLive();
+    await userEvent.click(await variablesLink());
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/variables');
+    });
+    expect(screen.queryByRole('dialog', { name: 'Save your changes?' })).toBeNull();
+  });
+
+  it('leave dialog Save stores the preset', async () => {
+    const harness = await editLive();
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: 'Preset name' });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Stream');
+    await userEvent.click(await variablesLink());
+    const dialog = await screen.findByRole('dialog', { name: 'Save your changes?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/variables');
+    });
+    expect(lastPut(harness)?.body).toMatchObject({ name: 'Stream' });
+  });
+
+  it('presets failure shows Try again', async () => {
+    let fail = true;
+    await renderApp({
+      path: '/',
+      plugins: [pluginInfo('queue'), pluginInfo('timer')],
+      panels: { queue, timer },
+      routes: {
+        'GET /api/me/presets': () =>
+          fail ? apiError(500, 'internal', 'Down') : { presets: [live] },
+      },
+    });
+    expect(await screen.findByText("Couldn't load the dashboard.")).toBeTruthy();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('queue widget')).toBeTruthy();
   });
 });

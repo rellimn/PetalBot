@@ -1,6 +1,15 @@
 import { Columns3, GripVertical, Move, Plus, Settings2, X } from 'lucide-react';
 import { useRef, useState, type RefObject } from 'react';
-import { Button, Field, IconButton, Input, Menu, useUser } from '@petalbot/ui-sdk';
+import {
+  Button,
+  Field,
+  IconButton,
+  Input,
+  Menu,
+  sameValue,
+  useUnsavedChanges,
+  useUser,
+} from '@petalbot/ui-sdk';
 import type { Preset, PresetColumn, WidgetInstance } from '../app/endpoints.ts';
 import { useKnownPanel, usePanels } from '../plugins/registry.ts';
 import { usePresetActions } from './api.ts';
@@ -48,7 +57,8 @@ export function PresetEditor({ preset, onDone }: PresetEditorProps) {
   } | null>(null);
   const [configuring, setConfiguring] = useState<WidgetInstance | null>(null);
 
-  const save = async (): Promise<void> => {
+  /** True once stored (the leave dialog's Save goes on then). */
+  const save = async (): Promise<boolean> => {
     setSaving(true);
     const saved = await actions.update(preset.id, {
       name: name.trim() === '' ? preset.name : name.trim(),
@@ -56,7 +66,14 @@ export function PresetEditor({ preset, onDone }: PresetEditorProps) {
     });
     setSaving(false);
     if (saved) onDone();
+    return saved !== undefined;
   };
+  // Leaving the page (sidebar, Back, reload) asks while the preset has changes; Cancel discards.
+  const dirty = !sameValue(
+    { name, columns },
+    { name: preset.name, columns: normalizeWidths(preset.columns) },
+  );
+  useUnsavedChanges(dirty, save);
 
   return (
     <>
