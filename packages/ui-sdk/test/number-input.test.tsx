@@ -8,12 +8,14 @@ function Controlled(props: {
   readonly initial: number | undefined;
   readonly onChange?: (value: number | undefined) => void;
   readonly blankWhen?: number;
+  readonly steppers?: boolean;
 }) {
   const [value, setValue] = useState(props.initial);
   return (
     <NumberInput
       aria-label="Amount"
       value={value}
+      steppers={props.steppers === true}
       {...(props.blankWhen === undefined ? {} : { blankWhen: props.blankWhen })}
       onChange={(next) => {
         setValue(next);
@@ -98,5 +100,34 @@ describe('NumberInput', () => {
     const box = screen.getByRole<HTMLInputElement>('textbox', { name: 'Amount' });
     expect(box.getAttribute('type')).not.toBe('number');
     expect(box.getAttribute('inputmode')).toBe('decimal');
+  });
+});
+
+describe('NumberInput steppers', () => {
+  it('adds and subtracts 1 with the buttons', async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <NumberInput aria-label="Value" value={5} onChange={onChange} steppers />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Add 1' }));
+    expect(onChange).toHaveBeenLastCalledWith(6);
+    rerender(<NumberInput aria-label="Value" value={6} onChange={onChange} steppers />);
+    await userEvent.click(screen.getByRole('button', { name: 'Subtract 1' }));
+    expect(onChange).toHaveBeenLastCalledWith(5);
+  });
+
+  it('starts from 0 on an empty box and waits on text that is not a number', async () => {
+    const onChange = vi.fn();
+    render(<Controlled initial={undefined} onChange={onChange} steppers />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add 1' }));
+    expect(onChange).toHaveBeenLastCalledWith(1);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Amount' }), 'x');
+    expect(screen.getByRole('button', { name: 'Add 1' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Subtract 1' })).toHaveProperty('disabled', true);
+  });
+
+  it('has no buttons without steppers', () => {
+    render(<NumberInput aria-label="Value" value={5} onChange={() => undefined} />);
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

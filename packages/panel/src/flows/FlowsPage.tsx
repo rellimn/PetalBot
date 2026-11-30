@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { paramType, type Catalog, type Problem } from '@petalbot/flows';
 import {
   Button,
+  FilterInput,
   EmptyState,
   LoadFailed,
   Menu,
@@ -31,6 +32,7 @@ import {
   type FlowRow,
 } from './api.ts';
 import { useFlowsLive } from './live.ts';
+import { FlowRowMenu } from './FlowRowMenu.tsx';
 import { NewFlowDialog } from './NewFlowDialog.tsx';
 import { useCanEditFlows } from './rights.ts';
 import { ExportDialog, ImportDialog } from './TransferDialogs.tsx';
@@ -200,11 +202,43 @@ function FlowTables({
   readonly canEdit: boolean;
   readonly onNew: () => void;
 }) {
+  const [filter, setFilter] = useState('');
+  const needle = filter.trim().toLowerCase();
+  const matches = (row: FlowRow) => row.name.toLowerCase().includes(needle);
   const flows = list.flows.filter((row) => row.kind === 'flow').toSorted(byName);
   const subflows = list.flows.filter((row) => row.kind === 'subflow').toSorted(byName);
   const names = new Map(list.flows.map((row) => [row.id, row.name]));
+  const filterBox =
+    list.flows.length === 0 ? null : (
+      <FilterInput label="Filter flows" value={filter} onChange={setFilter} />
+    );
+  if (needle !== '') {
+    // While filtering: only the sections with matches, or one "No matches".
+    const shownFlows = flows.filter(matches);
+    const shownSubflows = subflows.filter(matches);
+    return (
+      <>
+        {filterBox}
+        {shownFlows.length === 0 && shownSubflows.length === 0 ? (
+          <EmptyState title="No matches">No flow matches &quot;{filter.trim()}&quot;.</EmptyState>
+        ) : null}
+        {shownFlows.length === 0 ? null : (
+          <section className={styles.section}>
+            <FlowsTable rows={shownFlows} list={list} catalog={catalog} canEdit={canEdit} />
+          </section>
+        )}
+        {shownSubflows.length === 0 ? null : (
+          <section className={styles.section}>
+            <h2>Subflows</h2>
+            <SubflowsTable rows={shownSubflows} names={names} list={list} canEdit={canEdit} />
+          </section>
+        )}
+      </>
+    );
+  }
   return (
     <>
+      {filterBox}
       <section className={styles.section}>
         {flows.length === 0 ? (
           <EmptyState
@@ -222,30 +256,7 @@ function FlowTables({
             A flow starts when something happens and runs its steps in order.
           </EmptyState>
         ) : (
-          <Table label="Flows">
-            <thead>
-              <tr>
-                <th>On</th>
-                <th>Name</th>
-                <th>Starts when</th>
-                <th>Last run</th>
-                <th data-numeric>Today</th>
-                <th data-actions>
-                  <span className={styles.hidden}>Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {flows.map((row) => (
-                <FlowRowView
-                  key={row.id}
-                  row={row}
-                  trigger={triggersLabel(row.triggers, catalog, list.variables, 2)}
-                  canEdit={canEdit}
-                />
-              ))}
-            </tbody>
-          </Table>
+          <FlowsTable rows={flows} list={list} catalog={catalog} canEdit={canEdit} />
         )}
       </section>
       <section className={styles.section}>
@@ -255,26 +266,82 @@ function FlowTables({
             Subflows are steps you build once and run from flows.
           </EmptyState>
         ) : (
-          <Table label="Subflows">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Takes</th>
-                <th>Used by</th>
-                <th data-actions>
-                  <span className={styles.hidden}>Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {subflows.map((row) => (
-                <SubflowRowView key={row.id} row={row} names={names} />
-              ))}
-            </tbody>
-          </Table>
+          <SubflowsTable rows={subflows} names={names} list={list} canEdit={canEdit} />
         )}
       </section>
     </>
+  );
+}
+
+function FlowsTable({
+  rows,
+  list,
+  catalog,
+  canEdit,
+}: {
+  readonly rows: readonly FlowRow[];
+  readonly list: FlowList;
+  readonly catalog: Catalog;
+  readonly canEdit: boolean;
+}) {
+  return (
+    <Table label="Flows">
+      <thead>
+        <tr>
+          <th>On</th>
+          <th>Name</th>
+          <th>Starts when</th>
+          <th>Last run</th>
+          <th data-numeric>Today</th>
+          <th data-actions>
+            <span className={styles.hidden}>Actions</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <FlowRowView
+            key={row.id}
+            row={row}
+            list={list}
+            trigger={triggersLabel(row.triggers, catalog, list.variables, 2)}
+            canEdit={canEdit}
+          />
+        ))}
+      </tbody>
+    </Table>
+  );
+}
+
+function SubflowsTable({
+  rows,
+  names,
+  list,
+  canEdit,
+}: {
+  readonly rows: readonly FlowRow[];
+  readonly names: ReadonlyMap<string, string>;
+  readonly list: FlowList;
+  readonly canEdit: boolean;
+}) {
+  return (
+    <Table label="Subflows">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Takes</th>
+          <th>Used by</th>
+          <th data-actions>
+            <span className={styles.hidden}>Actions</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <SubflowRowView key={row.id} row={row} names={names} list={list} canEdit={canEdit} />
+        ))}
+      </tbody>
+    </Table>
   );
 }
 
@@ -298,10 +365,12 @@ function Notes({ row }: { readonly row: FlowRow }) {
 
 function FlowRowView({
   row,
+  list,
   trigger,
   canEdit,
 }: {
   readonly row: FlowRow;
+  readonly list: FlowList;
   readonly trigger: string;
   readonly canEdit: boolean;
 }) {
@@ -374,9 +443,7 @@ function FlowRowView({
         </span>
       </td>
       <td data-actions>
-        <Link to="/flows/$flowId" params={{ flowId: row.id }} className={styles.open}>
-          Open
-        </Link>
+        <FlowRowMenu row={row} list={list} canEdit={canEdit} />
       </td>
     </tr>
   );
@@ -385,9 +452,13 @@ function FlowRowView({
 function SubflowRowView({
   row,
   names,
+  list,
+  canEdit,
 }: {
   readonly row: FlowRow;
   readonly names: ReadonlyMap<string, string>;
+  readonly list: FlowList;
+  readonly canEdit: boolean;
 }) {
   const inputs = row.inputs.map((input) => `${input.name}: ${typeLabel(paramType(input.type))}`);
   return (
@@ -427,9 +498,7 @@ function SubflowRowView({
         )}
       </td>
       <td data-actions>
-        <Link to="/flows/$flowId" params={{ flowId: row.id }} className={styles.open}>
-          Open
-        </Link>
+        <FlowRowMenu row={row} list={list} canEdit={canEdit} />
       </td>
     </tr>
   );

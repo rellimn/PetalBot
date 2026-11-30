@@ -102,6 +102,7 @@ export { PageActions } from './components/PageActions.tsx';
 export { ListEditor, type ListEditorProps } from './components/ListEditor.tsx';
 export { TagInput, type TagInputProps } from './components/TagInput.tsx';
 export { NumberInput, parseNumber, type NumberInputProps } from './components/NumberInput.tsx';
+export { FilterInput, type FilterInputProps } from './components/FilterInput.tsx';
 export { SegmentedControl, type SegmentedControlProps } from './components/SegmentedControl.tsx';
 export { Table, type TableProps } from './components/Table.tsx';
 export { Tabs, type TabsProps } from './components/Tabs.tsx';

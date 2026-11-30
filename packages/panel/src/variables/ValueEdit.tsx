@@ -102,7 +102,11 @@ export function ValueEdit({
   } else if (variable.type === 'number') {
     control = (
       <Field label="Value" {...(invalid ? { error: 'Enter a number' } : {})}>
-        <NumberInput value={typeof draft === 'number' ? draft : undefined} onChange={setDraft} />
+        <NumberInput
+          steppers
+          value={typeof draft === 'number' ? draft : undefined}
+          onChange={setDraft}
+        />
       </Field>
     );
   } else {
@@ -151,6 +155,17 @@ export function ValueEdit({
           {moved ? (
             <p className={styles.moved} role="status">
               Changed to {shownValue(value)} meanwhile
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  // Takes the new value into the box (not saved); the notice goes.
+                  setDraft(draftOf(variable, value));
+                  setOpened(value);
+                }}
+              >
+                Use {shownValue(value)}
+              </Button>
             </p>
           ) : null}
           {failure === null ? null : (

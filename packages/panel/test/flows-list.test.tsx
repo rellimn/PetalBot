@@ -76,10 +76,14 @@ describe('Flows list', () => {
     expect(within(row).getByText('skipped today: 4')).toBeTruthy();
   });
 
-  it('opens a flow from its Open button', async () => {
+  it('opens a flow from its name and from the row menu', async () => {
     const harness = await renderList(server({ flows: [raidFlow] }));
     const row = await screen.findByRole('row', { name: /Raid thanks/ });
-    await userEvent.click(within(row).getByRole('link', { name: 'Open' }));
+    expect(within(row).getByRole('link', { name: 'Raid thanks' }).getAttribute('href')).toBe(
+      `/flows/${FLOW_ID}`,
+    );
+    await userEvent.click(within(row).getByRole('button', { name: 'Raid thanks actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Open' }));
     await waitFor(() => {
       expect(harness.history.location.pathname).toBe(`/flows/${FLOW_ID}`);
     });
@@ -332,6 +336,52 @@ describe('Flows list', () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(within(dialog).getByLabelText('Name'));
     });
+  });
+
+  it('filters flows and subflows by name', async () => {
+    await renderList(server({ flows: [raidFlow, subflow()] }));
+    await screen.findByRole('row', { name: /Raid thanks/ });
+    const filter = screen.getByRole('textbox', { name: 'Filter flows' });
+    await userEvent.type(filter, 'raid');
+    expect(screen.getByRole('row', { name: /Raid thanks/ })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Subflows' })).toBeNull();
+    await userEvent.type(filter, 'zzz');
+    expect(screen.getByText('No matches')).toBeTruthy();
+    expect(screen.getByText('No flow matches "raidzzz".')).toBeTruthy();
+  });
+
+  it('a flow row menu opens, exports and deletes', async () => {
+    const harness = await renderList(server({ flows: [raidFlow] }));
+    const row = await screen.findByRole('row', { name: /Raid thanks/ });
+    expect(within(row).queryByRole('link', { name: 'Open' })).toBeNull();
+    await userEvent.click(within(row).getByRole('button', { name: 'Raid thanks actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Open' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Export...' }));
+    const exporting = await screen.findByRole('dialog', { name: /Export/ });
+    expect(within(exporting).getByRole('checkbox', { name: /Raid thanks/ })).toHaveProperty(
+      'checked',
+      true,
+    );
+    await userEvent.click(within(exporting).getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(within(row).getByRole('button', { name: 'Raid thanks actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete...' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Delete Raid thanks?' });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('row', { name: /Raid thanks/ })).toBeNull();
+    });
+    expect(harness.requests.filter((r) => r.method === 'DELETE')).toHaveLength(1);
+  });
+
+  it('a used subflow row shows its callers instead of deleting', async () => {
+    const thank = subflow();
+    await renderList(
+      server({ flows: [raidFlow, thank], rows: { [thank.id]: { usedBy: [FLOW_ID] } } }),
+    );
+    const row = await screen.findByRole('row', { name: new RegExp(thank.name) });
+    await userEvent.click(within(row).getByRole('button', { name: `${thank.name} actions` }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete...' }));
+    expect(await screen.findByRole('dialog', { name: `Can't delete ${thank.name}` })).toBeTruthy();
   });
 
   it('subflow inputs show type labels', async () => {

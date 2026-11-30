@@ -1,0 +1,7 @@
+/* -1, the box, +1. */
+.steppers {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pb-space-1);
+  min-width: 0;
+}

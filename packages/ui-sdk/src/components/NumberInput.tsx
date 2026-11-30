@@ -4,7 +4,10 @@
  * No stepper arrows; ArrowUp and ArrowDown step by 1.
  */
 import { useState } from 'react';
+import { Minus, Plus } from 'lucide-react';
+import { IconButton } from './IconButton.tsx';
 import { Input, type InputProps } from './Input.tsx';
+import styles from './NumberInput.module.css';
 
 /** Text on the way to a number: nothing yet ("" or "-" or "."), which means no value. */
 const UNFINISHED = /^-?\.?$/;
@@ -24,9 +27,18 @@ export interface NumberInputProps extends Omit<InputProps, 'value' | 'onChange' 
   readonly empty?: number;
   /** Shows this value as an empty box (0 caps show "No cap"). */
   readonly blankWhen?: number;
+  /** -1 and +1 buttons beside the box (quick counter changes). */
+  readonly steppers?: boolean;
 }
 
-export function NumberInput({ value, onChange, empty, blankWhen, ...rest }: NumberInputProps) {
+export function NumberInput({
+  value,
+  onChange,
+  empty,
+  blankWhen,
+  steppers = false,
+  ...rest
+}: NumberInputProps) {
   const format = (current: number | undefined): string => {
     if (current === undefined || Number.isNaN(current)) return '';
     return blankWhen !== undefined && current === blankWhen ? '' : String(current);
@@ -36,7 +48,16 @@ export function NumberInput({ value, onChange, empty, blankWhen, ...rest }: Numb
   // The typed text while it still stands for the value; the value itself after a change from
   // outside (Discard, a reset).
   const shown = Object.is(valueOf(text), value) ? text : format(value);
-  return (
+  /** The value one step away, or undefined while the text isn't a number. */
+  const stepped = (step: number): number | undefined => {
+    const current = valueOf(shown) ?? 0;
+    return Number.isNaN(current) ? undefined : current + step;
+  };
+  const apply = (next: number) => {
+    setText(String(next));
+    onChange(next);
+  };
+  const box = (
     <Input
       {...rest}
       inputMode="decimal"
@@ -50,13 +71,33 @@ export function NumberInput({ value, onChange, empty, blankWhen, ...rest }: Numb
         rest.onKeyDown?.(event);
         const step = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0;
         if (step === 0 || event.defaultPrevented) return;
-        const current = valueOf(shown) ?? 0;
-        if (Number.isNaN(current)) return;
+        const next = stepped(step);
+        if (next === undefined) return;
         event.preventDefault();
-        const next = current + step;
-        setText(String(next));
-        onChange(next);
+        apply(next);
       }}
     />
+  );
+  if (!steppers) return box;
+  const stepButton = (step: number) => {
+    const next = stepped(step);
+    return (
+      <IconButton
+        variant="ghost"
+        icon={step < 0 ? Minus : Plus}
+        label={step < 0 ? 'Subtract 1' : 'Add 1'}
+        disabled={rest.disabled === true || next === undefined}
+        onClick={() => {
+          if (next !== undefined) apply(next);
+        }}
+      />
+    );
+  };
+  return (
+    <span className={styles.steppers}>
+      {stepButton(-1)}
+      {box}
+      {stepButton(1)}
+    </span>
   );
 }

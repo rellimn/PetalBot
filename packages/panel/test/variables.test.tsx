@@ -174,6 +174,44 @@ describe('Variables page', () => {
     });
   });
 
+  it('Edit popover adds 1 with its + button', async () => {
+    const harness = await renderVariables();
+    const { popover } = await openRaidsValue();
+    await userEvent.click(within(popover).getByRole('button', { name: 'Add 1' }));
+    await userEvent.click(within(popover).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(harness.requests.filter((r) => r.method === 'PUT').map((r) => r.body)).toEqual([
+        { value: 4 },
+      ]);
+    });
+  });
+
+  it('Use takes the value that changed meanwhile', async () => {
+    const harness = await renderVariables();
+    const { popover, box } = await openRaidsValue();
+    await userEvent.clear(box);
+    await userEvent.type(box, '5');
+    globalValue = 7;
+    act(() => {
+      harness.socket.receive({ type: 'flows.changed' });
+    });
+    await userEvent.click(await within(popover).findByRole('button', { name: 'Use 7' }));
+    expect(box.value).toBe('7');
+    expect(harness.requests.some((r) => r.method === 'PUT')).toBe(false);
+  });
+
+  it('filters global variables by name', async () => {
+    await renderVariables();
+    await rowOf('vars.raids');
+    const filter = screen.getByRole('textbox', { name: 'Filter variables' });
+    await userEvent.type(filter, 'zzz');
+    expect(screen.getByText('No matches')).toBeTruthy();
+    expect(screen.queryByText('vars.raids')).toBeNull();
+    await userEvent.clear(filter);
+    await userEvent.type(filter, 'RAI');
+    expect(await rowOf('vars.raids')).toBeTruthy();
+  });
+
   it('Edit popover keeps the typed value when saving fails', async () => {
     const harness = await renderVariables({
       routes: {

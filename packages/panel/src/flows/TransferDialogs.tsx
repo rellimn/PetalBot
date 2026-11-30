@@ -28,14 +28,17 @@ const count = (n: number, one: string, many: string) => `${String(n)} ${n === 1 
 
 export function ExportDialog({
   list,
+  initialFlows = [],
   onClose,
 }: {
   readonly list: FlowList;
+  /** Flows ticked when the dialog opens (Export... on a flow's row). */
+  readonly initialFlows?: readonly string[];
   readonly onClose: () => void;
 }) {
   const api = useApi();
   const toast = useToast();
-  const [flows, setFlows] = useState<ReadonlySet<string>>(new Set());
+  const [flows, setFlows] = useState<ReadonlySet<string>>(() => new Set(initialFlows));
   const [variables, setVariables] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const toggle = (set: ReadonlySet<string>, id: string, on: boolean) => {

@@ -24,6 +24,7 @@ import {
   MoreOptions,
   Notification,
   NumberInput,
+  FilterInput,
   Numeric,
   Popover,
   SegmentedControl,
@@ -184,6 +185,8 @@ function Inputs() {
   const [on, setOn] = useState(true);
   const [cooldown, setCooldown] = useState<number | undefined>(0);
   const [amount, setAmount] = useState<number | undefined>(Number.NaN);
+  const [deaths, setDeaths] = useState<number | undefined>(3);
+  const [filterText, setFilterText] = useState('');
   return (
     <Section title="Inputs">
       <div className={styles.grid}>
@@ -217,6 +220,12 @@ function Inputs() {
           error={amount !== undefined && Number.isNaN(amount) ? 'Enter a number' : undefined}
         >
           <NumberInput value={amount} onChange={setAmount} />
+        </Field>
+        <Field label="Deaths (number box with steppers)">
+          <NumberInput steppers value={deaths} onChange={setDeaths} />
+        </Field>
+        <Field label="Filter box">
+          <FilterInput label="Filter flows" value={filterText} onChange={setFilterText} />
         </Field>
         <Field label="Reply text">
           <Textarea defaultValue="Pong!" />

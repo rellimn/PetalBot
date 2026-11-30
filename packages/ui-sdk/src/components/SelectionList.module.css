@@ -5,33 +5,6 @@
   min-width: 0;
 }
 
-.filter {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.filterIcon {
-  position: absolute;
-  left: var(--pb-space-2);
-  color: var(--pb-text-muted);
-  pointer-events: none;
-}
-
-.filterInput {
-  padding-left: calc(var(--pb-space-2) * 2 + 16px);
-}
-
-/* Room for the clear button. */
-.filter:has(.clear) .filterInput {
-  padding-right: var(--pb-control-height);
-}
-
-.clear {
-  position: absolute;
-  right: var(--pb-space-1);
-}
-
 .empty {
   margin: 0;
   color: var(--pb-text-muted);

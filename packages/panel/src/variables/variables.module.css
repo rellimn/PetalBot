@@ -30,6 +30,10 @@
 }
 
 .moved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2);
   margin: 0;
   color: var(--pb-warning);
   font-size: var(--pb-font-size-sm);

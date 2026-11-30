@@ -1,8 +1,6 @@
-import { Search, X } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { cx } from './icon.ts';
-import { IconButton } from './IconButton.tsx';
-import { Input } from './Input.tsx';
+import { FilterInput } from './FilterInput.tsx';
 import { Status } from './Status.tsx';
 import styles from './SelectionList.module.css';
 
@@ -78,33 +76,7 @@ export function SelectionList({
   const shown = filtered(groups, filter.trim().toLowerCase());
   return (
     <nav aria-label={label} className={styles.list}>
-      <div className={styles.filter}>
-        <Search size={16} aria-hidden className={styles.filterIcon} />
-        <Input
-          aria-label={filterLabel}
-          placeholder={filterLabel}
-          className={styles.filterInput}
-          value={filter}
-          onChange={(event) => {
-            setFilter(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') setFilter('');
-          }}
-        />
-        {filter === '' ? null : (
-          <IconButton
-            label="Clear filter"
-            icon={X}
-            size="sm"
-            variant="ghost"
-            className={styles.clear}
-            onClick={() => {
-              setFilter('');
-            }}
-          />
-        )}
-      </div>
+      <FilterInput label={filterLabel} value={filter} onChange={setFilter} />
       <div aria-live="polite" className={styles.live}>
         {shown.length === 0 ? <p className={styles.empty}>No matches</p> : null}
       </div>

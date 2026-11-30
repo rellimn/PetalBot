@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { variableType, type Variable } from '@petalbot/flows';
 import {
   Button,
+  FilterInput,
   EmptyState,
   Input,
   LoadFailed,
@@ -172,6 +173,7 @@ function GlobalTable({
   readonly onEdit: (variable: Variable) => void;
   readonly onNew: () => void;
 }) {
+  const [filter, setFilter] = useState('');
   if (variables.length === 0) {
     return (
       <EmptyState
@@ -190,52 +192,61 @@ function GlobalTable({
       </EmptyState>
     );
   }
+  const needle = filter.trim().toLowerCase();
+  const shown = variables.filter((variable) => variable.name.toLowerCase().includes(needle));
   return (
-    // Narrow (a phone): name, value and actions only; the rest is in Edit definition.
-    <div className={styles.global}>
-      <Table label="Global variables">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Value</th>
-            <th className={styles.secondary}>Type</th>
-            <th className={styles.secondary}>Default</th>
-            <th className={styles.secondary}>Reset when live</th>
-            <th className={styles.secondary}>Used by</th>
-            {canEdit ? (
-              <th data-actions>
-                <span className={flowStyles.hidden}>Actions</span>
-              </th>
-            ) : null}
-          </tr>
-        </thead>
-        <tbody>
-          {variables.map((variable) => (
-            <tr key={variable.id}>
-              <td>
-                <span className={flowStyles.token}>vars.{variable.name}</span>
-              </td>
-              <td>
-                <GlobalValue variable={variable} canEdit={canEdit} />
-              </td>
-              <td className={[styles.secondary, flowStyles.muted].join(' ')}>
-                {typeLabel(variableType(variable.type))}
-              </td>
-              <td className={styles.secondary}>{shownValue(variable.default)}</td>
-              <td className={styles.secondary}>{variable.resetOnLive ? 'yes' : 'no'}</td>
-              <td className={styles.secondary}>
-                <UsedBy variable={variable} list={list} />
-              </td>
-              {canEdit ? (
-                <td data-actions>
-                  <RowMenu variable={variable} list={list} onEdit={onEdit} />
-                </td>
-              ) : null}
-            </tr>
-          ))}
-        </tbody>
-      </Table>
-    </div>
+    <>
+      <FilterInput label="Filter variables" value={filter} onChange={setFilter} />
+      {shown.length === 0 ? (
+        <EmptyState title="No matches">No variable matches &quot;{filter.trim()}&quot;.</EmptyState>
+      ) : (
+        // Narrow (a phone): name, value and actions only; the rest is in Edit definition.
+        <div className={styles.global}>
+          <Table label="Global variables">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Value</th>
+                <th className={styles.secondary}>Type</th>
+                <th className={styles.secondary}>Default</th>
+                <th className={styles.secondary}>Reset when live</th>
+                <th className={styles.secondary}>Used by</th>
+                {canEdit ? (
+                  <th data-actions>
+                    <span className={flowStyles.hidden}>Actions</span>
+                  </th>
+                ) : null}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((variable) => (
+                <tr key={variable.id}>
+                  <td>
+                    <span className={flowStyles.token}>vars.{variable.name}</span>
+                  </td>
+                  <td>
+                    <GlobalValue variable={variable} canEdit={canEdit} />
+                  </td>
+                  <td className={[styles.secondary, flowStyles.muted].join(' ')}>
+                    {typeLabel(variableType(variable.type))}
+                  </td>
+                  <td className={styles.secondary}>{shownValue(variable.default)}</td>
+                  <td className={styles.secondary}>{variable.resetOnLive ? 'yes' : 'no'}</td>
+                  <td className={styles.secondary}>
+                    <UsedBy variable={variable} list={list} />
+                  </td>
+                  {canEdit ? (
+                    <td data-actions>
+                      <RowMenu variable={variable} list={list} onEdit={onEdit} />
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </div>
+      )}
+    </>
   );
 }
 
