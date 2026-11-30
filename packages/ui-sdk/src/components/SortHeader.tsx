@@ -11,7 +11,7 @@ export interface SortHeaderProps<K extends string> {
   readonly onSort: (key: K) => void;
   /** A number column: right-aligned like its cells. */
   readonly numeric?: boolean;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }
 
 /**

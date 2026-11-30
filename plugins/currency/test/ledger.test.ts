@@ -323,6 +323,41 @@ describe('pages', () => {
     ]);
   });
 
+  it('balances sorts by name and keeps ranks by amount', () => {
+    const { db, id } = five();
+    const ranks = (page: ReturnType<typeof balancesOf>) =>
+      page.entries.map((row) => [row.rank, row.user.login]);
+    expect(ranks(balancesOf(db, id, undefined, 50, 'name', 'asc'))).toEqual([
+      [3, 'kim'],
+      [4, 'lotte'],
+      [2, 'otto'],
+      [1, 'robin'],
+      [5, 'sam'],
+    ]);
+    expect(ranks(balancesOf(db, id, 'ot', 50, 'name', 'desc'))).toEqual([
+      [2, 'otto'],
+      [4, 'lotte'],
+    ]);
+    expect(ranks(balancesOf(db, id, undefined, 2, 'amount', 'asc'))).toEqual([
+      [5, 'sam'],
+      [4, 'lotte'],
+    ]);
+  });
+
+  it('balances sorted by updated pages without duplicates', () => {
+    const { db, id, op } = five();
+    // Changed at the same time as kim: the rank breaks the tie.
+    add(db, { ...op, viewer: viewer('6', 'ada'), amount: 5 }, 2);
+    const first = balancesOf(db, id, undefined, 2, 'updated', 'desc');
+    const more = balancesOf(db, id, undefined, 4, 'updated', 'desc');
+    expect(first.more).toBe(true);
+    expect(first.entries.map((row) => row.user.login)).toEqual(['sam', 'lotte']);
+    expect(more.entries.map((row) => row.user.login)).toEqual(['sam', 'lotte', 'kim', 'ada']);
+    expect(
+      balancesOf(db, id, undefined, 50, 'updated', 'asc').entries.map((row) => row.user.login),
+    ).toEqual(['robin', 'otto', 'kim', 'ada', 'lotte', 'sam']);
+  });
+
   it('counts holders and the total of the whole currency', () => {
     const { db, id } = five();
     expect(balancesOf(db, id, 'kim', 1)).toMatchObject({ holders: 5, total: 150, more: false });

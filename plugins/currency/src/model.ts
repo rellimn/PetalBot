@@ -93,6 +93,25 @@ export type HistoryEntry = z.output<typeof HistoryEntry>;
 export const TopEntry = z.object({ rank: z.number().int(), user: Viewer, amount: Amount });
 export type TopEntry = z.output<typeof TopEntry>;
 
+/** A table's sort direction. */
+export const SortDirection = z.enum(['asc', 'desc']);
+export type SortDirection = z.output<typeof SortDirection>;
+
+/** The Balances page's sortable columns; the rank stays the place by amount. */
+export const BalanceSort = z.enum(['amount', 'name', 'updated']);
+export type BalanceSort = z.output<typeof BalanceSort>;
+
+/** The unclaimed table's sortable columns. */
+export const UnclaimedSort = z.enum(['name', 'amount', 'imported']);
+export type UnclaimedSort = z.output<typeof UnclaimedSort>;
+
+/** Where a column starts when it is chosen without a direction: text A-Z, the rest highest first. */
+export const firstDirection = (sort: string): SortDirection => (sort === 'name' ? 'asc' : 'desc');
+
+/** Names the way tables sort them: case-insensitive, "viewer2" before "viewer10". */
+export const compareNames = (a: string, b: string): number =>
+  a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
+
 /** A row of the Balances page: the rank is the viewer's place in the whole currency. */
 export const BalanceRow = z.object({
   rank: z.number().int(),

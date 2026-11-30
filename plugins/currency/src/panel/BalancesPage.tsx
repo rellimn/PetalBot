@@ -12,10 +12,12 @@ import {
   LoadFailed,
   SegmentedControl,
   Spinner,
+  useSort,
+  type SortState,
 } from '@petalbot/ui-sdk';
 import type { Viewer } from '@petalbot/sdk';
 import { api } from '../client.ts';
-import type { Currency } from '../model.ts';
+import type { BalanceSort, Currency } from '../model.ts';
 import styles from '../panel.module.css';
 import { BalanceTable } from './BalanceTable.tsx';
 import { CurrencyPicker } from './CurrencyPicker.tsx';
@@ -28,6 +30,8 @@ import { ViewerDetail } from './ViewerDetail.tsx';
 
 const PAGE = 50;
 const MAX_ROWS = 500;
+const BALANCE_SORT: SortState<BalanceSort> = { key: 'amount', dir: 'desc' };
+const BALANCE_FIRST = { name: 'asc', amount: 'desc', updated: 'desc' } as const;
 
 /** The `?currency=` of the page's URL, kept as the user switches. */
 function useCurrencyParam(): [string | undefined, (id: string) => void] {
@@ -121,12 +125,20 @@ function CurrencyBalances({
   const [filter, setFilter] = useState('');
   const search = useSettled(filter.trim());
   const [limit, setLimit] = useState(PAGE);
+  const { sort, toggle } = useSort<BalanceSort>(BALANCE_SORT, BALANCE_FIRST);
+  // The default order isn't sent, so the plain query stays the one other parts of the page share.
+  const sorted = sort.key !== BALANCE_SORT.key || sort.dir !== BALANCE_SORT.dir;
   const waiting = api.currency.unclaimed.useQuery({ currency: currency.id, limit: 1 });
   const unclaimedCount = waiting.data?.ok === true ? waiting.data.count : 0;
   const showing = unclaimedCount > 0 ? view : 'accounts';
   const balances = api.currency.balances.useQuery(
-    { currency: currency.id, ...(search === '' ? {} : { search }), limit },
-    // The last rows stay while a new filter or "Load more" loads (no blinking numbers).
+    {
+      currency: currency.id,
+      ...(search === '' ? {} : { search }),
+      limit,
+      ...(sorted ? { sort: sort.key, dir: sort.dir } : {}),
+    },
+    // The last rows stay while a new filter, sort or "Load more" loads (no blinking numbers).
     { keepPrevious: true },
   );
   // Holders and total are the whole currency's, whatever the filter.
@@ -160,6 +172,12 @@ function CurrencyBalances({
           search={search}
           selected={selected}
           onSelect={onSelect}
+          sort={sort}
+          onSort={(key) => {
+            // Like a new filter: the new order starts at the first page.
+            toggle(key);
+            setLimit(PAGE);
+          }}
         />
         {answer.more && limit < MAX_ROWS ? (
           <div className={styles.inline}>

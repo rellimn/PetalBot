@@ -9,7 +9,10 @@ import type { CurrencyDb } from './currencies.ts';
 import { balances, currencies, history } from './db/schema.ts';
 import {
   MAX_AMOUNT,
+  compareNames,
   type BalanceRow,
+  type BalanceSort,
+  type SortDirection,
   type HistoryEntry,
   type HistoryKind,
   type TopEntry,
@@ -434,27 +437,46 @@ interface RankedRow {
 }
 
 /**
- * The Balances page: balances above 0, highest first (ties: who got there first), each with its
- * rank in the whole currency, also while `search` filters by login or display name. `holders`
- * and `total` count the whole currency.
+ * The Balances page: balances above 0, each with its rank in the whole currency (by amount, ties:
+ * who got there first), also while `search` filters by login or display name or `sort` orders by
+ * another column. Ties in the sort fall back to the rank, so a longer page continues the shorter
+ * one. `holders` and `total` count the whole currency.
  */
 export function balancesOf(
   db: CurrencyDb,
   currency: string,
   search: string | undefined,
   limit: number,
+  sort: BalanceSort = 'amount',
+  dir: SortDirection = 'desc',
 ): { entries: BalanceRow[]; holders: number; total: number; more: boolean } {
   const ranked = sql`(SELECT *, ROW_NUMBER() OVER (ORDER BY ${balances.amount} DESC, ${balances.updatedAt} ASC) AS rank
     FROM ${balances} WHERE ${balances.currencyId} = ${currency} AND ${balances.amount} > 0)`;
+  const direction = sql.raw(dir === 'asc' ? 'ASC' : 'DESC');
+  // Highest amount first is the rank order; the name order starts from it (ties by rank).
+  const order =
+    sort === 'updated'
+      ? sql`updated_at ${direction}, rank`
+      : sort === 'amount' && dir === 'asc'
+        ? sql`rank DESC`
+        : sql`rank`;
   const matches = matcher(search);
-  // A search filters in JavaScript, which folds case beyond ASCII (see `matcher`).
-  const rows =
-    matches === undefined
-      ? db.all<RankedRow>(sql`SELECT * FROM ${ranked} ORDER BY rank LIMIT ${limit + 1}`)
-      : db
-          .all<RankedRow>(sql`SELECT * FROM ${ranked} ORDER BY rank`)
-          .filter((row) => matches(row.login) || matches(row.display_name))
-          .slice(0, limit + 1);
+  // A search and the name order work in JavaScript, which folds case beyond ASCII (see `matcher`).
+  const inJs = matches !== undefined || sort === 'name';
+  let rows = db.all<RankedRow>(
+    inJs
+      ? sql`SELECT * FROM ${ranked} ORDER BY ${order}`
+      : sql`SELECT * FROM ${ranked} ORDER BY ${order} LIMIT ${limit + 1}`,
+  );
+  if (matches !== undefined) {
+    rows = rows.filter((row) => matches(row.login) || matches(row.display_name));
+  }
+  if (sort === 'name') {
+    const sign = dir === 'asc' ? 1 : -1;
+    // Stable: equal names keep the rank order.
+    rows = rows.sort((a, b) => sign * compareNames(a.display_name, b.display_name));
+  }
+  rows = rows.slice(0, limit + 1);
   const totals = db
     .select({
       holders: sql<number>`count(*)`,

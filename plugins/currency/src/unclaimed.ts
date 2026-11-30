@@ -3,12 +3,18 @@
  * viewer's balance when that login first chats (or when a mod assigns them). Synchronous, so
  * every check and write of one call is one transaction.
  */
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { Actor, Viewer } from '@petalbot/sdk';
 import type { CurrencyDb } from './currencies.ts';
 import { balances, currencies, history, unclaimed } from './db/schema.ts';
 import { balanceOf, matcher, type Applied, type Change, type TooLarge } from './ledger.ts';
-import { MAX_AMOUNT, type UnclaimedRow } from './model.ts';
+import {
+  MAX_AMOUNT,
+  compareNames,
+  type SortDirection,
+  type UnclaimedRow,
+  type UnclaimedSort,
+} from './model.ts';
 
 export interface NewUnclaimed {
   readonly platform: string;
@@ -45,25 +51,43 @@ export function addUnclaimed(
 }
 
 /**
- * Highest first; `count` is the whole currency's and `matches` the search's, `search` matches login or display name
- * (ignoring case in JavaScript, so "ä" finds "Ä"; SQLite only folds ASCII).
+ * Highest first unless `sort` says otherwise (ties: highest, then login); `count` is the whole
+ * currency's and `matches` the search's, `search` matches login or display name (ignoring case in
+ * JavaScript, so "ä" finds "Ä"; SQLite only folds ASCII). The name order (the login, as shown)
+ * also sorts in JavaScript.
  */
 export function listUnclaimed(
   db: CurrencyDb,
   currency: string,
   search: string | undefined,
   limit: number,
+  sort: UnclaimedSort = 'amount',
+  dir: SortDirection = 'desc',
 ): { entries: UnclaimedRow[]; count: number; matches: number; more: boolean } {
   const matches = matcher(search);
+  const direction = dir === 'asc' ? asc : desc;
   const query = db
     .select()
     .from(unclaimed)
     .where(eq(unclaimed.currencyId, currency))
-    .orderBy(desc(unclaimed.amount), unclaimed.login);
-  const found =
-    matches === undefined
+    .orderBy(
+      ...(sort === 'imported' ? [direction(unclaimed.createdAt), desc(unclaimed.amount)] : []),
+      sort === 'amount' ? direction(unclaimed.amount) : desc(unclaimed.amount),
+      unclaimed.login,
+      unclaimed.platform,
+    );
+  let found =
+    matches === undefined && sort !== 'name'
       ? query.limit(limit + 1).all()
-      : query.all().filter((row) => matches(row.login) || matches(row.displayName ?? ''));
+      : query
+          .all()
+          .filter(
+            (row) => matches === undefined || matches(row.login) || matches(row.displayName ?? ''),
+          );
+  if (sort === 'name') {
+    const sign = dir === 'asc' ? 1 : -1;
+    found = found.sort((a, b) => sign * compareNames(a.login, b.login));
+  }
   const rows = found.slice(0, limit + 1);
   const count =
     db

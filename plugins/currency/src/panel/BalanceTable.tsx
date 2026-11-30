@@ -1,12 +1,21 @@
 /**
- * The chosen currency's balances, highest first, with ranks in the whole currency; the selected
- * viewer's row is marked. A filter that finds nobody offers to look the name up.
+ * The chosen currency's balances in the chosen order (highest first by default), with ranks in the
+ * whole currency as a gutter column; the selected viewer's row is marked. A filter that finds
+ * nobody offers to look the name up.
  */
 import { useState } from 'react';
-import { Button, EmptyState, Table, Time, toast } from '@petalbot/ui-sdk';
+import {
+  Button,
+  EmptyState,
+  SortHeader,
+  Table,
+  Time,
+  toast,
+  type SortState,
+} from '@petalbot/ui-sdk';
 import type { Viewer } from '@petalbot/sdk';
 import { api } from '../client.ts';
-import type { BalanceRow, Currency } from '../model.ts';
+import type { BalanceRow, BalanceSort, Currency } from '../model.ts';
 import styles from '../panel.module.css';
 import { amountText } from './format.ts';
 import { PlatformMarker } from './PlatformMarker.tsx';
@@ -68,12 +77,16 @@ export function BalanceTable({
   search,
   selected,
   onSelect,
+  sort,
+  onSort,
 }: {
   readonly currency: Currency;
   readonly entries: readonly BalanceRow[];
   readonly search: string;
   readonly selected: Viewer | undefined;
   readonly onSelect: (viewer: Viewer) => void;
+  readonly sort: SortState<BalanceSort>;
+  readonly onSort: (key: BalanceSort) => void;
 }) {
   if (entries.length === 0) {
     return search === '' ? (
@@ -88,10 +101,16 @@ export function BalanceTable({
     <Table label={`${currency.name} balances`}>
       <thead>
         <tr>
-          <th data-numeric>#</th>
-          <th>Viewer</th>
-          <th data-numeric>{currency.name}</th>
-          <th className={styles.wideOnly}>Last change</th>
+          <th data-gutter>#</th>
+          <SortHeader label="Viewer" sortKey="name" sort={sort} onSort={onSort} />
+          <SortHeader label={currency.name} sortKey="amount" sort={sort} onSort={onSort} numeric />
+          <SortHeader
+            label="Last change"
+            sortKey="updated"
+            sort={sort}
+            onSort={onSort}
+            className={styles.wideOnly}
+          />
         </tr>
       </thead>
       <tbody>
@@ -106,9 +125,7 @@ export function BalanceTable({
                 onSelect(row.user);
               }}
             >
-              <td data-numeric className={styles.muted}>
-                {row.rank}
-              </td>
+              <td data-gutter>{row.rank}</td>
               <td>
                 <span className={styles.inline}>
                   <PlatformMarker platform={row.user.platform} />

@@ -1,6 +1,6 @@
 /**
  * Unclaimed balances of a currency on the Balances page: imported amounts waiting for their
- * viewer's first chat. With adjust rights, each row has "Assign..." (a viewer found by name on
+ * viewer's first chat, sortable by name, amount (the default, highest first) and import time. With adjust rights, each row has "Assign..." (a viewer found by name on
  * the row's platform) and a "..." menu with Delete.
  */
 import { useState } from 'react';
@@ -13,19 +13,22 @@ import {
   Input,
   LoadFailed,
   Menu,
+  SortHeader,
   Spinner,
   Table,
   Time,
   toast,
+  useSort,
 } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
-import type { Currency, UnclaimedRow } from '../model.ts';
+import type { Currency, UnclaimedRow, UnclaimedSort } from '../model.ts';
 import styles from '../panel.module.css';
 import { amountText, unitOf } from './format.ts';
 import { PlatformMarker } from './PlatformMarker.tsx';
 
 const PAGE = 50;
 const MAX_ROWS = 500;
+const FIRST = { name: 'asc', amount: 'desc', imported: 'desc' } as const;
 
 export function UnclaimedTable({
   currency,
@@ -40,8 +43,20 @@ export function UnclaimedTable({
   const [paging, setPaging] = useState({ search, limit: PAGE });
   if (paging.search !== search) setPaging({ search, limit: PAGE });
   const limit = paging.search === search ? paging.limit : PAGE;
+  const { sort, toggle } = useSort<UnclaimedSort>({ key: 'amount', dir: 'desc' }, FIRST);
+  const onSort = (key: UnclaimedSort) => {
+    // Like a new filter: the new order starts at the first page.
+    toggle(key);
+    setPaging({ search, limit: PAGE });
+  };
+  const sorted = sort.key !== 'amount' || sort.dir !== 'desc';
   const rows = api.currency.unclaimed.useQuery(
-    { currency: currency.id, ...(search === '' ? {} : { search }), limit },
+    {
+      currency: currency.id,
+      ...(search === '' ? {} : { search }),
+      limit,
+      ...(sorted ? { sort: sort.key, dir: sort.dir } : {}),
+    },
     { keepPrevious: true },
   );
   const data = rows.data;
@@ -70,9 +85,21 @@ export function UnclaimedTable({
         <Table label="Unclaimed balances">
           <thead>
             <tr>
-              <th>Name</th>
-              <th data-numeric>{currency.name}</th>
-              <th className={styles.wideOnly}>Imported</th>
+              <SortHeader label="Name" sortKey="name" sort={sort} onSort={onSort} />
+              <SortHeader
+                label={currency.name}
+                sortKey="amount"
+                sort={sort}
+                onSort={onSort}
+                numeric
+              />
+              <SortHeader
+                label="Imported"
+                sortKey="imported"
+                sort={sort}
+                onSort={onSort}
+                className={styles.wideOnly}
+              />
               {mayAdjust ? (
                 <th data-actions>
                   <span className={styles.visuallyHidden}>Actions</span>

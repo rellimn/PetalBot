@@ -204,6 +204,45 @@ describe('Balances page', () => {
     });
   });
 
+  it('clicking Viewer sorts by name and asks the server', async () => {
+    const { server } = await open({ more: true });
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await waitFor(() => {
+      expect(server.calls('currency.balances').at(-1)?.input).toMatchObject({ limit: 100 });
+    });
+    const viewerHeader = within(table()).getByRole('columnheader', { name: 'Viewer' });
+    expect(viewerHeader.getAttribute('aria-sort')).toBe('none');
+    expect(
+      within(table()).getByRole('columnheader', { name: 'Petals' }).getAttribute('aria-sort'),
+    ).toBe('descending');
+    await userEvent.click(within(viewerHeader).getByRole('button', { name: 'Viewer' }));
+    await waitFor(() => {
+      expect(server.calls('currency.balances').at(-1)?.input).toEqual({
+        currency: 'c1',
+        limit: 50,
+        sort: 'name',
+        dir: 'asc',
+      });
+    });
+    expect(viewerHeader.getAttribute('aria-sort')).toBe('ascending');
+    await userEvent.click(within(viewerHeader).getByRole('button', { name: 'Viewer' }));
+    await waitFor(() => {
+      expect(server.calls('currency.balances').at(-1)?.input).toMatchObject({
+        sort: 'name',
+        dir: 'desc',
+      });
+    });
+  });
+
+  it('the rank column is a gutter', async () => {
+    await open();
+    const rank = within(table()).getByRole('columnheader', { name: '#' });
+    expect(rank.hasAttribute('data-gutter')).toBe(true);
+    expect(within(rank).queryByRole('button')).toBeNull();
+    const robin = within(table()).getAllByRole('row')[1] ?? document.body;
+    expect(within(robin).getByText('1').closest('td')?.hasAttribute('data-gutter')).toBe(true);
+  });
+
   it('filters on the server', async () => {
     const { server } = await open();
     await userEvent.type(screen.getByRole('textbox', { name: 'Filter viewers' }), 'kim');

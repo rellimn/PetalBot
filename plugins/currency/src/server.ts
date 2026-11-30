@@ -55,7 +55,13 @@ import {
 import { assignUnclaimed, claimFor, listUnclaimed, removeUnclaimed } from './unclaimed.ts';
 import { createChatCommands } from './chat-commands.ts';
 import { Chatters, Earner } from './earning.ts';
-import { CurrencyFile, CurrencySettings, DEFAULT_SETTINGS, MAX_AMOUNT } from './model.ts';
+import {
+  CurrencyFile,
+  CurrencySettings,
+  DEFAULT_SETTINGS,
+  MAX_AMOUNT,
+  firstDirection,
+} from './model.ts';
 import { applyImport, exportFile, exportFileName, ImportPreviews } from './transfer.ts';
 
 const DAY_MS = 86_400_000;
@@ -490,16 +496,18 @@ export default definePlugin(currencyContract, {
         history: ({ currency, viewer, before, limit }) =>
           historyOf(ctx.db, currency, viewer.platform, viewer.id, before, limit),
 
-        balances: ({ currency, search, limit }) => {
+        balances: ({ currency, search, limit, sort = 'amount', dir }) => {
           if (findCurrency(ctx.db, currency) === undefined) return notFound(currency);
-          return ok(balancesOf(ctx.db, currency, search, limit));
+          return ok(balancesOf(ctx.db, currency, search, limit, sort, dir ?? firstDirection(sort)));
         },
 
         viewerCurrencies: ({ viewer }) => viewerCurrencies(ctx.db, viewer.platform, viewer.id),
 
-        unclaimed: ({ currency, search, limit }) => {
+        unclaimed: ({ currency, search, limit, sort = 'amount', dir }) => {
           if (findCurrency(ctx.db, currency) === undefined) return notFound(currency);
-          return ok(listUnclaimed(ctx.db, currency, search, limit));
+          return ok(
+            listUnclaimed(ctx.db, currency, search, limit, sort, dir ?? firstDirection(sort)),
+          );
         },
 
         assignUnclaimed: ({ currency, platform, login, viewer }, meta) => {

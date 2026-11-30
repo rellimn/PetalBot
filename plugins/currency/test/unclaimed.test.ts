@@ -147,6 +147,38 @@ describe('unclaimed balances', () => {
     expect(page.entries.map((row) => row.login)).toEqual(['hannah']);
   });
 
+  it('unclaimed sorts by name, amount and import time', () => {
+    const { db, petals } = setup();
+    addUnclaimed(
+      db,
+      petals,
+      [
+        { platform: 'twitch', login: 'viewer10', amount: 1 },
+        { platform: 'twitch', login: 'bob', amount: 30 },
+      ],
+      1,
+    );
+    addUnclaimed(
+      db,
+      petals,
+      [
+        { platform: 'twitch', login: 'viewer2', amount: 20 },
+        { platform: 'twitch', login: 'anna', amount: 5, displayName: 'Zoe' },
+      ],
+      2,
+    );
+    const logins = (sort?: 'name' | 'amount' | 'imported', dir?: 'asc' | 'desc') =>
+      listUnclaimed(db, petals, undefined, 10, sort, dir).entries.map((row) => row.login);
+    expect(logins('name', 'asc')).toEqual(['anna', 'bob', 'viewer2', 'viewer10']);
+    expect(logins('name', 'desc')).toEqual(['viewer10', 'viewer2', 'bob', 'anna']);
+    expect(logins('amount', 'asc')).toEqual(['viewer10', 'anna', 'viewer2', 'bob']);
+    expect(logins('imported', 'desc')).toEqual(['viewer2', 'anna', 'bob', 'viewer10']);
+    expect(logins()).toEqual(['bob', 'viewer2', 'anna', 'viewer10']);
+    expect(listUnclaimed(db, petals, 'viewer', 1, 'name', 'asc').entries).toMatchObject([
+      { login: 'viewer2' },
+    ]);
+  });
+
   it('caps unclaimed sums', () => {
     const { db, petals } = setup();
     addUnclaimed(db, petals, [{ platform: 'twitch', login: 'anna', amount: MAX_AMOUNT - 1 }], 1);

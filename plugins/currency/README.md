@@ -6,11 +6,12 @@ safe: whole amounts that never go below 0, every change in one transaction and i
 ## Pages
 
 - **Viewers > Balances**: pick a currency; its balances, highest first, with a viewer filter,
+  sortable columns (Viewer, the amount, Last change; the rank stays the place by amount),
   "Load more" and one line about the whole currency (viewers, total, earning). Selecting a
   viewer shows their balance with **Adjust...** (Add, Remove or Set to, with an optional reason;
   only with adjust rights; it says when the balance moved while it was open), the other
   currencies they hold and their history. While unclaimed balances exist, "Unclaimed (N)" lists
-  them, each with Assign... and Delete.
+  them (sortable by name, amount and import time), each with Assign... and Delete.
 - **Viewers > Currencies**: every currency by group (archived ones last, the default tagged)
   with the selected one's settings; its "..." menu has Make default, Import..., Export, Archive,
   and on archived ones Restore and Delete.... "All currencies" holds how long history is kept and
@@ -57,6 +58,12 @@ at the largest balance.
 | `currency.top`                                        | Value "Top list": the viewers with the most, `limit` 1 to 100; without a currency, the default one.                                                                                                                                           |
 | `currency.balanceChanged`                             | Trigger "Balance changed", filterable by currency: `user`, `before`, `after`, `delta`, `kind` (add, spend, set, transfer-in, transfer-out, watching, import, claim), `actor`. Sent after the change is stored; a transfer sends one per side. |
 | `currency.currencies` / `currencyChoices` / `changed` | The list, the picker values and its change event.                                                                                                                                                                                             |
+
+The page reads `currency.balances` and `currency.unclaimed` (mods and up): `search`, `limit`
+(up to 500; "Load more" asks for a longer page), `sort` (`amount`, `name`, `updated` for
+balances; `name`, `amount`, `imported` for unclaimed; default `amount`) and `dir` (`asc`/`desc`,
+default: names A-Z, the rest highest/newest first). Each balance carries its `rank`, the place by
+amount in the whole currency, whatever the filter or sort.
 
 The steps aren't callable from browsers; the panel adjusts balances with `currency.adjust`,
 which needs adjust rights for the currency (below). Its Set to sends the balance it was made

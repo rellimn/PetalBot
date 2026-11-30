@@ -20,6 +20,7 @@ import {
 import {
   Amount,
   BalanceRow,
+  BalanceSort,
   Currency,
   CurrencyInput,
   CurrencySettings,
@@ -27,8 +28,10 @@ import {
   HistoryKind,
   ImportPreview,
   MAX_AMOUNT,
+  SortDirection,
   TopEntry,
   UnclaimedRow,
+  UnclaimedSort,
 } from './model.ts';
 
 export const currencyNotFound = defineFailure({
@@ -124,7 +127,7 @@ const BalanceResult = Result(z.object({ balance: Amount }), [
 export const currencyContract = defineContract({
   id: 'currency',
   // Must equal the package.json version. A breaking change to this contract is a major bump.
-  version: '1.2.0',
+  version: '1.3.0',
 
   permissions: {
     createCurrencies: {
@@ -302,13 +305,19 @@ export const currencyContract = defineContract({
       expose: { panel: 'mod' },
     },
 
-    /** The Balances page: ranks in the whole currency, also while filtered. */
+    /**
+     * The Balances page: ranks in the whole currency (by amount), also while filtered or sorted by
+     * another column. `sort` defaults to the amount; `dir` to the column's first direction (name
+     * A-Z, amount and last change highest/newest first).
+     */
     balances: {
       kind: 'query',
       input: z.object({
         currency: z.string(),
         search: z.string().trim().max(60).optional(),
         limit: z.number().int().min(1).max(500).default(50),
+        sort: BalanceSort.optional(),
+        dir: SortDirection.optional(),
       }),
       output: Result(
         z.object({
@@ -328,13 +337,18 @@ export const currencyContract = defineContract({
       output: z.array(z.object({ currency: z.string(), name: z.string(), amount: Amount })),
       expose: { panel: 'mod' },
     },
-    /** Imported balances waiting for their viewer; `count` is the whole currency's, `matches` the search's. */
+    /**
+     * Imported balances waiting for their viewer; `count` is the whole currency's, `matches` the
+     * search's. `sort` defaults to the amount; `dir` to the column's first direction.
+     */
     unclaimed: {
       kind: 'query',
       input: z.object({
         currency: z.string(),
         search: z.string().trim().max(60).optional(),
         limit: z.number().int().min(1).max(500).default(50),
+        sort: UnclaimedSort.optional(),
+        dir: SortDirection.optional(),
       }),
       output: Result(
         z.object({
