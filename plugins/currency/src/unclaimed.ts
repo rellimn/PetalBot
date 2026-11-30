@@ -3,11 +3,11 @@
  * viewer's balance when that login first chats (or when a mod assigns them). Synchronous, so
  * every check and write of one call is one transaction.
  */
-import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { Actor, Viewer } from '@petalbot/sdk';
 import type { CurrencyDb } from './currencies.ts';
 import { balances, currencies, history, unclaimed } from './db/schema.ts';
-import { balanceOf, likeText, type Applied, type Change, type TooLarge } from './ledger.ts';
+import { balanceOf, matcher, type Applied, type Change, type TooLarge } from './ledger.ts';
 import { MAX_AMOUNT, type UnclaimedRow } from './model.ts';
 
 export interface NewUnclaimed {
@@ -17,7 +17,7 @@ export interface NewUnclaimed {
   readonly amount: number;
 }
 
-/** Adds rows; a login already waiting in the currency gets the amounts summed. */
+/** Adds rows; a login already waiting in the currency gets the amounts summed (up to the maximum). */
 export function addUnclaimed(
   db: CurrencyDb,
   currency: string,
@@ -32,40 +32,41 @@ export function addUnclaimed(
           platform: row.platform,
           login: row.login.toLowerCase(),
           displayName: row.displayName ?? null,
-          amount: row.amount,
+          amount: Math.min(row.amount, MAX_AMOUNT),
           createdAt: now,
         })
         .onConflictDoUpdate({
           target: [unclaimed.currencyId, unclaimed.platform, unclaimed.login],
-          set: { amount: sql`${unclaimed.amount} + ${row.amount}` },
+          set: { amount: sql`min(${unclaimed.amount} + ${row.amount}, ${MAX_AMOUNT})` },
         })
         .run();
     }
   });
 }
 
-/** Highest first; `count` is the whole currency's, `search` matches login or display name. */
+/**
+ * Highest first; `count` is the whole currency's, `search` matches login or display name
+ * (ignoring case in JavaScript, so "ä" finds "Ä"; SQLite only folds ASCII).
+ */
 export function listUnclaimed(
   db: CurrencyDb,
   currency: string,
   search: string | undefined,
   limit: number,
 ): { entries: UnclaimedRow[]; count: number; more: boolean } {
-  const text = search?.trim() ?? '';
-  const matching =
-    text === ''
-      ? undefined
-      : or(
-          sql`${unclaimed.login} LIKE ${likeText(text)} ESCAPE '\\'`,
-          sql`lower(${unclaimed.displayName}) LIKE ${likeText(text)} ESCAPE '\\'`,
-        );
-  const rows = db
+  const matches = matcher(search);
+  const query = db
     .select()
     .from(unclaimed)
-    .where(and(eq(unclaimed.currencyId, currency), matching))
-    .orderBy(desc(unclaimed.amount), unclaimed.login)
-    .limit(limit + 1)
-    .all();
+    .where(eq(unclaimed.currencyId, currency))
+    .orderBy(desc(unclaimed.amount), unclaimed.login);
+  const rows =
+    matches === undefined
+      ? query.limit(limit + 1).all()
+      : query
+          .all()
+          .filter((row) => matches(row.login) || matches(row.displayName ?? ''))
+          .slice(0, limit + 1);
   const count =
     db
       .select({ count: sql<number>`count(*)` })
@@ -99,6 +100,7 @@ function move(
   viewer: Viewer,
   actor: Actor,
   now: number,
+  reason: string | null = null,
 ): Change | undefined {
   const before = balanceOf(db, row.currencyId, viewer.platform, viewer.id);
   if (before + row.amount > MAX_AMOUNT) return undefined;
@@ -131,7 +133,7 @@ function move(
       after,
       kind: 'claim',
       actor,
-      reason: null,
+      reason,
       showId: null,
       kept: true,
       at: now,
@@ -196,7 +198,11 @@ export function assignUnclaimed(
     readonly actor: Actor;
   },
   now: number,
-): Applied | TooLarge | { readonly ok: false; readonly error: 'not-found' } {
+):
+  | Applied
+  | TooLarge
+  | { readonly ok: false; readonly error: 'not-found' }
+  | { readonly ok: false; readonly error: 'platform' } {
   return db.transaction(() => {
     const row = db
       .select()
@@ -204,7 +210,10 @@ export function assignUnclaimed(
       .where(rowKey(input.currency, input.platform, input.login))
       .get();
     if (row === undefined) return { ok: false, error: 'not-found' } as const;
-    const change = move(db, row, input.viewer, input.actor, now);
+    // The login belongs to that platform: a viewer elsewhere is somebody else.
+    if (input.viewer.platform !== row.platform) return { ok: false, error: 'platform' } as const;
+    // The history keeps the login it was imported under.
+    const change = move(db, row, input.viewer, input.actor, now, `Assigned from ${row.login}`);
     if (change === undefined) return { ok: false, error: 'too-large' } as const;
     return { ok: true, balance: change.after, changes: [change] } as const;
   });

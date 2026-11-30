@@ -90,6 +90,13 @@ export const unclaimedNotFound = defineFailure({
   details: z.object({ platform: z.string(), login: z.string() }),
 });
 
+/** An unclaimed login belongs to one platform; the chosen viewer is on another. */
+export const platformMismatch = defineFailure({
+  code: 'platform-mismatch',
+  reason: 'custom',
+  details: z.object({ platform: z.string() }),
+});
+
 export const importExpired = defineFailure({
   code: 'import-expired',
   reason: 'not-found',
@@ -347,6 +354,7 @@ export const currencyContract = defineContract({
         currencyNotFound,
         currencyArchived,
         unclaimedNotFound,
+        platformMismatch,
         tooLarge,
         notAllowed,
       ]),

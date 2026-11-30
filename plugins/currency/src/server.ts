@@ -21,6 +21,7 @@ import {
   importExpired,
   notEnough,
   sameViewer,
+  platformMismatch,
   tooLarge,
   unclaimedNotFound,
 } from './contract.ts';
@@ -69,7 +70,10 @@ export default definePlugin(currencyContract, {
       ctx.emit('currency.changed', {});
     };
 
-    /** The stored settings with defaults; a missing or archived default falls to the first. */
+    /**
+     * The stored settings with defaults; a missing or archived default falls to the first by name
+     * (and that repair is stored).
+     */
     const currentSettings = async (): Promise<CurrencySettings> => {
       const kept = (await ctx.kv.get('settings')) ?? {};
       const stored: CurrencySettings = {
@@ -81,7 +85,12 @@ export default definePlugin(currencyContract, {
       const keeps = usable.some((currency) => currency.id === stored.defaultCurrency);
       if (keeps) return stored;
       const first = [...usable].sort((a, b) => a.name.localeCompare(b.name))[0];
-      return { ...stored, defaultCurrency: first?.id ?? null };
+      const repaired = first?.id ?? null;
+      // Stored, so the default never moves when a currency sorting earlier comes along.
+      if (repaired !== stored.defaultCurrency) {
+        await ctx.kv.update('settings', (current) => ({ ...current, defaultCurrency: repaired }));
+      }
+      return { ...stored, defaultCurrency: repaired };
     };
 
     const roleOf = (meta: RpcMeta) =>
@@ -497,9 +506,17 @@ export default definePlugin(currencyContract, {
             Date.now(),
           );
           if (!done.ok) {
-            return done.error === 'not-found'
-              ? fail(unclaimedNotFound, { platform, login }, `Nothing waits for ${login}`)
-              : tooBig();
+            if (done.error === 'not-found') {
+              return fail(unclaimedNotFound, { platform, login }, `Nothing waits for ${login}`);
+            }
+            if (done.error === 'platform') {
+              return fail(
+                platformMismatch,
+                { platform },
+                `${login} is a ${platform} login; choose a viewer on ${platform}`,
+              );
+            }
+            return tooBig();
           }
           announce(done.changes);
           changed();

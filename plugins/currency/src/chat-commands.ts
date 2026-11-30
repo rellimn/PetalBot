@@ -503,7 +503,7 @@ export function createChatCommands(deps: ChatDeps): {
           if (!/^[1-9]\d*$/.test(typed)) return { ok: false, problem: 'notAnAmount' };
           const amount = Number(typed);
           return amount > MAX_AMOUNT
-            ? { ok: false, problem: 'tooLarge', values: { max: MAX_AMOUNT } }
+            ? { ok: false, problem: 'tooLarge', values: { max: MAX_AMOUNT.toLocaleString('en') } }
             : { ok: true, value: amount };
         },
       },

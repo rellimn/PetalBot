@@ -307,4 +307,14 @@ describe('import routes', () => {
     ).resolves.toMatchObject({ ok: false, error: { code: 'import-expired' } });
     await harness.stop();
   });
+
+  it('the repaired default is stored', async () => {
+    const harness = await start();
+    const seeds = await createCurrency(harness, 'Seeds');
+    harness.storage.kv.set('currency', 'settings', { defaultCurrency: null });
+    expect((await harness.call('currency.settings')).defaultCurrency).toBe(seeds);
+    await createCurrency(harness, 'Apples');
+    expect((await harness.call('currency.settings')).defaultCurrency).toBe(seeds);
+    await harness.stop();
+  });
 });

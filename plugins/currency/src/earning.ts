@@ -130,8 +130,11 @@ export class Earner {
       const { amount, minutes, chatterBonus, subscriberBonus } = currency.earning;
       const since = now - minutes * MINUTE;
       const viewers = new Map<string, Present>();
+      // Every connection's bot account, on every connection (one bot may sit in another's chat).
+      const botKeys = new Set(
+        [...bots].map(([connection, id]) => `${connection.split(':')[0] ?? ''}:${id}`),
+      );
       for (const [connection, listed] of presence) {
-        const bot = bots.get(connection);
         // Viewer lists lag behind joins: who chatted recently counts as present too.
         const here = [
           ...(listed ?? []),
@@ -141,8 +144,8 @@ export class Earner {
         ];
         for (const present of here) {
           const { viewer } = present;
-          if (viewer.id === bot || ignore.has(viewer.login.toLowerCase())) continue;
           const key = `${viewer.platform}:${viewer.id}`;
+          if (botKeys.has(key) || ignore.has(viewer.login.toLowerCase())) continue;
           if (!viewers.has(key)) viewers.set(key, present);
         }
       }

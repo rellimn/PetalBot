@@ -45,6 +45,7 @@ export const api = createPluginClient(currencyContract, {
     'balance-changed': (failure) =>
       `The balance changed to ${String(failure.error.balance)} meanwhile.`,
     'unclaimed-not-found': () => 'This unclaimed balance is gone already.',
+    'platform-mismatch': (failure) => `Choose a viewer on ${failure.error.platform}.`,
     'import-expired': () => 'This preview expired; choose the file again.',
   },
 });

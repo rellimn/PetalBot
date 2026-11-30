@@ -125,7 +125,7 @@ describe('argument types', () => {
     await expect(parse(harness, 'currency:amount', '99999999999999999')).resolves.toEqual({
       ok: false,
       problem: 'tooLarge',
-      values: { max: Number.MAX_SAFE_INTEGER },
+      values: { max: '9,007,199,254,740,991' },
     });
     await harness.stop();
   });
@@ -489,7 +489,7 @@ describe('deferred fixes', () => {
     await expect(parse(harness, 'currency:amount', '99999999999999999999')).resolves.toMatchObject({
       ok: false,
       problem: 'tooLarge',
-      values: { max: Number.MAX_SAFE_INTEGER },
+      values: { max: '9,007,199,254,740,991' },
     });
     await harness.stop();
   });

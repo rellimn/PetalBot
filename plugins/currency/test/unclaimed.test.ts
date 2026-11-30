@@ -146,4 +146,48 @@ describe('unclaimed balances', () => {
     expect(page).toMatchObject({ count: 3, more: true });
     expect(page.entries.map((row) => row.login)).toEqual(['hannah']);
   });
+
+  it('caps unclaimed sums', () => {
+    const { db, petals } = setup();
+    addUnclaimed(db, petals, [{ platform: 'twitch', login: 'anna', amount: MAX_AMOUNT - 1 }], 1);
+    addUnclaimed(db, petals, [{ platform: 'twitch', login: 'anna', amount: 5 }], 2);
+    expect(listUnclaimed(db, petals, undefined, 10).entries[0]?.amount).toBe(MAX_AMOUNT);
+  });
+
+  it('assign refuses another platform', () => {
+    const { db, petals } = setup();
+    addUnclaimed(db, petals, [{ platform: 'twitch', login: 'oldname', amount: 40 }], 1);
+    const elsewhere = { ...kim, platform: 'youtube', connection: 'youtube:robin' };
+    expect(
+      assignUnclaimed(
+        db,
+        { currency: petals, platform: 'twitch', login: 'oldname', viewer: elsewhere, actor: mod },
+        2,
+      ),
+    ).toEqual({ ok: false, error: 'platform' });
+    expect(listUnclaimed(db, petals, undefined, 10).count).toBe(1);
+  });
+
+  it('assign keeps the original login', () => {
+    const { db, petals } = setup();
+    addUnclaimed(db, petals, [{ platform: 'twitch', login: 'oldname', amount: 40 }], 1);
+    assignUnclaimed(
+      db,
+      { currency: petals, platform: 'twitch', login: 'oldname', viewer: kim, actor: mod },
+      2,
+    );
+    const [entry] = historyOf(db, petals, 'twitch', 'u2', undefined, 5).entries;
+    expect(entry).toMatchObject({ kind: 'claim', reason: 'Assigned from oldname' });
+  });
+
+  it('search finds Ä with ä', () => {
+    const { db, petals } = setup();
+    addUnclaimed(
+      db,
+      petals,
+      [{ platform: 'twitch', login: 'alex', displayName: 'Älex', amount: 3 }],
+      1,
+    );
+    expect(listUnclaimed(db, petals, 'äl', 10).entries.map((row) => row.login)).toEqual(['alex']);
+  });
 });

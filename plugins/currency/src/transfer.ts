@@ -207,7 +207,8 @@ export class ImportPreviews {
         platform: entry.platform,
         login,
         displayName: current?.displayName ?? entry.displayName ?? null,
-        amount: (current?.amount ?? 0) + entry.amount,
+        // Several rows of one login never pass what a balance can hold.
+        amount: Math.min((current?.amount ?? 0) + entry.amount, MAX_AMOUNT),
       });
     };
 

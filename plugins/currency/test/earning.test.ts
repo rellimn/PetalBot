@@ -236,6 +236,19 @@ describe('earning', () => {
     expect(amounts()).toEqual([{ 1: 10 }]);
   });
 
+  it("another connection's bot does not earn", async () => {
+    const other = 'twitch:other';
+    const { world, at, amounts } = setup();
+    world.live = [CONN, other];
+    world.bots.set(CONN, 'b1');
+    world.bots.set(other, 'b2');
+    world.present[CONN] = { ok: true, viewers: [viewer('1'), viewer('b2', 'otherbot')] };
+    world.present[other] = { ok: true, viewers: [viewer('b1', 'petalbot', other)] };
+    await at(1);
+    await at(5);
+    expect(amounts()).toEqual([{ 1: 10 }]);
+  });
+
   it('counts a viewer on two connections once', async () => {
     const other = 'twitch:other';
     const { world, at, amounts } = setup();

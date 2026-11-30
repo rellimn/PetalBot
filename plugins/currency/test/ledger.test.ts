@@ -314,6 +314,15 @@ describe('pages', () => {
     );
   });
 
+  it('search finds Ä with ä', () => {
+    const { db, id, op } = five();
+    add(db, { ...op, viewer: { ...viewer('6', 'oesi'), displayName: 'ÖSI' }, amount: 1 }, 9);
+    expect(balancesOf(db, id, 'ösi', 50).entries.map((row) => row.user.login)).toEqual(['oesi']);
+    expect(balancesOf(db, id, 'Ö', 50).entries.map((row) => [row.rank, row.user.login])).toEqual([
+      [6, 'oesi'],
+    ]);
+  });
+
   it('counts holders and the total of the whole currency', () => {
     const { db, id } = five();
     expect(balancesOf(db, id, 'kim', 1)).toMatchObject({ holders: 5, total: 150, more: false });

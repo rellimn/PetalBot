@@ -412,9 +412,26 @@ export function touchViewer(db: CurrencyDb, viewer: Viewer): void {
     .run();
 }
 
-/** `%text%` for LIKE, with LIKE's wildcards in `text` taken literally (escape `\\`). */
-export const likeText = (text: string): string =>
-  `%${text.toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+/**
+ * A search as a test on names, ignoring case the JavaScript way (SQLite's `lower()` and LIKE only
+ * fold ASCII, so "ä" wouldn't find "Ä"); undefined for no search.
+ */
+export function matcher(search: string | undefined): ((name: string) => boolean) | undefined {
+  const text = search?.trim().toLowerCase() ?? '';
+  if (text === '') return undefined;
+  return (name) => name.toLowerCase().includes(text);
+}
+
+interface RankedRow {
+  user_id: string;
+  platform: string;
+  login: string;
+  display_name: string;
+  connection: string;
+  amount: number;
+  updated_at: number;
+  rank: number;
+}
 
 /**
  * The Balances page: balances above 0, highest first (ties: who got there first), each with its
@@ -429,20 +446,15 @@ export function balancesOf(
 ): { entries: BalanceRow[]; holders: number; total: number; more: boolean } {
   const ranked = sql`(SELECT *, ROW_NUMBER() OVER (ORDER BY ${balances.amount} DESC, ${balances.updatedAt} ASC) AS rank
     FROM ${balances} WHERE ${balances.currencyId} = ${currency} AND ${balances.amount} > 0)`;
-  const filter =
-    search === undefined || search.trim() === ''
-      ? sql``
-      : sql` WHERE lower(login) LIKE ${likeText(search.trim())} ESCAPE '\\' OR lower(display_name) LIKE ${likeText(search.trim())} ESCAPE '\\'`;
-  const rows = db.all<{
-    user_id: string;
-    platform: string;
-    login: string;
-    display_name: string;
-    connection: string;
-    amount: number;
-    updated_at: number;
-    rank: number;
-  }>(sql`SELECT * FROM ${ranked}${filter} ORDER BY rank LIMIT ${limit + 1}`);
+  const matches = matcher(search);
+  // A search filters in JavaScript, which folds case beyond ASCII (see `matcher`).
+  const rows =
+    matches === undefined
+      ? db.all<RankedRow>(sql`SELECT * FROM ${ranked} ORDER BY rank LIMIT ${limit + 1}`)
+      : db
+          .all<RankedRow>(sql`SELECT * FROM ${ranked} ORDER BY rank`)
+          .filter((row) => matches(row.login) || matches(row.display_name))
+          .slice(0, limit + 1);
   const totals = db
     .select({
       holders: sql<number>`count(*)`,
