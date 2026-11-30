@@ -12,10 +12,12 @@ import {
   Surface,
   SurfaceSection,
   Switch,
+  Tag,
   TemplateField,
   toast,
   unknownValues,
 } from '@petalbot/ui-sdk';
+import { argProblems } from '../argcheck.ts';
 import { usageLine } from '../args.ts';
 import { api } from '../client.ts';
 import type { ArgSpec, CommandView, OwnCommand, Role } from '../model.ts';
@@ -26,7 +28,7 @@ import { CommandBasics } from './CommandBasics.tsx';
 import type { FlowUse } from './flows.ts';
 import { ROLE_OPTIONS, omit } from './labels.ts';
 import { LimitsSection } from './LimitsSection.tsx';
-import { nameProblem } from './NewCommandDialog.tsx';
+import { namesProblems } from './names.ts';
 import { previewValues, valueGroups } from './values.ts';
 
 type FieldType = TriggerFields[string][string]['type'];
@@ -42,11 +44,22 @@ function changedArgs(before: readonly ArgSpec[], after: readonly ArgSpec[]): Arg
 /** What the usage reply says when it is left empty. */
 export const defaultUsage = (usage: string): string => DEFAULT_USAGE.replace('{usage}', usage);
 
-/** A read-only text for mods: its label and the text as stored. */
-export function ReadOnlyText({ label, text }: { readonly label: string; readonly text: string }) {
+/** A read-only text for mods: its label and the text as stored ("Changed" when overridden). */
+export function ReadOnlyText({
+  label,
+  text,
+  changed = false,
+}: {
+  readonly label: string;
+  readonly text: string;
+  readonly changed?: boolean;
+}) {
   return (
     <div className={styles.form}>
-      <span className={styles.label}>{label}</span>
+      <span className={styles.readOnlyLabel}>
+        <span className={styles.label}>{label}</span>
+        {changed ? <Tag>Changed</Tag> : null}
+      </span>
       <p className={styles.code}>{text}</p>
     </div>
   );
@@ -99,8 +112,14 @@ export function OwnCommandEditor({
   /** Told whenever the editor starts or stops holding unsaved changes. */
   readonly onDirty?: (dirty: boolean) => void;
 }) {
-  const [draft, setDraft] = useState<OwnCommand>(command);
-  // The name the server said is taken, until the name changes.
+  // The On switch saves at once, outside the draft: it never makes the editor dirty.
+  const saved = omit(command, 'enabled');
+  const [draft, setDraft] = useState<Omit<OwnCommand, 'enabled'>>(saved);
+  // The reply text while "Handled by flows" is picked, so switching back brings it back.
+  const [keptTemplate, setKeptTemplate] = useState(
+    command.response.kind === 'text' ? command.response.template : '',
+  );
+  // The name the server said is taken, until it is gone from the form.
   const [taken, setTaken] = useState<string | undefined>(undefined);
   const [confirming, setConfirming] = useState<string | undefined>(undefined);
   const [deleting, setDeleting] = useState(false);
@@ -138,21 +157,25 @@ export function OwnCommandEditor({
     usage: { kind: 'text' },
   });
   const used = flows ?? [];
-  const dirty = JSON.stringify(draft) !== JSON.stringify(command);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useEffect(() => {
     onDirty?.(dirty);
   }, [dirty, onDirty]);
-  const nameError =
-    nameProblem(draft.name) ?? (taken === draft.name ? `!${taken} already exists` : undefined);
+  const names = namesProblems(draft.name, draft.aliases, taken);
   // A template using a value that doesn't exist would send broken text: no saving until fixed.
   const broken =
     (draft.response.kind === 'text' && unknownValues(draft.response.template, groups).length > 0) ||
     unknownValues(draft.usage ?? '', usageGroups).length > 0;
-  const blocked = nameError ?? (broken ? 'Fix the unknown values in the texts' : undefined);
+  const argsBroken = argProblems(draft.args).length > 0;
+  const blocked =
+    names.name ??
+    names.aliases ??
+    (argsBroken ? 'Fix the arguments' : undefined) ??
+    (broken ? 'Fix the unknown values in the texts' : undefined);
 
   const save = () => {
     setConfirming(undefined);
-    update.mutate(draft);
+    update.mutate({ ...draft, enabled: view.enabled });
   };
   const trySave = () => {
     const changed = changedArgs(command.args, draft.args);
@@ -201,7 +224,8 @@ export function OwnCommandEditor({
               ...(blocked === undefined ? {} : { blocked }),
               onSave: trySave,
               onDiscard: () => {
-                setDraft(command);
+                setDraft(saved);
+                setKeptTemplate(command.response.kind === 'text' ? command.response.template : '');
                 setTaken(undefined);
               },
             },
@@ -213,7 +237,8 @@ export function OwnCommandEditor({
           name={draft.name}
           aliases={draft.aliases}
           disabled={!canEdit}
-          nameError={nameError}
+          nameError={names.name}
+          aliasesError={names.aliases}
           onName={(name) => {
             setDraft({ ...draft, name });
           }}
@@ -288,9 +313,12 @@ export function OwnCommandEditor({
               { value: 'flows', label: 'Handled by flows' },
             ]}
             onChange={(kind) => {
+              if (kind === draft.response.kind) return;
+              if (draft.response.kind === 'text') setKeptTemplate(draft.response.template);
               setDraft({
                 ...draft,
-                response: kind === 'text' ? { kind: 'text', template: '' } : { kind: 'flows' },
+                response:
+                  kind === 'text' ? { kind: 'text', template: keptTemplate } : { kind: 'flows' },
               });
             }}
           />

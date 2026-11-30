@@ -10,6 +10,7 @@ export function CommandBasics({
   onAliases,
   disabled,
   nameError,
+  aliasesError,
   nameReset,
   aliasesReset,
   children,
@@ -20,6 +21,7 @@ export function CommandBasics({
   readonly onAliases: (aliases: string[]) => void;
   readonly disabled: boolean;
   readonly nameError?: string | undefined;
+  readonly aliasesError?: string | undefined;
   readonly nameReset?: FieldProps['reset'];
   readonly aliasesReset?: FieldProps['reset'];
   /** More fields in the same grid (e.g. "Who can use it"). */
@@ -41,7 +43,11 @@ export function CommandBasics({
           }}
         />
       </Field>
-      <Field label="Aliases" {...(aliasesReset === undefined ? {} : { reset: aliasesReset })}>
+      <Field
+        label="Aliases"
+        {...(aliasesError === undefined ? {} : { error: aliasesError })}
+        {...(aliasesReset === undefined ? {} : { reset: aliasesReset })}
+      >
         <TagInput
           prefix="!"
           values={aliases}

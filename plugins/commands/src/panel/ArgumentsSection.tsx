@@ -1,6 +1,7 @@
 import { Plus, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Button, Checkbox, IconButton, Input, Select, SurfaceSection } from '@petalbot/ui-sdk';
+import { MAX_ARGS, argProblems, type ArgField } from '../argcheck.ts';
 import { usageLine } from '../args.ts';
 import type { ArgSpec } from '../model.ts';
 import styles from '../panel.module.css';
@@ -37,28 +38,36 @@ function ArgumentOptions({
   arg,
   label,
   disabled,
+  problemOf,
   onChange,
 }: {
   readonly arg: ArgSpec;
   readonly label: string;
   readonly disabled: boolean;
+  readonly problemOf: (field: ArgField) => string | undefined;
   readonly onChange: (arg: ArgSpec) => void;
 }) {
   if (arg.type === 'choice') {
     return (
-      <Input
-        aria-label={`${label} words`}
-        placeholder="on, off"
-        disabled={disabled}
-        value={(arg.values ?? []).join(', ')}
-        onChange={(event) => {
-          const values = event.target.value
-            .split(/[\s,]+/)
-            .map((word) => word.toLowerCase())
-            .filter((word) => word !== '');
-          onChange(values.length === 0 ? omit(arg, 'values') : { ...arg, values });
-        }}
-      />
+      <Cell className={styles.argWords} problem={problemOf('values')}>
+        {(described) => (
+          <Input
+            aria-label={`${label} words`}
+            {...described}
+            prefix="Words"
+            placeholder="on, off"
+            disabled={disabled}
+            value={(arg.values ?? []).join(', ')}
+            onChange={(event) => {
+              const values = event.target.value
+                .split(/[\s,]+/)
+                .map((word) => word.toLowerCase())
+                .filter((word) => word !== '');
+              onChange(values.length === 0 ? omit(arg, 'values') : { ...arg, values });
+            }}
+          />
+        )}
+      </Cell>
     );
   }
   if (arg.type === 'number') {
@@ -67,44 +76,65 @@ function ArgumentOptions({
       onChange(value === undefined ? omit(arg, key) : { ...arg, [key]: value });
     };
     return (
-      <span className={styles.inline}>
+      <>
         <Checkbox
-          label={<span className={styles.small}>Whole numbers only</span>}
+          label="Whole numbers only"
           checked={arg.integer === true}
           disabled={disabled}
           onCheckedChange={(integer) => {
             onChange({ ...arg, integer });
           }}
         />
-        <Input
-          aria-label={`${label} min`}
-          placeholder="min"
-          type="number"
-          className={styles.narrow}
-          disabled={disabled}
-          value={arg.min === undefined ? '' : String(arg.min)}
-          onChange={(event) => {
-            bound('min', event.target.value);
-          }}
-        />
-        <Input
-          aria-label={`${label} max`}
-          placeholder="max"
-          type="number"
-          className={styles.narrow}
-          disabled={disabled}
-          value={arg.max === undefined ? '' : String(arg.max)}
-          onChange={(event) => {
-            bound('max', event.target.value);
-          }}
-        />
-      </span>
+        {(['min', 'max'] as const).map((key) => (
+          <Cell key={key} className={styles.argBound} problem={problemOf(key)}>
+            {(described) => (
+              <Input
+                aria-label={`${label} ${key}`}
+                {...described}
+                prefix={key === 'min' ? 'Min' : 'Max'}
+                type="number"
+                disabled={disabled}
+                value={arg[key] === undefined ? '' : String(arg[key])}
+                onChange={(event) => {
+                  bound(key, event.target.value);
+                }}
+              />
+            )}
+          </Cell>
+        ))}
+      </>
     );
   }
   return null;
 }
 
-/** The arguments table of an own command, with its usage line and usage reply field. */
+/** One control of an argument with its problem underneath, tied to it for screen readers. */
+function Cell({
+  className,
+  problem,
+  children,
+}: {
+  readonly className: string | undefined;
+  readonly problem: string | undefined;
+  readonly children: (described: {
+    'aria-invalid'?: true;
+    'aria-describedby'?: string;
+  }) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className={className}>
+      {children(problem === undefined ? {} : { 'aria-invalid': true, 'aria-describedby': id })}
+      {problem === undefined ? null : (
+        <p id={id} className={styles.argError}>
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The arguments of an own command, with its usage line and usage reply field. */
 export function ArgumentsSection({
   name,
   args,
@@ -130,6 +160,9 @@ export function ArgumentsSection({
     onChange(args.map((current, i) => (i === index ? arg : current)));
   };
   const placeholder = (type: string) => types.find((t) => t.id === type)?.placeholder;
+  const problems = argProblems(args);
+  const problemOf = (index: number, field: ArgField) =>
+    problems.find((problem) => problem.index === index && problem.field === field)?.message;
   return (
     <SurfaceSection
       title="Arguments"
@@ -139,97 +172,100 @@ export function ArgumentsSection({
         {args.length === 0 ? (
           <p className={styles.muted}>No arguments: anything after the name is ignored.</p>
         ) : (
-          <div className={styles.scroller}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Type</th>
-                  <th>Required</th>
-                  <th>Default</th>
-                  <th>Options</th>
-                  <th>
-                    <span className={styles.srOnly}>Remove</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {args.map((arg, index) => {
-                  const label = `Argument ${String(index + 1)}`;
-                  return (
-                    <tr key={index}>
-                      <td>
-                        <Input
-                          aria-label={`${label} name`}
-                          disabled={disabled}
-                          value={arg.name}
-                          onChange={(event) => {
-                            change(index, { ...arg, name: event.target.value.trim() });
-                          }}
-                        />
-                      </td>
-                      <td>
-                        <Select
-                          aria-label={`${label} type`}
-                          disabled={disabled}
-                          value={arg.type}
-                          options={options}
-                          onChange={(event) => {
-                            const type = event.target.value;
-                            change(index, {
-                              name: arg.name,
-                              type,
-                              required: arg.required,
-                              ...(arg.default === undefined ? {} : { default: arg.default }),
-                              ...(type === 'choice' ? { values: arg.values ?? ['on', 'off'] } : {}),
-                            });
-                          }}
-                        />
-                      </td>
-                      <td>
-                        <Checkbox
-                          label={<span className={styles.srOnly}>{`${label} required`}</span>}
-                          checked={arg.required}
-                          disabled={disabled}
-                          onCheckedChange={(required) => {
-                            change(
-                              index,
-                              required
-                                ? { ...omit(arg, 'default'), required }
-                                : { ...arg, required },
-                            );
-                          }}
-                        />
-                      </td>
-                      <td>
-                        {arg.required ? null : (
+          <div className={styles.args}>
+            <div className={styles.argHead} aria-hidden>
+              <span>Name</span>
+              <span>Type</span>
+              <span>Required</span>
+              <span>Default</span>
+            </div>
+            <ol className={styles.argList}>
+              {args.map((arg, index) => {
+                const label = `Argument ${String(index + 1)}`;
+                const hasOptions = arg.type === 'number' || arg.type === 'choice';
+                return (
+                  <li key={index} className={styles.argItem}>
+                    <div role="group" aria-label={label} className={styles.argRow}>
+                      <Cell className={styles.argName} problem={problemOf(index, 'name')}>
+                        {(described) => (
                           <Input
-                            aria-label={`${label} default`}
-                            className={styles.narrow}
+                            aria-label={`${label} name`}
+                            {...described}
                             disabled={disabled}
-                            value={arg.default ?? ''}
+                            value={arg.name}
                             onChange={(event) => {
-                              change(
-                                index,
-                                event.target.value === ''
-                                  ? omit(arg, 'default')
-                                  : { ...arg, default: event.target.value },
-                              );
+                              change(index, { ...arg, name: event.target.value.trim() });
                             }}
                           />
                         )}
-                      </td>
-                      <td>
-                        <ArgumentOptions
-                          arg={arg}
-                          label={label}
-                          disabled={disabled}
-                          onChange={(next) => {
-                            change(index, next);
-                          }}
-                        />
-                      </td>
-                      <td>
+                      </Cell>
+                      <Cell className={styles.argType} problem={problemOf(index, 'type')}>
+                        {(described) => (
+                          <Select
+                            aria-label={`${label} type`}
+                            {...described}
+                            disabled={disabled}
+                            value={arg.type}
+                            options={options}
+                            onChange={(event) => {
+                              const type = event.target.value;
+                              change(index, {
+                                name: arg.name,
+                                type,
+                                required: arg.required,
+                                ...(arg.default === undefined ? {} : { default: arg.default }),
+                                ...(type === 'choice'
+                                  ? { values: arg.values ?? ['on', 'off'] }
+                                  : {}),
+                              });
+                            }}
+                          />
+                        )}
+                      </Cell>
+                      <Cell className={styles.argRequired} problem={problemOf(index, 'required')}>
+                        {(described) => (
+                          <span className={styles.argCheck}>
+                            <Checkbox
+                              label={<span className={styles.srOnly}>{`${label} required`}</span>}
+                              {...described}
+                              checked={arg.required}
+                              disabled={disabled}
+                              onCheckedChange={(required) => {
+                                change(
+                                  index,
+                                  required
+                                    ? { ...omit(arg, 'default'), required }
+                                    : { ...arg, required },
+                                );
+                              }}
+                            />
+                            <span aria-hidden className={styles.argRequiredText}>
+                              Required
+                            </span>
+                          </span>
+                        )}
+                      </Cell>
+                      <Cell className={styles.argDefault} problem={problemOf(index, 'default')}>
+                        {(described) =>
+                          arg.required ? null : (
+                            <Input
+                              aria-label={`${label} default`}
+                              {...described}
+                              disabled={disabled}
+                              value={arg.default ?? ''}
+                              onChange={(event) => {
+                                change(
+                                  index,
+                                  event.target.value === ''
+                                    ? omit(arg, 'default')
+                                    : { ...arg, default: event.target.value },
+                                );
+                              }}
+                            />
+                          )
+                        }
+                      </Cell>
+                      <div className={styles.argRemove}>
                         {disabled ? null : (
                           <IconButton
                             size="sm"
@@ -241,12 +277,29 @@ export function ArgumentsSection({
                             }}
                           />
                         )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      </div>
+                    </div>
+                    {hasOptions ? (
+                      <div
+                        role="group"
+                        aria-label={`${label} options`}
+                        className={styles.argOptions}
+                      >
+                        <ArgumentOptions
+                          arg={arg}
+                          label={label}
+                          disabled={disabled}
+                          problemOf={(field) => problemOf(index, field)}
+                          onChange={(next) => {
+                            change(index, next);
+                          }}
+                        />
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
           </div>
         )}
         {disabled ? null : (
@@ -254,7 +307,7 @@ export function ArgumentsSection({
             <Button
               size="sm"
               icon={Plus}
-              disabled={args.length >= 10}
+              disabled={args.length >= MAX_ARGS}
               onClick={() => {
                 onChange([...args, { name: freeName(args), type: 'word', required: true }]);
               }}

@@ -807,7 +807,8 @@ describe('Commands page fixes', () => {
 
   it('argument messages explain themselves', async () => {
     await openMessages();
-    expect(screen.getByRole('heading', { name: /^Argument messages/, level: 2 })).toBeTruthy();
+    // The heading is named by its text alone (the (i) button sits outside it).
+    expect(screen.getByRole('heading', { name: 'Argument messages', level: 2 })).toBeTruthy();
     expect(screen.queryByText(/What a viewer is told/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'About argument messages' }));
     expect(
@@ -1335,5 +1336,278 @@ describe('Argument messages surface', () => {
     await waitFor(() => {
       expect(ui.server.calls('commands.problemTexts')).toHaveLength(2);
     });
+  });
+});
+
+describe('review fixes', () => {
+  const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
+  const refresh = async (
+    server: Awaited<ReturnType<typeof open>>['server'],
+    next: CommandView[],
+  ) => {
+    const before = server.calls('commands.commands').length;
+    act(() => {
+      server.emit('commands.changed', {});
+    });
+    await waitFor(() => {
+      expect(server.calls('commands.commands')).toHaveLength(before + 1);
+    });
+    act(() => {
+      server.answer('commands.commands', next);
+    });
+  };
+
+  it('switching an own command off leaves the editor clean and Save keeps it off', async () => {
+    const { server } = await open();
+    await select('!discord');
+    await userEvent.click(screen.getByRole('switch', { name: 'On' }));
+    expect(server.calls('commands.setEnabled')).toHaveLength(1);
+    await refresh(server, [
+      { ...DISCORD, enabled: false, own: { ...DISCORD.own, enabled: false } } as CommandView,
+      ...LIST.slice(1),
+    ]);
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'On' }).getAttribute('aria-checked')).toBe('false');
+    });
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+    expect(saveButton().disabled).toBe(true);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reply text' }), '!');
+    await userEvent.click(saveButton());
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+    expect(lastInput(server.calls('commands.update'))).toMatchObject({ enabled: false });
+  });
+
+  it('switching a plugin command off leaves the editor clean and Save sends no enabled', async () => {
+    const { server } = await open();
+    await select('!top');
+    await userEvent.click(screen.getByRole('switch', { name: 'On' }));
+    await refresh(server, [
+      ...LIST.slice(0, 4),
+      plugin('currency:top', TOP, { enabled: false, overrides: { enabled: false, entries: {} } }),
+    ]);
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: 'On' }).getAttribute('aria-checked')).toBe('false');
+    });
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+    const name = screen.getByLabelText<HTMLInputElement>('Name');
+    await userEvent.type(name, 'x');
+    await userEvent.click(saveButton());
+    await waitFor(() => {
+      expect(server.calls('commands.updatePlugin')).toHaveLength(1);
+    });
+    const sent = lastInput(server.calls('commands.updatePlugin')) as { overrides: object };
+    expect(sent.overrides).not.toHaveProperty('enabled');
+  });
+
+  it('a taken alias on save shows the error on Aliases and keeps the draft', async () => {
+    const { server } = await open();
+    await select('!so');
+    const aliases = screen.getByLabelText('Aliases');
+    await userEvent.type(aliases, 'discord,');
+    await userEvent.click(saveButton());
+    await waitFor(() => {
+      expect(server.calls('commands.update')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('commands.update', {
+        ok: false,
+        reason: 'custom',
+        error: { code: 'command-name-taken', name: 'discord' },
+        message: '!discord already exists.',
+      });
+    });
+    expect((await screen.findAllByText('!discord already exists')).length).toBeGreaterThan(0);
+    expect(aliases.getAttribute('aria-invalid')).toBe('true');
+    // The alias is still in the draft (a chip with its remove button).
+    expect(screen.getByRole('button', { name: 'Remove !discord' })).toBeTruthy();
+  });
+
+  it('an invalid alias shows the fix on Aliases and blocks Save', async () => {
+    await open();
+    await select('!so');
+    await userEvent.type(screen.getByLabelText('Aliases'), 'a-b,');
+    expect(screen.getAllByText('Use letters, digits and _ (at most 30)').length).toBeGreaterThan(0);
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('an alias that repeats the name is refused on Aliases', async () => {
+    await open();
+    await select('!so');
+    await userEvent.type(screen.getByLabelText('Aliases'), 'so,');
+    expect(screen.getAllByText("An alias can't repeat the name").length).toBeGreaterThan(0);
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('Text -> Handled by flows -> Text keeps the reply text and leaves the editor clean', async () => {
+    await open();
+    await select('!discord');
+    const group = within(screen.getByRole('group', { name: 'Response' }));
+    await userEvent.click(group.getByRole('button', { name: 'Handled by flows' }));
+    await userEvent.click(group.getByRole('button', { name: 'Text' }));
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
+      'Join {vars.deaths}',
+    );
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+  });
+});
+
+describe('argument checks in the editor', () => {
+  const footerNote = () => {
+    const footer = screen.getByRole('button', { name: 'Save' }).closest('footer');
+    if (footer === null) throw new Error('no footer');
+    return within(footer);
+  };
+  const addArgument = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Add argument' }));
+  };
+
+  it('an optional argument before a required one shows the fix by Required and blocks Save', async () => {
+    await open();
+    await select('!discord');
+    await addArgument();
+    await addArgument();
+    await userEvent.click(screen.getByLabelText('Argument 1 required'));
+    const required = screen.getByLabelText('Argument 2 required');
+    expect(screen.getByText('Make it optional: it comes after an optional argument')).toBeTruthy();
+    expect(required.getAttribute('aria-invalid')).toBe('true');
+    expect(footerNote().getByText('Fix the arguments')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+  });
+
+  it('a text default on a number argument shows Not a number by the default', async () => {
+    await open();
+    await select('!discord');
+    await addArgument();
+    await userEvent.selectOptions(screen.getByLabelText('Argument 1 type'), 'number');
+    await userEvent.click(screen.getByLabelText('Argument 1 required'));
+    const fallback = screen.getByLabelText('Argument 1 default');
+    await userEvent.type(fallback, 'lots');
+    expect(screen.getByText('Not a number')).toBeTruthy();
+    expect(fallback.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
+  });
+
+  it('min above max shows the fix by Max', async () => {
+    await open();
+    await select('!discord');
+    await addArgument();
+    await userEvent.selectOptions(screen.getByLabelText('Argument 1 type'), 'number');
+    await userEvent.type(screen.getByLabelText('Argument 1 min'), '5');
+    await userEvent.type(screen.getByLabelText('Argument 1 max'), '1');
+    expect(screen.getByText('Must be at least the min (5)')).toBeTruthy();
+    expect(screen.getByLabelText('Argument 1 max').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('two arguments with one name show the fix on the second', async () => {
+    await open();
+    await select('!discord');
+    await addArgument();
+    await addArgument();
+    const second = screen.getByLabelText('Argument 2 name');
+    await userEvent.clear(second);
+    await userEvent.type(second, 'arg1');
+    expect(screen.getByText('Another argument has this name')).toBeTruthy();
+    expect(second.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it("type options sit on their own line, outside the argument's columns", async () => {
+    await open();
+    await select('!discord');
+    await addArgument();
+    await userEvent.selectOptions(screen.getByLabelText('Argument 1 type'), 'number');
+    const options = screen.getByRole('group', { name: 'Argument 1 options' });
+    const row = screen.getByRole('group', { name: 'Argument 1' });
+    expect(row.contains(options)).toBe(false);
+    expect(within(options).getByLabelText('Argument 1 min')).toBeTruthy();
+  });
+});
+
+describe('page and editor details', () => {
+  it('clicking the selected command while editing keeps the draft without asking', async () => {
+    await open();
+    await select('!discord');
+    const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' });
+    await userEvent.type(text, '!');
+    await select('!discord');
+    expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
+      'Join {vars.deaths}!',
+    );
+  });
+
+  it('removing a stopped command with unsaved changes says so, then returns to the list', async () => {
+    const { server } = await open({
+      list: [...LIST.slice(0, 4), plugin('currency:top', TOP, { running: false })],
+    });
+    await select('!top');
+    await userEvent.type(screen.getByLabelText('Name'), 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for !top' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Remove !top?' }));
+    expect(dialog.getByText(/Your unsaved changes are dropped too\./)).toBeTruthy();
+    await userEvent.click(dialog.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => {
+      expect(server.calls('commands.removePlugin')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('commands.removePlugin', { ok: true });
+    });
+    // Back on the list: the first command is shown, not a spinner for the removed one.
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: '!discord' })).toBeTruthy();
+    });
+    expect(screen.getByRole('navigation', { name: 'Commands' })).toBeTruthy();
+  });
+
+  it("mods see Changed on a plugin command's changed usage reply", async () => {
+    await open({
+      user: mod,
+      modsMayEdit: false,
+      list: [
+        ...LIST.slice(0, 3),
+        plugin('currency:points', POINTS, {
+          overrides: { entries: { '': { usage: 'Try {usage}' } } },
+        }),
+        plugin('currency:top', TOP),
+      ],
+    });
+    await select('!points');
+    const usage = screen.getByText('Try {usage}');
+    const block = usage.closest('div');
+    if (block === null) throw new Error('no block');
+    expect(within(block).getByText('Changed')).toBeTruthy();
+  });
+
+  it('the plugin command heading is named without its info button', async () => {
+    await open();
+    await select('!points');
+    expect(screen.getByRole('heading', { level: 2, name: '!points from Currency' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'About this command' })).toBeTruthy();
+  });
+});
+
+describe('Escape in an argument message', () => {
+  it('asks before dropping a changed message; Keep editing keeps it', async () => {
+    await openMessages();
+    await userEvent.click(message('Too small'));
+    const box = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Too small' });
+    await userEvent.type(box, '!');
+    await userEvent.keyboard('{Escape}');
+    const dialog = within(await guard());
+    await userEvent.click(dialog.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Too small' }).value).toMatch(
+      /!$/,
+    );
+  });
+
+  it('closes an unchanged message at once', async () => {
+    await openMessages();
+    await userEvent.click(message('Too small'));
+    await screen.findByRole('textbox', { name: 'Too small' });
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Too small' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

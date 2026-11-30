@@ -192,6 +192,11 @@ export function CommandsPage() {
         onDirty={setDirty}
         variables={variables.data ?? []}
         types={pluginTypes}
+        onRemoved={() => {
+          setDirty(false);
+          setView({ kind: 'command', key: undefined });
+          setShowDetail(false);
+        }}
       />
     );
   }
@@ -222,7 +227,9 @@ export function CommandsPage() {
             groups={groupsOf(views)}
             selected={view.kind === 'messages' ? undefined : current?.key}
             onSelect={(key) => {
-              show({ kind: 'command', key });
+              // The command already open: nothing to leave (on phones it opens again).
+              if (view.kind === 'command' && key === current?.key) setShowDetail(true);
+              else show({ kind: 'command', key });
             }}
           />
         }

@@ -13,7 +13,6 @@ import {
   Switch,
   Table,
   TemplateField,
-  Toggletip,
   toast,
   unknownValues,
 } from '@petalbot/ui-sdk';
@@ -37,7 +36,7 @@ import { entryChanges, hasOverrides, normalized, resetAll, type Draft } from './
 import type { FlowUse } from './flows.ts';
 import { ROLE_OPTIONS, limitsSummary, omit, pluginLabel, roleLabel } from './labels.ts';
 import { LIMITS_INFO, LimitsFields } from './LimitsSection.tsx';
-import { nameProblem } from './NewCommandDialog.tsx';
+import { namesProblems } from './names.ts';
 import { ReadOnlyText, UsedBy, defaultUsage, saveFailed } from './OwnCommandEditor.tsx';
 import { ReplyTexts } from './ReplyTexts.tsx';
 import { itemValueGroups, previewValues, valueGroups } from './values.ts';
@@ -62,6 +61,7 @@ export function PluginCommandEditor({
   variables,
   types,
   onDirty,
+  onRemoved,
 }: {
   readonly view: CommandView;
   readonly info: PluginCommandInfo;
@@ -71,9 +71,11 @@ export function PluginCommandEditor({
   readonly types: readonly ArgumentType[];
   /** Told whenever the editor starts or stops holding unsaved changes. */
   readonly onDirty?: (dirty: boolean) => void;
+  /** After a stopped command was removed. */
+  readonly onRemoved?: () => void;
 }) {
   const stored: Draft = normalized(
-    omit(omit(view.overrides ?? { entries: {} }, 'info'), 'pluginId'),
+    omit(omit(omit(view.overrides ?? { entries: {} }, 'info'), 'pluginId'), 'enabled'),
     info,
   );
   const [draft, setDraft] = useState<Draft>(stored);
@@ -99,7 +101,8 @@ export function PluginCommandEditor({
   const remove = api.commands.removePlugin.useMutation({
     onSuccess: (result) => {
       setRemoving(false);
-      if (!result.ok) {
+      if (result.ok) onRemoved?.();
+      else {
         toast({
           title: 'Could not remove the command',
           ...(result.message === undefined ? {} : { description: result.message }),
@@ -135,8 +138,9 @@ export function PluginCommandEditor({
       0;
     return replyBroken || usageBroken;
   });
-  const nameError = nameProblem(name) ?? (taken === name ? `!${taken} already exists` : undefined);
-  const blocked = nameError ?? (broken ? 'Fix the unknown values in the texts' : undefined);
+  const names = namesProblems(name, aliases, taken);
+  const blocked =
+    names.name ?? names.aliases ?? (broken ? 'Fix the unknown values in the texts' : undefined);
   const entry = info.entries.find((candidate) => candidate.sub === selected) ?? info.entries[0];
   const plugin = pluginLabel(view.pluginId ?? 'commands');
 
@@ -301,7 +305,11 @@ export function PluginCommandEditor({
                 />
               </Field>
             ) : (
-              <ReadOnlyText label="Usage reply" text={changes.usage ?? defaultUsage(usage)} />
+              <ReadOnlyText
+                label="Usage reply"
+                text={changes.usage ?? defaultUsage(usage)}
+                changed={differs.usage}
+              />
             )}
           </MoreOptions>
           <UsedBy flows={flowUses?.get(entryId(view.key, entry.sub)) ?? []} />
@@ -315,7 +323,7 @@ export function PluginCommandEditor({
       label: 'Reset all to defaults',
       disabled: !hasOverrides(draft, name, aliases, info),
       onSelect: () => {
-        setDraft(resetAll(draft));
+        setDraft(resetAll());
         setTaken(undefined);
       },
     },
@@ -341,11 +349,10 @@ export function PluginCommandEditor({
         <span className={styles.titleRow}>
           {`!${view.name}`}
           <span className={styles.titleNote}>from {plugin}</span>
-          <Toggletip label="About this command">
-            {`${plugin} decides what this command does. You can change its name, who can use it, its limits and its texts.`}
-          </Toggletip>
         </span>
       }
+      info={`${plugin} decides what this command does. You can change its name, who can use it, its limits and its texts.`}
+      infoLabel="About this command"
       actions={
         <>
           <Switch
@@ -382,7 +389,8 @@ export function PluginCommandEditor({
             name={name}
             aliases={aliases}
             disabled={!canEdit}
-            nameError={nameError}
+            nameError={names.name}
+            aliasesError={names.aliases}
             nameReset={resetProp(name !== info.name, () => {
               setDraft(omit(draft, 'name'));
             })}
@@ -461,7 +469,7 @@ export function PluginCommandEditor({
       <ConfirmDialog
         open={removing}
         title={`Remove !${view.name}?`}
-        message={`Its changes are forgotten and its names freed. If ${plugin} runs again, the command comes back with its defaults.`}
+        message={`Its changes are forgotten and its names freed. If ${plugin} runs again, the command comes back with its defaults.${dirty ? ' Your unsaved changes are dropped too.' : ''}`}
         confirmLabel="Remove"
         tone="danger"
         busy={remove.isPending}

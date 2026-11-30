@@ -19,7 +19,7 @@ export type Parsed =
   | { readonly ok: true; readonly values: Record<string, unknown> }
   | { readonly ok: false; readonly problem: Problem };
 
-type One = { ok: true; value: unknown } | { ok: false; problem: Problem };
+export type One = { ok: true; value: unknown } | { ok: false; problem: Problem };
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
 
@@ -36,7 +36,16 @@ export function parseDuration(text: string): number | undefined {
   return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
 }
 
-async function parseOne(arg: ArgSpec, word: string, deps: ArgDeps): Promise<One> {
+/**
+ * Parses a word for the built-in types that need no lookup (all but viewers and plugin types,
+ * which give undefined). Also checks argument defaults when a command is saved.
+ */
+export function parseBuiltin(
+  arg: ArgSpec,
+  word: string,
+  now: number,
+  timeZone: string,
+): One | undefined {
   const short = shortened(word);
   const fail = (key: string, values: Record<string, unknown> = {}): One => ({
     ok: false,
@@ -61,12 +70,8 @@ async function parseOne(arg: ArgSpec, word: string, deps: ArgDeps): Promise<One>
         ? { ok: true, value: lower }
         : fail('notAChoice', { choices: values.join(', ') });
     }
-    case 'viewer': {
-      const found = await deps.findViewer(word);
-      return found.ok ? { ok: true, value: found.viewer } : found;
-    }
     case 'time': {
-      const at = parseTimeInput(word, deps.now, deps.timeZone);
+      const at = parseTimeInput(word, now, timeZone);
       return at === undefined ? fail('notATime') : { ok: true, value: at };
     }
     case 'duration': {
@@ -74,8 +79,18 @@ async function parseOne(arg: ArgSpec, word: string, deps: ArgDeps): Promise<One>
       return seconds === undefined ? fail('notADuration') : { ok: true, value: seconds };
     }
     default:
-      return await deps.pluginType(arg.type, word);
+      return undefined;
   }
+}
+
+async function parseOne(arg: ArgSpec, word: string, deps: ArgDeps): Promise<One> {
+  const builtin = parseBuiltin(arg, word, deps.now, deps.timeZone);
+  if (builtin !== undefined) return builtin;
+  if (arg.type === 'viewer') {
+    const found = await deps.findViewer(word);
+    return found.ok ? { ok: true, value: found.viewer } : found;
+  }
+  return await deps.pluginType(arg.type, word);
 }
 
 /**

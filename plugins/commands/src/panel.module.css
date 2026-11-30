@@ -67,6 +67,12 @@
   font-weight: var(--pb-font-weight-medium);
 }
 
+.readOnlyLabel {
+  display: flex;
+  gap: var(--pb-space-2);
+  align-items: center;
+}
+
 .small {
   font-size: var(--pb-font-size-sm);
 }
@@ -79,37 +85,149 @@
   white-space: pre-wrap;
 }
 
-.scroller {
-  position: relative;
-  max-width: 100%;
-  overflow-x: auto;
+/* Arguments: fixed columns per argument; a type's options go on their own line underneath, so
+   changing a type never moves the columns. */
+.args {
+  container-type: inline-size;
 }
 
-.table {
-  width: 100%;
-  border-collapse: collapse;
+.argHead,
+.argRow {
+  display: grid;
+  grid-template-columns:
+    minmax(7rem, 1fr) minmax(9rem, 1fr) 5.5rem minmax(7rem, 1fr)
+    var(--pb-control-height);
+  gap: var(--pb-space-2);
+  align-items: start;
 }
 
-.table th {
-  padding: var(--pb-space-1) var(--pb-space-2);
+.argHead {
+  padding: 0 0 var(--pb-space-1);
   color: var(--pb-text-muted);
   font-size: var(--pb-font-size-sm);
   font-weight: var(--pb-font-weight-medium);
-  text-align: left;
 }
 
-.table td {
-  padding: var(--pb-space-1) var(--pb-space-2);
+.argList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.argItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-2);
+  padding: var(--pb-space-2) 0;
   border-top: 1px solid var(--pb-border);
-  vertical-align: middle;
 }
 
-.table select {
-  min-width: 9rem;
+.argName,
+.argType,
+.argDefault,
+.argWords,
+.argBound {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
+  min-width: 0;
 }
 
-.table td > input:not([type='checkbox']) {
-  min-width: 6rem;
+.argRequired {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
+  justify-content: center;
+  min-height: var(--pb-control-height);
+}
+
+.argRemove {
+  display: flex;
+  align-items: center;
+  min-height: var(--pb-control-height);
+}
+
+/* Indented under the name, so it reads as belonging to this argument. */
+.argOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pb-space-2) var(--pb-space-3);
+  align-items: flex-start;
+  padding-left: var(--pb-space-4);
+}
+
+.argOptions > :global(span) {
+  align-self: center;
+}
+
+.argWords {
+  flex: 1 1 16rem;
+}
+
+.argBound {
+  width: 9rem;
+}
+
+/* The checkbox and, on narrow widths, its visible word. */
+.argCheck {
+  display: inline-flex;
+  gap: var(--pb-space-2);
+  align-items: center;
+}
+
+/* Shown next to the checkbox only when the column headings are hidden. */
+.argRequiredText {
+  display: none;
+}
+
+.argError {
+  margin: 0;
+  color: var(--pb-danger);
+  font-size: var(--pb-font-size-sm);
+}
+
+/* Narrow: name and type on one line, required, default and remove on the next. */
+@container (max-width: 559px) {
+  .argHead {
+    display: none;
+  }
+
+  .argRow {
+    grid-template-columns: 1fr 1fr var(--pb-control-height);
+  }
+
+  .argName {
+    grid-column: 1;
+  }
+
+  .argType {
+    grid-column: 2 / 4;
+  }
+
+  .argRequired {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .argDefault {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .argRemove {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .argRequiredText {
+    display: inline;
+  }
+
+  .argOptions {
+    padding-left: 0;
+  }
 }
 
 /* The selected subcommand: the selection look of the command list. */

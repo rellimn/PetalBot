@@ -282,6 +282,22 @@ describe('plugin commands', () => {
     expect(run).not.toHaveBeenCalled();
     await harness.stop();
   });
+
+  it('saving overrides without enabled keeps a command off', async () => {
+    const w = world();
+    const harness = await start(w);
+    const run = vi.fn<Run>(async () => await Promise.resolve({ outcome: 'done' as const }));
+    providePoints(harness, run);
+    await harness.idle();
+    await panel(harness, 'commands.setEnabled', { command: 'currency:points', enabled: false });
+    await panel(harness, 'commands.updatePlugin', {
+      key: 'currency:points',
+      overrides: { name: 'coins', entries: {} },
+    });
+    await say(harness, '!coins');
+    expect(run).not.toHaveBeenCalled();
+    await harness.stop();
+  });
 });
 
 describe('running side by side', () => {
@@ -733,7 +749,7 @@ describe('edits and shows while uses wait', () => {
     await harness.stop();
   });
 
-  it('a provider disposed during run drops the use and logs a warning', async () => {
+  it('a provider disposed during a finished run still replies, counts and logs a warning', async () => {
     const w = world();
     const logger = recordingLogger();
     const harness = await start(w, { logger });
@@ -751,10 +767,14 @@ describe('edits and shows while uses wait', () => {
     provided.dispose();
     release();
     await harness.idle();
-    expect(w.replies).toEqual([]);
-    expect(commandEvents(harness)).toEqual([]);
-    expect(harness.storage.sqlite.prepare('SELECT * FROM commands_uses').all()).toEqual([]);
-    expect(logger.lines.some((line) => line.startsWith('warn A plugin command'))).toBe(true);
+    // The plugin did its work (points moved): the viewer is told, flows see it, it counts.
+    expect(w.replies).toHaveLength(1);
+    expect(commandEvents(harness)).toHaveLength(1);
+    // One row for the viewer, one for the total.
+    expect(harness.storage.sqlite.prepare('SELECT * FROM commands_uses').all()).toHaveLength(2);
+    expect(logger.lines.some((line) => line.startsWith('warn A plugin command stopped'))).toBe(
+      true,
+    );
     await harness.stop();
   });
 

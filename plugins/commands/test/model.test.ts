@@ -33,21 +33,21 @@ describe('model', () => {
         { name: 'a', type: 'word', required: true },
         { name: 'a', type: 'word', required: true },
       ]),
-    ).toEqual(['Argument names must be unique']);
+    ).toEqual(['Another argument has this name']);
     expect(
       messages([
         { name: 'a', type: 'word', required: false },
         { name: 'b', type: 'word', required: true },
       ]),
-    ).toEqual(['Optional arguments come last']);
+    ).toEqual(['Make it optional: it comes after an optional argument']);
     expect(
       messages([
         { name: 'a', type: 'rest', required: true },
         { name: 'b', type: 'word', required: true },
       ]),
-    ).toEqual(['Only the last argument can take the rest']);
+    ).toEqual(['Only the last argument can be Rest of the message']);
     expect(messages([{ name: 'a', type: 'choice', required: true }])).toEqual([
-      'A choice needs its words',
+      'Enter at least one word',
     ]);
     expect(
       messages([
@@ -55,6 +55,10 @@ describe('model', () => {
         { name: 'count', type: 'number', required: false, default: '1' },
       ]),
     ).toEqual([]);
+    // The server refuses what the panel shows by the fields (argcheck.test.ts has every case).
+    expect(messages([{ name: 'count', type: 'number', required: false, default: 'lots' }])).toEqual(
+      ['Not a number'],
+    );
   });
 
   it('normalizes names', () => {

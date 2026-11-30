@@ -51,7 +51,10 @@ in memory.
 | rest     | everything left, as typed (last argument only)           | text    |
 
 `"two words"` is one argument (`\"` is a quote inside quotes). Optional arguments come last and
-may have a default, written as a viewer would type it.
+may have a default, written as a viewer would type it. The editor checks a list as you change it
+and Save waits until it fits: unique names, optional ones last, "rest" last, a choice's words, min
+not above max, and defaults that parse for their type (viewers and plugin types only as one word;
+they are looked up when the command runs). The server refuses the same lists.
 
 A word that doesn't fit gets the command's usage reply, `{problem} Usage: {usage}`. Every
 `{problem}` text ("\"abc\" isn't a number.", "I can't find @name on Twitch.", "Missing

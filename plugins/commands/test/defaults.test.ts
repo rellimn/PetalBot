@@ -28,22 +28,8 @@ const INFO: PluginCommandInfo = {
 };
 
 describe('plugin command defaults', () => {
-  it('resetAll removes overrides of every entry, also unselected ones, and keeps enabled', () => {
-    const draft = {
-      name: 'coins',
-      aliases: ['c'],
-      enabled: false,
-      entries: {
-        '': { role: 'vip' as const },
-        add: {
-          replies: { notAllowed: 'Nope.' },
-          usage: 'Use it right',
-          limits: { ...NO_LIMITS, perShow: 3 },
-        },
-      },
-    };
-    expect(resetAll(draft)).toEqual({ enabled: false, entries: {} });
-    expect(resetAll({ entries: { add: { role: 'everyone' } } })).toEqual({ entries: {} });
+  it('resetAll leaves no override of any entry (the On switch is not part of the draft)', () => {
+    expect(resetAll()).toEqual({ entries: {} });
   });
 
   it('hasOverrides is false for a fresh command', () => {
@@ -61,7 +47,6 @@ describe('plugin command defaults', () => {
         INFO,
       ),
     ).toBe(false);
-    expect(hasOverrides({ enabled: false, entries: {} }, 'points', ['pts'], INFO)).toBe(false);
   });
 
   it('hasOverrides sees a name, aliases or any entry change', () => {

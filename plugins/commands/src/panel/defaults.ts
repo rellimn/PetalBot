@@ -11,8 +11,11 @@ import {
   type PluginEntry,
 } from '../model.ts';
 
-/** What the plugin command editor edits: the overrides without what the server keeps itself. */
-export type Draft = Omit<Overrides, 'info' | 'pluginId'>;
+/**
+ * What the plugin command editor edits: the overrides without what the server keeps itself
+ * (`enabled` is the On switch, saved at once).
+ */
+export type Draft = Omit<Overrides, 'info' | 'pluginId' | 'enabled'>;
 
 const LIMIT_KEYS = [
   'cooldownSeconds',
@@ -24,9 +27,9 @@ const LIMIT_KEYS = [
 
 const sameNames = (a: readonly string[], b: readonly string[]) => a.join(',') === b.join(',');
 
-/** The draft with every override that differs from the declared defaults removed. */
-export function resetAll(draft: Draft): Draft {
-  return { ...(draft.enabled === undefined ? {} : { enabled: draft.enabled }), entries: {} };
+/** A draft without overrides: every name, rule and text back to what the plugin declares. */
+export function resetAll(): Draft {
+  return { entries: {} };
 }
 
 /** The entry's fields that differ: role, each limit key, each reply key, usage. */
@@ -108,7 +111,6 @@ export function normalized(draft: Draft, info: PluginCommandInfo): Draft {
     ...(draft.aliases === undefined || sameNames(draft.aliases, info.aliases)
       ? {}
       : { aliases: draft.aliases }),
-    ...(draft.enabled === undefined ? {} : { enabled: draft.enabled }),
     entries,
   };
 }

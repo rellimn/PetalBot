@@ -777,11 +777,11 @@ export default definePlugin(commandsContract, {
         });
         return;
       }
+      // Its plugin stopped meanwhile, but the run finished: its work is done, so the use counts.
       if (pluginCommand(target.key)?.running !== true) {
-        ctx.log.warn('A plugin command stopped during its run; the use was dropped', {
+        ctx.log.warn('A plugin command stopped during its run; its use still counts', {
           command: target.key,
         });
-        return;
       }
       if (!free) {
         cooldowns.use(target.entryId, scope, viewerKey, target.limits);
@@ -886,12 +886,12 @@ export default definePlugin(commandsContract, {
       // The gateway checked already; checked again for callers that skip it.
       return ctx.permissions.allows(meta.client.user.role, 'commands.editCommands');
     };
-    const refused = () => fail(notAllowed, {}, "The owner hasn't allowed mods to change commands");
+    const refused = () => fail(notAllowed, {}, "The owner hasn't allowed mods to change commands.");
     /** The problem texts a type declares; undefined for a type nobody declares. */
     const declaredTexts = (type: string) =>
       own(BUILTIN_PROBLEMS, type)?.problems ?? registry.type(type)?.problems;
     const tooMany = () =>
-      fail(tooManyCommands, {}, `You have the most commands allowed (${String(MAX_COMMANDS)}).`);
+      fail(tooManyCommands, {}, `You have the maximum of ${String(MAX_COMMANDS)} commands.`);
 
     const views = async (): Promise<CommandView[]> => {
       const known = await variables();
@@ -1082,8 +1082,11 @@ export default definePlugin(commandsContract, {
           const aliases = changes.aliases ?? command.info.aliases;
           const taken = takenName([name, ...aliases], key);
           if (taken !== undefined) return nameTaken(taken);
+          // The On switch saves on its own: overrides sent without `enabled` keep the stored one.
+          const enabled = changes.enabled ?? command.overrides?.enabled;
           store.saveOverrides(key, {
             ...overridesWith(changes, (t) => templateWithIds(t, known)),
+            ...(enabled === undefined ? {} : { enabled }),
             ...(command.overrides?.info === undefined ? {} : { info: command.overrides.info }),
             ...(command.overrides?.pluginId === undefined
               ? {}
@@ -1101,7 +1104,7 @@ export default definePlugin(commandsContract, {
             return fail(
               commandRunning,
               { command: command.name },
-              `!${command.name} runs; only a stopped plugin's command can be removed.`,
+              `!${command.name} is still running: only a stopped plugin's command can be removed.`,
             );
           }
           store.removeOverrides(key);

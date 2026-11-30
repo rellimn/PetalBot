@@ -29,10 +29,10 @@ export const api = createPluginClient(commandsContract, {
   failures: {
     'command-name-taken': (failure) => `!${failure.error.name} already exists.`,
     'command-not-found': () => 'This command no longer exists.',
-    'too-many-commands': () => 'You have the most commands allowed (200).',
-    'not-allowed': () => "The owner hasn't allowed mods to change commands",
+    'too-many-commands': () => 'You have the maximum of 200 commands.',
+    'not-allowed': () => "The owner hasn't allowed mods to change commands.",
     'command-running': (failure) =>
-      `!${failure.error.command} runs; only a stopped plugin's command can be removed.`,
+      `!${failure.error.command} is still running: only a stopped plugin's command can be removed.`,
     'problem-text-unknown': () => 'This message no longer exists.',
   },
 });

@@ -19,7 +19,6 @@ import {
   SurfaceSection,
   Switch,
   TemplateField,
-  Toggletip,
   toast,
   unknownValues,
   useUnsavedChanges,
@@ -132,19 +131,17 @@ export function ArgumentMessages({
     onDirty?.(dirty);
   }, [dirty, onDirty]);
 
-  const title = (
-    <span className={styles.titleRow}>
-      Argument messages
-      <Toggletip label="About argument messages">
-        What a viewer is told when a word doesn&apos;t fit a command&apos;s argument. Each
-        command&apos;s usage reply shows it as {'{problem}'}.
-      </Toggletip>
-    </span>
+  const title = 'Argument messages';
+  const info = (
+    <>
+      What a viewer is told when a word doesn&apos;t fit a command&apos;s argument. Each
+      command&apos;s usage reply shows it as {'{problem}'}.
+    </>
   );
   const actions = <IconButton label="Close" icon={X} onClick={onClose} />;
   if (query.data === undefined) {
     return (
-      <Surface title={title} actions={actions}>
+      <Surface title={title} info={info} infoLabel="About argument messages" actions={actions}>
         <SurfaceSection>
           {query.isError ? (
             <LoadFailed
@@ -180,7 +177,7 @@ export function ArgumentMessages({
     .filter(({ entries }) => entries.length > 0);
 
   return (
-    <Surface title={title} actions={actions}>
+    <Surface title={title} info={info} infoLabel="About argument messages" actions={actions}>
       <SurfaceSection>
         <div className={styles.detail} ref={root}>
           <div className={styles.messageTools}>
@@ -289,6 +286,9 @@ export function ArgumentMessages({
                           });
                         }}
                         onCancel={close}
+                        onEscape={() => {
+                          unsaved.leave(close);
+                        }}
                       />
                     </li>
                   );
@@ -309,6 +309,7 @@ function MessageEditor({
   saving,
   onSave,
   onCancel,
+  onEscape,
 }: {
   readonly message: Message;
   readonly draft: string;
@@ -316,6 +317,8 @@ function MessageEditor({
   readonly saving: boolean;
   readonly onSave: () => void;
   readonly onCancel: () => void;
+  /** Escape: like Cancel, but asks first when the text was changed. */
+  readonly onEscape: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -332,7 +335,10 @@ function MessageEditor({
       ref={box}
       className={styles.form}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onCancel();
+        // Escape inside a portaled popover (the value picker) closes that popover, not this.
+        if (event.key === 'Escape' && box.current?.contains(event.target as Node) === true) {
+          onEscape();
+        }
       }}
     >
       <Field

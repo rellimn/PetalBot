@@ -6,18 +6,7 @@ import { useId, useRef, useState } from 'react';
 import { Button, Dialog, Field, Input, Notification } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import styles from '../panel.module.css';
-
-const NAME = /^[a-z0-9_]{1,30}$/;
-
-/** What's wrong with a typed name, or undefined when it can be sent. */
-export function nameProblem(typed: string): string | undefined {
-  const name = cleanName(typed);
-  if (name === '') return 'Enter a name';
-  return NAME.test(name) ? undefined : 'Use letters, digits and _ (at most 30)';
-}
-
-/** The name as stored: without a leading "!", lowercase. */
-export const cleanName = (typed: string): string => typed.trim().replace(/^!/, '').toLowerCase();
+import { cleanName, nameProblem } from './names.ts';
 
 export function NewCommandDialog({
   onCreated,

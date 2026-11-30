@@ -1,10 +1,11 @@
 /**
  * The shapes commands are stored and listed in, shared by the server and the panel.
  *
- * Runs everywhere: imports only zod and @petalbot/sdk.
+ * Runs everywhere: imports zod, @petalbot/sdk and the argument checks (`argcheck.ts`).
  */
 import { z } from 'zod';
 import { TriggerFieldType } from '@petalbot/sdk';
+import { MAX_ARGS, argProblems } from './argcheck.ts';
 
 /** Who can use a command: each level includes the ones above it. */
 export const Role = z.enum(['everyone', 'subscriber', 'vip', 'mod', 'broadcaster']);
@@ -48,25 +49,15 @@ export type ArgSpec = z.output<typeof ArgSpec>;
 
 export const Args = z
   .array(ArgSpec)
-  .max(10)
+  .max(MAX_ARGS)
   .superRefine((args, ctx) => {
-    const names = new Set<string>();
-    let optionalSeen = false;
-    args.forEach((arg, index) => {
-      const problem = (message: string) => {
-        ctx.addIssue({ code: 'custom', path: [index], message });
-      };
-      if (names.has(arg.name)) problem('Argument names must be unique');
-      names.add(arg.name);
-      if (arg.required && optionalSeen) problem('Optional arguments come last');
-      if (!arg.required) optionalSeen = true;
-      if (arg.type === 'rest' && index !== args.length - 1) {
-        problem('Only the last argument can take the rest');
-      }
-      if (arg.type === 'choice' && (arg.values === undefined || arg.values.length === 0)) {
-        problem('A choice needs its words');
-      }
-    });
+    for (const problem of argProblems(args)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [problem.index, problem.field],
+        message: problem.message,
+      });
+    }
   });
 
 export const Limits = z.object({

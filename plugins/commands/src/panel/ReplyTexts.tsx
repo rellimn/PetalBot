@@ -163,7 +163,10 @@ function ReplyEditor({
       ref={box}
       className={styles.form}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
+        // Escape inside a portaled popover (the value picker) closes that popover, not this.
+        if (event.key === 'Escape' && box.current?.contains(event.target as Node) === true) {
+          onClose();
+        }
       }}
     >
       <Field
