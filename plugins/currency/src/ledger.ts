@@ -48,6 +48,12 @@ export interface SameViewer {
   readonly error: 'same-viewer';
 }
 
+export interface Changed {
+  readonly ok: false;
+  readonly error: 'changed';
+  readonly balance: number;
+}
+
 export interface Applied {
   readonly ok: true;
   readonly balance: number;
@@ -190,13 +196,25 @@ export function remove(
   });
 }
 
+type SetOp = Op & { readonly viewer: Viewer; readonly amount: number };
+
+/** Sets a balance; with `expected`, only while the balance still is that. */
+export function setBalance(db: CurrencyDb, op: SetOp, now: number): Applied;
 export function setBalance(
   db: CurrencyDb,
-  op: Op & { readonly viewer: Viewer; readonly amount: number },
+  op: SetOp & { readonly expected: number | undefined },
   now: number,
-): Applied {
+): Applied | Changed;
+export function setBalance(
+  db: CurrencyDb,
+  op: SetOp & { readonly expected?: number | undefined },
+  now: number,
+): Applied | Changed {
   return db.transaction(() => {
     const before = balanceOf(db, op.currency, op.viewer.platform, op.viewer.id);
+    if (op.expected !== undefined && op.expected !== before) {
+      return { ok: false, error: 'changed', balance: before } as const;
+    }
     return {
       ok: true,
       balance: op.amount,

@@ -24,4 +24,19 @@ describe('contract', () => {
       'Import balances into a currency (add or replace) and export them. Replacing overwrites every balance.',
     );
   });
+
+  it('expected is refused with add/remove', () => {
+    const viewer = {
+      platform: 'twitch',
+      id: 'u1',
+      login: 'robin',
+      displayName: 'Robin',
+      connection: 'twitch:robin',
+    };
+    const input = currencyContract.rpc.adjust.input;
+    const base = { currency: 'c', viewer, amount: 5, expected: 3 };
+    expect(input.safeParse({ ...base, mode: 'set' }).success).toBe(true);
+    expect(input.safeParse({ ...base, mode: 'add' }).success).toBe(false);
+    expect(input.safeParse({ ...base, mode: 'remove' }).success).toBe(false);
+  });
 });

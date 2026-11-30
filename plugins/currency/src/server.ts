@@ -10,6 +10,7 @@ import { chatContract, type ChatMessage } from '@petalbot-plugin/chat/contract';
 import { commandsContract } from '@petalbot-plugin/commands/contract';
 import { streamContract } from '@petalbot-plugin/stream/contract';
 import {
+  balanceChanged,
   currencyArchived,
   currencyContract,
   currencyIsDefault,
@@ -429,7 +430,7 @@ export default definePlugin(currencyContract, {
           return ok({ from: done.from, to: done.to });
         },
 
-        adjust: ({ currency, viewer, mode, amount, reason }, meta) => {
+        adjust: ({ currency, viewer, mode, amount, reason, expected }, meta) => {
           const found = usable(currency);
           if ('failure' in found) return found.failure;
           if (meta.caller === 'client' && !mayAdjust(roleOf(meta), found.currency)) {
@@ -442,8 +443,17 @@ export default definePlugin(currencyContract, {
               ? add(ctx.db, op, now)
               : mode === 'remove'
                 ? remove(ctx.db, op, now)
-                : setBalance(ctx.db, op, now);
-          if (!done.ok) return tooBig();
+                : setBalance(ctx.db, { ...op, expected }, now);
+          if (!done.ok) {
+            if (done.error === 'changed') {
+              return fail(
+                balanceChanged,
+                { balance: done.balance },
+                `The balance changed to ${String(done.balance)} meanwhile`,
+              );
+            }
+            return tooBig();
+          }
           announce(done.changes);
           return ok({ balance: done.balance });
         },

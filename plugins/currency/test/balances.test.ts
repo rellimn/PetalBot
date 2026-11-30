@@ -116,6 +116,36 @@ describe('balances', () => {
     await harness.stop();
   });
 
+  it('adjust set with a stale expected fails with balance-changed and the current balance', async () => {
+    const harness = await start();
+    const petals = await createCurrency(harness, 'Petals');
+    await harness.call('currency.add', { currency: petals, viewer: robin, amount: 12 });
+    const set = { currency: petals, viewer: robin, mode: 'set', amount: 3, expected: 5 };
+    expect(await panel(harness, 'currency.adjust', set, owner)).toMatchObject({
+      ok: false,
+      error: { code: 'balance-changed', balance: 12 },
+      message: 'The balance changed to 12 meanwhile',
+    });
+    const fresh = { ...set, expected: 12 };
+    await expect(panel(harness, 'currency.adjust', fresh, owner)).resolves.toEqual({
+      ok: true,
+      balance: 3,
+    });
+    await harness.stop();
+  });
+
+  it('adjust set without expected still sets', async () => {
+    const harness = await start();
+    const petals = await createCurrency(harness, 'Petals');
+    await harness.call('currency.add', { currency: petals, viewer: robin, amount: 12 });
+    const set = { currency: petals, viewer: robin, mode: 'set', amount: 4 };
+    await expect(panel(harness, 'currency.adjust', set, owner)).resolves.toEqual({
+      ok: true,
+      balance: 4,
+    });
+    await harness.stop();
+  });
+
   it('history records who adjusted', async () => {
     const harness = await start();
     harness.setPermission('currency.editCurrencies', true);

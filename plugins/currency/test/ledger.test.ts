@@ -92,6 +92,28 @@ describe('ledger', () => {
     expect(entries(db)).toHaveLength(1);
   });
 
+  it('setBalance refuses when the balance differs from expected', () => {
+    const { db, id, op } = setup();
+    add(db, { ...op, viewer: robin, amount: 10 }, 0);
+    expect(setBalance(db, { ...op, viewer: robin, amount: 3, expected: 5 }, 0)).toEqual({
+      ok: false,
+      error: 'changed',
+      balance: 10,
+    });
+    expect(balanceOf(db, id, 'twitch', '1')).toBe(10);
+    expect(entries(db)).toHaveLength(1);
+  });
+
+  it('setBalance with the right expected writes', () => {
+    const { db, id, op } = setup();
+    add(db, { ...op, viewer: robin, amount: 10 }, 0);
+    expect(setBalance(db, { ...op, viewer: robin, amount: 3, expected: 10 }, 0)).toMatchObject({
+      ok: true,
+      balance: 3,
+    });
+    expect(balanceOf(db, id, 'twitch', '1')).toBe(3);
+  });
+
   it('transfer to a full balance changes neither side', () => {
     const { db, id, op } = setup();
     add(db, { ...op, viewer: robin, amount: 10 }, 0);

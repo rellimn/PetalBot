@@ -42,6 +42,8 @@ export const api = createPluginClient(currencyContract, {
     'currency-not-archived': () => 'Archive the currency before deleting it.',
     'default-required': () => 'Choose a default currency.',
     'too-large': () => 'That would be more than a balance can hold.',
+    'balance-changed': (failure) =>
+      `The balance changed to ${String(failure.error.balance)} meanwhile.`,
     'unclaimed-not-found': () => 'This unclaimed balance is gone already.',
     'import-expired': () => 'This preview expired; choose the file again.',
   },

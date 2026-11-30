@@ -67,6 +67,12 @@ export const notEnough = defineFailure({
   reason: 'custom',
   details: z.object({ balance: z.number(), needed: z.number() }),
 });
+/** Set to with an expected balance that no longer holds: nothing changed. */
+export const balanceChanged = defineFailure({
+  code: 'balance-changed',
+  reason: 'custom',
+  details: z.object({ balance: z.number() }),
+});
 export const sameViewer = defineFailure({
   code: 'same-viewer',
   reason: 'custom',
@@ -111,7 +117,7 @@ const BalanceResult = Result(z.object({ balance: Amount }), [
 export const currencyContract = defineContract({
   id: 'currency',
   // Must equal the package.json version. A breaking change to this contract is a major bump.
-  version: '1.1.0',
+  version: '1.2.0',
 
   permissions: {
     createCurrencies: {
@@ -225,7 +231,10 @@ export const currencyContract = defineContract({
       ]),
       flow: { label: 'Transfer balance' },
     },
-    /** A panel user's change: needs adjust rights for the currency. Remove stops at 0. */
+    /**
+     * A panel user's change: needs adjust rights for the currency. Remove stops at 0. Set to with
+     * `expected` changes nothing when the balance moved meanwhile (`balance-changed`).
+     */
     adjust: {
       input: z
         .object({
@@ -234,15 +243,22 @@ export const currencyContract = defineContract({
           mode: z.enum(['add', 'remove', 'set']),
           amount: Amount,
           reason: z.string().trim().max(200).optional(),
+          /** Set to only: the balance the change was made from; refused when it moved. */
+          expected: Amount.optional(),
         })
         .refine((input) => input.mode === 'set' || input.amount >= 1, {
           message: 'Add and remove need at least 1',
           path: ['amount'],
+        })
+        .refine((input) => input.mode === 'set' || input.expected === undefined, {
+          message: 'Only Set to takes an expected balance',
+          path: ['expected'],
         }),
       output: Result(z.object({ balance: Amount }), [
         currencyNotFound,
         currencyArchived,
         tooLarge,
+        balanceChanged,
         notAllowed,
       ]),
       expose: { panel: 'mod' },

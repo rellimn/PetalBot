@@ -54,7 +54,10 @@ with adjust rights can assign one to a viewer or delete it on the Balances page.
 | `currency.currencies` / `currencyChoices` / `changed` | The list, the picker values and its change event.                                                                                                                                                                                             |
 
 The steps aren't callable from browsers; the panel adjusts balances with `currency.adjust`,
-which needs adjust rights for the currency (below).
+which needs adjust rights for the currency (below). Its Set to sends the balance it was made
+from as `expected`: when the balance moved meanwhile (a viewer earned), nothing changes and it
+fails with `balance-changed` (`balance`: the current one), so a panel user never overwrites what
+was earned while they typed.
 
 ## Earn while watching
 
