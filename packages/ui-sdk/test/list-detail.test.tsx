@@ -78,4 +78,29 @@ describe('ListDetail', () => {
     );
     expect(container.firstElementChild?.getAttribute('data-grow')).toBe('list');
   });
+
+  it('detail null gives the list the whole width and keeps it mounted', () => {
+    const { container, rerender } = render(
+      <ListDetail
+        list={<input aria-label="Kept" />}
+        detail={<p>d</p>}
+        showDetail={false}
+        backLabel="B"
+        onBack={vi.fn()}
+      />,
+    );
+    const box = screen.getByRole('textbox', { name: 'Kept' });
+    rerender(
+      <ListDetail
+        list={<input aria-label="Kept" />}
+        detail={null}
+        showDetail={false}
+        backLabel="B"
+        onBack={vi.fn()}
+      />,
+    );
+    expect(container.firstElementChild?.getAttribute('data-single')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'B' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Kept' })).toBe(box);
+  });
 });

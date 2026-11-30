@@ -217,12 +217,13 @@ function CurrencyBalances({
   return (
     <ListDetail
       grow="list"
-      showDetail={showDetail}
+      // Unclaimed rows can't be selected: that view takes the full width (the viewer comes back).
+      showDetail={showDetail && showing === 'accounts'}
       backLabel="Balances"
       onBack={onBack}
       list={list}
       detail={
-        selected === undefined ? (
+        showing === 'unclaimed' ? null : selected === undefined ? (
           <EmptyState title="Select a viewer to see their balance and history." />
         ) : (
           <ViewerDetail

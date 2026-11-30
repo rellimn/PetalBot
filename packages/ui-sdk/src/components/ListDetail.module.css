@@ -15,6 +15,15 @@
   grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
 }
 
+.root[data-single='true'] .grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Without a detail the list shows at every width. */
+.root[data-single='true'] .list {
+  display: flex;
+}
+
 .list,
 .detail {
   display: flex;

@@ -626,6 +626,17 @@ describe('Balances page', () => {
     });
   });
 
+  it('Unclaimed takes the full width and Accounts brings the viewer back', async () => {
+    const { server } = await open({ unclaimed: 1 });
+    await selectKim(server);
+    expect(screen.getByRole('heading', { name: 'Kim' })).toBeTruthy();
+    await showUnclaimed(server);
+    expect(screen.queryByRole('heading', { name: 'Kim' })).toBeNull();
+    expect(screen.queryByText('Select a viewer to see their balance and history.')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Accounts' }));
+    expect(await screen.findByRole('heading', { name: 'Kim' })).toBeTruthy();
+  });
+
   it('Unclaimed segment only while some exist', async () => {
     const without = await open();
     expect(screen.queryByRole('group', { name: 'Show' })).toBeNull();

@@ -4,6 +4,7 @@ import styles from './ListDetail.module.css';
 
 export interface ListDetailProps {
   readonly list: ReactNode;
+  /** `null`: no detail column for now (a view with nothing to select); the list takes it all. */
   readonly detail: ReactNode;
   /** On narrow widths the detail replaces the list while this is true. */
   readonly showDetail: boolean;
@@ -88,18 +89,21 @@ export function ListDetail({
       className={styles.root}
       data-show={showDetail ? 'detail' : 'list'}
       data-grow={grow}
+      data-single={detail === null ? 'true' : undefined}
     >
       <div className={styles.grid}>
         <div ref={listPane} className={styles.list}>
           {list}
         </div>
-        <div ref={detailPane} className={styles.detail}>
-          <button type="button" className={styles.back} onClick={onBack}>
-            <ChevronLeft size={16} aria-hidden />
-            {backLabel}
-          </button>
-          {detail}
-        </div>
+        {detail === null ? null : (
+          <div ref={detailPane} className={styles.detail}>
+            <button type="button" className={styles.back} onClick={onBack}>
+              <ChevronLeft size={16} aria-hidden />
+              {backLabel}
+            </button>
+            {detail}
+          </div>
+        )}
       </div>
     </div>
   );
