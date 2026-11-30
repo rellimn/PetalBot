@@ -181,7 +181,7 @@ function HistoryPage({
       ) : null}
       {entries.map((entry) => (
         <li key={entry.id}>
-          <span className={entry.delta < 0 ? styles.minus : styles.plus}>
+          <span className={styles.delta}>
             {`${entry.delta < 0 ? '' : '+'}${amountText(entry.delta)}`}
           </span>
           <span>{historyText(entry)}</span>
