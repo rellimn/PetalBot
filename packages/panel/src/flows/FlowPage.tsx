@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { FlaskConical, Pencil, Play, Save, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { choiceRpcs, normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
 import { useChoiceLists } from '@petalbot/ui-sdk/host';
 import {
@@ -91,6 +91,9 @@ function FlowView({
   /** The delete and run requests in flight: a second confirm sends nothing. */
   const [removing, setRemoving] = useState(false);
   const [starting, setStarting] = useState(false);
+  // Guards that hold before the busy state renders (two clicks in one task).
+  const removingNow = useRef(false);
+  const startingNow = useRef(false);
   const choices = useChoiceLists(choiceRpcs(catalog));
   const context = contextOf(catalog, list, choices);
   const drafts = useDraft(detail.flow.id, detail, context);
@@ -103,7 +106,8 @@ function FlowView({
   const navigate = useNavigate();
 
   const remove = async () => {
-    if (removing) return;
+    if (removingNow.current) return;
+    removingNow.current = true;
     setRemoving(true);
     try {
       await deleteFlow(api, detail.flow.id);
@@ -118,13 +122,15 @@ function FlowView({
         tone: 'danger',
       });
     } finally {
+      removingNow.current = false;
       setRemoving(false);
       setDeleting(false);
     }
   };
 
   const runNow = async () => {
-    if (starting) return;
+    if (startingNow.current) return;
+    startingNow.current = true;
     setStarting(true);
     try {
       const { runId } = await runFlow(api, detail.flow.id);
@@ -136,6 +142,7 @@ function FlowView({
     } catch (error) {
       toast({ title: 'The run was refused', description: refusal(error), tone: 'danger' });
     } finally {
+      startingNow.current = false;
       setStarting(false);
     }
   };

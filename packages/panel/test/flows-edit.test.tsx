@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Flow } from '@petalbot/flows';
@@ -194,8 +194,11 @@ describe('Editing a flow', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete flow' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete Greeter?' });
     const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Delete' });
-    fireEvent.click(confirm);
-    fireEvent.click(confirm);
+    // Both clicks before React renders the busy state (one task, as a fast double click can be).
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
     await waitFor(() => {
       expect(confirm.disabled).toBe(true);
     });

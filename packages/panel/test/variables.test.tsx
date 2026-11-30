@@ -214,6 +214,35 @@ describe('Variables page', () => {
     });
   });
 
+  it('delete confirmed twice sends one request', async () => {
+    let release: () => void = () => undefined;
+    const harness = await renderVariables({
+      unused: true,
+      routes: {
+        [`DELETE /api/flows/variables/${raids.id}`]: () =>
+          new Promise<undefined>((resolve) => {
+            release = () => {
+              resolve(undefined);
+            };
+          }),
+      },
+    });
+    await fromMenu(await rowOf('vars.raids'), 'raids', 'Delete...');
+    const dialog = await screen.findByRole('dialog', { name: 'Delete raids?' });
+    const confirm = within(dialog).getByRole('button', { name: 'Delete' });
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+    act(() => {
+      release();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Delete raids?' })).toBeNull();
+    });
+    expect(harness.requests.filter((r) => r.method === 'DELETE')).toHaveLength(1);
+  });
+
   it('list failure offers Try again', async () => {
     let fail = true;
     await renderApp({

@@ -1,6 +1,6 @@
 /** A variable's "..." menu: edit its definition, or delete it (or see who still uses it). */
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import type { Variable } from '@petalbot/flows';
 import { ConfirmDialog, Menu, useApi, useToast } from '@petalbot/ui-sdk';
 import { deleteVariable, flowsKeys, type FlowList, type VariableRow } from '../flows/api.ts';
@@ -21,13 +21,15 @@ export function RowMenu({
   const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const deleting = useRef(false);
   const users = variable.usedBy.map((id) => ({
     id,
     name: list.flows.find((row) => row.id === id)?.name ?? id,
   }));
   const inUse = users.length > 0 || variable.usedByPlugins.length > 0;
   const remove = async () => {
-    if (busy) return;
+    if (deleting.current) return;
+    deleting.current = true;
     setBusy(true);
     try {
       await deleteVariable(api, variable.id);
@@ -41,6 +43,7 @@ export function RowMenu({
         tone: 'danger',
       });
     } finally {
+      deleting.current = false;
       setBusy(false);
     }
   };

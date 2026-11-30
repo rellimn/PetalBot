@@ -18,7 +18,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--pb-space-1);
-  overflow-wrap: anywhere;
+  /* Long text wraps only when it can't fit; numbers never break inside. */
+  overflow-wrap: break-word;
 }
 
 .popover {

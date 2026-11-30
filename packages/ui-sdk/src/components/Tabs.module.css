@@ -7,7 +7,9 @@
 
 .list {
   display: flex;
+  /* Sideways only (narrow widths). */
   overflow-x: auto;
+  overflow-y: hidden;
   border-bottom: 1px solid var(--pb-border);
   scrollbar-width: thin;
 }
@@ -15,7 +17,6 @@
 .tab {
   flex: none;
   min-height: var(--pb-control-height);
-  margin-bottom: -1px;
   padding: 0 var(--pb-space-3);
   border: 0;
   border-bottom: 2px solid transparent;

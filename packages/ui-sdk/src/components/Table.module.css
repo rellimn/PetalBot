@@ -1,4 +1,7 @@
 .scroll {
+  /* The containing block of absolutely placed cell content (screen-reader-only labels), so it
+     scrolls with the table instead of widening the page. */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
 }
