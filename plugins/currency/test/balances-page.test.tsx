@@ -413,6 +413,15 @@ describe('Balances page', () => {
     expect(screen.queryByRole('heading', { name: 'Balances' })).toBeNull();
   });
 
+  it('the assign box starts empty and asks for the new name', async () => {
+    const { server } = await open({ unclaimed: 1 });
+    await showUnclaimed(server);
+    await userEvent.click(await screen.findByRole('button', { name: 'Assign...' }));
+    const box = screen.getByRole('textbox', { name: 'Viewer name' });
+    expect(box).toHaveProperty('value', '');
+    expect(box.getAttribute('placeholder')).toBe('New name');
+  });
+
   it('assign to an unknown name shows the text in the popover', async () => {
     const { server } = await open({ unclaimed: 1 });
     await userEvent.click(screen.getByRole('button', { name: /Unclaimed/ }));

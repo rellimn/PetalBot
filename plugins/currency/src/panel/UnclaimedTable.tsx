@@ -183,7 +183,7 @@ function Actions({ currency, row }: { readonly currency: Currency; readonly row:
         <Field label="Viewer name">
           <Input
             value={name}
-            placeholder={row.login}
+            placeholder="New name"
             onChange={(event) => {
               setName(event.target.value);
             }}
