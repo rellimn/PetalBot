@@ -92,6 +92,13 @@ export function NewCurrencyDialog({
           event.preventDefault();
           submit();
         }}
+        onKeyDown={(event) => {
+          // Enter in any box creates (the Create button sits in the footer, outside the form).
+          if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return;
+          if (event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          submit();
+        }}
       >
         <CurrencyForm
           value={draft}

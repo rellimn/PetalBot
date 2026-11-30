@@ -268,3 +268,8 @@
   margin: 0;
   color: var(--pb-text-muted);
 }
+
+/* A short value (a number of days) doesn't stretch over the whole surface. */
+.narrow {
+  max-width: 14rem;
+}

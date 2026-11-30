@@ -170,34 +170,6 @@ describe('Currency settings page', () => {
     expect(screen.queryByRole('button', { name: 'New currency' })).toBeNull();
   });
 
-  it('offers no "None" default while currencies exist', async () => {
-    await open();
-    await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
-    const options = within(screen.getByRole('combobox', { name: 'Default currency' }))
-      .getAllByRole('option')
-      .map((option) => option.textContent);
-    expect(options).toEqual(['Petals', 'Seeds']);
-  });
-
-  it('saves the page-wide settings', async () => {
-    const { server } = await open();
-    await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
-    const days = screen.getByRole('spinbutton', { name: 'Keep history (days)' });
-    await userEvent.clear(days);
-    await userEvent.type(days, '30');
-    const ignore = screen.getByRole('textbox', { name: 'Never earn while watching' });
-    await userEvent.type(ignore, '{Enter}Moobot');
-    await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
-    await waitFor(() => {
-      expect(server.calls('currency.updateSettings')).toHaveLength(1);
-    });
-    expect(server.calls('currency.updateSettings')[0]?.input).toEqual({
-      defaultCurrency: 'c1',
-      retentionDays: 30,
-      ignoreNames: ['nightbot', 'moobot'],
-    });
-  });
-
   it('deletes an archived currency after typing its name', async () => {
     const { server } = await open();
     await userEvent.click(within(list()).getByRole('button', { name: /Old/ }));
@@ -217,9 +189,10 @@ describe('Currency settings page', () => {
     await open();
     const buttons = within(list()).getAllByRole('button');
     expect(buttons[0]?.textContent).toContain('All currencies');
-    expect(screen.queryByRole('combobox', { name: 'Default currency' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Keep history' })).toBeNull();
     await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
-    expect(screen.getByRole('combobox', { name: 'Default currency' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Keep history' })).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Default currency' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
   });
 
@@ -233,7 +206,7 @@ describe('Currency settings page', () => {
   it('asks before leaving unsaved page-wide settings', async () => {
     await open();
     await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
-    const days = screen.getByRole('spinbutton', { name: 'Keep history (days)' });
+    const days = screen.getByRole('textbox', { name: 'Keep history' });
     await userEvent.clear(days);
     await userEvent.type(days, '30');
     await userEvent.click(within(list()).getByRole('button', { name: /Seeds/ }));
@@ -421,5 +394,93 @@ describe('Currency settings page', () => {
         'Archived: hidden from chat, pickers and earning. Balances and history stay.',
       ),
     ).toBeTruthy();
+  });
+
+  it('retention 5 says Use 7 to 3650 days and Save waits', async () => {
+    await open();
+    await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
+    const days = screen.getByRole('textbox', { name: 'Keep history' });
+    await userEvent.clear(days);
+    await userEvent.type(days, '5');
+    expect(screen.getAllByText('Use 7 to 3650 days').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+  });
+
+  it('ignore list stores lowercase logins without @', async () => {
+    const { server } = await open();
+    await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
+    const days = screen.getByRole('textbox', { name: 'Keep history' });
+    await userEvent.clear(days);
+    await userEvent.type(days, '30');
+    const ignore = screen.getByRole('textbox', { name: 'Never earn while watching' });
+    await userEvent.type(ignore, '@MooBot{Enter}nightbot{Enter}');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('currency.updateSettings')).toHaveLength(1);
+    });
+    expect(server.calls('currency.updateSettings')[0]?.input).toEqual({
+      retentionDays: 30,
+      ignoreNames: ['nightbot', 'moobot'],
+    });
+  });
+
+  it('Discard restores the stored settings', async () => {
+    await open();
+    await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
+    const days = screen.getByRole('textbox', { name: 'Keep history' });
+    await userEvent.clear(days);
+    await userEvent.type(days, '30');
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByRole('textbox', { name: 'Keep history' })).toHaveProperty('value', '365');
+  });
+
+  it('Enter creates once', async () => {
+    const { server } = await open();
+    await userEvent.click(screen.getByRole('button', { name: 'New currency' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New currency' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'Hearts');
+    await userEvent.type(dialog.getByRole('textbox', { name: 'One' }), 'heart');
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Many' }), 'hearts{Enter}{Enter}');
+    await waitFor(() => {
+      expect(server.calls('currency.create')).toHaveLength(1);
+    });
+  });
+
+  it('the dialog focuses Name', async () => {
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'New currency' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New currency' }));
+    expect(document.activeElement).toBe(dialog.getByRole('textbox', { name: 'Name' }));
+  });
+
+  it('a taken name shows by the field and the dialog stays', async () => {
+    const { server } = await open();
+    await userEvent.click(screen.getByRole('button', { name: 'New currency' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New currency' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'Seeds');
+    await userEvent.type(dialog.getByRole('textbox', { name: 'One' }), 'seed');
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Many' }), 'seeds{Enter}');
+    await waitFor(() => {
+      expect(server.calls('currency.create')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.create', {
+        ok: false,
+        reason: 'custom',
+        error: { code: 'currency-name-taken', name: 'Seeds' },
+      });
+    });
+    expect(await dialog.findByText('There is a currency called Seeds already')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'New currency' })).toBeTruthy();
+  });
+
+  it('an empty dialog says what to enter and sends nothing', async () => {
+    const { server } = await open();
+    await userEvent.click(screen.getByRole('button', { name: 'New currency' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New currency' }));
+    expect(dialog.queryByText('Enter a name')).toBeNull();
+    await userEvent.click(dialog.getByRole('button', { name: 'Create' }));
+    expect(dialog.getByText('Enter a name')).toBeTruthy();
+    expect(server.calls('currency.create')).toHaveLength(0);
   });
 });

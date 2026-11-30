@@ -165,7 +165,6 @@ export function SettingsPage() {
       <AllCurrencies
         key={`${JSON.stringify(settings.data)}:${String(generation)}`}
         settings={settings.data}
-        currencies={list}
         canEdit={rights.edit}
       />
     );
