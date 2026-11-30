@@ -290,7 +290,8 @@ describe('Flow page, mods setting', () => {
 
   it('leaves the mods setting out for mods', async () => {
     await renderFlow(manual, { user: modUser, permissions: { 'core.editFlows': true } });
-    await userEvent.click(screen.getByRole('button', { name: 'More flow actions' }));
+    // The menu shows once the mod's permissions are loaded.
+    await userEvent.click(await screen.findByRole('button', { name: 'More flow actions' }));
     expect(await screen.findByRole('menuitem', { name: 'Delete flow...' })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: /mods run it/ })).toBeNull();
   });
