@@ -51,6 +51,16 @@ async function open(options: { user?: PanelUser; grants?: Record<string, boolean
 }
 
 const list = () => screen.getByRole('navigation', { name: 'Currencies' });
+/** Picks an item of a currency's "..." menu. */
+const fromMenu = async (name: string, item: string) => {
+  await userEvent.click(screen.getByRole('button', { name: `${name} actions` }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: new RegExp(`^${item}`) }));
+};
+const menuItems = async (name: string) => {
+  await userEvent.click(await screen.findByRole('button', { name: `${name} actions` }));
+  const items = await screen.findAllByRole('menuitem');
+  return items.map((item) => item.textContent);
+};
 /** The shared leave dialog (it offers Save too while the changes can be saved). */
 const guard = async () =>
   await screen.findByRole('dialog', { name: /^(Save your changes|Discard unsaved changes)\?$/ });
@@ -191,7 +201,7 @@ describe('Currency settings page', () => {
   it('deletes an archived currency after typing its name', async () => {
     const { server } = await open();
     await userEvent.click(within(list()).getByRole('button', { name: /Old/ }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete...' }));
+    await fromMenu('Old', 'Delete...');
     const dialog = await screen.findByRole('dialog');
     const confirm = within(dialog).getByRole('button', { name: 'Delete' });
     expect(confirm).toHaveProperty('disabled', true);
@@ -230,46 +240,11 @@ describe('Currency settings page', () => {
     expect(await guard()).toBeTruthy();
   });
 
-  it('shows what One and Many are for', async () => {
-    await open();
-    expect(screen.getByText('"1 petals"')).toBeTruthy();
-    expect(screen.getByText('"5 petalss"')).toBeTruthy();
-    expect(screen.getByText('Pick or type a new one')).toBeTruthy();
-  });
-
-  it('says earning pays only while live', async () => {
-    await open();
-    await userEvent.click(screen.getByRole('switch', { name: 'Earn while watching' }));
-    expect(screen.getByText(/^Only while live\./)).toBeTruthy();
-  });
-
-  it('explains Archive and confirms it with a toast', async () => {
-    const { server } = await open();
-    await userEvent.click(within(list()).getByRole('button', { name: /Seeds/ }));
-    const archive = screen.getByRole('button', { name: 'Archive' });
-    expect(archive.getAttribute('title')).toBe(
-      'Hide it from chat and pickers; archived currencies can be restored or deleted.',
-    );
-    await userEvent.click(archive);
-    await waitFor(() => {
-      expect(server.calls('currency.archive')).toHaveLength(1);
-    });
-    act(() => {
-      server.answer('currency.archive', { ok: true });
-    });
-    expect(await screen.findByText('Archived Seeds')).toBeTruthy();
-  });
-
-  it("can't archive the default currency", async () => {
-    await open();
-    expect(screen.getByRole('button', { name: 'Archive' })).toHaveProperty('disabled', true);
-  });
-
   it('hides "Mods may adjust balances" from mods without edit when creating', async () => {
     const { server } = await open({ user: mod, grants: { 'currency.createCurrencies': true } });
     await userEvent.click(await screen.findByRole('button', { name: 'New currency' }));
     const dialog = await screen.findByRole('dialog', { name: 'New currency' });
-    expect(within(dialog).queryByRole('switch', { name: 'Mods may adjust balances' })).toBeNull();
+    expect(within(dialog).queryByRole('checkbox', { name: 'Mods may adjust balances' })).toBeNull();
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Hearts');
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'One' }), 'heart');
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Many' }), 'hearts');
@@ -284,8 +259,167 @@ describe('Currency settings page', () => {
     });
   });
 
-  it('offers import and export only with Import and export', async () => {
+  it('an empty amount box says Enter a number and Save waits', async () => {
+    const { server } = await open();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Earn while watching' }));
+    const amount = screen.getByRole('textbox', { name: 'Every viewer gets' });
+    await userEvent.clear(amount);
+    expect(amount).toHaveProperty('value', '');
+    expect(screen.getAllByText('Enter a number').length).toBeGreaterThan(0);
+    await userEvent.type(amount, '12a');
+    expect(amount).toHaveProperty('value', '12a');
+    const footer = screen.getByRole('button', { name: 'Save' }).closest('footer');
+    expect(footer?.textContent).toContain('Enter a number');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    expect(server.calls('currency.update')).toHaveLength(0);
+  });
+
+  it('checkboxes, not switches', async () => {
+    await open();
+    expect(screen.queryAllByRole('switch')).toHaveLength(0);
+    for (const name of [
+      'Viewers can gift it with !give',
+      'Mods may adjust balances',
+      'Earn while watching',
+    ]) {
+      expect(screen.getByRole('checkbox', { name })).toBeTruthy();
+    }
+  });
+
+  it('One shows the prefix 1', async () => {
+    await open();
+    const one = screen.getByRole('textbox', { name: 'One' });
+    expect(one.parentElement?.textContent).toContain('1');
+    const many = screen.getByRole('textbox', { name: 'Many' });
+    expect(many.parentElement?.textContent).toContain('5');
+    expect(screen.getByLabelText('Group').getAttribute('placeholder')).toBe('No group');
+  });
+
+  it('Save stores and the footer goes clean', async () => {
+    const { server } = await open();
+    await userEvent.type(screen.getByRole('textbox', { name: 'One' }), 'x');
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('currency.update')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.update', { ok: true });
+      server.emit('currency.changed', {});
+    });
+    await waitFor(() => {
+      expect(server.calls('currency.currencies')).toHaveLength(2);
+    });
+    act(() => {
+      server.answer('currency.currencies', [{ ...PETALS, singular: 'petalsx' }, SEEDS, OLD]);
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('Unsaved changes')).toBeNull();
+    });
+  });
+
+  it('a taken name shows by the Name field', async () => {
+    const { server } = await open();
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Seeds');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('currency.update')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.update', {
+        ok: false,
+        reason: 'custom',
+        error: { code: 'currency-name-taken', name: 'Seeds' },
+      });
+    });
+    expect(
+      (await screen.findAllByText('There is a currency called Seeds already')).length,
+    ).toBeGreaterThan(0);
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('Make default calls updateSettings and toasts', async () => {
+    const { server } = await open();
+    await userEvent.click(within(list()).getByRole('button', { name: /Seeds/ }));
+    await fromMenu('Seeds', 'Make default');
+    await waitFor(() => {
+      expect(server.calls('currency.updateSettings')).toHaveLength(1);
+    });
+    expect(server.calls('currency.updateSettings')[0]?.input).toEqual({ defaultCurrency: 'c2' });
+    act(() => {
+      server.answer('currency.updateSettings', { ok: true });
+    });
+    expect(await screen.findByText('Seeds is now the default')).toBeTruthy();
+  });
+
+  it('Archive is disabled on the default with its hint', async () => {
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Petals actions' }));
+    const archive = await screen.findByRole('menuitem', { name: /^Archive/ });
+    expect(archive.getAttribute('aria-disabled')).toBe('true');
+    expect(archive.textContent).toContain('Make another currency the default first');
+    expect(screen.queryByRole('menuitem', { name: /^Make default/ })).toBeNull();
+  });
+
+  it('archive failure is shown', async () => {
+    const { server } = await open();
+    await userEvent.click(within(list()).getByRole('button', { name: /Seeds/ }));
+    await fromMenu('Seeds', 'Archive');
+    await waitFor(() => {
+      expect(server.calls('currency.archive')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.archive', {
+        ok: false,
+        reason: 'custom',
+        error: { code: 'currency-is-default', currency: 'c2' },
+      });
+    });
+    expect(await screen.findByText('Archiving failed')).toBeTruthy();
+  });
+
+  it('archive success toasts', async () => {
+    const { server } = await open();
+    await userEvent.click(within(list()).getByRole('button', { name: /Seeds/ }));
+    await fromMenu('Seeds', 'Archive');
+    await waitFor(() => {
+      expect(server.calls('currency.archive')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.archive', { ok: true });
+    });
+    expect(await screen.findByText('Archived Seeds')).toBeTruthy();
+  });
+
+  it('mod with transfer only sees Import... and Export', async () => {
+    await open({ user: mod, grants: { 'currency.transfer': true } });
+    expect(await menuItems('Petals')).toEqual(['Import...', 'Export']);
+  });
+
+  it('mods without rights get no menu', async () => {
     await open({ user: mod });
-    expect(screen.queryByRole('button', { name: 'Import...' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Petals actions' })).toBeNull();
+  });
+
+  it('menu order: Make default, Import..., Export, Archive', async () => {
+    await open();
+    await userEvent.click(within(list()).getByRole('button', { name: /Seeds/ }));
+    expect(await menuItems('Seeds')).toEqual(['Make default', 'Import...', 'Export', 'Archive']);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(list()).getByRole('button', { name: /Old/ }));
+    const archived = await menuItems('Old');
+    expect(archived.map((item) => item.replace('Restore it to import', ''))).toEqual([
+      'Import...',
+      'Export',
+      'Restore',
+      'Delete...',
+    ]);
+    expect(
+      screen.getByText(
+        'Archived: hidden from chat, pickers and earning. Balances and history stay.',
+      ),
+    ).toBeTruthy();
   });
 });

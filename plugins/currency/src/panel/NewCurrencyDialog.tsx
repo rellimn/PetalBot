@@ -1,11 +1,14 @@
 /**
- * The New currency dialog: the same fields as a currency's editor.
+ * The New currency dialog: the same fields as a currency's editor. Name is focused, Enter
+ * creates (once), problems show by their field and the dialog stays open until the currency
+ * exists.
  */
-import { useState } from 'react';
-import { Button, Dialog } from '@petalbot/ui-sdk';
+import { useId, useRef, useState } from 'react';
+import { Button, Dialog, Notification, toast } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
-import { CurrencyInput, Earning } from '../model.ts';
-import { CurrencyForm, type CurrencyDraft } from './CurrencyForm.tsx';
+import { Earning } from '../model.ts';
+import styles from '../panel.module.css';
+import { CurrencyForm, currencyInput, type CurrencyDraft } from './CurrencyForm.tsx';
 
 export function NewCurrencyDialog({
   groups,
@@ -18,6 +21,7 @@ export function NewCurrencyDialog({
   readonly onCreated: (id: string) => void;
   readonly onCancel: () => void;
 }) {
+  const formId = useId();
   const [draft, setDraft] = useState<CurrencyDraft>(() => ({
     name: '',
     singular: '',
@@ -27,15 +31,40 @@ export function NewCurrencyDialog({
     modsAdjust: false,
     earning: Earning.parse({}),
   }));
-  const create = api.currency.create.useMutation();
-  const parsed = CurrencyInput.safeParse(draft);
-  const confirm = () => {
-    if (!parsed.success) return;
-    create.mutate(parsed.data, {
-      onSuccess: (result) => {
-        if (result.ok) onCreated(result.id);
-      },
-    });
+  // Empty names say so only after a first try.
+  const [tried, setTried] = useState(false);
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  // Set synchronously, so a second Enter before the next render sends nothing.
+  const sending = useRef(false);
+  const create = api.currency.create.useMutation({
+    onSuccess: (result) => {
+      if (result.ok) {
+        toast({ title: `Created ${draft.name.trim()}`, tone: 'success' });
+        onCreated(result.id);
+        return;
+      }
+      if (result.error.code === 'currency-name-taken') {
+        setNameError(`There is a currency called ${result.error.name} already`);
+      } else {
+        setFailure(result.message ?? "The owner hasn't allowed mods to create currencies");
+      }
+    },
+    onError: (error) => {
+      setFailure(error.message);
+    },
+    onSettled: () => {
+      sending.current = false;
+    },
+  });
+  const submit = () => {
+    if (sending.current) return;
+    setTried(true);
+    setFailure(undefined);
+    const input = currencyInput(draft);
+    if (input === undefined || nameError !== undefined) return;
+    sending.current = true;
+    create.mutate(input);
   };
   return (
     <Dialog
@@ -49,24 +78,40 @@ export function NewCurrencyDialog({
           <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
-          <Button
-            variant="primary"
-            disabled={!parsed.success}
-            loading={create.isPending}
-            onClick={confirm}
-          >
+          <Button variant="primary" type="submit" form={formId} loading={create.isPending}>
             Create
           </Button>
         </>
       }
     >
-      <CurrencyForm
-        value={draft}
-        onChange={setDraft}
-        disabled={false}
-        showModsAdjust={showModsAdjust}
-        groups={groups}
-      />
+      <form
+        id={formId}
+        className={styles.form}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <CurrencyForm
+          value={draft}
+          onChange={(next) => {
+            if (next.name !== draft.name) setNameError(undefined);
+            setDraft(next);
+          }}
+          disabled={false}
+          showModsAdjust={showModsAdjust}
+          groups={groups}
+          nameError={nameError}
+          showEmpty={tried}
+          autoFocus
+        />
+        {failure === undefined ? null : (
+          <Notification tone="danger" title="Creating the currency failed">
+            {failure}
+          </Notification>
+        )}
+      </form>
     </Dialog>
   );
 }
