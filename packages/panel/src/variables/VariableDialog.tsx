@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { Variable, VariableType } from '@petalbot/flows';
 import {
   ApiError,
@@ -9,6 +9,7 @@ import {
   Dialog,
   Field,
   Input,
+  NumberInput,
   Select,
   useApi,
   useToast,
@@ -25,7 +26,7 @@ import {
 import flowStyles from '../flows/flows.module.css';
 
 const NAME = /^[a-zA-Z][a-zA-Z0-9]*$/;
-const NAME_ERROR = 'Start with a letter; letters and digits only, at most 40.';
+const NAME_ERROR = 'Use letters and digits, starting with a letter';
 const DEFAULTS: Readonly<Record<VariableType, number | string | boolean>> = {
   number: 0,
   text: '',
@@ -58,31 +59,46 @@ export function VariableDialog({
   const [name, setName] = useState(variable?.name ?? '');
   const [scope, setScope] = useState<Variable['scope']>(variable?.scope ?? defaultScope);
   const [type, setType] = useState<VariableType>(variable?.type ?? 'number');
-  const [initial, setInitial] = useState<number | string | boolean>(variable?.default ?? 0);
+  /** undefined or NaN while the default number box doesn't hold a number. */
+  const [initial, setInitial] = useState<number | string | boolean | undefined>(
+    variable?.default ?? 0,
+  );
   const [resetOnLive, setResetOnLive] = useState(variable?.resetOnLive ?? false);
   const owner = useUser().role === 'owner';
   const [modsMayUse, setModsMayUse] = useState(storedModsMayUse);
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
+  const sending = useRef(false);
+  /** A variable this dialog created whose later steps failed: saving again updates it. */
+  const [createdId, setCreatedId] = useState<string | undefined>(undefined);
 
+  const defaultError =
+    type === 'number' && (typeof initial !== 'number' || Number.isNaN(initial))
+      ? 'Enter a number'
+      : undefined;
   const nameError = name !== '' && (!NAME.test(name) || name.length > 40) ? NAME_ERROR : undefined;
   const typeChanged = variable !== undefined && type !== variable.type;
 
   const submit = async () => {
+    if (sending.current || defaultError !== undefined || initial === undefined) return;
     if (!NAME.test(name) || name.length > 40) {
       setError(NAME_ERROR);
       return;
     }
+    sending.current = true;
     setBusy(true);
     try {
       const body = { name, scope, type, default: initial, resetOnLive };
+      const existing = variable?.id ?? createdId;
       let id: string;
-      if (variable) {
-        await saveVariable(api, variable.id, body);
-        id = variable.id;
+      if (existing !== undefined) {
+        await saveVariable(api, existing, body);
+        id = existing;
       } else {
         const created = await createVariable(api, body);
         id = created.id;
+        setCreatedId(created.id);
         // Known at once, so a flow that uses it right away has no "does not exist" problem.
         queryClient.setQueryData<FlowList>(flowsKeys.list, (list) =>
           list === undefined
@@ -112,6 +128,7 @@ export function VariableDialog({
           tone: 'danger',
         });
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -130,23 +147,31 @@ export function VariableDialog({
           </Button>
           <Button
             variant="primary"
+            type="submit"
+            form={formId}
             loading={busy}
-            onClick={() => {
-              void submit();
-            }}
+            disabled={defaultError !== undefined}
           >
-            {variable ? 'Save' : 'Create'}
+            {variable !== undefined || createdId !== undefined ? 'Save' : 'Create'}
           </Button>
         </>
       }
     >
-      <div className={flowStyles.form}>
+      <form
+        id={formId}
+        className={flowStyles.form}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
         <Field
           label="Name"
-          help="Letters and digits, starting with a letter (e.g. raidCount). Flows use it as vars.<name>."
           {...((error ?? nameError) === undefined ? {} : { error: error ?? nameError })}
         >
           <Input
+            prefix="vars."
             value={name}
             maxLength={40}
             onChange={(event) => {
@@ -197,14 +222,20 @@ export function VariableDialog({
         {type === 'yesno' ? (
           <Checkbox label="Starts as yes" checked={initial === true} onCheckedChange={setInitial} />
         ) : (
-          <Field label="Default">
-            <Input
-              type={type === 'number' ? 'number' : 'text'}
-              value={String(initial)}
-              onChange={(event) => {
-                setInitial(type === 'number' ? Number(event.target.value) : event.target.value);
-              }}
-            />
+          <Field label="Default" {...(defaultError === undefined ? {} : { error: defaultError })}>
+            {type === 'number' ? (
+              <NumberInput
+                value={typeof initial === 'number' ? initial : undefined}
+                onChange={setInitial}
+              />
+            ) : (
+              <Input
+                value={typeof initial === 'string' ? initial : ''}
+                onChange={(event) => {
+                  setInitial(event.target.value);
+                }}
+              />
+            )}
           </Field>
         )}
         <Checkbox
@@ -218,7 +249,7 @@ export function VariableDialog({
           disabled={!owner}
           onCheckedChange={setModsMayUse}
         />
-      </div>
+      </form>
     </Dialog>
   );
 }

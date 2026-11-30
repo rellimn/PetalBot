@@ -1,6 +1,15 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { Variable } from '@petalbot/flows';
-import { Button, Checkbox, Dialog, Field, Input, useApi, useToast } from '@petalbot/ui-sdk';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  Field,
+  Input,
+  NumberInput,
+  useApi,
+  useToast,
+} from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import { writeVariableValue } from '../flows/api.ts';
 import flowStyles from '../flows/flows.module.css';
@@ -20,19 +29,24 @@ export function SetValueDialog({
   const [platform, setPlatform] = useState('twitch');
   const [userId, setUserId] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [value, setValue] = useState<number | string | boolean>(variable.default);
+  /** undefined or NaN while the number box doesn't hold a number. */
+  const [value, setValue] = useState<number | string | boolean | undefined>(variable.default);
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
+  const sending = useRef(false);
+  const valueError =
+    variable.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))
+      ? 'Enter a number'
+      : undefined;
 
   const save = async () => {
+    if (sending.current || valueError !== undefined || value === undefined) return;
     if (platform.trim() === '' || userId.trim() === '') {
       setError('Name the platform and the user id.');
       return;
     }
-    if (typeof value === 'number' && !Number.isFinite(value)) {
-      setError('Enter a number.');
-      return;
-    }
+    sending.current = true;
     setBusy(true);
     try {
       await writeVariableValue(api, variable.id, value, {
@@ -45,6 +59,7 @@ export function SetValueDialog({
     } catch (caught) {
       toast({ title: 'Saving the value failed', description: errorText(caught), tone: 'danger' });
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -56,6 +71,7 @@ export function SetValueDialog({
         if (!open) onClose();
       }}
       title="Set a value"
+      description={`vars.${variable.name} for one viewer.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -63,18 +79,25 @@ export function SetValueDialog({
           </Button>
           <Button
             variant="primary"
+            type="submit"
+            form={formId}
             loading={busy}
-            onClick={() => {
-              void save();
-            }}
+            disabled={valueError !== undefined}
           >
             Save
           </Button>
         </>
       }
     >
-      <div className={flowStyles.form}>
-        <p className={flowStyles.muted}>vars.{variable.name} for one viewer.</p>
+      <form
+        id={formId}
+        className={flowStyles.form}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
         <Field label="Platform">
           <Input
             value={platform}
@@ -104,19 +127,23 @@ export function SetValueDialog({
         {variable.type === 'yesno' ? (
           <Checkbox label="Value" checked={value === true} onCheckedChange={setValue} />
         ) : (
-          <Field label="Value">
-            <Input
-              type={variable.type === 'number' ? 'number' : 'text'}
-              value={String(value)}
-              onChange={(event) => {
-                setValue(
-                  variable.type === 'number' ? Number(event.target.value) : event.target.value,
-                );
-              }}
-            />
+          <Field label="Value" {...(valueError === undefined ? {} : { error: valueError })}>
+            {variable.type === 'number' ? (
+              <NumberInput
+                value={typeof value === 'number' ? value : undefined}
+                onChange={setValue}
+              />
+            ) : (
+              <Input
+                value={typeof value === 'string' ? value : ''}
+                onChange={(event) => {
+                  setValue(event.target.value);
+                }}
+              />
+            )}
           </Field>
         )}
-      </div>
+      </form>
     </Dialog>
   );
 }

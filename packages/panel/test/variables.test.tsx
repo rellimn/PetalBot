@@ -76,6 +76,16 @@ const rowOf = async (name: string): Promise<HTMLElement> => {
   return row;
 };
 
+/**
+ * Enter in a single-line box of a dialog form: browsers submit through the dialog's footer button
+ * (associated with `form=`); user-event only looks for submit buttons inside the form.
+ */
+const pressEnter = (box: HTMLElement) => {
+  act(() => {
+    (box as HTMLInputElement).form?.requestSubmit();
+  });
+};
+
 /** Picks `item` from the row's "..." menu. */
 const fromMenu = async (row: HTMLElement, name: string, item: string) => {
   await userEvent.click(within(row).getByRole('button', { name: `${name} actions` }));
@@ -281,19 +291,14 @@ describe('Variables page', () => {
     expect(within(dialog).getByText('Used by: Greeter')).toBeTruthy();
   });
 
-  it('checks the name as you type', async () => {
+  it('New variable shows the vars. prefix and a fix-worded name error', async () => {
     const harness = await renderVariables();
     await userEvent.click(screen.getByRole('button', { name: 'New variable' }));
     const dialog = await screen.findByRole('dialog', { name: 'New variable' });
-    expect(
-      within(dialog).getByText(
-        'Letters and digits, starting with a letter (e.g. raidCount). Flows use it as vars.<name>.',
-      ),
-    ).toBeTruthy();
+    expect(within(dialog).getByText('vars.')).toBeTruthy();
+    expect(within(dialog).queryByText(/Flows use it as/)).toBeNull();
     await userEvent.type(within(dialog).getByLabelText('Name'), '1x');
-    expect(
-      within(dialog).getByText('Start with a letter; letters and digits only, at most 40.'),
-    ).toBeTruthy();
+    expect(within(dialog).getByText('Use letters and digits, starting with a letter')).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
     expect(harness.requests.some((r) => r.method === 'POST')).toBe(false);
   });
@@ -421,6 +426,121 @@ describe('Variables page', () => {
     // Past the search box's debounce: the unchanged search must not drop the loaded page.
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(screen.getByText('Viewer 50')).toBeTruthy();
+  });
+});
+
+describe('Variables dialogs', () => {
+  it('Enter in New variable creates it once', async () => {
+    let release: () => void = () => undefined;
+    const harness = await renderVariables({
+      routes: {
+        'POST /api/flows/variables': async ({ body }) => {
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          return reply(201, {
+            variable: { ...(body as object), id: '01JNEWVAR00000000000000000' },
+          });
+        },
+      },
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'New variable' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New variable' });
+    const name = within(dialog).getByLabelText('Name');
+    await userEvent.type(name, 'wins');
+    pressEnter(name);
+    pressEnter(name);
+    await waitFor(() => {
+      expect(harness.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+    });
+    act(() => {
+      release();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'New variable' })).toBeNull();
+    });
+    expect(harness.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+  });
+
+  it('New variable default number says Enter a number', async () => {
+    const harness = await renderVariables();
+    await userEvent.click(screen.getByRole('button', { name: 'New variable' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New variable' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'wins');
+    await userEvent.type(within(dialog).getByLabelText('Default'), 'x');
+    expect(within(dialog).getByText('Enter a number')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Create' })).toHaveProperty('disabled', true);
+    pressEnter(within(dialog).getByLabelText('Name'));
+    expect(harness.requests.some((r) => r.method === 'POST')).toBe(false);
+  });
+
+  it('New variable: a failed permission save then Save again updates instead of creating twice', async () => {
+    let modsFail = true;
+    const created = '01JNEWVAR00000000000000000';
+    const harness = await renderVariables({
+      routes: {
+        [`PUT /api/flows/variables/${created}`]: ({ body }) => ({
+          variable: { ...(body as object), id: created },
+        }),
+        [`PUT /api/flows/variables/${created}/mods`]: ({ body }) =>
+          modsFail ? apiError(500, 'internal', 'Down') : body,
+        [`GET /api/flows/variables/${created}/values`]: () => ({ scope: 'global', value: 0 }),
+      },
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'New variable' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New variable' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'wins');
+    await userEvent.click(
+      within(dialog).getByRole('checkbox', { name: 'Mods may use this from widgets' }),
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(await screen.findAllByText('Saving the variable failed')).not.toHaveLength(0);
+    expect(screen.getByRole('dialog', { name: 'New variable' })).toBeTruthy();
+    modsFail = false;
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'New variable' })).toBeNull();
+    });
+    const writes = harness.requests
+      .filter((r) => r.method !== 'GET')
+      .map((r) => `${r.method} ${r.path}`);
+    expect(writes).toEqual([
+      'POST /api/flows/variables',
+      `PUT /api/flows/variables/${created}/mods`,
+      `PUT /api/flows/variables/${created}`,
+      `PUT /api/flows/variables/${created}/mods`,
+    ]);
+  });
+
+  it('Set a value submits on Enter', async () => {
+    const harness = await renderVariables({
+      routes: {
+        [`PUT /api/flows/variables/${hugs.id}/value`]: ({ body }) => ({
+          value: (body as { value: unknown }).value,
+        }),
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    const [setValue] = await screen.findAllByRole('button', { name: 'Set a value' });
+    if (setValue === undefined) throw new Error('no Set a value button');
+    await userEvent.click(setValue);
+    const dialog = await screen.findByRole('dialog', { name: 'Set a value' });
+    expect(within(dialog).getByText('vars.hugs for one viewer.')).toBeTruthy();
+    await userEvent.type(within(dialog).getByLabelText('User id'), 'u9');
+    const value = within(dialog).getByLabelText('Value');
+    await userEvent.clear(value);
+    await userEvent.type(value, '5');
+    pressEnter(value);
+    await waitFor(() => {
+      expect(harness.requests).toContainEqual({
+        method: 'PUT',
+        path: `/api/flows/variables/${hugs.id}/value`,
+        body: { value: 5, viewer: { platform: 'twitch', userId: 'u9' } },
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Set a value' })).toBeNull();
+    });
   });
 });
 
