@@ -1,4 +1,4 @@
-import { Maximize2, Pencil } from 'lucide-react';
+import { Maximize2, Pencil, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   Button,
@@ -173,7 +173,25 @@ export function DashboardPage() {
           />
         </div>
       )}
-      <DashboardView preset={active} />
+      {active.columns.every((column) => column.widgets.length === 0) ? (
+        <EmptyState
+          title="No widgets yet"
+          action={
+            <Button
+              icon={Plus}
+              onClick={() => {
+                setEditing(true);
+              }}
+            >
+              Add widgets
+            </Button>
+          }
+        >
+          Add widgets to this preset to see them here.
+        </EmptyState>
+      ) : (
+        <DashboardView preset={active} />
+      )}
       {dialog === 'new' ? (
         <NameDialog
           title="New preset"

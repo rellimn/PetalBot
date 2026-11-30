@@ -34,6 +34,13 @@ export function RowMenu({
     try {
       await deleteVariable(api, variable.id);
       setConfirm(false);
+      // Its row goes at once and its value queries with it, so no refresh asks for them (a 404).
+      queryClient.setQueryData<FlowList>(flowsKeys.list, (current) =>
+        current === undefined
+          ? current
+          : { ...current, variables: current.variables.filter((v) => v.id !== variable.id) },
+      );
+      queryClient.removeQueries({ queryKey: ['flows', 'values', variable.id] });
       void queryClient.invalidateQueries({ queryKey: flowsKeys.all });
     } catch (error) {
       setConfirm(false);

@@ -210,6 +210,10 @@ describe('Editing a flow', () => {
       expect(harness.history.location.pathname).toBe('/flows');
     });
     expect(harness.requests.filter((r) => r.method === 'DELETE')).toHaveLength(1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The deleted flow isn't asked for again (no 404 in the console).
+    const after = harness.requests.slice(harness.requests.findIndex((r) => r.method === 'DELETE'));
+    expect(after.some((r) => r.method === 'GET' && r.path === `/api/flows/${FLOW_ID}`)).toBe(false);
   });
 
   it('shows the callers instead of deleting a used subflow', async () => {

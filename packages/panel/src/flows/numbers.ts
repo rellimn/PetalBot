@@ -3,7 +3,30 @@
  * typed and says what is wrong as it is typed, but writes only when it is left (blur or Enter)
  * and only a value the check accepts, so nothing half-typed (the 1 of 1500) reaches the draft.
  */
-import { useState, type KeyboardEvent } from 'react';
+import { createContext, use, useEffect, useId, useState, type KeyboardEvent } from 'react';
+
+/** Where number boxes report their errors (the flow page: Save waits while any box has one). */
+type ReportNumberError = (id: string, error: string | undefined) => void;
+const NumberErrors = createContext<ReportNumberError | undefined>(undefined);
+export const NumberErrorsProvider = NumberErrors.Provider;
+
+/** The errors the number boxes below a `NumberErrorsProvider` show, and the stable reporter. */
+export function useNumberErrorRegistry(): readonly [
+  ReadonlyMap<string, string>,
+  ReportNumberError,
+] {
+  const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map());
+  const [report] = useState<ReportNumberError>(() => (id: string, error: string | undefined) => {
+    setErrors((current) => {
+      if (current.get(id) === error) return current;
+      const next = new Map(current);
+      if (error === undefined) next.delete(id);
+      else next.set(id, error);
+      return next;
+    });
+  });
+  return [errors, report];
+}
 
 /** What the box holds while it differs from the stored value, and the value it was typed over. */
 interface Typed {
@@ -37,6 +60,14 @@ export function useNumberField(
       : Number.isNaN(value)
         ? 'Enter a number'
         : check?.(value);
+  const id = useId();
+  const report = use(NumberErrors);
+  useEffect(() => {
+    report?.(id, error);
+    return () => {
+      report?.(id, undefined);
+    };
+  }, [report, id, error]);
   const commit = () => {
     if (current === undefined || error !== undefined) return;
     if (current.value === undefined) {

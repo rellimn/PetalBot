@@ -205,7 +205,10 @@ export class VariableStore {
           .prepare<[string, string, string, string, string]>(
             'INSERT INTO petalbot_flow_variable_values (variable_id, platform, user_id, display_name, value) ' +
               'VALUES (?, ?, ?, ?, ?) ON CONFLICT (variable_id, platform, user_id) DO UPDATE SET ' +
-              'value = excluded.value, display_name = excluded.display_name',
+              // A write without a display name keeps the stored one (a new row starts with the id).
+              (viewer.displayName === undefined
+                ? 'value = excluded.value'
+                : 'value = excluded.value, display_name = excluded.display_name'),
           )
           .run(id, viewer.platform, viewer.id, viewer.displayName ?? viewer.id, json);
       }

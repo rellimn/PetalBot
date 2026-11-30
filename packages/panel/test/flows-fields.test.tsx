@@ -269,6 +269,29 @@ describe('Flow value fields', () => {
     ).toBe('5');
   });
 
+  it('flow Save waits while a number box shows an error', async () => {
+    const scheduled = flow({
+      triggers: [{ type: 'schedule', everyMinutes: 5, onlyWhileLive: false }],
+    });
+    await renderApp({
+      path: `/flows/${FLOW_ID}`,
+      routes: flowRoutes(server({ flows: [scheduled] })),
+    });
+    await screen.findByRole('heading', { level: 1 });
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Every 5 min/ }));
+    const side = screen.getByRole('complementary', { name: 'Selected step' });
+    const minutes = within(side).getByRole('textbox', { name: 'Every (minutes)' });
+    await userEvent.type(minutes, 'x');
+    const save = screen.getByRole('button', { name: 'Save' });
+    expect(save).toHaveProperty('disabled', true);
+    expect(screen.getByText('Fix the number first')).toBeTruthy();
+    await userEvent.clear(minutes);
+    await userEvent.type(minutes, '7');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
+    expect(screen.queryByText('Fix the number first')).toBeNull();
+  });
+
   it('schedule minutes out of range', async () => {
     const scheduled = flow({
       triggers: [{ type: 'schedule', everyMinutes: 5, onlyWhileLive: false }],

@@ -121,6 +121,16 @@ describe('dashboard', () => {
     expect(await screen.findByText('queue widget')).toBeTruthy();
   });
 
+  it('shows an empty preset as an empty state with Add widgets', async () => {
+    await renderApp({
+      path: '/',
+      routes: { 'GET /api/me/presets': () => ({ presets: [preset('p3', 'Empty', [[]])] }) },
+    });
+    expect(await screen.findByText('No widgets yet')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Add widgets' }));
+    expect(screen.getByRole('toolbar', { name: 'Edit preset' })).toBeTruthy();
+  });
+
   it('switches presets and remembers the choice', async () => {
     const harness = await renderApp({
       path: '/',

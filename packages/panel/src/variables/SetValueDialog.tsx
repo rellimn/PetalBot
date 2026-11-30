@@ -109,6 +109,7 @@ export function SetValueDialog({
         </Field>
         <Field label="User id" {...(error === undefined ? {} : { error })}>
           <Input
+            autoFocus
             value={userId}
             onChange={(event) => {
               setUserId(event.target.value);

@@ -362,7 +362,7 @@ function FlowRowView({
             </span>
           </span>
         ) : (
-          <span className={styles.muted}>Never</span>
+          <span className={[styles.lastRun, styles.muted].join(' ')}>Never</span>
         )}
       </td>
       <td data-numeric>

@@ -66,7 +66,7 @@ async function renderVariables(
     },
   });
   await screen.findByRole('heading', { level: 1, name: 'Variables' });
-  return harness;
+  return Object.assign(harness, { state });
 }
 
 /** The table row holding `name` (by text: role queries over 50 rows are slow under load). */
@@ -227,11 +227,16 @@ describe('Variables page', () => {
   it('row menu edits the definition and deletes', async () => {
     const harness = await renderVariables({
       unused: true,
-      routes: { [`DELETE /api/flows/variables/${raids.id}`]: () => undefined },
+      routes: {
+        [`DELETE /api/flows/variables/${raids.id}`]: () => {
+          harness.state.variables = harness.state.variables.filter((v) => v.id !== raids.id);
+          return undefined;
+        },
+      },
     });
     const row = await rowOf('vars.raids');
     await fromMenu(row, 'raids', 'Edit definition...');
-    const dialog = await screen.findByRole('dialog', { name: 'Change raids' });
+    const dialog = await screen.findByRole('dialog', { name: 'Edit raids' });
     expect(within(dialog).getByRole('combobox', { name: 'Type' })).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await fromMenu(row, 'raids', 'Delete...');
@@ -239,6 +244,43 @@ describe('Variables page', () => {
     await userEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
     await waitFor(() => {
       expect(harness.requests.some((r) => r.method === 'DELETE')).toBe(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await waitFor(() => {
+      expect(screen.queryByText('vars.raids')).toBeNull();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Nothing asks for the deleted variable's value again (a 404 in the console).
+    const deleted = harness.requests.findIndex((r) => r.method === 'DELETE');
+    expect(
+      harness.requests
+        .slice(deleted)
+        .some((r) => r.path.startsWith(`/api/flows/variables/${raids.id}/values`)),
+    ).toBe(false);
+  });
+
+  it('New variable starts in the name box and asks for a name', async () => {
+    const harness = await renderVariables();
+    await userEvent.click(screen.getByRole('button', { name: 'New variable' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New variable' });
+    const name = within(dialog).getByLabelText('Name');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(name);
+    });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(within(dialog).getByText('Enter a name')).toBeTruthy();
+    expect(harness.requests.some((r) => r.method === 'POST')).toBe(false);
+  });
+
+  it('Set a value starts in the user id box', async () => {
+    await renderVariables();
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    const [setValue] = await screen.findAllByRole('button', { name: 'Set a value' });
+    if (setValue === undefined) throw new Error('no Set a value button');
+    await userEvent.click(setValue);
+    const dialog = await screen.findByRole('dialog', { name: 'Set a value' });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(dialog).getByLabelText('User id'));
     });
   });
 
@@ -341,7 +383,7 @@ describe('Variables page', () => {
     await renderVariables();
     const row = await rowOf('vars.raids');
     await fromMenu(row, 'raids', 'Edit definition...');
-    const dialog = await screen.findByRole('dialog', { name: 'Change raids' });
+    const dialog = await screen.findByRole('dialog', { name: 'Edit raids' });
     expect(within(dialog).queryByText('The value resets to the default.')).toBeNull();
     await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'Type' }), 'text');
     expect(within(dialog).getByText('The value resets to the default.')).toBeTruthy();
@@ -828,7 +870,7 @@ describe('Variables page, mods switch', () => {
     });
     const row = await rowOf('vars.raids');
     await fromMenu(row, 'raids', 'Edit definition...');
-    const dialog = await screen.findByRole('dialog', { name: 'Change raids' });
+    const dialog = await screen.findByRole('dialog', { name: 'Edit raids' });
     const box = within(dialog).getByRole<HTMLInputElement>('checkbox', {
       name: 'Mods may use this from widgets',
     });
@@ -866,7 +908,7 @@ describe('Variables page, mods switch', () => {
     });
     const row = await rowOf('vars.raids');
     await fromMenu(row, 'raids', 'Edit definition...');
-    const dialog = await screen.findByRole('dialog', { name: 'Change raids' });
+    const dialog = await screen.findByRole('dialog', { name: 'Edit raids' });
     expect(
       within(dialog).getByRole('checkbox', { name: 'Mods may use this from widgets' }),
     ).toHaveProperty('disabled', true);

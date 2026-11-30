@@ -133,10 +133,17 @@ describe('editing a preset', () => {
     ).toHaveLength(1);
   });
 
-  it('discards changes on Cancel', async () => {
+  it('Save waits for a change', async () => {
+    await editLive();
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Queue' }));
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
+  });
+
+  it('discards changes on Discard', async () => {
     const harness = await editLive();
     await userEvent.click(screen.getByRole('button', { name: 'Remove Queue' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(await screen.findByText('queue widget')).toBeTruthy();
     expect(lastPut(harness)).toBeUndefined();
   });

@@ -150,6 +150,7 @@ export function NewFlowDialog({
       >
         <Field label="Name" {...(error === undefined ? {} : { error })}>
           <Input
+            autoFocus
             value={name}
             maxLength={80}
             disabled={busy}

@@ -235,6 +235,14 @@ describe('VariableStore', () => {
     expect(store.values(hugs.id, {})[0]?.displayName).toBe('MiaRenamed');
   });
 
+  it('keeps the stored display name when a write names none', () => {
+    const store = new VariableStore(openDatabase(':memory:'));
+    store.save(hugs);
+    store.add(hugs.id, 1, mia);
+    store.write(hugs.id, 5, { platform: 'twitch', id: 'u1' });
+    expect(store.values(hugs.id, {})[0]).toMatchObject({ displayName: 'Mia', value: 5 });
+  });
+
   it('drops values when the type changes or the variable is deleted', () => {
     const store = new VariableStore(openDatabase(':memory:'));
     store.save(hugs);

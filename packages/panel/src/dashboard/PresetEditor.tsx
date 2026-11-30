@@ -73,7 +73,7 @@ export function PresetEditor({ preset, onDone }: PresetEditorProps) {
     if (saved) onDone();
     return saved !== undefined;
   };
-  // Leaving the page (sidebar, Back, reload) asks while the preset has changes; Cancel discards.
+  // Leaving the page (sidebar, Back, reload) asks while the preset has changes; Discard drops them.
   const dirty = !sameValue(
     { name, columns },
     { name: preset.name, columns: normalizeWidths(preset.columns) },
@@ -113,11 +113,12 @@ export function PresetEditor({ preset, onDone }: PresetEditorProps) {
         </Button>
         <span className={styles.spacer} />
         <Button variant="ghost" onClick={onDone}>
-          Cancel
+          Discard
         </Button>
         <Button
           variant="primary"
           loading={saving}
+          disabled={!dirty}
           onClick={() => {
             void save();
           }}

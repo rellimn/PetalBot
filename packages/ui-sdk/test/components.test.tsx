@@ -324,6 +324,25 @@ describe('dialogs and menus', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
+  it('a busy confirm dialog stays open until its request ends', async () => {
+    const onCancel = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        busy
+        title="Delete Greeter?"
+        message="The flow is deleted."
+        confirmLabel="Delete"
+        tone="danger"
+        onConfirm={() => undefined}
+        onCancel={onCancel}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true);
+    await userEvent.keyboard('{Escape}');
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
   it('runs menu items', async () => {
     const onSelect = vi.fn();
     render(

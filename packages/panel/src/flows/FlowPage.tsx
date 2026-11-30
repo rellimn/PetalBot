@@ -37,6 +37,7 @@ import { Canvas } from './Canvas.tsx';
 import { useFlowsData } from './FlowsPage.tsx';
 import { InUseDialog } from './InUseDialog.tsx';
 import { Inspector } from './Inspector.tsx';
+import { NumberErrorsProvider, useNumberErrorRegistry } from './numbers.ts';
 import { useFlowsLive } from './live.ts';
 import { useCanEditFlows } from './rights.ts';
 import { refusal, RunWarning, TestRunDialog } from './TestRunDialog.tsx';
@@ -104,6 +105,8 @@ function FlowView({
   const unsaved = editing && drafts.dirty;
   const storedErrors = errorsOf(normalizeFlow(detail.flow, context).problems).length > 0;
   const navigate = useNavigate();
+  // Number boxes in the inspector report their errors; Save waits while any shows one.
+  const [numberErrors, reportNumberError] = useNumberErrorRegistry();
 
   const remove = async () => {
     if (removingNow.current) return;
@@ -113,8 +116,10 @@ function FlowView({
       await deleteFlow(api, detail.flow.id);
       drafts.discard();
       setMode('view');
-      void queryClient.invalidateQueries({ queryKey: flowsKeys.list });
       void navigate({ to: '/flows', ignoreBlocker: true });
+      // The flow is gone: drop its query instead of refetching it (a 404).
+      queryClient.removeQueries({ queryKey: flowsKeys.flow(detail.flow.id) });
+      void queryClient.invalidateQueries({ queryKey: flowsKeys.list });
     } catch (error) {
       toast({
         title: `${detail.flow.name} was not deleted`,
@@ -157,7 +162,7 @@ function FlowView({
   });
 
   const save = async (accepted: Accepted): Promise<void> => {
-    if (draft === undefined) return;
+    if (draft === undefined || numberErrors.size > 0) return;
     setSaving(true);
     try {
       const latest = await loadFlow(api, flow.id);
@@ -227,10 +232,12 @@ function FlowView({
             Discard
           </Button>
         )}
+        {numberErrors.size > 0 ? <span className={styles.muted}>Fix the number first</span> : null}
         <Button
           variant="primary"
           icon={Save}
           loading={saving}
+          disabled={numberErrors.size > 0}
           onClick={() => {
             void save({});
           }}
@@ -385,15 +392,17 @@ function FlowView({
             : {})}
         />
         <aside className={styles.side} aria-label="Selected step">
-          <Inspector
-            key={selected}
-            flow={flow}
-            context={context}
-            problems={problems}
-            selected={selected}
-            onSelect={setSelected}
-            {...(editing ? { onChange: change } : {})}
-          />
+          <NumberErrorsProvider value={reportNumberError}>
+            <Inspector
+              key={selected}
+              flow={flow}
+              context={context}
+              problems={problems}
+              selected={selected}
+              onSelect={setSelected}
+              {...(editing ? { onChange: change } : {})}
+            />
+          </NumberErrorsProvider>
         </aside>
       </div>
       {testing ? (

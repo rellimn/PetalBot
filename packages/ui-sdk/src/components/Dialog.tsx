@@ -78,7 +78,8 @@ export function ConfirmDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) {
+        // While the request runs the dialog stays (Escape, outside clicks, Close).
+        if (!next && !busy) {
           setTyped('');
           onCancel();
         }
@@ -89,6 +90,7 @@ export function ConfirmDialog({
         <>
           <Button
             variant="ghost"
+            disabled={busy}
             onClick={() => {
               setTyped('');
               onCancel();

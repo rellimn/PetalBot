@@ -325,6 +325,15 @@ describe('Flows list', () => {
     expect(screen.queryByText("Couldn't load flows.")).toBeNull();
   });
 
+  it('New flow starts in the name box', async () => {
+    await renderList(server({ flows: [raidFlow] }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New flow' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New flow' });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(dialog).getByLabelText('Name'));
+    });
+  });
+
   it('subflow inputs show type labels', async () => {
     const thank = subflow({ inputs: [{ name: 'loud', type: 'yesno' }] });
     await renderList(server({ flows: [raidFlow, thank] }));

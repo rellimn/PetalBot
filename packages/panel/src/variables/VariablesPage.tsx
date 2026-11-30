@@ -191,46 +191,51 @@ function GlobalTable({
     );
   }
   return (
-    <Table label="Global variables">
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Value</th>
-          <th>Default</th>
-          <th>Reset when live</th>
-          <th>Used by</th>
-          {canEdit ? (
-            <th data-actions>
-              <span className={flowStyles.hidden}>Actions</span>
-            </th>
-          ) : null}
-        </tr>
-      </thead>
-      <tbody>
-        {variables.map((variable) => (
-          <tr key={variable.id}>
-            <td>
-              <span className={flowStyles.token}>vars.{variable.name}</span>
-            </td>
-            <td className={flowStyles.muted}>{typeLabel(variableType(variable.type))}</td>
-            <td>
-              <GlobalValue variable={variable} canEdit={canEdit} />
-            </td>
-            <td>{shownValue(variable.default)}</td>
-            <td>{variable.resetOnLive ? 'yes' : 'no'}</td>
-            <td>
-              <UsedBy variable={variable} list={list} />
-            </td>
+    // Narrow (a phone): name, value and actions only; the rest is in Edit definition.
+    <div className={styles.global}>
+      <Table label="Global variables">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Value</th>
+            <th className={styles.secondary}>Type</th>
+            <th className={styles.secondary}>Default</th>
+            <th className={styles.secondary}>Reset when live</th>
+            <th className={styles.secondary}>Used by</th>
             {canEdit ? (
-              <td data-actions>
-                <RowMenu variable={variable} list={list} onEdit={onEdit} />
-              </td>
+              <th data-actions>
+                <span className={flowStyles.hidden}>Actions</span>
+              </th>
             ) : null}
           </tr>
-        ))}
-      </tbody>
-    </Table>
+        </thead>
+        <tbody>
+          {variables.map((variable) => (
+            <tr key={variable.id}>
+              <td>
+                <span className={flowStyles.token}>vars.{variable.name}</span>
+              </td>
+              <td>
+                <GlobalValue variable={variable} canEdit={canEdit} />
+              </td>
+              <td className={[styles.secondary, flowStyles.muted].join(' ')}>
+                {typeLabel(variableType(variable.type))}
+              </td>
+              <td className={styles.secondary}>{shownValue(variable.default)}</td>
+              <td className={styles.secondary}>{variable.resetOnLive ? 'yes' : 'no'}</td>
+              <td className={styles.secondary}>
+                <UsedBy variable={variable} list={list} />
+              </td>
+              {canEdit ? (
+                <td data-actions>
+                  <RowMenu variable={variable} list={list} onEdit={onEdit} />
+                </td>
+              ) : null}
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    </div>
   );
 }
 
@@ -449,8 +454,14 @@ function ViewerValues({
         <span className={flowStyles.muted}>
           {typeLabel(variableType(variable.type))}, default {shownValue(variable.default)}
         </span>
-        <span className={flowStyles.muted}>Used by</span>
-        <UsedBy variable={variable} list={list} />
+        {variable.usedBy.length === 0 && variable.usedByPlugins.length === 0 ? (
+          <span className={flowStyles.muted}>Not used by any flow</span>
+        ) : (
+          <>
+            <span className={flowStyles.muted}>Used by</span>
+            <UsedBy variable={variable} list={list} />
+          </>
+        )}
         {canEdit ? (
           <Button size="sm" icon={Plus} onClick={openSetValue}>
             Set a value

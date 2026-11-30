@@ -82,6 +82,10 @@ export function VariableDialog({
 
   const submit = async () => {
     if (sending.current || defaultError !== undefined || initial === undefined) return;
+    if (name === '') {
+      setError('Enter a name');
+      return;
+    }
     if (!NAME.test(name) || name.length > 40) {
       setError(NAME_ERROR);
       return;
@@ -139,7 +143,7 @@ export function VariableDialog({
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={variable ? `Change ${variable.name}` : 'New variable'}
+      title={variable ? `Edit ${variable.name}` : 'New variable'}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -172,6 +176,7 @@ export function VariableDialog({
         >
           <Input
             prefix="vars."
+            autoFocus
             value={name}
             maxLength={40}
             onChange={(event) => {
