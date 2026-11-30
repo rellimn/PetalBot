@@ -146,7 +146,8 @@ export function CurrencyForm({
           </Field>
           <Field label="One" {...error('singular')}>
             <Input
-              prefix="1"
+              // A no-break space: the box doesn't keep a trailing plain space.
+              prefix={'1\u00a0'}
               placeholder="petal"
               value={value.singular}
               maxLength={30}
@@ -158,7 +159,7 @@ export function CurrencyForm({
           </Field>
           <Field label="Many" {...error('plural')}>
             <Input
-              prefix="5"
+              prefix={'5\u00a0'}
               placeholder="petals"
               value={value.plural}
               maxLength={30}

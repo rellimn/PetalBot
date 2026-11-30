@@ -46,7 +46,8 @@
 }
 
 @container (max-width: 719px) {
-  .grid {
+  .grid,
+  .root[data-grow='list'] .grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
