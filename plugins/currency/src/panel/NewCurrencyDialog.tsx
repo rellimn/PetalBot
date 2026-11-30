@@ -93,9 +93,12 @@ export function NewCurrencyDialog({
           submit();
         }}
         onKeyDown={(event) => {
-          // Enter in any box creates (the Create button sits in the footer, outside the form).
-          if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return;
-          if (event.nativeEvent.isComposing) return;
+          // Enter in a text box creates (the Create button sits in the footer). Not in the Group
+          // box, where Enter picks a suggestion, and not on checkboxes.
+          const target = event.target;
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+          if (!(target instanceof HTMLInputElement) || target.type !== 'text' || target.list)
+            return;
           event.preventDefault();
           submit();
         }}

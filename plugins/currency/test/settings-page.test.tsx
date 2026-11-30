@@ -291,6 +291,35 @@ describe('Currency settings page', () => {
     });
   });
 
+  it('a trailing space is clean once the trimmed name is stored', async () => {
+    await open();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), ' ');
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+  });
+
+  it('a settings change elsewhere keeps the All currencies draft', async () => {
+    const { server } = await open();
+    await userEvent.click(within(list()).getByRole('button', { name: 'All currencies' }));
+    const days = screen.getByRole('textbox', { name: 'Keep history' });
+    await userEvent.clear(days);
+    await userEvent.type(days, '30');
+    act(() => {
+      server.emit('currency.changed', {});
+    });
+    await waitFor(() => {
+      expect(server.calls('currency.settings')).toHaveLength(2);
+    });
+    act(() => {
+      server.answer('currency.settings', { ...SETTINGS, defaultCurrency: 'c2' });
+    });
+    // Let the new answer render before looking.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getByRole('textbox', { name: 'Keep history' })).toHaveProperty('value', '30');
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+  });
+
   it('a taken name shows by the Name field', async () => {
     const { server } = await open();
     const name = screen.getByRole('textbox', { name: 'Name' });
@@ -444,6 +473,19 @@ describe('Currency settings page', () => {
     await waitFor(() => {
       expect(server.calls('currency.create')).toHaveLength(1);
     });
+  });
+
+  it('Enter in Group or on a checkbox does not create', async () => {
+    const { server } = await open();
+    await userEvent.click(screen.getByRole('button', { name: 'New currency' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'New currency' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'Hearts');
+    await userEvent.type(dialog.getByRole('textbox', { name: 'One' }), 'heart');
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Many' }), 'hearts');
+    await userEvent.type(dialog.getByRole('combobox', { name: 'Group' }), 'Fun{Enter}');
+    dialog.getByRole('checkbox', { name: 'Earn while watching' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(server.calls('currency.create')).toHaveLength(0);
   });
 
   it('the dialog focuses Name', async () => {

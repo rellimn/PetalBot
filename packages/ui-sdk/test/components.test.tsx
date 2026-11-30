@@ -377,6 +377,10 @@ describe('dialogs and menus', () => {
     const item = screen.getByRole('menuitem', { name: /Archive/ });
     expect(item.textContent).toContain('Make another currency the default first');
     expect(item.getAttribute('aria-disabled')).toBe('true');
+    // Named by the label alone, described by the hint.
+    expect(screen.getByRole('menuitem', { name: 'Archive' })).toBe(item);
+    const described = document.getElementById(item.getAttribute('aria-describedby') ?? '');
+    expect(described?.textContent).toBe('Make another currency the default first');
   });
 });
 

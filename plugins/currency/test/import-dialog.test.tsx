@@ -135,6 +135,28 @@ describe('Import dialog', () => {
     });
   });
 
+  it('waits for the new counts before importing with another skip below', async () => {
+    const { server } = open();
+    await choose(FILE);
+    await previewReady(server);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Skip balances below' }), '50');
+    const button = screen.getByRole('button', { name: /^Import / });
+    expect(button).toHaveProperty('disabled', true);
+  });
+
+  it("can't be closed while an import runs", async () => {
+    const { server, onClose } = open();
+    await choose(FILE);
+    await previewReady(server);
+    await userEvent.click(screen.getByRole('button', { name: 'Import 4,272 balances' }));
+    await waitFor(() => {
+      expect(server.calls('currency.importApply')).toHaveLength(1);
+    });
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true);
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('adds without asking', async () => {
     const { server } = open();
     await choose(FILE);

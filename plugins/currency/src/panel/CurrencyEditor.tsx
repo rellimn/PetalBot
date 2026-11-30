@@ -72,7 +72,8 @@ export function CurrencyEditor({
     success: `Deleted ${name}`,
     error: 'Deleting failed',
   });
-  const dirty = !sameValue(draft, draftOf(currency));
+  // Compared as it would be stored (trimmed texts, kept numbers), so Save leaves it clean.
+  const dirty = !sameValue(currencyInput(draft, currency.earning) ?? draft, draftOf(currency));
   const blocked = firstProblem(draft) ?? nameError;
 
   const save = async (): Promise<boolean> => {

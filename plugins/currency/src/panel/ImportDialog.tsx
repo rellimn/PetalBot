@@ -65,16 +65,18 @@ export function ImportDialog({
       });
     }
   };
+  // Held here, so the dialog can't close while an import runs (its outcome must be seen).
+  const apply = api.currency.importApply.useMutation();
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !apply.isPending) onClose();
       }}
       title={`Import into ${currency.name}`}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={apply.isPending} onClick={onClose}>
             Cancel
           </Button>
           <span ref={setFooter} className={styles.inline} />
@@ -100,6 +102,7 @@ export function ImportDialog({
             id={step.id}
             currency={currency}
             footer={footer}
+            apply={apply}
             onDone={onClose}
           />
         ) : null}
@@ -112,8 +115,10 @@ function PreviewStep({
   id,
   currency,
   footer,
+  apply,
   onDone,
 }: {
+  readonly apply: ReturnType<typeof api.currency.importApply.useMutation>;
   /** Where the Import button goes: the dialog's footer. */
   readonly footer: HTMLElement | null;
   readonly id: string;
@@ -137,7 +142,6 @@ function PreviewStep({
     { id, ...(skipBelow > 0 ? { skipBelow } : {}) },
     polling ? { refetchInterval: 500 } : {},
   );
-  const apply = api.currency.importApply.useMutation();
   const answer = preview.data;
   const fresh: ImportPreview | undefined = answer?.ok === true ? answer.preview : undefined;
   // While new counts (another "skip below") load, the last ones stay on screen.
@@ -252,7 +256,13 @@ function PreviewStep({
         : createPortal(
             <Button
               variant={mode === 'replace' ? 'danger' : 'primary'}
-              disabled={count === 0 || skipProblem !== undefined}
+              // Waits for the counts of the "skip below" typed last, so it imports what it shows.
+              disabled={
+                count === 0 ||
+                skipProblem !== undefined ||
+                fresh === undefined ||
+                settledSkip !== (skip === undefined ? '' : String(skip))
+              }
               loading={apply.isPending}
               onClick={() => {
                 if (mode === 'replace') setConfirming(true);

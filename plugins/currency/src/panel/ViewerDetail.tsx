@@ -54,7 +54,16 @@ export function ViewerDetail({
         <div className={styles.balanceRow}>
           <div>
             <p className={styles.muted}>{currency.name}</p>
-            <p className={styles.balance}>{amount === undefined ? '-' : amountText(amount)}</p>
+            {balance.data === undefined && balance.isError ? (
+              <LoadFailed
+                what="the balance"
+                onRetry={() => {
+                  void balance.refetch();
+                }}
+              />
+            ) : (
+              <p className={styles.balance}>{amount === undefined ? '-' : amountText(amount)}</p>
+            )}
           </div>
           {mayAdjust && amount !== undefined ? (
             <AdjustPopover currency={currency} viewer={viewer} balance={amount} />

@@ -85,7 +85,7 @@ export function BalanceTable({
     );
   }
   return (
-    <Table label="Balances">
+    <Table label={`${currency.name} balances`}>
       <thead>
         <tr>
           <th data-numeric>#</th>

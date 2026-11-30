@@ -88,7 +88,12 @@ export default definePlugin(currencyContract, {
       const repaired = first?.id ?? null;
       // Stored, so the default never moves when a currency sorting earlier comes along.
       if (repaired !== stored.defaultCurrency) {
-        await ctx.kv.update('settings', (current) => ({ ...current, defaultCurrency: repaired }));
+        // Only over what it was computed from: a default chosen meanwhile wins.
+        await ctx.kv.update('settings', (current) =>
+          (current?.defaultCurrency ?? DEFAULT_SETTINGS.defaultCurrency) === stored.defaultCurrency
+            ? { ...current, defaultCurrency: repaired }
+            : (current ?? {}),
+        );
       }
       return { ...stored, defaultCurrency: repaired };
     };

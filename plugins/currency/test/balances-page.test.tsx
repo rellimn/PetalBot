@@ -93,12 +93,8 @@ async function open(
   return ui;
 }
 
-/** The balances table's scrolling region (the surface around it is named Balances too). */
-const table = () => {
-  const region = document.querySelector<HTMLElement>('[role="region"][aria-label="Balances"]');
-  if (region === null) throw new Error('no balances table');
-  return region;
-};
+/** The balances table's scrolling region, named after the currency (the surface is Balances). */
+const table = () => screen.getByRole('region', { name: /^\w+ balances$/ });
 
 async function selectKim(server: Awaited<ReturnType<typeof open>>['server']) {
   await userEvent.click(within(table()).getByRole('button', { name: 'Kim' }));
@@ -365,6 +361,22 @@ describe('Balances page', () => {
       server.answer('currency.adjust', { ok: true, balance: 0 });
     });
     expect(await screen.findByText('Removed 300 petals from Kim (all they had)')).toBeTruthy();
+  });
+
+  it('says what a removal took when the balance moved meanwhile', async () => {
+    const { server } = await open();
+    const popover = await openAdjust(await selectKim(server));
+    await balanceMoves(server, 305);
+    await userEvent.click(popover.getByRole('button', { name: 'Remove' }));
+    await userEvent.type(popover.getByRole('textbox', { name: 'Amount' }), '3');
+    await userEvent.click(popover.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => {
+      expect(server.calls('currency.adjust')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.adjust', { ok: true, balance: 302 });
+    });
+    expect(await screen.findByText('Removed 3 petals from Kim')).toBeTruthy();
   });
 
   it('Delete is in the row menu and confirms', async () => {
@@ -702,6 +714,18 @@ describe('Balances page', () => {
     await waitFor(() => {
       expect(server.calls('currency.adjust')).toHaveLength(1);
     });
+  });
+
+  it('balance failure shows LoadFailed', async () => {
+    const { server } = await open();
+    await userEvent.click(within(table()).getByRole('button', { name: 'Kim' }));
+    await waitFor(() => {
+      expect(server.calls('currency.balance')).toHaveLength(1);
+    });
+    act(() => {
+      server.fail('currency.balance', 'internal', 'Boom');
+    });
+    expect(await screen.findByText("Couldn't load the balance.")).toBeTruthy();
   });
 
   it('history failure shows LoadFailed', async () => {

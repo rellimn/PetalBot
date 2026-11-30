@@ -175,6 +175,11 @@ function Actions({ currency, row }: { readonly currency: Currency; readonly row:
         failureTitle="Assigning failed"
         onSubmit={submit}
       >
+        {connections.data !== undefined && connection === undefined ? (
+          <p className={styles.muted}>
+            {`No chat connection on ${row.platform}, so names can't be looked up.`}
+          </p>
+        ) : null}
         <Field label="Viewer name">
           <Input
             value={name}

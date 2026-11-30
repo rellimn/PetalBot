@@ -62,7 +62,8 @@ export function AdjustPopover({
       });
       if (!result.ok) return result.message ?? 'The change was refused.';
       if (mode === 'remove') {
-        const taken = (opened ?? base) - result.balance;
+        // Remove stops at 0: only then can it have taken less than asked (the live balance).
+        const taken = result.balance === 0 ? Math.min(amount, balance) : amount;
         toast({
           title: `Removed ${amountText(taken)} ${unitOf(currency, taken)} from ${viewer.displayName}${taken < amount ? ' (all they had)' : ''}`,
           tone: 'success',

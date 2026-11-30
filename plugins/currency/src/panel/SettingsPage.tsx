@@ -163,7 +163,7 @@ export function SettingsPage() {
   if (showAll) {
     detail = (
       <AllCurrencies
-        key={`${JSON.stringify(settings.data)}:${String(generation)}`}
+        key={`all:${String(generation)}`}
         settings={settings.data}
         canEdit={rights.edit}
       />
