@@ -638,7 +638,12 @@ function ScheduleMinutes({
   const error = field.error ?? (field.value === undefined ? 'Enter a number' : undefined);
   return (
     <Field label="Every (minutes)" {...(error === undefined ? {} : { error })}>
-      <NumberInput value={field.value} onChange={field.onChange} />
+      <NumberInput
+        value={field.value}
+        onChange={field.onChange}
+        onBlur={field.commit}
+        onKeyDown={field.onKeyDown}
+      />
     </Field>
   );
 }

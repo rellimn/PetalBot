@@ -187,7 +187,7 @@ export function VariableDialog({
               { value: 'viewer', label: 'Per viewer: one value for each viewer' },
             ]}
             value={scope}
-            disabled={variable !== undefined}
+            disabled={variable !== undefined || createdId !== undefined}
             onChange={(event) => {
               setScope(event.target.value === 'viewer' ? 'viewer' : 'global');
             }}

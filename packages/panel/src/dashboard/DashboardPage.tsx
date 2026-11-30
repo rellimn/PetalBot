@@ -60,7 +60,8 @@ export function DashboardPage() {
   }, [list, settled, panels, user.role, actions]);
 
   if (presets.isPending) return <Spinner label="Loading the dashboard" />;
-  if (presets.isError) {
+  // Only without data: a failed background refresh keeps the dashboard (and an open editor).
+  if (presets.data === undefined) {
     return (
       <LoadFailed
         what="the dashboard"

@@ -3,6 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Block, Flow } from '@petalbot/flows';
 import { FLOW_ID, catalog, fixed, flow, flowRoutes, server, step, text } from './flows-fixtures.ts';
+import { sameValue } from '@petalbot/ui-sdk';
 import { readDraft } from '../src/flows/draft.ts';
 import { numberCheck, useNumberField } from '../src/flows/numbers.ts';
 import { renderApp } from './harness.tsx';
@@ -246,9 +247,10 @@ describe('Flow value fields', () => {
     });
     expect(minutes.value).toBe('5');
     await userEvent.clear(minutes);
-    await userEvent.type(minutes, '10');
+    await userEvent.type(minutes, '10{Enter}');
     expect(readDraft(FLOW_ID)?.flow.triggers[0]).toMatchObject({ everyMinutes: 10 });
     await userEvent.type(minutes, 'a');
+    await userEvent.tab();
     expect(minutes.value).toBe('10a');
     expect(within(side).getByText('Enter a number')).toBeTruthy();
     expect(minutes.getAttribute('aria-invalid')).toBe('true');
@@ -282,6 +284,7 @@ describe('Flow value fields', () => {
     const minutes = within(side).getByRole('textbox', { name: 'Every (minutes)' });
     await userEvent.clear(minutes);
     await userEvent.type(minutes, '0');
+    await userEvent.tab();
     expect(within(side).getByText('Use a number from 1 to 1440')).toBeTruthy();
     expect(readDraft(FLOW_ID)?.flow.triggers[0] ?? scheduled.triggers[0]).toMatchObject({
       everyMinutes: 5,
@@ -292,14 +295,43 @@ describe('Flow value fields', () => {
     const { side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
     const seconds = within(side).getByRole('group', { name: 'seconds' });
     const input = within(seconds).getByRole<HTMLInputElement>('textbox', { name: 'seconds' });
+    const before = input.value;
     await userEvent.clear(input);
     await userEvent.type(input, '1.5');
+    await userEvent.tab();
     expect(input.value).toBe('1.5');
     expect(within(seconds).getByText('Use a whole number')).toBeTruthy();
+    // Nothing half-typed (the 1 on the way to 1.5) reaches the draft.
     const stored = readDraft(FLOW_ID)?.flow.blocks[0];
-    expect(stored === undefined ? 60 : settingsOf([stored]).seconds).not.toEqual({
-      kind: 'fixed',
-      value: 1.5,
+    const value = stored === undefined ? undefined : settingsOf([stored]).seconds;
+    expect(value === undefined || sameValue(value, { kind: 'fixed', value: Number(before) })).toBe(
+      true,
+    );
+  });
+
+  it('a number box writes once, when it is left', async () => {
+    const scheduled = flow({
+      triggers: [{ type: 'schedule', everyMinutes: 60, onlyWhileLive: false }],
+    });
+    await renderApp({
+      path: `/flows/${FLOW_ID}`,
+      routes: flowRoutes(server({ flows: [scheduled] })),
+    });
+    await screen.findByRole('heading', { level: 1 });
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Every 60 min/ }));
+    const side = screen.getByRole('complementary', { name: 'Selected step' });
+    const minutes = within(side).getByRole('textbox', { name: 'Every (minutes)' });
+    await userEvent.clear(minutes);
+    await userEvent.type(minutes, '1500');
+    // 1, 15 and 150 were valid on the way; none of them is stored.
+    expect(readDraft(FLOW_ID)?.flow.triggers[0] ?? scheduled.triggers[0]).toMatchObject({
+      everyMinutes: 60,
+    });
+    await userEvent.tab();
+    expect(within(side).getByText('Use a number from 1 to 1440')).toBeTruthy();
+    expect(readDraft(FLOW_ID)?.flow.triggers[0] ?? scheduled.triggers[0]).toMatchObject({
+      everyMinutes: 60,
     });
   });
 });
@@ -322,12 +354,19 @@ describe('useNumberField', () => {
       result.current.onChange(2000);
     });
     expect(result.current.error).toBe('Use a number from 1 to 1440');
+    act(() => {
+      result.current.commit();
+    });
     expect(writes).toEqual([]);
     rerender({ stored: 7 });
     expect(result.current.value).toBe(7);
     expect(result.current.error).toBeUndefined();
     act(() => {
       result.current.onChange(9);
+    });
+    expect(writes).toEqual([]);
+    act(() => {
+      result.current.commit();
     });
     expect(writes).toEqual([9]);
   });

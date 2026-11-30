@@ -11,7 +11,7 @@ import {
   subflow,
   type FlowsServer,
 } from './flows-fixtures.ts';
-import { apiError, modUser, renderApp, reply } from './harness.tsx';
+import { apiError, enterSubmitter, modUser, renderApp, reply } from './harness.tsx';
 
 const raidFlow = flow({
   name: 'Raid thanks',
@@ -186,9 +186,12 @@ describe('Flows list', () => {
     const dialog = await screen.findByRole('dialog', { name: 'New flow' });
     const name = within(dialog).getByLabelText<HTMLInputElement>('Name');
     await userEvent.type(name, 'Raid party');
+    // Enter submits through the footer's Create button (a browser's implicit submission).
+    const submitter = enterSubmitter(name);
+    expect(submitter?.textContent).toBe('Create');
     act(() => {
-      name.form?.requestSubmit();
-      name.form?.requestSubmit();
+      name.form?.requestSubmit(submitter);
+      name.form?.requestSubmit(submitter);
     });
     await waitFor(() => {
       expect(harness.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
@@ -298,6 +301,28 @@ describe('Flows list', () => {
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('row', { name: /Raid thanks/ })).toBeTruthy();
+  });
+
+  it('a failed refresh keeps the list', async () => {
+    let fail = false;
+    const state = server({ flows: [raidFlow] });
+    const routes = flowRoutes(state);
+    const harness = await renderApp({
+      path: '/flows',
+      routes: {
+        ...routes,
+        'GET /api/flows': (request) =>
+          fail ? apiError(500, 'internal', 'Down') : routes['GET /api/flows']?.(request),
+      },
+    });
+    await screen.findByRole('row', { name: /Raid thanks/ });
+    fail = true;
+    act(() => {
+      harness.socket.receive({ type: 'flows.changed' });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByRole('row', { name: /Raid thanks/ })).toBeTruthy();
+    expect(screen.queryByText("Couldn't load flows.")).toBeNull();
   });
 
   it('subflow inputs show type labels', async () => {

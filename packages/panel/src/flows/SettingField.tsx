@@ -264,6 +264,8 @@ function FixedNumber({
         aria-label={name}
         value={field.value}
         onChange={field.onChange}
+        onBlur={field.commit}
+        onKeyDown={field.onKeyDown}
         {...(field.error === undefined
           ? {}
           : { 'aria-invalid': true, 'aria-describedby': errorId })}

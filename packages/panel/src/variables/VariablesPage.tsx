@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -21,6 +21,7 @@ import {
   loadVariableValues,
   type FlowList,
   type VariableRow,
+  type VariableValues,
   type ViewerValue,
 } from '../flows/api.ts';
 import { useFlowsData } from '../flows/FlowsPage.tsx';
@@ -36,6 +37,9 @@ import styles from './variables.module.css';
 import { PageHeader } from '../shell/PageHeader.tsx';
 
 const PAGE = 50;
+
+const viewerRows = (page: VariableValues): readonly ViewerValue[] =>
+  page.scope === 'viewer' ? page.values : [];
 
 export function VariablesPage() {
   useFlowsLive();
@@ -55,7 +59,7 @@ export function VariablesPage() {
   };
   const panel = (scope: 'global' | 'viewer'): ReactNode => {
     if (list.isPending) return <Spinner label="Loading variables" />;
-    if (list.isError) {
+    if (list.data === undefined) {
       return (
         <LoadFailed
           what="variables"
@@ -244,6 +248,13 @@ function GlobalValue({
   });
   const value = values.data?.scope === 'global' ? values.data.value : undefined;
   if (values.isPending) return <span className={flowStyles.muted}>...</span>;
+  if (values.data === undefined) {
+    return (
+      <span className={flowStyles.muted} title="Couldn't load the value">
+        -
+      </span>
+    );
+  }
   return canEdit ? (
     <ValueEdit
       variable={variable}
@@ -277,8 +288,6 @@ function ViewerValues({
   const [setting, setSetting] = useState(false);
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
-  const [more, setMore] = useState<readonly ViewerValue[]>([]);
-  const [moreState, setMoreState] = useState<'idle' | 'loading' | 'failed'>('idle');
   const variable = variables.find((v) => v.id === chosen) ?? variables[0];
   useEffect(() => {
     const next = search.trim();
@@ -286,26 +295,27 @@ function ViewerValues({
     if (next === debounced) return;
     const timer = setTimeout(() => {
       setDebounced(next);
-      setMore([]);
-      setMoreState('idle');
     }, 300);
     return () => {
       clearTimeout(timer);
     };
   }, [search, debounced]);
-  const values = useQuery({
-    queryKey: flowsKeys.values(variable?.id ?? '', debounced),
-    queryFn: () =>
-      loadVariableValues(api, variable?.id ?? '', debounced === '' ? {} : { search: debounced }),
+  // Pages per variable and search: a refresh refetches every loaded page in place, and a page
+  // that arrives after the variable or search changed lands in its own list.
+  const values = useInfiniteQuery({
+    queryKey: [...flowsKeys.values(variable?.id ?? '', debounced), 'pages'],
+    queryFn: ({ pageParam }) =>
+      loadVariableValues(api, variable?.id ?? '', {
+        ...(debounced === '' ? {} : { search: debounced }),
+        ...(pageParam === 0 ? {} : { offset: pageParam }),
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) =>
+      viewerRows(last).length === PAGE
+        ? pages.reduce((sum, page) => sum + viewerRows(page).length, 0)
+        : undefined,
     enabled: variable !== undefined,
   });
-  // A refreshed first page invalidates the pages loaded after it (rows shift).
-  const [pageAt, setPageAt] = useState(values.dataUpdatedAt);
-  if (pageAt !== values.dataUpdatedAt) {
-    setPageAt(values.dataUpdatedAt);
-    setMore([]);
-    setMoreState('idle');
-  }
   if (variable === undefined) {
     return (
       <EmptyState title="No per-viewer variables">
@@ -313,22 +323,10 @@ function ViewerValues({
       </EmptyState>
     );
   }
-  const first = values.data?.scope === 'viewer' ? values.data.values : [];
-  const rows = [...first, ...more];
-  const loadMore = async () => {
-    if (moreState === 'loading') return;
-    setMoreState('loading');
-    try {
-      const page = await loadVariableValues(api, variable.id, {
-        ...(debounced === '' ? {} : { search: debounced }),
-        offset: rows.length,
-      });
-      if (page.scope === 'viewer') setMore([...more, ...page.values]);
-      setMoreState('idle');
-    } catch {
-      // The loaded rows stay; the retry asks for the same page again.
-      setMoreState('failed');
-    }
+  const rows = values.data?.pages.flatMap(viewerRows) ?? [];
+  const loadMore = () => {
+    // The loaded rows stay when a page fails; the retry asks for the same page again.
+    if (!values.isFetchingNextPage) void values.fetchNextPage();
   };
   const openSetValue = () => {
     setSetting(true);
@@ -336,7 +334,7 @@ function ViewerValues({
 
   let content: ReactNode;
   if (values.isPending) content = <Spinner label="Loading values" />;
-  else if (values.isError) {
+  else if (values.data === undefined) {
     content = (
       <LoadFailed
         what="values"
@@ -392,7 +390,6 @@ function ViewerValues({
                       viewer={row}
                       label={`${row.displayName}'s ${variable.name}`}
                       onSaved={() => {
-                        setMore([]);
                         void values.refetch();
                       }}
                     />
@@ -404,21 +401,21 @@ function ViewerValues({
             ))}
           </tbody>
         </Table>
-        {moreState === 'failed' ? (
+        {values.isFetchNextPageError ? (
           <LoadFailed
             what="more values"
             onRetry={() => {
-              void loadMore();
+              loadMore();
             }}
           />
-        ) : rows.length >= PAGE && rows.length % PAGE === 0 ? (
+        ) : values.hasNextPage ? (
           <span>
             <Button
               size="sm"
               variant="ghost"
-              loading={moreState === 'loading'}
+              loading={values.isFetchingNextPage}
               onClick={() => {
-                void loadMore();
+                loadMore();
               }}
             >
               Load more
@@ -438,8 +435,6 @@ function ViewerValues({
           value={variable.id}
           onChange={(event) => {
             onChoose(event.target.value);
-            setMore([]);
-            setMoreState('idle');
           }}
         />
         <Input
@@ -467,8 +462,6 @@ function ViewerValues({
         <SetValueDialog
           variable={variable}
           onSaved={() => {
-            setMore([]);
-            setMoreState('idle');
             void values.refetch();
           }}
           onClose={() => {

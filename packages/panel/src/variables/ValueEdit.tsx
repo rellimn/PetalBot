@@ -126,6 +126,8 @@ export function ValueEdit({
         align="start"
         open={open}
         onOpenChange={(next) => {
+          // Open while a save runs, so a failure is seen; Cancel/Escape work again after it.
+          if (!next && saving) return;
           if (next) {
             setOpened(value);
             setDraft(draftOf(variable, value));
@@ -160,6 +162,7 @@ export function ValueEdit({
             <Button
               size="sm"
               variant="ghost"
+              disabled={saving}
               onClick={() => {
                 setOpen(false);
               }}

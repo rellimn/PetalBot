@@ -80,13 +80,14 @@ export function FlowsPage() {
   let content: ReactNode;
   if (catalog.isPending || list.isPending) {
     content = <Spinner label="Loading flows" />;
-  } else if (catalog.isError || list.isError) {
+  } else if (catalog.data === undefined || list.data === undefined) {
+    // Only without data: a failed background refresh keeps what the page shows.
     content = (
       <LoadFailed
         what="flows"
         onRetry={() => {
-          if (catalog.isError) void catalog.refetch();
-          if (list.isError) void list.refetch();
+          if (catalog.data === undefined) void catalog.refetch();
+          if (list.data === undefined) void list.refetch();
         }}
       />
     );

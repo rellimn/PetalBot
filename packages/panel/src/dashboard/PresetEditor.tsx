@@ -51,6 +51,7 @@ export function PresetEditor({ preset, onDone }: PresetEditorProps) {
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const container = useRef<HTMLDivElement>(null);
+  const sending = useRef(false);
   const [pending, setPending] = useState<{
     readonly available: AvailableWidget;
     readonly column: number;
@@ -59,12 +60,16 @@ export function PresetEditor({ preset, onDone }: PresetEditorProps) {
 
   /** True once stored (the leave dialog's Save goes on then). */
   const save = async (): Promise<boolean> => {
+    // Set synchronously, so a second click before the next render sends nothing.
+    if (sending.current) return false;
+    sending.current = true;
     setSaving(true);
     const saved = await actions.update(preset.id, {
       name: name.trim() === '' ? preset.name : name.trim(),
       columns,
     });
     setSaving(false);
+    sending.current = false;
     if (saved) onDone();
     return saved !== undefined;
   };

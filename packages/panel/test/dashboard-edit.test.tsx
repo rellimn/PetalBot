@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { defineContract } from '@petalbot/sdk';
@@ -114,6 +114,23 @@ describe('editing a preset', () => {
         ],
       });
     });
+  });
+
+  it('two quick clicks on Save store the preset once', async () => {
+    const harness = await editLive();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Queue' }));
+    const save = screen.getByRole('button', { name: 'Save' });
+    await act(async () => {
+      fireEvent.click(save);
+      fireEvent.click(save);
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('toolbar', { name: 'Edit preset' })).toBeNull();
+    });
+    expect(
+      harness.requests.filter((r) => r.method === 'PUT' && r.path === '/api/me/presets/p1'),
+    ).toHaveLength(1);
   });
 
   it('discards changes on Cancel', async () => {

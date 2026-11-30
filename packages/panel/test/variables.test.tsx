@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { VariableRow } from '../src/flows/api.ts';
 import { FLOW_ID, flow, flowRoutes, hugs, raids, server } from './flows-fixtures.ts';
-import { apiError, modUser, renderApp, reply, type Handler } from './harness.tsx';
+import { apiError, enterSubmitter, modUser, renderApp, reply, type Handler } from './harness.tsx';
 
 const greeter = flow();
 let globalValue = 3;
@@ -78,11 +78,15 @@ const rowOf = async (name: string): Promise<HTMLElement> => {
 
 /**
  * Enter in a single-line box of a dialog form: browsers submit through the dialog's footer button
- * (associated with `form=`); user-event only looks for submit buttons inside the form.
+ * (associated with `form=`); user-event only looks for submit buttons inside the form, so this
+ * finds that button the way a browser does and submits with it.
  */
 const pressEnter = (box: HTMLElement) => {
+  // No enabled button (invalid, or busy with the first Enter): a browser submits nothing either.
+  const submitter = enterSubmitter(box);
+  if (submitter === undefined) return;
   act(() => {
-    (box as HTMLInputElement).form?.requestSubmit();
+    (box as HTMLInputElement).form?.requestSubmit(submitter);
   });
 };
 
@@ -184,6 +188,30 @@ describe('Variables page', () => {
     expect(screen.getByRole('dialog', { name: 'Change raids' })).toBeTruthy();
     expect(box.value).toBe('5');
     expect(harness.requests.filter((r) => r.method === 'PUT')).toHaveLength(1);
+  });
+
+  it('Edit popover stays open during a save, so its failure is seen', async () => {
+    let release: () => void = () => undefined;
+    await renderVariables({
+      routes: {
+        [`PUT /api/flows/variables/${raids.id}/value`]: async () => {
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          return apiError(500, 'internal', 'Disk full');
+        },
+      },
+    });
+    const { popover, box } = await openRaidsValue();
+    await userEvent.clear(box);
+    await userEvent.type(box, '5{Enter}');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Change raids' })).toBeTruthy();
+    await act(async () => {
+      release();
+      await Promise.resolve();
+    });
+    expect(await within(popover).findByText('Saving the value failed')).toBeTruthy();
   });
 
   it('number value says Enter a number', async () => {
@@ -402,7 +430,7 @@ describe('Variables page', () => {
     });
     expect(await within(row).findByText('9')).toBeTruthy();
   });
-  it('drops loaded pages when the values change', async () => {
+  it('refreshes every loaded page in place when the values change', async () => {
     let shifted = false;
     const viewer = (n: number) => ({
       platform: 'twitch',
@@ -428,9 +456,114 @@ describe('Variables page', () => {
       harness.socket.receive({ type: 'flows.changed' });
     });
     await waitFor(() => {
-      expect(screen.getAllByText('Viewer 50')).toHaveLength(1);
-      expect(screen.queryByText('Viewer 0')).toBeNull();
+      const rows = within(screen.getByRole('region', { name: 'Values' })).getAllByRole('row');
+      // The header, then the refreshed first page (Viewer 50 first) and the refreshed second one.
+      expect(rows[1]?.textContent).toContain('Viewer 50');
+      expect(rows.at(-1)?.textContent).toContain('Viewer 0');
     });
+    expect(screen.getAllByText('Viewer 50')).toHaveLength(1);
+  });
+  it('an open Edit popover on a later page survives a values refresh', async () => {
+    let bump = 0;
+    const viewer = (n: number) => ({
+      platform: 'twitch',
+      userId: `u${String(n)}`,
+      displayName: `Viewer ${String(n)}`,
+      value: n + bump,
+    });
+    const harness = await renderVariables({
+      routes: {
+        [`GET /api/flows/variables/${hugs.id}/values`]: ({ url }) => {
+          const offset = Number(url.searchParams.get('offset') ?? 0);
+          const all = Array.from({ length: 60 }, (_, n) => viewer(n));
+          return { scope: 'viewer', values: all.slice(offset, offset + 50) };
+        },
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    await rowOf('Viewer 0');
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    const row = await rowOf('Viewer 55');
+    await userEvent.click(within(row).getByRole('button', { name: "Change Viewer 55's hugs" }));
+    const box = await screen.findByLabelText('Value');
+    await userEvent.clear(box);
+    await userEvent.type(box, '99');
+    bump = 1;
+    act(() => {
+      harness.socket.receive({ type: 'flows.changed' });
+    });
+    expect(await screen.findByText('Changed to 56 meanwhile')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('Value').value).toBe('99');
+  });
+  it('a page that loads after the search changed stays out of the new list', async () => {
+    let release: () => void = () => undefined;
+    const viewer = (n: number, name: string) => ({
+      platform: 'twitch',
+      userId: `${name}${String(n)}`,
+      displayName: `${name} ${String(n)}`,
+      value: n,
+    });
+    await renderVariables({
+      routes: {
+        [`GET /api/flows/variables/${hugs.id}/values`]: async ({ url }) => {
+          const offset = Number(url.searchParams.get('offset') ?? 0);
+          if (url.searchParams.get('search') === 'ann') {
+            return { scope: 'viewer', values: [viewer(1, 'Ann')] };
+          }
+          if (offset > 0) {
+            await new Promise<void>((resolve) => {
+              release = resolve;
+            });
+          }
+          const all = Array.from({ length: 60 }, (_, n) => viewer(n, 'Viewer'));
+          return { scope: 'viewer', values: all.slice(offset, offset + 50) };
+        },
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    await rowOf('Viewer 0');
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await userEvent.type(screen.getByLabelText('Search viewers'), 'ann');
+    expect(await rowOf('Ann 1')).toBeTruthy();
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.queryByText('Viewer 55')).toBeNull();
+    expect(screen.getByText('Ann 1')).toBeTruthy();
+  });
+  it('a failed refresh keeps the loaded values', async () => {
+    let fail = false;
+    const harness = await renderVariables({
+      routes: {
+        [`GET /api/flows/variables/${hugs.id}/values`]: () =>
+          fail
+            ? apiError(500, 'internal', 'Down')
+            : {
+                scope: 'viewer',
+                values: [{ platform: 'twitch', userId: 'u1', displayName: 'Mia', value: 4 }],
+              },
+      },
+    });
+    await userEvent.click(screen.getByRole('tab', { name: 'Per viewer' }));
+    await rowOf('Mia');
+    fail = true;
+    act(() => {
+      harness.socket.receive({ type: 'flows.changed' });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByText('Mia')).toBeTruthy();
+    expect(screen.queryByText("Couldn't load values.")).toBeNull();
+  });
+  it('a global value that failed to load shows a dash and no Change button', async () => {
+    await renderVariables({
+      routes: {
+        [`GET /api/flows/variables/${raids.id}/values`]: () => apiError(500, 'internal', 'Down'),
+      },
+    });
+    const row = await rowOf('vars.raids');
+    expect(await within(row).findByTitle("Couldn't load the value")).toBeTruthy();
+    expect(within(row).queryByRole('button', { name: 'Change raids' })).toBeNull();
   });
   it('keeps a page loaded right after opening while the search stays the same', async () => {
     const viewer = (n: number) => ({
@@ -525,6 +658,8 @@ describe('Variables dialogs', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
     expect(await screen.findAllByText('Saving the variable failed')).not.toHaveLength(0);
     expect(screen.getByRole('dialog', { name: 'New variable' })).toBeTruthy();
+    // The variable exists now: its scope can't change any more.
+    expect(within(dialog).getByLabelText('Scope')).toHaveProperty('disabled', true);
     modsFail = false;
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => {

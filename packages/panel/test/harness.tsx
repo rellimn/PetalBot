@@ -282,3 +282,17 @@ export async function renderApp(options: HarnessOptions = {}) {
     },
   };
 }
+
+/**
+ * The button a browser's implicit submission (Enter in a single-line box) uses: the first submit
+ * button associated with the box's form, also through `form=` from a dialog footer. Undefined when
+ * there is none or it is disabled (then Enter submits nothing).
+ */
+export function enterSubmitter(box: HTMLElement): HTMLButtonElement | undefined {
+  const form = (box as HTMLInputElement).form;
+  if (form === null) return undefined;
+  const button = [...document.querySelectorAll<HTMLButtonElement>('button[type="submit"]')].find(
+    (candidate) => candidate.form === form,
+  );
+  return button?.disabled === true ? undefined : button;
+}
