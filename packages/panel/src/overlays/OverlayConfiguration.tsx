@@ -25,8 +25,8 @@ import { errorText } from '../plugins/actions.tsx';
 import { useKnownPanel } from '../plugins/registry.ts';
 import { SchemaForm } from '../settings/SchemaForm.tsx';
 import {
+  fieldErrors,
   missingErrors,
-  numberErrors,
   patchOf,
   setPath,
   settingsFields,
@@ -78,7 +78,7 @@ export function OverlayConfiguration({ instance, declared }: OverlayConfiguratio
   // Number boxes with text that isn't a number and empty required fields (an instance starts
   // unconfigured) hold Save back.
   const generated = editable && custom === undefined;
-  const numbers = generated ? numberErrors(fields, config) : new Map<string, string>();
+  const numbers = generated ? fieldErrors(fields, config) : new Map<string, string>();
   const missing = generated ? missingErrors(fields, config) : new Map<string, string>();
   const configErrors = new Map([...errors.config, ...missing, ...numbers]);
   const parsedDraft = ownForm && draft !== undefined ? custom.config.safeParse(draft) : undefined;

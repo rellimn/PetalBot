@@ -41,12 +41,18 @@ export const counterNotFound = defineFailure({
 export const counterContract = defineContract({
   id: 'counter',
   // Must equal the package.json version. A breaking change to this contract is a major bump.
-  version: '4.2.2',
+  version: '4.2.3',
 
   // Settings live in the contract, so the panel and the tests see their type. Give every field
   // a default: a fresh install starts without any stored settings.
   settings: z.object({
-    step: z.number().int().min(1).max(100).default(1).describe('How much one click adds'),
+    step: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(1)
+      .meta({ title: 'Step', description: 'How much one click adds' }),
   }),
 
   events: {

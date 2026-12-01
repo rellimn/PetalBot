@@ -1,5 +1,17 @@
-import { useState } from 'react';
-import { Banner, Checkbox, Field, Input, NumberInput, Select, Textarea } from '@petalbot/ui-sdk';
+import {
+  Banner,
+  Checkbox,
+  Field,
+  Input,
+  ListEditor,
+  NumberInput,
+  ResetToDefault,
+  SegmentedControl,
+  Select,
+  Toggletip,
+  sameValue,
+  type ResetToDefaultProps,
+} from '@petalbot/ui-sdk';
 import { offeredChoices, useChoices } from '@petalbot/ui-sdk/host';
 import { isJson, type FieldSpec, type FormValues } from './schema.ts';
 import styles from './settings.module.css';
@@ -40,23 +52,31 @@ function labelOf(field: FieldSpec): string {
   return field.required || field.hasDefault ? field.label : `${field.label} (optional)`;
 }
 
-function helpOf(field: FieldSpec): string | undefined {
-  const parts = field.help === undefined ? [] : [field.help];
-  if (field.kind === 'number') {
-    if (field.minimum !== undefined && field.maximum !== undefined) {
-      parts.push(`Between ${String(field.minimum)} and ${String(field.maximum)}.`);
-    } else if (field.minimum !== undefined) {
-      parts.push(`At least ${String(field.minimum)}.`);
-    } else if (field.maximum !== undefined) {
-      parts.push(`At most ${String(field.maximum)}.`);
-    }
+/**
+ * "Changed" and "Reset to default" for a field with a declared default (a read-only form gets
+ * only the tag). Resetting changes the draft; Save stores it.
+ */
+function resetOf(
+  field: FieldSpec,
+  value: unknown,
+  disabled: boolean,
+  onChange: (path: readonly string[], value: unknown) => void,
+): ResetToDefaultProps | undefined {
+  if (!field.hasDefault || field.kind === 'object' || field.kind === 'unsupported') {
+    return undefined;
   }
-  if (field.kind === 'string' && field.maxLength !== undefined) {
-    parts.push(`Up to ${String(field.maxLength)} characters.`);
-  }
-  if (field.kind === 'list') parts.push('One per line.');
-  return parts.length > 0 ? parts.join(' ') : undefined;
+  const changed = value !== undefined && !sameValue(value, field.defaultValue);
+  return disabled
+    ? { changed }
+    : {
+        changed,
+        onReset: () => {
+          onChange(field.path, field.defaultValue);
+        },
+      };
 }
+
+type FieldProps = Omit<Parameters<typeof Field>[0], 'children'>;
 
 interface ControlProps {
   readonly field: FieldSpec;
@@ -68,11 +88,12 @@ interface ControlProps {
 
 function FieldControl({ field, value, errors, onChange, disabled }: ControlProps) {
   const error = errors.get(field.path.join('.'));
-  const help = helpOf(field);
-  const fieldProps = {
+  const reset = resetOf(field, value, disabled, onChange);
+  const fieldProps: FieldProps = {
     label: labelOf(field),
-    ...(help === undefined ? {} : { help }),
+    ...(field.info === undefined ? {} : { info: field.info }),
     ...(error === undefined ? {} : { error }),
+    ...(reset === undefined ? {} : { reset }),
   };
   switch (field.kind) {
     case 'string':
@@ -95,6 +116,7 @@ function FieldControl({ field, value, errors, onChange, disabled }: ControlProps
           <NumberInput
             value={typeof value === 'number' ? value : undefined}
             disabled={disabled}
+            {...(field.unit === undefined ? {} : { unit: field.unit })}
             onChange={(next) => {
               onChange(field.path, next);
             }}
@@ -104,19 +126,49 @@ function FieldControl({ field, value, errors, onChange, disabled }: ControlProps
     case 'boolean':
       return (
         <div className={styles.check}>
-          <Checkbox
-            label={field.label}
-            checked={value === true}
-            disabled={disabled}
-            onCheckedChange={(checked) => {
-              onChange(field.path, checked);
-            }}
-          />
-          {help === undefined ? null : <p className={styles.help}>{help}</p>}
+          <div className={styles.checkRow}>
+            <Checkbox
+              label={field.label}
+              checked={value === true}
+              disabled={disabled}
+              onCheckedChange={(checked) => {
+                onChange(field.path, checked);
+              }}
+            />
+            {field.info === undefined ? null : (
+              <Toggletip label={`About ${field.label}`}>{field.info}</Toggletip>
+            )}
+            {reset === undefined ? null : <ResetToDefault {...reset} />}
+          </div>
           {error === undefined ? null : <p className={styles.error}>{error}</p>}
         </div>
       );
     case 'enum': {
+      if (
+        field.options.length >= 2 &&
+        field.options.length <= 4 &&
+        (typeof value === 'string' || typeof value === 'number')
+      ) {
+        return (
+          <Field {...fieldProps}>
+            <SegmentedControl
+              label={field.label}
+              options={field.options.map((option) => ({
+                value: String(option),
+                label: String(option),
+              }))}
+              value={String(value)}
+              disabled={disabled}
+              onChange={(next) => {
+                onChange(
+                  field.path,
+                  field.options.find((option) => String(option) === next),
+                );
+              }}
+            />
+          </Field>
+        );
+      }
       const blank = value === undefined ? [{ value: '', label: '-' }] : [];
       return (
         <Field {...fieldProps}>
@@ -160,8 +212,12 @@ function FieldControl({ field, value, errors, onChange, disabled }: ControlProps
     case 'object':
       return (
         <fieldset className={styles.fieldset} disabled={disabled}>
-          <legend>{field.label}</legend>
-          {field.help === undefined ? null : <p className={styles.help}>{field.help}</p>}
+          <legend className={styles.legend}>
+            {field.label}
+            {field.info === undefined ? null : (
+              <Toggletip label={`About ${field.label}`}>{field.info}</Toggletip>
+            )}
+          </legend>
           <SchemaForm
             fields={field.fields}
             values={isJson(value) ? value : {}}
@@ -189,27 +245,18 @@ function ListControl({
 }: {
   readonly field: Extract<FieldSpec, { kind: 'list' }>;
   readonly value: unknown;
-  readonly fieldProps: { label: string; help?: string; error?: string };
+  readonly fieldProps: FieldProps;
   readonly disabled: boolean;
   readonly onChange: (path: readonly string[], value: unknown) => void;
 }) {
-  // The raw text keeps empty lines while typing; the value never contains them.
-  const [text, setText] = useState(() =>
-    Array.isArray(value) ? value.map(String).join('\n') : '',
-  );
+  const items = Array.isArray(value) ? value.map(String) : [];
   return (
     <Field {...fieldProps}>
-      <Textarea
-        value={text}
+      <ListEditor
+        values={items}
         disabled={disabled}
-        onChange={(event) => {
-          const next = event.target.value;
-          setText(next);
-          const lines = next
-            .split('\n')
-            .map((line) => line.trim())
-            .filter((line) => line !== '');
-          onChange(field.path, field.item === 'string' ? lines : lines.map(Number));
+        onChange={(next) => {
+          onChange(field.path, field.item === 'string' ? next : next.map(Number));
         }}
       />
     </Field>
@@ -225,7 +272,7 @@ function ChoiceControl({
 }: {
   readonly field: Extract<FieldSpec, { kind: 'choice' }>;
   readonly value: unknown;
-  readonly fieldProps: { label: string; help?: string; error?: string };
+  readonly fieldProps: FieldProps;
   readonly disabled: boolean;
   readonly onChange: (path: readonly string[], value: unknown) => void;
 }) {

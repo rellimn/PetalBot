@@ -7,9 +7,14 @@ interface FieldBase {
   /** From the settings root, e.g. ['limits', 'perMinute']; matches zod issue paths. */
   readonly path: readonly string[];
   readonly label: string;
-  readonly help?: string;
+  /** The schema's description: shown in a toggletip on the field. */
+  readonly info?: string;
+  /** A unit after a number box ("s", "min"), from `.meta({ unit })`. */
+  readonly unit?: string;
   readonly required: boolean;
   readonly hasDefault: boolean;
+  /** The declared default (when `hasDefault`): "Reset to default" puts it into the draft. */
+  readonly defaultValue?: unknown;
 }
 
 export type FieldSpec =
@@ -74,8 +79,10 @@ function fieldOf(key: string, schema: Json, path: readonly string[], required: b
     path,
     required,
     hasDefault: 'default' in schema,
+    ...('default' in schema ? { defaultValue: schema.default } : {}),
     label: typeof schema.title === 'string' ? schema.title : humanize(key),
-    ...(typeof schema.description === 'string' ? { help: schema.description } : {}),
+    ...(typeof schema.description === 'string' ? { info: schema.description } : {}),
+    ...(typeof schema.unit === 'string' ? { unit: schema.unit } : {}),
   };
   const unsupported = (reason: string): FieldSpec => ({ ...base, kind: 'unsupported', reason });
 
@@ -153,18 +160,59 @@ export function patchOf(fields: readonly FieldSpec[], values: FormValues): FormV
   );
 }
 
-/** "Enter a number" for every number field whose box holds text that isn't one (NaN), by path. */
-export function numberErrors(
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** What a number box needs, worded as a fix: "Enter a number from 0 to 3600". */
+function rangeText(field: Extract<FieldSpec, { kind: 'number' }>): string {
+  const { minimum, maximum } = field;
+  if (minimum !== undefined && maximum !== undefined) {
+    return `Enter a number from ${String(minimum)} to ${String(maximum)}`;
+  }
+  if (minimum !== undefined) return `Enter a number of at least ${String(minimum)}`;
+  if (maximum !== undefined) return `Enter a number of at most ${String(maximum)}`;
+  return 'Enter a number';
+}
+
+/** A filled-in value's problem, or undefined. */
+function valueError(field: FieldSpec, value: unknown): string | undefined {
+  if (field.kind === 'number' && typeof value === 'number') {
+    const { minimum, maximum } = field;
+    if (
+      Number.isNaN(value) ||
+      (minimum !== undefined && value < minimum) ||
+      (maximum !== undefined && value > maximum)
+    ) {
+      return rangeText(field);
+    }
+    if (field.integer && !Number.isInteger(value)) return 'Enter a whole number';
+  }
+  if (field.kind === 'string' && typeof value === 'string' && value !== '') {
+    if (field.maxLength !== undefined && value.length > field.maxLength) {
+      return `Use at most ${String(field.maxLength)} characters`;
+    }
+    if (field.format === 'email' && !EMAIL.test(value)) return 'Enter an email address';
+    if ((field.format === 'uri' || field.format === 'url') && !URL.canParse(value)) {
+      return 'Enter a URL';
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Every value's problem as typed, by path ('a.b'): numbers out of range or not whole, strings too
+ * long or not an email/URL, and empty required fields (`missingErrors`). Save waits while any is
+ * left.
+ */
+export function fieldErrors(
   fields: readonly FieldSpec[],
   values: FormValues,
 ): ReadonlyMap<string, string> {
-  const errors = new Map<string, string>();
+  const errors = new Map<string, string>(missingErrors(fields, values));
   const visit = (specs: readonly FieldSpec[], at: FormValues) => {
     for (const field of specs) {
       const value = at[field.key];
-      if (field.kind === 'number' && typeof value === 'number' && Number.isNaN(value)) {
-        errors.set(field.path.join('.'), 'Enter a number');
-      }
+      const error = valueError(field, value);
+      if (error !== undefined) errors.set(field.path.join('.'), error);
       if (field.kind === 'object' && isJson(value)) visit(field.fields, value);
     }
   };
@@ -191,14 +239,14 @@ export function missingErrors(
   return errors;
 }
 
-/** Server errors with the number boxes' own errors on top. */
-export function withNumberErrors(
+/** Server errors with the fields' own errors (as typed) on top. */
+export function withFieldErrors(
   errors: ReadonlyMap<string, string>,
   fields: readonly FieldSpec[],
   values: FormValues,
 ): ReadonlyMap<string, string> {
-  const numbers = numberErrors(fields, values);
-  return numbers.size === 0 ? errors : new Map([...errors, ...numbers]);
+  const own = fieldErrors(fields, values);
+  return own.size === 0 ? errors : new Map([...errors, ...own]);
 }
 
 /** Every field path as 'a.b', for matching validation issues. */

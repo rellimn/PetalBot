@@ -88,8 +88,8 @@ describe('buildCatalog', () => {
   it('lists the plugins with their versions', () => {
     expect(catalog.plugins).toEqual([
       { id: 'chat', name: 'Chat', version: '4.3.0', running: true },
-      { id: 'stream', name: 'Stream', version: '2.2.0', running: true },
-      { id: 'counter', name: 'Counter', version: '4.2.2', running: false },
+      { id: 'stream', name: 'Stream', version: '2.2.1', running: true },
+      { id: 'counter', name: 'Counter', version: '4.2.3', running: false },
     ]);
   });
 

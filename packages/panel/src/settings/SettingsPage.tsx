@@ -5,6 +5,7 @@ import {
   ApiError,
   Banner,
   EmptyState,
+  Menu,
   sameValue,
   Spinner,
   Surface,
@@ -24,7 +25,8 @@ import {
   patchOf,
   setPath,
   settingsFields,
-  withNumberErrors,
+  withFieldErrors,
+  type FieldSpec,
   type FormValues,
 } from './schema.ts';
 import { pluginLabel } from '../shell/navigation.ts';
@@ -155,15 +157,32 @@ function GeneratedSettings({
   };
 
   const dirty = !sameValue(values, settings.values);
-  const shownErrors = withNumberErrors(errors, fields, values);
+  const shownErrors = withFieldErrors(errors, fields, values);
   const [firstError] = shownErrors.values();
+  const blocked = shownErrors.size > 1 ? `Fix ${String(shownErrors.size)} values` : firstError;
+  const defaults = withDefaults(fields, values);
   return (
     <Surface
       title={name}
+      actions={
+        <Menu
+          label={`${name} settings actions`}
+          items={[
+            {
+              label: 'Reset all to defaults',
+              disabled: saving || sameValue(defaults, values),
+              onSelect: () => {
+                setValues(defaults);
+                setErrors(new Map());
+              },
+            },
+          ]}
+        />
+      }
       save={{
         dirty,
         saving,
-        ...(firstError === undefined ? {} : { blocked: firstError }),
+        ...(blocked === undefined ? {} : { blocked }),
         onSave: save,
         onDiscard: () => {
           setValues(settings.values);
@@ -203,4 +222,19 @@ function GeneratedSettings({
       </SurfaceSection>
     </Surface>
   );
+}
+
+/** `values` with every field that declares a default set to it (nested objects field by field). */
+function withDefaults(fields: readonly FieldSpec[], values: FormValues): FormValues {
+  let next = values;
+  const visit = (specs: readonly FieldSpec[]) => {
+    for (const field of specs) {
+      if (field.kind === 'object') visit(field.fields);
+      else if (field.hasDefault && field.kind !== 'unsupported') {
+        next = setPath(next, field.path, field.defaultValue);
+      }
+    }
+  };
+  visit(fields);
+  return next;
 }

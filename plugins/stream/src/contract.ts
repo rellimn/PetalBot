@@ -123,11 +123,12 @@ const expose = ['panel'] as const;
 
 export const streamContract = defineContract({
   id: 'stream',
-  version: '2.2.0',
+  version: '2.2.1',
 
   settings: z.object({
     graceMinutes: z.number().int().min(0).max(120).default(10).meta({
-      title: 'Grace period (minutes)',
+      title: 'Grace period',
+      unit: 'min',
       description: 'A show ends when every connection has been offline this long.',
     }),
   }),

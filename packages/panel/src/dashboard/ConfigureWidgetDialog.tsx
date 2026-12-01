@@ -6,11 +6,11 @@ import type { WidgetInstance } from '../app/endpoints.ts';
 import { useKnownPanel, usePanel } from '../plugins/registry.ts';
 import { SchemaForm } from '../settings/SchemaForm.tsx';
 import {
-  numberErrors,
+  fieldErrors,
   patchOf,
   setPath,
   settingsFields,
-  withNumberErrors,
+  withFieldErrors,
   type FormValues,
 } from '../settings/schema.ts';
 
@@ -71,9 +71,9 @@ export function ConfigureWidgetDialog({
     );
   }
   const fields = settingsFields(z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }));
-  const shownErrors = withNumberErrors(errors, fields, values);
-  // A box holding text that isn't a number blocks Save, also where a server error has its key.
-  const blocked = numberErrors(fields, values).size > 0;
+  const shownErrors = withFieldErrors(errors, fields, values);
+  // A value the form already knows is wrong blocks Save, also where a server error has its key.
+  const blocked = fieldErrors(fields, values).size > 0;
   return (
     <Dialog
       open

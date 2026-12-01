@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { choice } from '@petalbot/sdk';
 import {
+  fieldErrors,
   humanize,
   missingErrors,
-  numberErrors,
   patchOf,
   setPath,
   settingsFields,
@@ -43,7 +43,8 @@ describe('settingsFields', () => {
     ]);
     expect(fields[0]).toMatchObject({
       label: 'Volume',
-      help: 'How loud alerts play',
+      info: 'How loud alerts play',
+      defaultValue: 50,
       minimum: 0,
       maximum: 100,
       integer: false,
@@ -82,7 +83,7 @@ describe('choice fields', () => {
         key: 'counter',
         path: ['counter'],
         label: 'Counter',
-        help: 'Counter',
+        info: 'Counter',
         required: true,
         hasDefault: false,
         kind: 'choice',
@@ -129,19 +130,91 @@ describe('form values', () => {
     });
     expect(patch).toEqual({ volume: 70, limits: { perMinute: 5, hidden: 1 } });
   });
+});
 
-  it('numberErrors reports NaN number fields', () => {
-    const fields = settingsFields(schema);
-    expect(numberErrors(fields, { volume: 70, count: 3, limits: { perMinute: 20 } })).toEqual(
-      new Map(),
+describe('units', () => {
+  it('z.toJSONSchema keeps the unit meta', () => {
+    const json = z.toJSONSchema(
+      z.object({ cooldown: z.number().int().min(0).default(30).meta({ unit: 's' }) }),
+      { io: 'input' },
+    ) as unknown as { properties: { cooldown: Record<string, unknown> } };
+    expect(json.properties.cooldown.unit).toBe('s');
+  });
+
+  it('settingsFields reads unit, description as info, and the default', () => {
+    const json = z.toJSONSchema(
+      z.object({
+        cooldown: z
+          .number()
+          .int()
+          .min(0)
+          .default(30)
+          .meta({ title: 'Cooldown', unit: 's', description: 'Per viewer' }),
+      }),
+      { io: 'input' },
+    ) as Record<string, unknown>;
+    expect(settingsFields(json)[0]).toMatchObject({
+      label: 'Cooldown',
+      unit: 's',
+      info: 'Per viewer',
+      defaultValue: 30,
+      hasDefault: true,
+    });
+  });
+});
+
+describe('fieldErrors', () => {
+  const fieldsOf = (shape: z.ZodRawShape) =>
+    settingsFields(z.toJSONSchema(z.object(shape), { io: 'input' }));
+  const errorOf = (fields: ReturnType<typeof fieldsOf>, value: unknown) =>
+    fieldErrors(fields, { x: value }).get('x');
+
+  it('int 0..3600 -> "abc"/3601/1.5/-1 give the from-to or whole-number error; 0 and 3600 pass', () => {
+    const fields = fieldsOf({ x: z.number().int().min(0).max(3600).default(30) });
+    expect(errorOf(fields, Number.NaN)).toBe('Enter a number from 0 to 3600');
+    expect(errorOf(fields, 3601)).toBe('Enter a number from 0 to 3600');
+    expect(errorOf(fields, -1)).toBe('Enter a number from 0 to 3600');
+    expect(errorOf(fields, 1.5)).toBe('Enter a whole number');
+    expect(errorOf(fields, 0)).toBeUndefined();
+    expect(errorOf(fields, 3600)).toBeUndefined();
+  });
+
+  it('min only / max only wording', () => {
+    expect(errorOf(fieldsOf({ x: z.number().min(1).default(1) }), 0)).toBe(
+      'Enter a number of at least 1',
     );
-    expect(
-      numberErrors(fields, { volume: Number.NaN, count: 3, limits: { perMinute: Number.NaN } }),
-    ).toEqual(
-      new Map([
-        ['volume', 'Enter a number'],
-        ['limits.perMinute', 'Enter a number'],
-      ]),
+    expect(errorOf(fieldsOf({ x: z.number().max(9).default(1) }), 10)).toBe(
+      'Enter a number of at most 9',
     );
+    expect(errorOf(fieldsOf({ x: z.number().default(1) }), Number.NaN)).toBe('Enter a number');
+  });
+
+  it('maxLength, email, uri', () => {
+    expect(errorOf(fieldsOf({ x: z.string().max(3).default('') }), 'abcd')).toBe(
+      'Use at most 3 characters',
+    );
+    expect(errorOf(fieldsOf({ x: z.email().optional() }), 'nope')).toBe('Enter an email address');
+    expect(errorOf(fieldsOf({ x: z.email().optional() }), 'a@b.test')).toBeUndefined();
+    expect(errorOf(fieldsOf({ x: z.url().optional() }), 'nope')).toBe('Enter a URL');
+    expect(errorOf(fieldsOf({ x: z.url().optional() }), 'https://x.test')).toBeUndefined();
+    // Empty optional values are fine.
+    expect(errorOf(fieldsOf({ x: z.email().optional() }), undefined)).toBeUndefined();
+  });
+
+  it('a required field without value -> missingErrors text', () => {
+    const fields = fieldsOf({ x: z.string(), pick: choice('core.variables') });
+    expect([...fieldErrors(fields, {})]).toEqual([
+      ['x', 'Enter a value'],
+      ['pick', 'Pick a pick'],
+    ]);
+  });
+
+  it('checks nested objects by path', () => {
+    const fields = fieldsOf({
+      limits: z.object({ perMinute: z.number().int().min(1).default(20) }).prefault({}),
+    });
+    expect([...fieldErrors(fields, { limits: { perMinute: 0 } })]).toEqual([
+      ['limits.perMinute', 'Enter a number of at least 1'],
+    ]);
   });
 });

@@ -45,7 +45,6 @@ describe('settings page', () => {
     });
     const volume = await screen.findByLabelText('Volume');
     expect((volume as HTMLInputElement).value).toBe('50');
-    expect(screen.getByText('How loud alerts play Between 0 and 100.')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'Enabled' })).toHaveProperty('checked', true);
     expect(screen.getByLabelText('Greeting (optional)')).toBeTruthy();
     const limits = screen.getByRole('group', { name: 'Limits' });
@@ -56,8 +55,7 @@ describe('settings page', () => {
 
     await userEvent.clear(volume);
     await userEvent.type(volume, '70');
-    await userEvent.selectOptions(screen.getByLabelText('Mode'), 'whisper');
-    await userEvent.type(screen.getByLabelText('Banned'), '{enter}scam');
+    await userEvent.click(screen.getByRole('button', { name: 'whisper' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(harness.requests.at(-1)).toMatchObject({
@@ -66,7 +64,7 @@ describe('settings page', () => {
           volume: 70,
           enabled: true,
           mode: 'whisper',
-          banned: ['spam', 'scam'],
+          banned: ['spam'],
           limits: { perMinute: 20 },
         },
       });
@@ -80,6 +78,69 @@ describe('settings page', () => {
         true,
       );
     });
+  });
+
+  it('a list field edits through ListEditor and sends a string array', async () => {
+    const harness = await renderApp({
+      path: '/settings/quotes',
+      plugins: [pluginInfo('quotes')],
+      panels: { quotes: plainPanel },
+      routes: settingsRoutes((body) => ({ values: { ...values, ...(body as object) } })),
+    });
+    const banned = await screen.findByLabelText('Banned');
+    await userEvent.type(banned, 'scam{Enter}');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove spam' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(harness.requests.at(-1)).toMatchObject({
+        method: 'PATCH',
+        body: { banned: ['scam'] },
+      });
+    });
+  });
+
+  it('Reset to default puts the default into the draft without saving', async () => {
+    const harness = await renderApp({
+      path: '/settings/quotes',
+      plugins: [pluginInfo('quotes')],
+      panels: { quotes: plainPanel },
+      routes: {
+        ...settingsRoutes((body) => ({ values: { ...values, ...(body as object) } })),
+        'GET /api/plugins/quotes/settings': () => ({ values: { ...values, volume: 70 }, schema }),
+      },
+    });
+    const volume = await screen.findByLabelText<HTMLInputElement>('Volume');
+    expect(volume.value).toBe('70');
+    // Volume is the first field; Banned (changed too) has its own reset.
+    const [resetVolume] = screen.getAllByRole('button', { name: 'Reset to default' });
+    if (!resetVolume) throw new Error('no reset');
+    await userEvent.click(resetVolume);
+    expect(screen.getByLabelText<HTMLInputElement>('Volume').value).toBe('50');
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+    expect(harness.requests.some((request) => request.method === 'PATCH')).toBe(false);
+  });
+
+  it('Reset all to defaults resets every changed field in the draft only', async () => {
+    const harness = await renderApp({
+      path: '/settings/quotes',
+      plugins: [pluginInfo('quotes')],
+      panels: { quotes: plainPanel },
+      routes: {
+        ...settingsRoutes((body) => ({ values: { ...values, ...(body as object) } })),
+        'GET /api/plugins/quotes/settings': () => ({
+          values: { ...values, volume: 70, limits: { perMinute: 5 } },
+          schema,
+        }),
+      },
+    });
+    await screen.findByLabelText('Volume');
+    await userEvent.click(screen.getByRole('button', { name: 'Quotes settings actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Reset all to defaults' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Volume').value).toBe('50');
+    expect(screen.getByLabelText<HTMLInputElement>('Per minute').value).toBe('20');
+    expect(screen.queryByRole('button', { name: 'Remove spam' })).toBeNull();
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+    expect(harness.requests.some((request) => request.method === 'PATCH')).toBe(false);
   });
 
   it('asks before leaving a changed plugin form', async () => {
@@ -137,18 +198,19 @@ describe('settings page', () => {
     });
     const volume = await screen.findByLabelText('Volume');
     await userEvent.clear(volume);
-    await userEvent.type(volume, '500');
+    await userEvent.type(volume, '70');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    // Next to the field, and in the footer as the reason Save is blocked.
-    expect(await screen.findAllByText('Too big: expected number to be <=100')).toHaveLength(2);
+    // Next to the field; the footer counts what blocks Save.
+    expect(await screen.findByText('Too big: expected number to be <=100')).toBeTruthy();
+    expect(screen.getByText('Fix 2 values')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
     expect(volume.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('Too small')).toBeTruthy();
     expect(screen.getByText('Some values are not valid.')).toBeTruthy();
-    expect((volume as HTMLInputElement).value).toBe('500');
+    expect((volume as HTMLInputElement).value).toBe('70');
   });
 
-  it('settings page blocks Save while a number box says Enter a number', async () => {
+  it('settings page blocks Save while a number box holds no number', async () => {
     const harness = await renderApp({
       path: '/settings/quotes',
       plugins: [pluginInfo('quotes')],
@@ -161,7 +223,7 @@ describe('settings page', () => {
     await userEvent.type(volume, '12a');
     expect(volume.value).toBe('12a');
     // Next to the field, and in the footer as the reason Save is blocked.
-    expect(await screen.findAllByText('Enter a number')).toHaveLength(2);
+    expect(await screen.findAllByText('Enter a number from 0 to 100')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
     await userEvent.type(volume, '{Enter}');
     expect(harness.requests.some((r) => r.method === 'PATCH')).toBe(false);
