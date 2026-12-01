@@ -51,4 +51,9 @@
     flex-basis: 100%;
     white-space: normal;
   }
+
+  /* An empty payload's "-" only fills the column on wide screens. */
+  .wrap td[data-empty] {
+    display: none;
+  }
 }

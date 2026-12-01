@@ -5,6 +5,7 @@ import {
   LoadFailed,
   Spinner,
   Surface,
+  SurfaceSection,
   useConnection,
   usePlugins,
   usePluginsFailed,
@@ -98,29 +99,35 @@ function Platform({ info, owner }: { readonly info: PluginInfo; readonly owner: 
         }
         actions={<StateMark info={info} />}
       >
-        <p className={styles.note}>
-          The {info.name} plugin isn't running, so its accounts can't connect.
-        </p>
+        <SurfaceSection>
+          <p className={styles.note}>
+            The {info.name} plugin isn't running, so its accounts can't connect.
+          </p>
+        </SurfaceSection>
       </Surface>
     );
   }
   if (!info.panel || state?.status === 'error') {
     return (
       <Surface title={info.name}>
-        <p className={styles.note}>
-          {state?.status === 'error'
-            ? `${info.name} could not be loaded: ${state.message}`
-            : `${info.name} has no accounts section.`}
-        </p>
+        <SurfaceSection>
+          <p className={styles.note}>
+            {state?.status === 'error'
+              ? `${info.name} could not be loaded: ${state.message}`
+              : `${info.name} has no accounts section.`}
+          </p>
+        </SurfaceSection>
       </Surface>
     );
   }
   if (!state || state.status === 'loading') {
     return (
       <Surface title={info.name}>
-        <div className={styles.center}>
-          <Spinner label={`Loading ${info.name}`} />
-        </div>
+        <SurfaceSection>
+          <div className={styles.center}>
+            <Spinner label={`Loading ${info.name}`} />
+          </div>
+        </SurfaceSection>
       </Surface>
     );
   }
@@ -132,7 +139,9 @@ function Platform({ info, owner }: { readonly info: PluginInfo; readonly owner: 
           <Accounts />
         </PluginBoundary>
       ) : (
-        <p className={styles.note}>{info.name} has no accounts section.</p>
+        <SurfaceSection>
+          <p className={styles.note}>{info.name} has no accounts section.</p>
+        </SurfaceSection>
       )}
     </Surface>
   );

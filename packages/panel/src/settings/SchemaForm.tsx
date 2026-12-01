@@ -114,6 +114,7 @@ function FieldControl({ field, value, errors, onChange, disabled }: ControlProps
       return (
         <Field {...fieldProps}>
           <NumberInput
+            className={styles.number}
             value={typeof value === 'number' ? value : undefined}
             disabled={disabled}
             {...(field.unit === undefined ? {} : { unit: field.unit })}

@@ -206,68 +206,70 @@ function AccountRow({
       <td>
         <SocketMark state={events} />
       </td>
-      <td data-actions>
-        {canConnect ? (
-          <div className={styles.actions}>
-            {account ? (
-              <Menu
-                label={`${TITLE[kind]} actions`}
-                items={[
-                  {
-                    label: 'Disconnect...',
-                    tone: 'danger',
-                    disabled: disconnect.isPending,
-                    onSelect: () => {
-                      setConfirming(true);
+      {canConnect ? (
+        <td data-actions>
+          {
+            <div className={styles.actions}>
+              {account ? (
+                <Menu
+                  label={`${TITLE[kind]} actions`}
+                  items={[
+                    {
+                      label: 'Disconnect...',
+                      tone: 'danger',
+                      disabled: disconnect.isPending,
+                      onSelect: () => {
+                        setConfirming(true);
+                      },
                     },
-                  },
-                ]}
-              />
-            ) : null}
-            {configured ? (
-              <a
-                className={styles.link}
-                data-variant={account ? 'tertiary' : 'secondary'}
-                href={start}
-                aria-label={`${verb} ${ROLE_NAME[kind]}`}
-              >
-                {verb}
-              </a>
-            ) : (
-              <span className={styles.blocked}>
-                <span id={hintId} className={styles.hint}>
-                  Set up the application first
-                </span>
-                <button
-                  type="button"
+                  ]}
+                />
+              ) : null}
+              {configured ? (
+                <a
                   className={styles.link}
                   data-variant={account ? 'tertiary' : 'secondary'}
-                  disabled
+                  href={start}
                   aria-label={`${verb} ${ROLE_NAME[kind]}`}
-                  aria-describedby={hintId}
                 >
                   {verb}
-                </button>
-              </span>
-            )}
-          </div>
-        ) : null}
-        <ConfirmDialog
-          open={confirming}
-          title={`Disconnect the ${ROLE_NAME[kind]} account?`}
-          message="PetalBot revokes its access at Twitch and forgets the account."
-          confirmLabel="Disconnect"
-          tone="danger"
-          busy={disconnect.isPending}
-          onConfirm={() => {
-            setConfirming(false);
-            disconnect.mutate({ account: kind });
-          }}
-          onCancel={() => {
-            setConfirming(false);
-          }}
-        />
-      </td>
+                </a>
+              ) : (
+                <span className={styles.blocked}>
+                  <span id={hintId} className={styles.hint}>
+                    Set up the application first
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.link}
+                    data-variant={account ? 'tertiary' : 'secondary'}
+                    disabled
+                    aria-label={`${verb} ${ROLE_NAME[kind]}`}
+                    aria-describedby={hintId}
+                  >
+                    {verb}
+                  </button>
+                </span>
+              )}
+            </div>
+          }
+          <ConfirmDialog
+            open={confirming}
+            title={`Disconnect the ${ROLE_NAME[kind]} account?`}
+            message="PetalBot revokes its access at Twitch and forgets the account."
+            confirmLabel="Disconnect"
+            tone="danger"
+            busy={disconnect.isPending}
+            onConfirm={() => {
+              setConfirming(false);
+              disconnect.mutate({ account: kind });
+            }}
+            onCancel={() => {
+              setConfirming(false);
+            }}
+          />
+        </td>
+      ) : null}
     </tr>
   );
 }
@@ -331,9 +333,11 @@ function TwitchAccounts() {
               <th>Account</th>
               <th>Login</th>
               <th>Events</th>
-              <th data-actions>
-                <span className={styles.visuallyHidden}>Actions</span>
-              </th>
+              {canConnect ? (
+                <th data-actions>
+                  <span className={styles.visuallyHidden}>Actions</span>
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>

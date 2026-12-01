@@ -98,6 +98,11 @@
   white-space: nowrap;
 }
 
+/* "dev login:" before the role (the badge is a flex box, so the space is a margin). */
+.devPrefix {
+  margin-right: 0.3em;
+}
+
 /* Phones: the dev badge says only the role. */
 @media (max-width: 480px) {
   .devPrefix {

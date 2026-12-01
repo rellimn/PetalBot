@@ -138,7 +138,7 @@ function EventsContent() {
               {event.source}
               {event.depth > 0 ? `, depth ${String(event.depth)}` : ''}
             </td>
-            <td data-label="Payload">
+            <td data-label="Payload" data-empty={hasData(event.payload) ? undefined : ''}>
               {hasData(event.payload) ? (
                 <DataDetails label="payload" value={event.payload} />
               ) : (

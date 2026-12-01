@@ -67,3 +67,8 @@
 .note {
   margin: 0;
 }
+
+/* A number box fits its value instead of the whole form width. */
+.number {
+  max-width: 12rem;
+}
