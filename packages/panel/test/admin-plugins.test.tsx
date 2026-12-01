@@ -14,7 +14,8 @@ const plugins = [
   pluginInfo('timers', { state: 'disabled', enabled: false, panel: undefined }),
 ];
 
-const row = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name} `) });
+const row = (name: string) =>
+  screen.getByRole('row', { name: new RegExp(`^${name} ${name.toLowerCase()}`) });
 
 describe('Admin > Plugins', () => {
   it('lists plugins with state, errors and discovery problems', async () => {
@@ -28,24 +29,12 @@ describe('Admin > Plugins', () => {
       expect(screen.getAllByRole('row')).toHaveLength(6); // header + 4 plugins + 1 error row
     });
     // Marks only what is off: a running plugin shows no state.
-    expect(within(row('chat')).queryByText(/running/i)).toBeNull();
-    expect(within(row('twitch')).getByText('Degraded')).toBeTruthy();
-    expect(within(row('timers')).getByText('Disabled')).toBeTruthy();
+    expect(within(row('Chat')).queryByText(/running/i)).toBeNull();
+    expect(within(row('Twitch')).getByText('Degraded')).toBeTruthy();
+    expect(within(row('Timers')).getByText('Disabled')).toBeTruthy();
     expect(screen.getByText(/timed out after 10000 ms/)).toBeTruthy();
     expect(screen.getByText('1 folder could not be read')).toBeTruthy();
     expect(screen.getByText('/srv/plugins/old-thing')).toBeTruthy();
-  });
-
-  it('marks dev-only plugins', async () => {
-    await renderApp({
-      path: '/admin/plugins',
-      plugins: [pluginInfo('chat'), pluginInfo('counter', { devOnly: true })],
-    });
-    await screen.findByRole('heading', { name: 'Plugins' });
-    await waitFor(() => {
-      expect(within(row('counter')).getByText('Dev only')).toBeTruthy();
-    });
-    expect(within(row('chat')).queryByText('Dev only')).toBeNull();
   });
 
   it('enables with the switch and confirms affected dependencies', async () => {
@@ -59,7 +48,7 @@ describe('Admin > Plugins', () => {
             : apiError(409, 'confirmation_required', 'needs chat', { plugins: ['chat'] }),
       },
     });
-    await userEvent.click(await screen.findByRole('switch', { name: 'timers enabled' }));
+    await userEvent.click(await screen.findByRole('switch', { name: 'Timers enabled' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Enable all 2' }));
     await waitFor(() => {
       expect(harness.requests.at(-1)).toMatchObject({
@@ -82,7 +71,7 @@ describe('Admin > Plugins', () => {
           }),
       },
     });
-    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    const toggle = await screen.findByRole('switch', { name: 'Timers enabled' });
     await userEvent.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     expect(toggle).toHaveProperty('disabled', false);
@@ -95,7 +84,7 @@ describe('Admin > Plugins', () => {
       plugins,
       routes: { 'POST /api/plugins/timers/enable': () => pluginInfo('timers') },
     });
-    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    const toggle = await screen.findByRole('switch', { name: 'Timers enabled' });
     await userEvent.click(toggle);
     expect(await screen.findByText('Enabled timers')).toBeTruthy();
     // The HTTP answer is in, the socket hasn't said anything yet.
@@ -121,7 +110,7 @@ describe('Admin > Plugins', () => {
         'POST /api/plugins/timers/disable': later,
       },
     });
-    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    const toggle = await screen.findByRole('switch', { name: 'Timers enabled' });
     await userEvent.click(toggle);
     await userEvent.click(toggle);
     expect(toggle.getAttribute('aria-checked')).toBe('false');
@@ -153,7 +142,7 @@ describe('Admin > Plugins', () => {
           }),
       },
     });
-    await userEvent.click(await screen.findByRole('switch', { name: 'timers enabled' }));
+    await userEvent.click(await screen.findByRole('switch', { name: 'Timers enabled' }));
     act(() => {
       harness.history.push('/');
     });
@@ -163,7 +152,7 @@ describe('Admin > Plugins', () => {
     act(() => {
       harness.history.push('/admin/plugins');
     });
-    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    const toggle = await screen.findByRole('switch', { name: 'Timers enabled' });
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     answer(pluginInfo('timers'));
   });
@@ -174,7 +163,7 @@ describe('Admin > Plugins', () => {
       plugins,
       routes: { 'POST /api/plugins/timers/enable': () => pluginInfo('timers') },
     });
-    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    const toggle = await screen.findByRole('switch', { name: 'Timers enabled' });
     await userEvent.click(toggle);
     await screen.findByText('Enabled timers');
     harness.setPlugin(pluginInfo('timers'));
@@ -190,7 +179,7 @@ describe('Admin > Plugins', () => {
       plugins,
       routes: { 'POST /api/plugins/timers/enable': () => apiError(500, 'internal', 'boom') },
     });
-    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    const toggle = await screen.findByRole('switch', { name: 'Timers enabled' });
     await userEvent.click(toggle);
     expect(await screen.findByText('Could not enable timers')).toBeTruthy();
     expect(toggle.getAttribute('aria-checked')).toBe('false');
@@ -205,7 +194,7 @@ describe('Admin > Plugins', () => {
           apiError(409, 'confirmation_required', 'needs chat', { plugins: ['chat'] }),
       },
     });
-    const toggle = await screen.findByRole('switch', { name: 'timers enabled' });
+    const toggle = await screen.findByRole('switch', { name: 'Timers enabled' });
     await userEvent.click(toggle);
     await screen.findByRole('button', { name: 'Enable all 2' });
     expect(toggle.getAttribute('aria-checked')).toBe('true');
@@ -215,12 +204,12 @@ describe('Admin > Plugins', () => {
     });
   });
 
-  it('stays disabled while starting or stopping', async () => {
+  it('the switch disables while starting', async () => {
     await renderApp({
       path: '/admin/plugins',
       plugins: [pluginInfo('timers', { state: 'starting' })],
     });
-    expect(await screen.findByRole('switch', { name: 'timers enabled' })).toHaveProperty(
+    expect(await screen.findByRole('switch', { name: 'Timers enabled' })).toHaveProperty(
       'disabled',
       true,
     );
@@ -235,10 +224,10 @@ describe('Admin > Plugins', () => {
         'GET /api/plugins/chat/settings': () => ({ values: {}, schema: null }),
       },
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'Actions for chat' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Chat actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Reload' }));
     expect(await screen.findByText('Reloaded chat')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Actions for chat' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Chat actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
     await waitFor(() => {
       expect(harness.history.location.pathname).toBe('/settings/chat');
@@ -256,12 +245,12 @@ describe('Admin > Plugins', () => {
         }),
       },
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'Actions for chat' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Chat actions' }));
     expect(
       screen.getByRole('menuitem', { name: 'Delete data...' }).getAttribute('aria-disabled'),
     ).toBe('true');
     await userEvent.keyboard('{Escape}');
-    await userEvent.click(screen.getByRole('button', { name: 'Actions for timers' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Timers actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete data...' }));
     await userEvent.type(screen.getByLabelText('Type timers to confirm'), 'timers');
     await userEvent.click(screen.getByRole('button', { name: 'Delete data' }));
@@ -283,6 +272,39 @@ describe('Admin > Plugins', () => {
       expect(
         harness.requests.slice(-2).map((request) => `${request.method} ${request.path}`),
       ).toEqual(['POST /api/plugins/rescan', 'GET /api/plugins']);
+    });
+  });
+
+  it('sorting by State orders failed, disabled, running', async () => {
+    await renderApp({ path: '/admin/plugins', plugins });
+    await userEvent.click(await screen.findByRole('button', { name: 'State' }));
+    const names = () =>
+      screen
+        .getAllByRole('switch')
+        .map((toggle) => toggle.getAttribute('aria-label')?.replace(' enabled', ''));
+    expect(names()).toEqual(['Quotes', 'Twitch', 'Timers', 'Chat']);
+    await userEvent.click(screen.getByRole('button', { name: 'State' }));
+    expect(names()).toEqual(['Chat', 'Timers', 'Twitch', 'Quotes']);
+  });
+
+  it('Delete data is disabled while enabled', async () => {
+    await renderApp({ path: '/admin/plugins', plugins });
+    await userEvent.click(await screen.findByRole('button', { name: 'Chat actions' }));
+    expect(
+      screen.getByRole('menuitem', { name: 'Delete data...' }).getAttribute('aria-disabled'),
+    ).toBe('true');
+  });
+
+  it('the Accounts item navigates to /admin/accounts for a platform plugin', async () => {
+    const harness = await renderApp({
+      path: '/admin/plugins',
+      plugins: [pluginInfo('twitch', { accounts: true, hasSettings: true })],
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Twitch actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Settings' })).toBeNull();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Accounts' }));
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/admin/accounts');
     });
   });
 

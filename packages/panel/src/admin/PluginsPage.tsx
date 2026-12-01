@@ -7,14 +7,19 @@ import {
   ConfirmDialog,
   EmptyState,
   Menu,
+  SortHeader,
   Switch,
+  Table,
   Tag,
+  sortRows,
   useApi,
   useConnection,
   usePlugins,
+  useSort,
   useStore,
   useToast,
   type DiscoveryProblem,
+  type PluginInfo,
 } from '@petalbot/ui-sdk';
 import { deletePluginData, rescanPlugins } from '../app/endpoints.ts';
 import { OwnerOnly } from '../app/OwnerOnly.tsx';
@@ -27,6 +32,27 @@ export function useDiscoveryProblems(): readonly DiscoveryProblem[] {
   const connection = useConnection();
   return useStore(connection.state, (state) => state.problems);
 }
+
+type SortKey = 'name' | 'version' | 'state';
+
+/** Problems first: failed, degraded, on the way, disabled, then running. */
+function stateRank(info: PluginInfo): number {
+  switch (info.state) {
+    case 'failed':
+      return 0;
+    case 'running':
+      return info.degraded ? 1 : 5;
+    case 'starting':
+      return 2;
+    case 'stopping':
+      return 3;
+    case 'disabled':
+      return 4;
+  }
+}
+
+const sortValue = (info: PluginInfo, key: SortKey): string | number =>
+  key === 'name' ? info.name : key === 'version' ? info.version : stateRank(info);
 
 export function PluginsPage() {
   return (
@@ -47,7 +73,11 @@ function PluginsContent() {
   const [rescanning, setRescanning] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
-  const rows = [...plugins.values()].sort((a, b) => a.id.localeCompare(b.id));
+  const { sort, toggle } = useSort<SortKey>(
+    { key: 'name', dir: 'asc' },
+    { name: 'asc', version: 'asc', state: 'asc' },
+  );
+  const rows = sortRows([...plugins.values()], (info) => sortValue(info, sort.key), sort.dir);
 
   const rescan = async (): Promise<void> => {
     setRescanning(true);
@@ -112,18 +142,37 @@ function PluginsContent() {
         </Banner>
       ) : null}
       {rows.length === 0 ? (
-        <EmptyState title="No plugins">
-          Put plugin folders into a plugin directory and press Rescan.
+        <EmptyState
+          title="No plugins"
+          action={
+            <Button
+              icon={RefreshCw}
+              loading={rescanning}
+              onClick={() => {
+                void rescan();
+              }}
+            >
+              Rescan
+            </Button>
+          }
+        >
+          Put plugin folders into a plugin directory.
         </EmptyState>
       ) : (
-        <table className={styles.table}>
+        <Table label="Plugins">
           <thead>
             <tr>
-              <th scope="col">Plugin</th>
-              <th scope="col">Version</th>
-              <th scope="col">State</th>
+              <SortHeader label="Name" sortKey="name" sort={sort} onSort={toggle} />
+              <SortHeader
+                label="Version"
+                sortKey="version"
+                sort={sort}
+                onSort={toggle}
+                className={styles.version}
+              />
+              <SortHeader label="State" sortKey="state" sort={sort} onSort={toggle} />
               <th scope="col">Enabled</th>
-              <th scope="col">
+              <th scope="col" data-actions>
                 <span className={styles.srOnly}>Actions</span>
               </th>
             </tr>
@@ -136,17 +185,20 @@ function PluginsContent() {
                   <tr>
                     <td>
                       <span className={styles.pluginName}>
-                        {info.id}
+                        {info.name}
                         {info.devOnly ? <Tag>Dev only</Tag> : null}
                       </span>
+                      <span className={styles.pluginId}>{info.id}</span>
                     </td>
-                    <td className={styles.muted}>{info.version}</td>
+                    <td className={`${styles.muted ?? ''} ${styles.version ?? ''}`}>
+                      {info.version}
+                    </td>
                     <td>
                       <StateMark info={info} />
                     </td>
                     <td>
                       <Switch
-                        label={`${info.id} enabled`}
+                        label={`${info.name} enabled`}
                         checked={actions.shownEnabled(info)}
                         disabled={moving}
                         onCheckedChange={(on) => {
@@ -154,30 +206,45 @@ function PluginsContent() {
                         }}
                       />
                     </td>
-                    <td>
+                    <td data-actions>
                       <Menu
-                        label={`Actions for ${info.id}`}
+                        label={`${info.name} actions`}
                         items={[
                           {
                             label: 'Reload',
                             disabled: info.state !== 'running',
+                            ...(info.state === 'running' ? {} : { hint: 'Start the plugin first' }),
                             onSelect: () => {
                               void actions.run('reload', info.id);
                             },
                           },
-                          {
-                            label: 'Settings',
-                            onSelect: () => {
-                              void navigate({
-                                to: '/settings/$pluginId',
-                                params: { pluginId: info.id },
-                              });
-                            },
-                          },
+                          ...(info.accounts
+                            ? [
+                                {
+                                  label: 'Accounts',
+                                  onSelect: () => {
+                                    void navigate({ to: '/admin/accounts' });
+                                  },
+                                },
+                              ]
+                            : info.hasSettings === false
+                              ? []
+                              : [
+                                  {
+                                    label: 'Settings',
+                                    onSelect: () => {
+                                      void navigate({
+                                        to: '/settings/$pluginId',
+                                        params: { pluginId: info.id },
+                                      });
+                                    },
+                                  },
+                                ]),
                           {
                             label: 'Delete data...',
                             tone: 'danger',
                             disabled: info.enabled,
+                            ...(info.enabled ? { hint: 'Disable the plugin first' } : {}),
                             onSelect: () => {
                               setDeleting(info.id);
                             },
@@ -189,7 +256,7 @@ function PluginsContent() {
                   {info.state === 'failed' && info.error !== undefined ? (
                     <tr>
                       <td colSpan={5} className={styles.errorRow}>
-                        ↳ {info.error}
+                        {info.error}
                       </td>
                     </tr>
                   ) : null}
@@ -197,7 +264,7 @@ function PluginsContent() {
               );
             })}
           </tbody>
-        </table>
+        </Table>
       )}
       {actions.dialog}
       {deleting === null ? null : (

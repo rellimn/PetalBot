@@ -42,14 +42,6 @@
   text-align: right;
 }
 
-.table td.errorRow {
-  border-radius: var(--pb-radius-md);
-  color: var(--pb-danger);
-  font-size: var(--pb-font-size-sm);
-  font-weight: var(--pb-font-weight-regular);
-  text-align: left;
-}
-
 .muted {
   color: var(--pb-text-muted);
 }
@@ -90,17 +82,31 @@
   white-space: nowrap;
 }
 
-@media (max-width: 720px) {
-  .table th:nth-child(2),
-  .table td:nth-child(2) {
-    display: none;
-  }
-}
-
 .pluginName {
   display: inline-flex;
   align-items: center;
   gap: var(--pb-space-2);
+  font-weight: var(--pb-font-weight-medium);
+}
+
+.pluginId {
+  display: block;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.errorRow {
+  color: var(--pb-danger);
+  font-size: var(--pb-font-size-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Plugins on phones: the version is the least needed column. */
+@media (max-width: 720px) {
+  .version {
+    display: none;
+  }
 }
 
 .permissionCards {
