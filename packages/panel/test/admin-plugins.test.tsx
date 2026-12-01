@@ -28,10 +28,10 @@ describe('Admin > Plugins', () => {
     await waitFor(() => {
       expect(screen.getAllByRole('row')).toHaveLength(6); // header + 4 plugins + 1 error row
     });
-    // Marks only what is off: a running plugin shows no state.
+    // Marks only what is off: a running plugin shows no state (phones show it under the name).
     expect(within(row('Chat')).queryByText(/running/i)).toBeNull();
-    expect(within(row('Twitch')).getByText('Degraded')).toBeTruthy();
-    expect(within(row('Timers')).getByText('Disabled')).toBeTruthy();
+    expect(within(row('Twitch')).getAllByText('Degraded')).not.toHaveLength(0);
+    expect(within(row('Timers')).getAllByText('Disabled')).not.toHaveLength(0);
     expect(screen.getByText(/timed out after 10000 ms/)).toBeTruthy();
     expect(screen.getByText('1 folder could not be read')).toBeTruthy();
     expect(screen.getByText('/srv/plugins/old-thing')).toBeTruthy();
@@ -86,7 +86,7 @@ describe('Admin > Plugins', () => {
     });
     const toggle = await screen.findByRole('switch', { name: 'Timers enabled' });
     await userEvent.click(toggle);
-    expect(await screen.findByText('Enabled timers')).toBeTruthy();
+    expect(await screen.findByText('Enabled Timers')).toBeTruthy();
     // The HTTP answer is in, the socket hasn't said anything yet.
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     // Another plugin's news doesn't count as timers catching up.
@@ -120,11 +120,11 @@ describe('Admin > Plugins', () => {
     harness.setPlugin(pluginInfo('timers'));
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     answers[0]?.(pluginInfo('timers'));
-    await screen.findByText('Enabled timers');
+    await screen.findByText('Enabled Timers');
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     harness.setPlugin(pluginInfo('timers', { state: 'disabled', enabled: false }));
     answers[1]?.(pluginInfo('timers', { state: 'disabled', enabled: false }));
-    await screen.findByText('Disabled timers');
+    await screen.findByText('Disabled Timers');
     // The server's state counts again.
     harness.setPlugin(pluginInfo('timers', { state: 'starting' }));
     expect(toggle.getAttribute('aria-checked')).toBe('true');
@@ -165,7 +165,7 @@ describe('Admin > Plugins', () => {
     });
     const toggle = await screen.findByRole('switch', { name: 'Timers enabled' });
     await userEvent.click(toggle);
-    await screen.findByText('Enabled timers');
+    await screen.findByText('Enabled Timers');
     harness.setPlugin(pluginInfo('timers'));
     harness.setPlugin(pluginInfo('timers', { state: 'disabled', enabled: false }));
     await waitFor(() => {
@@ -181,7 +181,7 @@ describe('Admin > Plugins', () => {
     });
     const toggle = await screen.findByRole('switch', { name: 'Timers enabled' });
     await userEvent.click(toggle);
-    expect(await screen.findByText('Could not enable timers')).toBeTruthy();
+    expect(await screen.findByText('Could not enable Timers')).toBeTruthy();
     expect(toggle.getAttribute('aria-checked')).toBe('false');
   });
 
@@ -226,7 +226,7 @@ describe('Admin > Plugins', () => {
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Chat actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Reload' }));
-    expect(await screen.findByText('Reloaded chat')).toBeTruthy();
+    expect(await screen.findByText('Reloaded Chat')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Chat actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
     await waitFor(() => {
@@ -252,9 +252,11 @@ describe('Admin > Plugins', () => {
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Timers actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete data...' }));
+    // The dialog names the plugin by its name; only the confirm box asks for the id.
+    expect(screen.getByRole('dialog', { name: 'Delete all data of Timers?' })).toBeTruthy();
     await userEvent.type(screen.getByLabelText('Type timers to confirm'), 'timers');
     await userEvent.click(screen.getByRole('button', { name: 'Delete data' }));
-    expect(await screen.findByText('Deleted the data of timers')).toBeTruthy();
+    expect(await screen.findByText('Deleted the data of Timers')).toBeTruthy();
     expect(harness.requests.at(-1)).toMatchObject({
       method: 'DELETE',
       body: { confirm: 'timers' },

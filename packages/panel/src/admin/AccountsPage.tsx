@@ -1,6 +1,6 @@
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import {
-  Button,
+  ButtonLink,
   EmptyState,
   LoadFailed,
   Spinner,
@@ -30,7 +30,6 @@ export function AccountsPage() {
   const failed = usePluginsFailed();
   const connection = useConnection();
   const owner = useUser().role === 'owner';
-  const navigate = useNavigate();
   const platforms = [...plugins.values()]
     .filter((info) => info.accounts)
     .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
@@ -57,14 +56,9 @@ export function AccountsPage() {
         title="No platforms"
         action={
           owner ? (
-            <Button
-              variant="tertiary"
-              onClick={() => {
-                void navigate({ to: '/admin/plugins' });
-              }}
-            >
-              Open Plugins
-            </Button>
+            <ButtonLink asChild variant="tertiary">
+              <Link to="/admin/plugins">Open Plugins</Link>
+            </ButtonLink>
           ) : undefined
         }
       >
@@ -72,7 +66,13 @@ export function AccountsPage() {
       </EmptyState>
     );
   } else {
-    body = platforms.map((info) => <Platform key={info.id} info={info} owner={owner} />);
+    body = (
+      <div className={styles.readable}>
+        {platforms.map((info) => (
+          <Platform key={info.id} info={info} owner={owner} />
+        ))}
+      </div>
+    );
   }
 
   return (

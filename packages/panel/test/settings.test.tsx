@@ -143,6 +143,23 @@ describe('settings page', () => {
     expect(harness.requests.some((request) => request.method === 'PATCH')).toBe(false);
   });
 
+  it('shows the actions menu (only Reset all) only while a value differs from its default', async () => {
+    await renderApp({
+      path: '/settings/quotes',
+      plugins: [pluginInfo('quotes')],
+      panels: { quotes: plainPanel },
+      routes: {
+        ...settingsRoutes((body) => ({ values: { ...values, ...(body as object) } })),
+        'GET /api/plugins/quotes/settings': () => ({ values: { ...values, banned: [] }, schema }),
+      },
+    });
+    const volume = await screen.findByLabelText('Volume');
+    expect(screen.queryByRole('button', { name: 'Quotes settings actions' })).toBeNull();
+    await userEvent.clear(volume);
+    await userEvent.type(volume, '70');
+    expect(screen.getByRole('button', { name: 'Quotes settings actions' })).toBeTruthy();
+  });
+
   it('asks before leaving a changed plugin form', async () => {
     await renderApp({
       path: '/settings/quotes',

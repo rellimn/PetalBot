@@ -17,12 +17,7 @@ import {
   useInstanceSettings,
 } from '../app/instance-settings.ts';
 import { errorText } from '../plugins/actions.tsx';
-
-/** The browser's zones, plus UTC and the stored one (its list may name a zone differently). */
-const zones = (current: string): string[] => {
-  const known = Intl.supportedValuesOf('timeZone');
-  return [...new Set([current, 'UTC', ...known])].toSorted();
-};
+import { zoneOrder } from './zones.ts';
 
 /** System > Settings > General: the instance-wide settings. */
 export function GeneralSettings() {
@@ -47,6 +42,7 @@ function GeneralForm({ current }: { readonly current: string }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [zone, setZone] = useState(current);
+  const browser = localTimeZone();
   const save = useMutation({
     mutationFn: () => saveInstanceSettings(api, { timeZone: zone }),
     onSuccess: (saved) => {
@@ -82,10 +78,12 @@ function GeneralForm({ current }: { readonly current: string }) {
           info="Scheduled flows run and commands read and show times in this zone. Panel times always use your browser's zone."
         >
           <Select
-            options={zones(current).map((name) => ({
-              value: name,
-              label: name === localTimeZone() ? `${name} (this browser)` : name,
-            }))}
+            options={zoneOrder(current, browser, Intl.supportedValuesOf('timeZone')).map(
+              (name) => ({
+                value: name,
+                label: name === browser ? `${name} (this browser)` : name,
+              }),
+            )}
             value={zone}
             onChange={(event) => {
               setZone(event.target.value);

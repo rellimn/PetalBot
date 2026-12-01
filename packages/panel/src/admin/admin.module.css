@@ -5,6 +5,16 @@
   min-width: 0;
 }
 
+/* Settings-like surfaces (Accounts, Permissions) stay at a readable width, like the Settings
+   detail, so controls don't drift far from their labels on wide screens. */
+.readable {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-4);
+  min-width: 0;
+  max-width: 720px;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -79,10 +89,30 @@
   overflow-wrap: anywhere;
 }
 
-/* Plugins on phones: the version is the least needed column. */
+/* Shown under the name only on phones (see below). */
+.stateInline {
+  display: none;
+}
+
+/* Plugins on phones: the version is the least needed column; the state (only exceptions have
+   one) moves under the name, so the table fits without scrolling sideways. */
 @media (max-width: 720px) {
-  .version {
+  .version,
+  .stateColumn {
     display: none;
+  }
+
+  .stateInline:not(:empty) {
+    display: block;
+    margin-top: var(--pb-space-1);
+  }
+
+  .pluginName {
+    flex-wrap: wrap;
+  }
+
+  .pluginId {
+    overflow-wrap: anywhere;
   }
 }
 

@@ -88,11 +88,12 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
 - Buttons that do something (+1, Run flow, Rotate token) act when clicked. Your own appearance
   preferences apply immediately.
 - **Resets to a default** exist only where a default is declared (a plugin's command texts, a
-  plugin's message), and show only while the value differs from it: a "Changed" tag and a "Reset
+  plugin's message), and show only while the value differs from it: a "Custom" tag and a "Reset
   to default" button by the field's label (`Field`'s `reset`; read-only views show only the tag).
   **Resets change the draft**: Save stores them, Discard undoes them, no confirm dialog.
 - **"Reset all to defaults"** sits in the record's "..." menu, changes the draft only and is
-  disabled when nothing differs. Compute it from the stored data, never from the fields on screen
+  disabled when nothing differs; a menu that would hold only this item shows only while something
+  differs. Compute it from the stored data, never from the fields on screen
   (folded options and unselected parts aren't rendered).
 - **One save scope per surface, and the page owns it.** A plugin's own form inside a page's
   surface (an overlay's configure form) is controlled: it gets the draft, its issues and
@@ -142,7 +143,7 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
   splits a list while you type. Values are checked as they are typed: the error sits by the field,
   worded as a fix, and Save waits with the reason in the footer.
 - **Read-only views** (a role without the edit permission) show the same editor with disabled
-  controls and no menus, resets or Save; "Changed" tags stay, and the page says once who can
+  controls and no menus, resets or Save; "Custom" tags stay, and the page says once who can
   change it, with a link to Permissions.
 
 ## 7. Guidance instead of hint texts

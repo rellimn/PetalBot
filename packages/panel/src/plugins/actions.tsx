@@ -136,7 +136,7 @@ export function usePluginActions(): {
       else await reloadPlugin(api, id);
       if (toggle)
         change(id, (request) => request && { ...request, inFlight: request.inFlight - 1 });
-      toast({ title: `${DONE[action]} ${id}`, tone: 'success' });
+      toast({ title: `${DONE[action]} ${nameOf(id)}`, tone: 'success' });
     } catch (error) {
       if (
         action !== 'reload' &&
@@ -149,7 +149,7 @@ export function usePluginActions(): {
       } else {
         change(id, () => undefined);
         toast({
-          title: `Could not ${action} ${id}`,
+          title: `Could not ${action} ${nameOf(id)}`,
           description: errorText(error),
           tone: 'danger',
         });

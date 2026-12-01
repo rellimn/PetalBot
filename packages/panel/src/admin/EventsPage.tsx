@@ -11,6 +11,7 @@ import {
   Time,
   useApi,
   useConnection,
+  usePlugins,
 } from '@petalbot/ui-sdk';
 import { loadEvents } from '../app/endpoints.ts';
 import { OwnerOnly } from '../app/OwnerOnly.tsx';
@@ -37,6 +38,7 @@ export function EventsPage() {
 function EventsContent() {
   const api = useApi();
   const connection = useConnection();
+  const plugins = usePlugins();
   const [filter, setFilter] = useState('');
   const [live, setLive] = useState<readonly EventEnvelope[]>([]);
 
@@ -87,6 +89,9 @@ function EventsContent() {
   const loaded = history.data?.pages.flat() ?? [];
   const newest = loaded[0]?.id ?? '';
   const needle = filter.trim().toLowerCase();
+  // Like Logs' Plugin column: the plugin's name, the core as "Core".
+  const sourceName = (id: string): string =>
+    id === 'core' ? 'Core' : (plugins.get(id)?.name ?? id);
   const events = [...live.filter((event) => event.id > newest), ...loaded].filter((event) =>
     event.name.toLowerCase().includes(needle),
   );
@@ -135,7 +140,7 @@ function EventsContent() {
               {event.name}
             </td>
             <td role="cell" data-label="Source" data-first="" className={tableStyles.muted}>
-              {event.source}
+              {sourceName(event.source)}
               {event.depth > 0 ? `, depth ${String(event.depth)}` : ''}
             </td>
             <td

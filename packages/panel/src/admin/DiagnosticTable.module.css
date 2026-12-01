@@ -15,6 +15,41 @@
   white-space: nowrap;
 }
 
+/* Wide: fixed column widths (the last column takes the rest), so a new live row with a longer
+   value doesn't shift every column. Long plugin names and event names wrap. */
+@container (min-width: 721px) {
+  .wrap table {
+    table-layout: fixed;
+  }
+
+  .wrap th[data-col='Time'] {
+    width: 11rem;
+  }
+
+  .wrap th[data-col='Level'] {
+    width: 7.5rem;
+  }
+
+  .wrap th[data-col='Plugin'] {
+    width: 11rem;
+  }
+
+  .wrap th[data-col='Event'] {
+    width: 16rem;
+  }
+
+  .wrap th[data-col='Source'] {
+    width: 12rem;
+  }
+
+  .wrap td[data-label='Plugin'],
+  .wrap td[data-label='Source'],
+  .wrap td[data-label='Event'] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .muted {
   color: var(--pb-text-muted);
 }

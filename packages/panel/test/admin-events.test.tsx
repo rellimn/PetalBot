@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { FakeSocket, ownerUser, renderApp } from './harness.tsx';
+import { FakeSocket, ownerUser, pluginInfo, renderApp } from './harness.tsx';
 
 const event = (id: string, name: string) => ({
   id,
@@ -13,6 +13,21 @@ const event = (id: string, name: string) => ({
 });
 
 describe('Admin > Events', () => {
+  it('Source names the plugin like Logs, with the depth', async () => {
+    await renderApp({
+      path: '/admin/events',
+      plugins: [pluginInfo('chat', { name: 'Chat hub' })],
+      routes: {
+        'GET /api/events': () => ({
+          events: [{ ...event('e1', 'chat.message'), depth: 2 }, event('e0', 'quotes.added')],
+        }),
+      },
+    });
+    expect(await screen.findByText('Chat hub, depth 2')).toBeTruthy();
+    // A source without a plugin keeps its id.
+    expect(screen.getByText('quotes')).toBeTruthy();
+  });
+
   it('the name filter narrows and No matches appears', async () => {
     const harness = await renderApp({
       path: '/admin/events',

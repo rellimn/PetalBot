@@ -129,11 +129,15 @@ type Unplaced = Omit<NavPage, 'current'>;
 
 /** Every page the role may see: core pages and the pages of loaded plugin panels. */
 function visiblePages(input: NavInput): Unplaced[] {
+  // Accounts holds every platform's setup, so "twitch" finds it.
+  const platforms = [...input.plugins.values()]
+    .filter((info) => info.accounts)
+    .map((info) => info.name);
   const pages: Unplaced[] = CORE_PAGES.filter((page) => hasRole(input.role, page.minRole)).map(
     (page) => ({
       key: page.path,
       label: page.label,
-      keywords: [],
+      keywords: page.path === '/admin/accounts' ? platforms : [],
       group: page.group,
       disabled: false,
       target: { to: page.path },

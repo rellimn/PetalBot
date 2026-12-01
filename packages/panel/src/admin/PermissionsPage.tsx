@@ -96,37 +96,39 @@ export function PermissionsPage() {
     );
   } else {
     content = (
-      <Surface title="What mods may do">
-        {sectionsOf(list.data, plugins).map(([id, section]) => (
-          <SurfaceSection key={id} title={section.title}>
-            <ul className={styles.permissions}>
-              {section.entries.map((entry) => (
-                <li key={entry.name} className={styles.permission}>
-                  <span className={styles.permissionLabel}>
-                    {entry.label}
-                    {entry.description === '' ? null : (
-                      <Toggletip label={`About ${entry.label}`}>{entry.description}</Toggletip>
-                    )}
-                    {entry.dangerous ? <Status tone="danger">Dangerous</Status> : null}
-                  </span>
-                  <Switch
-                    label={`Mods may: ${entry.label}`}
-                    checked={
-                      change.isPending && change.variables.name === entry.name
-                        ? change.variables.mods
-                        : (grants?.[entry.name] ?? entry.mods)
-                    }
-                    disabled={!owner || change.isPending}
-                    onCheckedChange={(mods) => {
-                      change.mutate({ name: entry.name, mods });
-                    }}
-                  />
-                </li>
-              ))}
-            </ul>
-          </SurfaceSection>
-        ))}
-      </Surface>
+      <div className={styles.readable}>
+        <Surface title="What mods may do">
+          {sectionsOf(list.data, plugins).map(([id, section]) => (
+            <SurfaceSection key={id} title={section.title}>
+              <ul className={styles.permissions}>
+                {section.entries.map((entry) => (
+                  <li key={entry.name} className={styles.permission}>
+                    <span className={styles.permissionLabel}>
+                      {entry.label}
+                      {entry.description === '' ? null : (
+                        <Toggletip label={`About ${entry.label}`}>{entry.description}</Toggletip>
+                      )}
+                      {entry.dangerous ? <Status tone="danger">Dangerous</Status> : null}
+                    </span>
+                    <Switch
+                      label={`Mods may: ${entry.label}`}
+                      checked={
+                        change.isPending && change.variables.name === entry.name
+                          ? change.variables.mods
+                          : (grants?.[entry.name] ?? entry.mods)
+                      }
+                      disabled={!owner || change.isPending}
+                      onCheckedChange={(mods) => {
+                        change.mutate({ name: entry.name, mods });
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </SurfaceSection>
+          ))}
+        </Surface>
+      </div>
     );
   }
 

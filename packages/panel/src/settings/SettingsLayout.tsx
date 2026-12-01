@@ -19,6 +19,9 @@ const GENERAL = ':general';
  * to Accounts), and stopped plugins whose definition isn't loaded yet (`hasSettings` unknown; the
  * page says when there is nothing to set). Stopped plugins' settings can be changed too.
  */
+const stopped = (info: PluginInfo): boolean =>
+  info.state !== 'running' && info.state !== 'starting';
+
 const listed = (info: PluginInfo): boolean => info.accounts || info.hasSettings !== false;
 
 /** System > Settings: General and every plugin with settings on the left, the form on the right. */
@@ -48,7 +51,12 @@ function SettingsList() {
       items: [...plugins.values()]
         .filter(listed)
         .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
-        .map((info) => ({ id: info.id, label: info.name })),
+        .map((info) => ({
+          id: info.id,
+          label: info.name,
+          // Its settings can still be changed; they apply when it starts. Platforms only link on.
+          ...(stopped(info) && !info.accounts ? { hint: 'Stopped' } : {}),
+        })),
     },
   ];
   return (

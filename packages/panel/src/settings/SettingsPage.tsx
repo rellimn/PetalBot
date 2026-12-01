@@ -228,19 +228,22 @@ function GeneratedSettings({
     <Surface
       title={name}
       actions={
-        <Menu
-          label={`${name} settings actions`}
-          items={[
-            {
-              label: 'Reset all to defaults',
-              disabled: saving || sameValue(defaults, values),
-              onSelect: () => {
-                setValues(defaults);
-                setErrors(new Map());
+        // Reset all is the menu's only item, so the menu shows only while it can do something.
+        sameValue(defaults, values) ? undefined : (
+          <Menu
+            label={`${name} settings actions`}
+            items={[
+              {
+                label: 'Reset all to defaults',
+                disabled: saving,
+                onSelect: () => {
+                  setValues(defaults);
+                  setErrors(new Map());
+                },
               },
-            },
-          ]}
-        />
+            ]}
+          />
+        )
       }
       save={{
         dirty,

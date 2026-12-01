@@ -91,19 +91,20 @@ function PluginsContent() {
     }
   };
 
+  const nameOf = (id: string): string => plugins.get(id)?.name ?? id;
   const deleteData = async (id: string): Promise<void> => {
     setDeleteBusy(true);
     try {
       const result = await deletePluginData(api, id);
       toast({
-        title: `Deleted the data of ${id}`,
+        title: `Deleted the data of ${nameOf(id)}`,
         description: `${String(result.droppedTables.length)} tables, ${String(result.overlayInstances)} overlay instances`,
         tone: 'success',
       });
       setDeleting(null);
     } catch (error) {
       toast({
-        title: `Could not delete the data of ${id}`,
+        title: `Could not delete the data of ${nameOf(id)}`,
         description: errorText(error),
         tone: 'danger',
       });
@@ -170,7 +171,13 @@ function PluginsContent() {
                 onSort={toggle}
                 className={styles.version}
               />
-              <SortHeader label="State" sortKey="state" sort={sort} onSort={toggle} />
+              <SortHeader
+                label="State"
+                sortKey="state"
+                sort={sort}
+                onSort={toggle}
+                className={styles.stateColumn}
+              />
               <th scope="col">Enabled</th>
               <th scope="col" data-actions>
                 <span className={styles.srOnly}>Actions</span>
@@ -189,11 +196,15 @@ function PluginsContent() {
                         {info.devOnly ? <Tag>Dev only</Tag> : null}
                       </span>
                       <span className={styles.pluginId}>{info.id}</span>
+                      {/* Phones: the state (only exceptions show one) under the name. */}
+                      <span className={styles.stateInline}>
+                        <StateMark info={info} />
+                      </span>
                     </td>
                     <td className={`${styles.muted ?? ''} ${styles.version ?? ''}`}>
                       {info.version}
                     </td>
-                    <td>
+                    <td className={styles.stateColumn}>
                       <StateMark info={info} />
                     </td>
                     <td>
@@ -270,7 +281,7 @@ function PluginsContent() {
       {deleting === null ? null : (
         <ConfirmDialog
           open
-          title={`Delete all data of ${deleting}?`}
+          title={`Delete all data of ${nameOf(deleting)}?`}
           message="Its tables, stored values, settings, secrets and overlay instances are deleted. This cannot be undone."
           confirmLabel="Delete data"
           tone="danger"

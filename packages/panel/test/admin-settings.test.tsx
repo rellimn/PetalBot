@@ -201,11 +201,12 @@ describe('System > Settings', () => {
     });
     const list = await settingsList();
     for (const name of ['Commands', 'Stream']) {
-      const link = within(list).getByRole('link', { name });
+      // The name carries the muted "Stopped" hint.
+      const link = within(list).getByRole('link', { name: new RegExp(`^${name}`) });
       expect(link.dataset.disabled).toBeUndefined();
       expect(link.getAttribute('aria-disabled')).not.toBe('true');
     }
-    await userEvent.click(within(list).getByRole('link', { name: 'Commands' }));
+    await userEvent.click(within(list).getByRole('link', { name: /^Commands/ }));
     await waitFor(() => {
       expect(app.history.location.pathname).toBe('/settings/commands');
     });

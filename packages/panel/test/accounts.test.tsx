@@ -39,7 +39,7 @@ describe('System > Accounts', () => {
 
   it('no platform: owners get the Plugins link', async () => {
     const owner = await renderApp({ path: '/admin/accounts', plugins: [pluginInfo('chat')] });
-    await userEvent.click(await screen.findByRole('button', { name: 'Open Plugins' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Open Plugins' }));
     expect(owner.history.location.pathname).toBe('/admin/plugins');
   });
 
@@ -49,7 +49,7 @@ describe('System > Accounts', () => {
     await waitFor(() => {
       expect(screen.queryByRole('status', { name: /^Loading/ })).toBeNull();
     });
-    expect(screen.queryByRole('button', { name: 'Open Plugins' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open Plugins' })).toBeNull();
   });
 
   it('a failed plugin list shows LoadFailed and Retry refreshes', async () => {

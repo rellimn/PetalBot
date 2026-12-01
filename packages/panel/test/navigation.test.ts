@@ -186,6 +186,20 @@ describe('buildNav', () => {
     expect(none.dashboard).toBe(false);
   });
 
+  it('finds Accounts by the name of a platform plugin', () => {
+    const plugins = map(
+      pluginInfo('twitch', { accounts: true, name: 'Twitch' }),
+      pluginInfo('hello', { accounts: true, name: 'Hello', state: 'disabled', enabled: false }),
+    );
+    const byPlatform = nav({ plugins, known: new Map(), filter: 'twit' });
+    expect(labels(group(byPlatform.groups, 'system'))).toEqual(['Accounts']);
+    // A stopped platform still shows its section on Accounts, so its name finds it too.
+    expect(
+      labels(group(nav({ plugins, known: new Map(), filter: 'hell' }).groups, 'system')),
+    ).toEqual(['Accounts']);
+    expect(nav({ filter: 'twit' }).groups).toEqual([]);
+  });
+
   it('Settings is current for /settings/commands', () => {
     const { groups } = nav({ path: '/settings/commands' });
     const current = groups.flatMap((section) => section.pages).filter((page) => page.current);
