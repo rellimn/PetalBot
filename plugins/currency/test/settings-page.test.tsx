@@ -491,4 +491,17 @@ describe('Currencies page tabs', () => {
     expect(window.location.search).toBe('');
     expect(window.location.pathname).toBe('/p/currency/currencies/setup');
   });
+
+  it('setup with new=1 opens nothing for a mod without create rights, only drops the parameter', async () => {
+    window.history.replaceState(null, '', '/p/currency/currencies/setup?new=1');
+    await open({ user: mod, grants: {} });
+    expect(screen.queryByRole('dialog', { name: 'New currency' })).toBeNull();
+    expect(window.location.search).toBe('');
+  });
+
+  it('setup with new=1 opens New currency for a mod once the create grant arrives', async () => {
+    window.history.replaceState(null, '', '/p/currency/currencies/setup?new=1');
+    await open({ user: mod, grants: { 'currency.createCurrencies': true } });
+    expect(await screen.findByRole('dialog', { name: 'New currency' })).toBeTruthy();
+  });
 });

@@ -47,11 +47,13 @@ export function SettingsPage() {
   const [selected, setSelected] = useState<string | undefined>(undefined);
   // On narrow widths: whether the detail replaces the list.
   const [showDetail, setShowDetail] = useState(false);
-  // "Create a currency" on Balances lands here with ?new=1: the New dialog opens once.
+  // "Create a currency" on Balances lands here with ?new=1: the New dialog opens once, and only
+  // with create rights (a mod's grants may still be loading).
   const [creating, setCreating] = useState(asksForNew);
   useEffect(() => {
     if (asksForNew()) dropNewParam();
   }, []);
+  if (creating && permissionsLoaded && !rights.create) setCreating(false);
   // Bumped when a draft is discarded, so the editor starts over from the stored data.
   const [generation, setGeneration] = useState(0);
   // Bumped after creating or deleting: the focus goes to the shown editor.
@@ -123,21 +125,22 @@ export function SettingsPage() {
     selected !== undefined && !showAll && chosen === undefined && currencies.isFetching;
   const current = chosen ?? list[0];
   const groups = groupsOf(list);
-  const dialog = creating ? (
-    <NewCurrencyDialog
-      groups={groups}
-      showModsAdjust={owner || rights.edit}
-      onCreated={(id) => {
-        setCreating(false);
-        setSelected(id);
-        setShowDetail(true);
-        refocus();
-      }}
-      onCancel={() => {
-        setCreating(false);
-      }}
-    />
-  ) : null;
+  const dialog =
+    creating && rights.create ? (
+      <NewCurrencyDialog
+        groups={groups}
+        showModsAdjust={owner || rights.edit}
+        onCreated={(id) => {
+          setCreating(false);
+          setSelected(id);
+          setShowDetail(true);
+          refocus();
+        }}
+        onCancel={() => {
+          setCreating(false);
+        }}
+      />
+    ) : null;
 
   if (list.length === 0) {
     return (
