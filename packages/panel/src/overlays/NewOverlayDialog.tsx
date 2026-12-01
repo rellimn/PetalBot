@@ -14,6 +14,7 @@ import { createOverlay, type DeclaredOverlay, type OverlayToken } from '../app/e
 import { errorText } from '../plugins/actions.tsx';
 import { SchemaForm } from '../settings/SchemaForm.tsx';
 import {
+  missingErrors,
   numberErrors,
   patchOf,
   setPath,
@@ -51,17 +52,23 @@ export function NewOverlayDialog({
     (field) => field.required && !field.hasDefault,
   );
 
-  // Number boxes with text that isn't a number hold Create back.
+  // Number boxes with text that isn't a number and empty required fields hold Create back;
+  // empty ones only say so once Create was tried (a fresh dialog isn't full of errors).
+  const [tried, setTried] = useState(false);
   const numbers = numberErrors(fields, config);
-  const configErrors = numbers.size === 0 ? errors.config : new Map([...errors.config, ...numbers]);
+  const missing = missingErrors(fields, config);
+  const configErrors = new Map([
+    ...errors.config,
+    ...(tried ? missing : new Map<string, string>()),
+    ...numbers,
+  ]);
 
   const create = async (): Promise<void> => {
-    if (!declared || numbers.size > 0) return;
+    setTried(true);
     const trimmed = name.trim();
-    if (trimmed === '') {
-      setErrors({ ...NO_ERRORS, name: 'Give the instance a name.' });
-      return;
-    }
+    // Every problem at once: the name and the fields.
+    if (trimmed === '') setErrors({ ...NO_ERRORS, name: 'Give the instance a name.' });
+    if (!declared || trimmed === '' || numbers.size > 0 || missing.size > 0) return;
     if (sending.current) return;
     sending.current = true;
     setBusy(true);

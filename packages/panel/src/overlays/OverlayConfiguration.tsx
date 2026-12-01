@@ -10,6 +10,7 @@ import type { z } from 'zod';
 import {
   ApiError,
   Banner,
+  Notification,
   Field,
   Input,
   Surface,
@@ -163,17 +164,28 @@ export function OverlayConfiguration({ instance, declared }: OverlayConfiguratio
     );
   } else if (custom !== undefined) {
     const Configure = custom.configure;
+    // Stored settings the plugin's current form can't read (an older version's): say so, the
+    // form only shows its empty state.
+    const outdated =
+      edited === null && storedDraft() === undefined && Object.keys(instance.config).length > 0;
     configuration = (
-      <Configure
-        value={draft}
-        onChange={(next) => {
-          setEdited(next);
-          setServerIssues([]);
-        }}
-        issues={issues}
-        disabled={saving}
-        instanceId={instance.id}
-      />
+      <>
+        {outdated ? (
+          <Notification tone="warning" title="The saved settings no longer fit this overlay.">
+            Fill them in again and save.
+          </Notification>
+        ) : null}
+        <Configure
+          value={draft}
+          onChange={(next) => {
+            setEdited(next);
+            setServerIssues([]);
+          }}
+          issues={issues}
+          disabled={saving}
+          instanceId={instance.id}
+        />
+      </>
     );
   } else if (fields.length === 0) {
     configuration = <p className={styles.muted}>This overlay has no settings.</p>;

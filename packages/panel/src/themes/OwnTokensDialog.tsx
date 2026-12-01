@@ -112,7 +112,7 @@ export function OwnTokensDialog({
             <ul className={styles.tokenList}>
               {ownTokens.map((token) => (
                 <li key={token.name} className={styles.tokenRow}>
-                  <span className={styles.tokenName}>--theme-{token.name}</span>
+                  <span className={styles.tokenName}>{token.name}</span>
                   <Select
                     aria-label={`Kind of ${token.name}`}
                     options={KIND_OPTIONS}
@@ -155,6 +155,7 @@ export function OwnTokensDialog({
           confirmLabel="Rename"
           initial={renaming}
           maxLength={30}
+          prefix="--theme-"
           onConfirm={async (name) => {
             if (name === renaming) {
               setRenaming(null);

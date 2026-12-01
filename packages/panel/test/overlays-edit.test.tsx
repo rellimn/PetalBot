@@ -331,6 +331,7 @@ describe("an overlay's own configure form", () => {
       },
     });
     expect(await screen.findByText('Pick a duration')).toBeTruthy();
+    expect(screen.getByText('The saved settings no longer fit this overlay.')).toBeTruthy();
     await userEvent.type(screen.getByLabelText('Name'), '!');
     expect(screen.getByText('Fix the configuration')).toBeTruthy();
     expect(config().getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);

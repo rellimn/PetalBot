@@ -104,6 +104,22 @@ describe('stream themes page', () => {
     expect(await screen.findByRole('menuitem', { name: 'Delete...' })).toBeTruthy();
   });
 
+  it('shows mods the overlays that pin a theme without links', async () => {
+    await renderApp({
+      path: '/admin/themes',
+      user: modUser,
+      routes: {
+        'GET /api/themes': () => ({
+          ...list(),
+          themes: [petal, { ...halloween, usedBy: [{ id: 'o1', name: 'Raids' }] }],
+        }),
+      },
+    });
+    await openTheme('Halloween');
+    expect(await screen.findByText('Raids')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Raids' })).toBeNull();
+  });
+
   it('lists themes with the active one marked', async () => {
     await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list('h1') } });
     const themes = await screen.findByRole('navigation', { name: 'Themes' });
@@ -178,6 +194,23 @@ describe('stream themes page', () => {
     });
     expect(screen.getByRole('heading', { name: 'Halloween', level: 2 })).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>('accent').value).toBe('#ffaa00');
+  });
+
+  it('a color keeps its swatch while the typed value is not a color', async () => {
+    realisticSupports();
+    await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list() } });
+    await openTheme('Halloween');
+    await userEvent.type(await screen.findByLabelText('accent'), 'x');
+    expect(screen.getByLabelText<HTMLInputElement>('Pick accent').value).toBe('#ff8800');
+  });
+
+  it('the footer counts several bad values', async () => {
+    realisticSupports();
+    await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list() } });
+    await openTheme('Halloween');
+    await userEvent.type(await screen.findByLabelText('accent'), 'x');
+    await userEvent.type(screen.getByLabelText('text'), 'x');
+    expect(screen.getByText('Fix 2 values')).toBeTruthy();
   });
 
   it('Duplicate asks for the name before asking about unsaved edits', async () => {
@@ -401,7 +434,9 @@ describe('stream themes page', () => {
     const accent = await screen.findByLabelText<HTMLInputElement>('accent');
     await userEvent.clear(accent);
     await userEvent.type(accent, '#ff88a');
-    expect(screen.getAllByText('Enter a color, like #f49ac1').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Enter a color, like #f49ac1')).toBeTruthy();
+    // The footer names the field: the surface has many.
+    expect(screen.getByText('accent: Enter a color, like #f49ac1')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
     expect(harness.requests.some((request) => request.method === 'PATCH')).toBe(false);
   });
@@ -505,7 +540,7 @@ describe('stream themes page', () => {
     const name = within(dialog).getByLabelText('Name');
     await userEvent.clear(name);
     await userEvent.type(name, 'heart-pink{Enter}');
-    expect(await within(manage).findByText('--theme-heart-pink')).toBeTruthy();
+    expect(await within(manage).findByText('heart-pink')).toBeTruthy();
     await userEvent.click(footerClose(manage));
     expect((await screen.findByLabelText<HTMLInputElement>('heart-pink')).value).toBe('red');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));

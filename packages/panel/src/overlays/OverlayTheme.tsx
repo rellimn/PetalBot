@@ -30,7 +30,7 @@ import {
 } from '../app/endpoints.ts';
 import { errorText } from '../plugins/actions.tsx';
 import { themesKey } from '../themes/keys.ts';
-import { checkTokenValue } from '../themes/token-check.ts';
+import { blockedByTokens, checkTokenValue } from '../themes/token-check.ts';
 import { overlaysKey } from './keys.ts';
 import styles from './overlays.module.css';
 
@@ -75,7 +75,7 @@ export function OverlayTheme({ instance }: { readonly instance: OverlayInstance 
       if (error !== undefined) errors.set(name, error);
     }
   }
-  const blocked = errors.values().next().value;
+  const blocked = blockedByTokens(errors);
   const dirty = !sameValue({ pinned, overrides }, instance.theme);
 
   const save = async (): Promise<boolean> => {
@@ -180,7 +180,6 @@ export function OverlayTheme({ instance }: { readonly instance: OverlayInstance 
               }}
             />
             <Button
-              size="sm"
               icon={Plus}
               disabled={toAdd === '' || saving}
               onClick={() => {

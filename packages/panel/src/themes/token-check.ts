@@ -25,3 +25,11 @@ export function checkTokenValue(
   const { property, error } = PROPERTY[kind];
   return supports(property, value) ? undefined : error;
 }
+
+/** A footer's blocked reason for token errors: the one field named, or how many to fix. */
+export function blockedByTokens(errors: ReadonlyMap<string, string>): string | undefined {
+  if (errors.size === 0) return undefined;
+  if (errors.size > 1) return `Fix ${String(errors.size)} values`;
+  const [name, error] = [...errors][0] ?? ['', ''];
+  return `${name}: ${error}`;
+}

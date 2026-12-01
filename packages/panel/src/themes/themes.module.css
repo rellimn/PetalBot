@@ -186,7 +186,6 @@
 .tokenName {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-family: ui-monospace, monospace;
 }
 
 .rowError {

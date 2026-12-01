@@ -172,6 +172,25 @@ export function numberErrors(
   return errors;
 }
 
+/** Required fields left empty (top level), worded as a fix: "Pick a variable". */
+export function missingErrors(
+  fields: readonly FieldSpec[],
+  values: FormValues,
+): ReadonlyMap<string, string> {
+  const errors = new Map<string, string>();
+  for (const field of fields) {
+    if (!field.required || field.hasDefault) continue;
+    const value = values[field.key];
+    if (value !== undefined && value !== '') continue;
+    const picked = field.kind === 'choice' || field.kind === 'enum';
+    errors.set(
+      field.path.join('.'),
+      picked ? `Pick a ${field.label.toLowerCase()}` : 'Enter a value',
+    );
+  }
+  return errors;
+}
+
 /** Server errors with the number boxes' own errors on top. */
 export function withNumberErrors(
   errors: ReadonlyMap<string, string>,

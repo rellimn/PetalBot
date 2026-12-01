@@ -17,6 +17,7 @@ import {
   Surface,
   SurfaceSection,
   useApi,
+  useUser,
   useToast,
   type MenuItem,
 } from '@petalbot/ui-sdk';
@@ -37,7 +38,7 @@ import { GROUP_LABELS } from './labels.ts';
 import { NameDialog } from './NameDialog.tsx';
 import { OwnTokensDialog } from './OwnTokensDialog.tsx';
 import { ThemeSample } from './ThemeSample.tsx';
-import { checkTokenValue } from './token-check.ts';
+import { blockedByTokens, checkTokenValue } from './token-check.ts';
 import styles from './themes.module.css';
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -67,6 +68,7 @@ export function ThemeEditor({
   onDeleted,
 }: ThemeEditorProps) {
   const api = useApi();
+  const owner = useUser().role === 'owner';
   const toast = useToast();
   const queryClient = useQueryClient();
   const [changed, setChanged] = useState<Readonly<Record<string, string>>>({});
@@ -94,7 +96,7 @@ export function ThemeEditor({
     const error = checkTokenValue(kinds.get(name) ?? 'other', value);
     if (error !== undefined) errors.set(name, error);
   }
-  const blocked = errors.values().next().value;
+  const blocked = blockedByTokens(errors);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: themesKey });
   const fail = (title: string, error: unknown): void => {
@@ -206,12 +208,19 @@ export function ThemeEditor({
             }}
           />
         </Field>
-        {kind === 'color' && HEX.test(value) ? (
+        {kind === 'color' ? (
+          // Always there for colors (also while the typed value isn't one): it picks a valid one.
           <input
             type="color"
             className={styles.picker}
             aria-label={`Pick ${name}`}
-            value={value}
+            value={
+              HEX.test(value)
+                ? value
+                : HEX.test(theme.values[name] ?? '')
+                  ? theme.values[name]
+                  : '#000000'
+            }
             disabled={!editable || saving}
             onChange={(event) => {
               setChanged((current) => ({ ...current, [name]: event.target.value }));
@@ -277,15 +286,20 @@ export function ThemeEditor({
           <SurfaceSection>
             <p className={styles.inline}>
               Pinned by
-              {theme.usedBy.map((overlay) => (
-                <Link
-                  key={overlay.id}
-                  to="/admin/overlays/$instanceId"
-                  params={{ instanceId: overlay.id }}
-                >
-                  {overlay.name}
-                </Link>
-              ))}
+              {/* Overlays is for owners: mods get the names without links. */}
+              {owner ? (
+                theme.usedBy.map((overlay) => (
+                  <Link
+                    key={overlay.id}
+                    to="/admin/overlays/$instanceId"
+                    params={{ instanceId: overlay.id }}
+                  >
+                    {overlay.name}
+                  </Link>
+                ))
+              ) : (
+                <span>{theme.usedBy.map((overlay) => overlay.name).join(', ')}</span>
+              )}
             </p>
           </SurfaceSection>
         ) : null}

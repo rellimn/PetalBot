@@ -9,6 +9,7 @@ export function NameDialog({
   confirmLabel,
   initial = '',
   maxLength = 40,
+  prefix,
   onConfirm,
   onCancel,
 }: {
@@ -16,6 +17,8 @@ export function NameDialog({
   readonly confirmLabel: string;
   readonly initial?: string;
   readonly maxLength?: number;
+  /** A fixed start of the name shown in the box ("--theme-"), not part of the value. */
+  readonly prefix?: string;
   readonly onConfirm: (name: string) => Promise<void>;
   readonly onCancel: () => void;
 }) {
@@ -81,6 +84,7 @@ export function NameDialog({
             autoFocus
             value={name}
             maxLength={maxLength}
+            {...(prefix === undefined ? {} : { prefix })}
             onChange={(event) => {
               setName(event.target.value);
               setError(undefined);

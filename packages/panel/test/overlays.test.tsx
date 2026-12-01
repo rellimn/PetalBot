@@ -288,6 +288,20 @@ describe('Admin > Overlays', () => {
     expect(screen.queryByRole('dialog', { name: 'Save your changes?' })).toBeNull();
   });
 
+  it('an empty required field says what to fill in and Create sends nothing', async () => {
+    const harness = await renderApp({
+      path: '/admin/overlays',
+      plugins,
+      routes: { 'GET /api/overlays': () => ({ instances: [], overlays: [declared] }) },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'New instance' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByText('Enter a value')).toBeNull();
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Gaming{Enter}');
+    expect(await within(dialog).findByText('Enter a value')).toBeTruthy();
+    expect(harness.requests.some((request) => request.method === 'POST')).toBe(false);
+  });
+
   it('Enter in New instance creates once', async () => {
     let instances = [instance('a', 'Gaming')];
     const harness = await renderApp({

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { choice } from '@petalbot/sdk';
 import {
   humanize,
+  missingErrors,
   numberErrors,
   patchOf,
   setPath,
@@ -87,6 +88,25 @@ describe('choice fields', () => {
         kind: 'choice',
         rpc: 'counter.options',
       },
+    ]);
+  });
+});
+
+describe('missingErrors', () => {
+  it('asks to pick a choice and to fill in other required fields', () => {
+    const schema = z.toJSONSchema(
+      z.object({
+        variable: choice('core.variables'),
+        label: z.string(),
+        note: z.string().optional(),
+        size: z.number().default(3),
+      }),
+      { io: 'input' },
+    ) as Record<string, unknown>;
+    const errors = missingErrors(settingsFields(schema), { label: '' });
+    expect([...errors]).toEqual([
+      ['variable', 'Pick a variable'],
+      ['label', 'Enter a value'],
     ]);
   });
 });

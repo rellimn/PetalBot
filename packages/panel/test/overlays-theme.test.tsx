@@ -140,7 +140,8 @@ describe('overlay theme section', () => {
     });
     const input = await within(section).findByLabelText<HTMLInputElement>('accent');
     await userEvent.clear(input);
-    expect(within(section).getAllByText('Enter a value').length).toBeGreaterThanOrEqual(2);
+    expect(within(section).getByText('Enter a value')).toBeTruthy();
+    expect(within(section).getByText('accent: Enter a value')).toBeTruthy();
     expect(within(section).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
     expect(patch(harness)).toBeUndefined();
   });
