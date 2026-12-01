@@ -22,6 +22,17 @@ import { NameDialog } from './NameDialog.tsx';
 import { ThemeEditor } from './ThemeEditor.tsx';
 import styles from './themes.module.css';
 
+/** "Petal copy", or the next free "Petal copy 2", "Petal copy 3", ... (names compare without case). */
+export function copyName(names: readonly string[], name: string): string {
+  const taken = new Set(names.map((existing) => existing.toLowerCase()));
+  const base = `${name} copy`;
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; ; n += 1) {
+    const candidate = `${base} ${String(n)}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
 export function ThemesPage() {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -146,6 +157,10 @@ export function ThemesPage() {
         <NameDialog
           title={`Duplicate ${duplicating.name}`}
           confirmLabel="Duplicate"
+          initial={copyName(
+            themes.map((theme) => theme.name),
+            duplicating.name,
+          )}
           onConfirm={async (name) => {
             const created = await createTheme(api, { name, from: duplicating.id });
             // The list has the copy before the editor switches to it.

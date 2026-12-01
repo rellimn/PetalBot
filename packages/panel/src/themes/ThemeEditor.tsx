@@ -165,7 +165,8 @@ export function ThemeEditor({
 
   const items: MenuItem[] = [];
   if (canEdit) {
-    items.push({ label: 'Duplicate...', onSelect: onDuplicate });
+    // The built-in theme has Duplicate as a visible button instead (its only way to change).
+    if (!theme.builtIn) items.push({ label: 'Duplicate...', onSelect: onDuplicate });
     if (!theme.builtIn) {
       const pinnedBy = theme.usedBy.map((overlay) => overlay.name).join(', ');
       const why = active
@@ -244,7 +245,10 @@ export function ThemeEditor({
           ? {
               actions: (
                 <>
-                  <Menu label={`${theme.name} actions`} items={items} />
+                  {items.length === 0 ? null : (
+                    <Menu label={`${theme.name} actions`} items={items} />
+                  )}
+                  {/* Make active comes and goes: on the inner edge of the built-in's Duplicate. */}
                   {active ? null : (
                     <Button
                       variant="tertiary"
@@ -256,6 +260,11 @@ export function ThemeEditor({
                       Make active
                     </Button>
                   )}
+                  {theme.builtIn ? (
+                    <Button variant="tertiary" onClick={onDuplicate}>
+                      Duplicate...
+                    </Button>
+                  ) : null}
                 </>
               ),
             }
@@ -276,10 +285,7 @@ export function ThemeEditor({
       >
         {theme.builtIn && canEdit ? (
           <SurfaceSection>
-            <Notification
-              tone="info"
-              title="The built-in theme can't be changed. Duplicate it to make your own."
-            />
+            <Notification tone="info" title="The built-in theme can't be changed." />
           </SurfaceSection>
         ) : null}
         {theme.usedBy.length > 0 ? (

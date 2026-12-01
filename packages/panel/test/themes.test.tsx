@@ -139,39 +139,41 @@ describe('stream themes page', () => {
     expect(within(themes).queryByRole('button', { name: /Petal/ })).toBeNull();
   });
 
-  it('built-in theme is read-only with the note', async () => {
+  it('built-in theme is read-only with the note and a visible Duplicate', async () => {
     await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list('h1') } });
     await openTheme('Petal');
-    expect(
-      await screen.findByText(
-        "The built-in theme can't be changed. Duplicate it to make your own.",
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText("The built-in theme can't be changed.")).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>('accent').disabled).toBe(true);
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
-    await openMenu('Petal');
-    expect(await screen.findByRole('menuitem', { name: 'Duplicate...' })).toBeTruthy();
-    expect(screen.queryByRole('menuitem', { name: 'Delete...' })).toBeNull();
-    expect(screen.queryByRole('menuitem', { name: 'Rename...' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Petal actions' })).toBeNull();
+    // Duplicate stays outermost; Make active (only while another theme is active) sits inside.
+    const header = screen.getByRole('heading', { name: 'Petal', level: 2 }).closest('header');
+    if (!(header instanceof HTMLElement)) throw new Error('no header');
+    const buttons = within(header).getAllByRole('button');
+    expect(buttons.map((button) => button.textContent)).toEqual(['Make active', 'Duplicate...']);
   });
 
-  it('duplicates a theme under a new name', async () => {
+  it('duplicates a theme with the copy name filled in', async () => {
     const harness = await renderApp({
       path: '/admin/themes',
       routes: {
-        'GET /api/themes': () => list(),
+        'GET /api/themes': () => ({
+          ...list(),
+          themes: [petal, halloween, { ...halloween, id: 'h3', name: 'Petal copy' }],
+        }),
         'POST /api/themes': ({ body }) => ({ ...halloween, id: 'h2', ...(body as object) }),
       },
     });
-    await openTheme('Petal');
-    await openMenu('Petal');
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate...' }));
+    // Petal is active, so it opens first.
+    await userEvent.click(await screen.findByRole('button', { name: 'Duplicate...' }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.type(within(dialog).getByLabelText('Name'), 'Spooky{Enter}');
+    const name = within(dialog).getByLabelText<HTMLInputElement>('Name');
+    expect(name.value).toBe('Petal copy 2');
+    await userEvent.type(name, '{Enter}');
     await waitFor(() => {
       expect(harness.requests.find((request) => request.method === 'POST')).toMatchObject({
         path: '/api/themes',
-        body: { name: 'Spooky', from: 'petal' },
+        body: { name: 'Petal copy 2', from: 'petal' },
       });
     });
   });
@@ -341,6 +343,25 @@ describe('stream themes page', () => {
       expect(value.getAttribute('aria-invalid')).toBe('true');
     });
     expect(within(dialog).getByLabelText('Name').getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it("an own token's kind is shown, not changeable", async () => {
+    await renderApp({
+      path: '/admin/themes',
+      routes: {
+        'GET /api/themes': () => ({
+          ...list(),
+          ownTokens: [{ name: 'glow', kind: 'color', value: 'pink' }],
+        }),
+      },
+    });
+    await openTheme('Halloween');
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage...' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Own tokens' });
+    const row = within(dialog).getByText('glow').closest('li');
+    if (!(row instanceof HTMLElement)) throw new Error('no row');
+    expect(within(row).getByText('Color')).toBeTruthy();
+    expect(within(row).queryByRole('combobox')).toBeNull();
   });
 
   it('a taken name shows by the Name field', async () => {

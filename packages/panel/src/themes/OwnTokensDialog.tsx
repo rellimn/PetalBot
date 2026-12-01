@@ -32,6 +32,10 @@ import styles from './themes.module.css';
 
 const NAME = /^[a-z][a-z0-9-]{0,29}$/;
 
+/** "Color" for 'color': the kind as the add row's select names it. */
+const kindLabel = (kind: TokenKind): string =>
+  KIND_OPTIONS.find((option) => option.value === kind)?.label ?? kind;
+
 export interface OwnTokensDialogProps {
   readonly ownTokens: readonly OwnToken[];
   readonly fixed: readonly FixedToken[];
@@ -66,16 +70,6 @@ export function OwnTokensDialog({
     );
   };
 
-  const changeKind = async (name: string, kind: TokenKind) => {
-    try {
-      await updateThemeToken(api, name, { kind });
-      rowDone(name);
-      await onChanged();
-    } catch (error) {
-      rowFailed(name, error);
-    }
-  };
-
   const remove = async (name: string) => {
     setBusy(true);
     try {
@@ -99,7 +93,7 @@ export function OwnTokensDialog({
           if (!open) onClose();
         }}
         title="Own tokens"
-        description="Own tokens belong to every theme. Changes here apply at once."
+        description="Own tokens belong to every theme. Changes here apply at once. A token's kind is fixed: to change it, remove the token and add it again."
         footer={
           <Button variant="ghost" onClick={onClose}>
             Close
@@ -113,14 +107,7 @@ export function OwnTokensDialog({
               {ownTokens.map((token) => (
                 <li key={token.name} className={styles.tokenRow}>
                   <span className={styles.tokenName}>{token.name}</span>
-                  <Select
-                    aria-label={`Kind of ${token.name}`}
-                    options={KIND_OPTIONS}
-                    value={token.kind}
-                    onChange={(event) => {
-                      void changeKind(token.name, event.target.value as TokenKind);
-                    }}
-                  />
+                  <span className={styles.muted}>{kindLabel(token.kind)}</span>
                   <IconButton
                     label={`Rename ${token.name}`}
                     icon={Pencil}
