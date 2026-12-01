@@ -39,6 +39,14 @@ const status = (overrides: Partial<TwitchStatus> = {}): TwitchStatus => ({
   ...overrides,
 });
 
+const connected = (id: string, displayName: string) => ({
+  id,
+  login: displayName.toLowerCase(),
+  displayName,
+  state: 'connected' as const,
+  missingScopes: [],
+});
+
 const http: string[] = [];
 const answerHttp = (method: string, path: string): unknown => {
   http.push(`${method} ${path}`);
@@ -113,9 +121,36 @@ describe('Twitch on Accounts', () => {
     expect(screen.getByRole('link', { name: 'Connect bot' }).getAttribute('href')).toBe(
       '/api/p/twitch/auth/start?account=bot',
     );
+  });
+
+  it('Reconnect is a button only when needed, otherwise in the row menu', async () => {
+    const scopes = ['moderator:read:chatters'];
+    await renderSection(
+      status({
+        broadcaster: { ...connected('1', 'Robin'), missingScopes: scopes },
+        bot: connected('2', 'PetalBot'),
+      }),
+    );
+    // Missing scopes: the button shows.
     expect(screen.getByRole('link', { name: 'Reconnect broadcaster' }).getAttribute('href')).toBe(
       '/api/p/twitch/auth/start?account=broadcaster',
     );
+    // A healthy login: no button, Reconnect is in the menu next to Disconnect.
+    expect(screen.queryByRole('link', { name: 'Reconnect bot' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Bot actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Reconnect' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Disconnect...' })).toBeTruthy();
+  });
+
+  it('a login that needs a reconnect shows the button and keeps it out of the menu', async () => {
+    await renderSection(status());
+    // status(): the bot is 'reconnect-required'.
+    expect(screen.getByRole('link', { name: 'Reconnect bot' }).getAttribute('href')).toBe(
+      '/api/p/twitch/auth/start?account=bot',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Bot actions' }));
+    await screen.findByRole('menuitem', { name: 'Disconnect...' });
+    expect(screen.queryByRole('menuitem', { name: 'Reconnect' })).toBeNull();
   });
 
   it('a mod without Connect accounts sees no Connect, Reconnect or Disconnect and no Application rows', async () => {

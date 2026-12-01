@@ -54,46 +54,86 @@
   white-space: nowrap;
 }
 
-/* A top-level navigation (OAuth needs one), styled like a small button. */
-.link {
-  display: inline-flex;
-  align-items: center;
-  height: calc(var(--pb-control-height) - 8px);
-  padding: 0 var(--pb-space-2);
-  border: 1px solid var(--pb-border);
-  border-radius: var(--pb-radius-sm);
-  background: var(--pb-raised);
-  color: var(--pb-text);
-  font: inherit;
-  font-size: var(--pb-font-size-sm);
-  font-weight: var(--pb-font-weight-medium);
-  white-space: nowrap;
-  text-decoration: none;
-  cursor: pointer;
-  transition: var(--pb-transition);
+/* The account name under the role, only while the Account column is hidden. */
+.inlineAccount {
+  display: none;
 }
 
-.link[data-variant='tertiary'] {
-  border-color: var(--pb-accent);
-  background: transparent;
-  color: var(--pb-accent-text);
+/* Accounts on phones: each row stacks (role and account, then Login and Events, labelled), the
+   actions on the right, so nothing scrolls sideways. */
+.accountsTable {
+  container-type: inline-size;
 }
 
-.link:hover:not(:disabled) {
-  border-color: var(--pb-text-muted);
-}
+@container (max-width: 480px) {
+  .accountsTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 
-.link[data-variant='tertiary']:hover:not(:disabled) {
-  border-color: var(--pb-accent);
-  background: var(--pb-raised);
-}
+  .accountsTable tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--pb-space-1) var(--pb-space-3);
+    align-items: center;
+    padding: var(--pb-row-pad-y) var(--pb-row-pad-x);
+  }
 
-.link:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
+  .accountsTable tbody td {
+    display: block;
+    padding: 0;
+    text-align: left;
+  }
 
-.link:focus-visible {
-  outline: 2px solid var(--pb-focus-ring);
-  outline-offset: 2px;
+  .accountsTable td[data-cell='role'] {
+    grid-column: 1;
+    font-weight: var(--pb-font-weight-medium);
+  }
+
+  .accountsTable td[data-cell='account'] {
+    display: none;
+  }
+
+  .accountsTable .inlineAccount {
+    display: block;
+    color: var(--pb-text-muted);
+    font-weight: var(--pb-font-weight-regular);
+    overflow-wrap: anywhere;
+  }
+
+  .accountsTable td[data-label] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--pb-space-2);
+    grid-column: 1;
+  }
+
+  .accountsTable td[data-label]::before {
+    content: attr(data-label);
+    min-width: 3.5rem;
+    color: var(--pb-text-muted);
+  }
+
+  .accountsTable td[data-cell='actions'] {
+    grid-row: 1 / span 3;
+    grid-column: 2;
+    align-self: start;
+    width: auto;
+  }
+
+  .accountsTable .blocked {
+    flex-direction: column;
+    align-items: flex-end;
+    white-space: normal;
+  }
+
+  .accountsTable .blocked .hint {
+    max-width: 8rem;
+    text-align: right;
+  }
 }

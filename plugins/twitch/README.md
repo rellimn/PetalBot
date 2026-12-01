@@ -26,6 +26,9 @@ consumers use `chat.*` and `stream.*` and never see Twitch. How the pieces fit:
 6. Make the bot a moderator (`/mod <bot>`) for timeouts and deletions (a VIP has the higher rate
    limit too, but can't moderate).
 
+An account's row shows **Reconnect** as a button only when it needs one (Reconnect required, or
+missing scopes); otherwise Reconnect and Disconnect are in the row's "..." menu.
+
 Connecting and disconnecting accounts needs the permission Connect accounts, which is dangerous:
 owners always have it, mods only once an owner turns it on (System > Permissions). Without it the
 accounts are read-only. Mods never see the application's values; they only see when it isn't set

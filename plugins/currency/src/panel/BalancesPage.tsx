@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import {
   Button,
+  ButtonLink,
   EmptyState,
   FilterInput,
   ListDetail,
@@ -83,9 +84,9 @@ export function BalancesPage() {
         action={
           canCreate ? (
             // A plain link: the panel switches to the Setup tab, which opens the New dialog.
-            <a className={styles.actionLink} href="/p/currency/currencies/setup?new=1">
+            <ButtonLink variant="tertiary" href="/p/currency/currencies/setup?new=1">
               Create a currency
-            </a>
+            </ButtonLink>
           ) : undefined
         }
       >

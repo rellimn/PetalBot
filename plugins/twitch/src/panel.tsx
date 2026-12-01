@@ -12,6 +12,8 @@
 import { useEffect, useId, useState } from 'react';
 import {
   Banner,
+  Button,
+  ButtonLink,
   ConfirmDialog,
   CopyValue,
   LoadFailed,
@@ -115,8 +117,16 @@ function missingScopesText(
       ? parts.join('')
       : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}`;
   const why = scopes.some((scope) => scope in SCOPE_PURPOSES) ? 'so it can' : 'to allow:';
-  const ask = canConnect ? 'Reconnect' : 'Ask the streamer to reconnect';
+  const ask = canConnect ? 'Reconnect' : 'Ask the owner to reconnect';
   return `${ask} the ${ROLE_NAME[kind]} ${why} ${listed}.`;
+}
+
+/**
+ * Whether the row shows Reconnect as a button: the login needs it or scopes are missing.
+ * Otherwise Reconnect waits in the row's "..." menu.
+ */
+function needsReconnect(account: AccountStatus): boolean {
+  return account.state !== 'connected' || account.missingScopes.length > 0;
 }
 
 const notEmpty = (value: string): string | null =>
@@ -196,63 +206,88 @@ function AccountRow({
   });
   const start = `/api/p/twitch/auth/start?account=${kind}`;
   const verb = account ? 'Reconnect' : 'Connect';
+  // Connect, or a Reconnect the account needs, is a visible button; a routine Reconnect is in
+  // the menu next to Disconnect.
+  const shown = !account || needsReconnect(account);
+  const blockedHint = 'Set up the application first';
+  let button = null;
+  if (shown && configured) {
+    button = (
+      <ButtonLink
+        size="sm"
+        variant={account ? 'tertiary' : 'secondary'}
+        href={start}
+        aria-label={`${verb} ${ROLE_NAME[kind]}`}
+      >
+        {verb}
+      </ButtonLink>
+    );
+  } else if (shown) {
+    button = (
+      <span className={styles.blocked}>
+        <span id={hintId} className={styles.hint}>
+          {blockedHint}
+        </span>
+        <Button
+          size="sm"
+          variant={account ? 'tertiary' : 'secondary'}
+          disabled
+          aria-label={`${verb} ${ROLE_NAME[kind]}`}
+          aria-describedby={hintId}
+        >
+          {verb}
+        </Button>
+      </span>
+    );
+  }
   return (
-    <tr>
-      <td>{TITLE[kind]}</td>
-      <td>{account ? account.displayName : <span className={styles.muted}>-</span>}</td>
-      <td>
+    <tr role="row">
+      <td role="cell" data-cell="role">
+        {TITLE[kind]}
+        {account ? <span className={styles.inlineAccount}>{account.displayName}</span> : null}
+      </td>
+      <td role="cell" data-cell="account">
+        {account ? account.displayName : <span className={styles.muted}>-</span>}
+      </td>
+      <td role="cell" data-cell="login" data-label="Login">
         <LoginMark account={account} />
       </td>
-      <td>
+      <td role="cell" data-cell="events" data-label="Events">
         <SocketMark state={events} />
       </td>
       {canConnect ? (
-        <td data-actions>
-          {
-            <div className={styles.actions}>
-              {account ? (
-                <Menu
-                  label={`${TITLE[kind]} actions`}
-                  items={[
-                    {
-                      label: 'Disconnect...',
-                      tone: 'danger',
-                      disabled: disconnect.isPending,
-                      onSelect: () => {
-                        setConfirming(true);
-                      },
+        <td role="cell" data-actions data-cell="actions">
+          <div className={styles.actions}>
+            {account ? (
+              <Menu
+                label={`${TITLE[kind]} actions`}
+                items={[
+                  ...(shown
+                    ? []
+                    : [
+                        {
+                          label: 'Reconnect',
+                          disabled: !configured,
+                          ...(configured ? {} : { hint: blockedHint }),
+                          onSelect: () => {
+                            // A top-level navigation: OAuth needs one.
+                            window.location.assign(start);
+                          },
+                        },
+                      ]),
+                  {
+                    label: 'Disconnect...',
+                    tone: 'danger' as const,
+                    disabled: disconnect.isPending,
+                    onSelect: () => {
+                      setConfirming(true);
                     },
-                  ]}
-                />
-              ) : null}
-              {configured ? (
-                <a
-                  className={styles.link}
-                  data-variant={account ? 'tertiary' : 'secondary'}
-                  href={start}
-                  aria-label={`${verb} ${ROLE_NAME[kind]}`}
-                >
-                  {verb}
-                </a>
-              ) : (
-                <span className={styles.blocked}>
-                  <span id={hintId} className={styles.hint}>
-                    Set up the application first
-                  </span>
-                  <button
-                    type="button"
-                    className={styles.link}
-                    data-variant={account ? 'tertiary' : 'secondary'}
-                    disabled
-                    aria-label={`${verb} ${ROLE_NAME[kind]}`}
-                    aria-describedby={hintId}
-                  >
-                    {verb}
-                  </button>
-                </span>
-              )}
-            </div>
-          }
+                  },
+                ]}
+              />
+            ) : null}
+            {button}
+          </div>
           <ConfirmDialog
             open={confirming}
             title={`Disconnect the ${ROLE_NAME[kind]} account?`}
@@ -326,33 +361,39 @@ function TwitchAccounts() {
             </Toggletip>
           </p>
         )}
-        <Table label="Twitch accounts">
-          <thead>
-            <tr>
-              <th>Role</th>
-              <th>Account</th>
-              <th>Login</th>
-              <th>Events</th>
-              {canConnect ? (
-                <th data-actions>
-                  <span className={styles.visuallyHidden}>Actions</span>
+        {/* On narrow widths each row stacks (Login and Events labelled), so nothing scrolls
+            sideways; the explicit roles keep it a table for screen readers. */}
+        <div className={styles.accountsTable}>
+          <Table label="Twitch accounts">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">Role</th>
+                <th role="columnheader" data-cell="account">
+                  Account
                 </th>
-              ) : null}
-            </tr>
-          </thead>
-          <tbody>
-            {kinds.map((kind) => (
-              <AccountRow
-                key={kind}
-                kind={kind}
-                account={status[kind]}
-                events={status.eventSub[kind]}
-                canConnect={canConnect}
-                configured={status.configured}
-              />
-            ))}
-          </tbody>
-        </Table>
+                <th role="columnheader">Login</th>
+                <th role="columnheader">Events</th>
+                {canConnect ? (
+                  <th role="columnheader" data-actions>
+                    <span className={styles.visuallyHidden}>Actions</span>
+                  </th>
+                ) : null}
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              {kinds.map((kind) => (
+                <AccountRow
+                  key={kind}
+                  kind={kind}
+                  account={status[kind]}
+                  events={status.eventSub[kind]}
+                  canConnect={canConnect}
+                  configured={status.configured}
+                />
+              ))}
+            </tbody>
+          </Table>
+        </div>
         <BotNotes status={status} />
         {kinds.map((kind) => {
           const account = status[kind];

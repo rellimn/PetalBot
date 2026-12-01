@@ -82,7 +82,7 @@ const RefInput = z.object({ ref: ComponentRef });
 export const variablesContract = defineContract({
   id: 'variables',
   // Must equal the package.json version.
-  version: '3.1.0',
+  version: '3.1.1',
 
   events: {
     /** A flow or a widget showed, hid or held a mode of an overlay; `mode` is the held mode. */
@@ -193,14 +193,12 @@ export const variablesContract = defineContract({
     value: {
       config: z.object({
         variable: choice('variables.variableOptions').describe('Which variable'),
-        plus: z.boolean().default(false).describe('+ button'),
-        minus: z.boolean().default(false).describe('- button'),
-        set: z.boolean().default(false).describe('Set... button'),
-        reset: z.boolean().default(false).describe('Reset button'),
+        plus: z.boolean().default(false).meta({ title: '+ button' }),
+        minus: z.boolean().default(false).meta({ title: '- button' }),
+        set: z.boolean().default(false).meta({ title: 'Set... button' }),
+        reset: z.boolean().default(false).meta({ title: 'Reset button' }),
         amount: z.number().int().min(1).max(1000).default(1).describe('How much + and - change.'),
-        overlay: choice('variables.overlayOptions')
-          .optional()
-          .describe('Show/Hide button for this overlay'),
+        overlay: choice('variables.overlayOptions').optional().meta({ title: 'Show/Hide button' }),
       }),
     },
     'run-flow': {
