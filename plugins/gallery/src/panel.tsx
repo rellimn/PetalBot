@@ -48,6 +48,7 @@ import {
   sortRows,
   toast,
   useSort,
+  ValueEditPopover,
 } from '@petalbot/ui-sdk';
 import { galleryContract } from './contract.ts';
 import styles from './panel.module.css';
@@ -416,6 +417,49 @@ function WideListExample() {
           )
         }
       />
+    </Section>
+  );
+}
+
+function ValueEditPopoverExample() {
+  const [count, setCount] = useState<unknown>(3);
+  const [title, setTitle] = useState<unknown>('Raid train');
+  const [live, setLive] = useState<unknown>(false);
+  const write =
+    (set: (value: unknown) => void) =>
+    (value: number | string | boolean): Promise<string | null> => {
+      set(value);
+      return Promise.resolve(null);
+    };
+  return (
+    <Section title="Value edit popover">
+      {(
+        [
+          ['number', 'raids', count, setCount, () => typeof count === 'number' && count + 1],
+          ['text', 'title', title, setTitle, () => `${String(title)}!`],
+          ['yesno', 'live', live, setLive, () => live !== true],
+        ] as const
+      ).map(([type, label, value, set, moved]) => (
+        <Row key={type} label={type}>
+          <span>{typeof value === 'boolean' ? (value ? 'yes' : 'no') : String(value)}</span>
+          <ValueEditPopover
+            type={type}
+            value={value}
+            label={label}
+            trigger={<Button size="sm">Set...</Button>}
+            write={write(set)}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              set(moved());
+            }}
+          >
+            Change it meanwhile
+          </Button>
+        </Row>
+      ))}
     </Section>
   );
 }
@@ -854,6 +898,7 @@ function GalleryPage() {
       <Disclosure />
       <Overlays />
       <EditPopoverExample />
+      <ValueEditPopoverExample />
       <Feedback />
       <SaveSurface />
       <Notifications />

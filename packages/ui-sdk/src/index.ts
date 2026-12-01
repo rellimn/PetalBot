@@ -41,6 +41,11 @@ export {
   type EditPopoverProps,
   type EditPopoverWatch,
 } from './components/EditPopover.tsx';
+export {
+  ValueEditPopover,
+  type ValueEditPopoverProps,
+  type ValueEditType,
+} from './components/ValueEditPopover.tsx';
 export { Field, useFieldControl, type FieldProps } from './components/Field.tsx';
 export { IconButton, type IconButtonProps } from './components/IconButton.tsx';
 export { ListDetail, type ListDetailProps } from './components/ListDetail.tsx';
