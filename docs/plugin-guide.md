@@ -387,11 +387,14 @@ export default definePanel(counterContract, {
 - **Sidebar groups** are fixed by the core, not by plugins: `group` on a page is one of
   `'stream'`, `'chat'`, `'viewers'`, `'automation'`, `'misc'` or `'system'` (the sidebar shows them
   in that order, as Stream, Chat, Viewers, Automation, Miscellaneous and System). Pick the group by
-  what the page is for, not by which plugin provides it (currency's pages are Viewers > Balances
-  and Viewers > Currencies). A page without `group`, or with a group this panel doesn't know (a plugin built for a
+  what the page is for, not by which plugin provides it (currency's page is Viewers > Currencies). A page without `group`, or with a group this panel doesn't know (a plugin built for a
   newer panel; the browser console warns), lands in Miscellaneous; every page of a
   `devOnly` plugin lands in Developer, whatever it declares. Owners and mods pin the pages they
   use most; a page's key for that is its path (`/p/<id>/<path>`).
+- **Page tabs.** A feature with a live view and a setup is one entry with `tabs` (each
+  `{ path, title, component }`, its own URL `/p/<id>/<page>/<tab>`), the live view first:
+  currency's Currencies page has the tabs Balances and Setup. Moved pages keep their old URLs and
+  pins with `redirects: { '<old path>': '<new path>' }`.
 - **Page header.** The panel renders the page's title (`title`), the pin star and, for owners of a
   plugin with settings, a gear to its settings (System > Settings > the plugin). Don't repeat the
   title in the page. Put the page's own actions ("New quote", a "..." menu) into the header with
@@ -427,8 +430,12 @@ export default definePanel(counterContract, {
   exceptions, one primary button as the next step, 16 px icons.
 - **Save scopes** use `Surface` with `save`: its footer holds Save and Discard, and it asks before
   unsaved changes are discarded by leaving the page.
-- **Labels work on their own.** Field descriptions in the contract (`.describe()`) are extra
-  information, not a substitute for a clear label.
+- **Labels work on their own.** A setting's description (`.describe()` or `meta({ description })`)
+  becomes a toggletip next to its field, so it is extra information, not a substitute for a clear
+  label. Give a setting a `title` without its unit and put the unit into `meta({ unit: 's' })`:
+  the number box shows it after the value ("Usage reply cooldown per viewer" with "s"). The
+  generated form checks values as they are typed (ranges, whole numbers, lengths, email and URL
+  formats, required fields) and offers "Reset to default" for fields with a default.
 
 ## 7. Overlays
 
@@ -761,6 +768,23 @@ conn.update({ channel: login, displayName, isDefault: false });
   status comes from the info only: on every transition call `conn.update({ ..., live, since })`
   besides pushing `online`/`offline`. The domain doesn't de-duplicate stream events; the platform
   must (or its library does: Twurple drops repeated EventSub messages for `twitch`).
+
+### Setup on System > Accounts
+
+A platform's whole setup (its application credentials and the accounts it connects) lives on the
+core's System > Accounts page, one section per platform, not on a page of its own:
+
+- Set `"accounts": true` in the `petalbot` manifest of `package.json`. The page lists the
+  platform from it in every state (stopped, failed), with a note when it isn't running.
+- Give `definePanel` an `accounts` component (no props; it uses the plugin's own client). The
+  page renders it inside a surface titled with the plugin's name; render `SurfaceSection`s.
+- Build credentials from the ui-sdk rows: `CopyValue` for what the platform must be told (the
+  redirect URL), `SettingValue` for a setting of your contract (the client ID) and `SecretValue`
+  for a user-settable secret (the client secret). The secret's value never reaches plugin code.
+  The rows show only to owners; decide what mods see (Twitch: a line when the application isn't
+  set up, and the accounts with their Connect actions only with the permission).
+- System > Settings lists the platform with a link to Accounts instead of a form, and its pages
+  get no settings gear. Point OAuth redirects back at `/admin/accounts`.
 
 ### Owning a provider slot
 

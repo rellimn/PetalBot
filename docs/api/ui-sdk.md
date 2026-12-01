@@ -60,6 +60,7 @@ api.counter.changed.useEvent((event) => playSound());
 | `usePlugins()`, `usePlugin(id)`, `usePluginsLoaded()`, `usePluginsFailed()` | Live `PluginInfo` of every plugin; whether the list has loaded, and whether the last load failed (retry with `useConnection().refreshPlugins()`).                                                                                                                                   |
 | `useUser()`                                                             | `{ id, name, role }` of the logged-in user.                                                                                                                          |
 | `usePermission(name)`                                                   | Whether the user may do what a declared permission (`commands.editCommands`) covers: always for owners, for mods once granted (false while loading). Live. Hide or disable what it guards; the server checks again. |
+| `usePermissionsLoaded()` | False for mods while the grants are still loading (always true for owners). Show a read-only note ("Only the owner can ...") only once it is true, so it doesn't flash. Grants are fetched again when a plugin starts. |
 | `usePermissionGrants()` | Live map of what owners grant to mods, by full permission name (undefined while loading). For pages that show permissions; elsewhere use `usePermission`. |
 | `useConnectionStatus()`                                                 | `'connecting' \| 'open' \| 'reconnecting' \| 'ended'`.                                                                                                               |
 | `useConnection().state`                                                 | `ReadonlyStore` of `{ status, plugins, pluginsLoaded, problems }` for `useStore` or `subscribe`.                                                                     |
@@ -97,6 +98,20 @@ function CounterSettings({ values, save }: SettingsFormProps<typeof counterContr
   sidebar order) places the page in the sidebar; without it the page shows under Miscellaneous,
   and pages of dev-only plugins always show under Developer. The panel renders the page header
   (title, pin star, settings gear); actions go in with `PageActions`.
+- **Page tabs:** instead of `component`, a page may have `tabs: PanelTab[]` (at least two,
+  `{ path, title, component }`, `path` one URL segment). The panel renders `Tabs` under the page
+  header; each tab lives at `/p/<id>/<page>/<tab>`, and the bare page URL shows the first tab.
+  The page is one sidebar entry and one pin; the sidebar filter also finds it by its tab titles.
+  Switching tabs asks first while something on the page is unsaved. `PageActions` belong to the
+  tab that renders them. Put the live view first (Currencies: Balances, Setup).
+- **Redirects:** `redirects: { '<old page path>': '<new page path or /panel/path>' }` sends old
+  URLs (and pins) of moved pages to their new place, e.g. `{ balances: 'currencies/balances' }`
+  or `{ accounts: '/admin/accounts' }`. They work while the plugin's bundle is known this session.
+- **Accounts (platform plugins):** `accounts: Component` (no props) is the plugin's section on
+  System > Accounts, rendered inside a surface titled with the plugin's name; it renders
+  `SurfaceSection`s. The plugin's `package.json` also sets `"petalbot": { "accounts": true }`
+  (`PluginInfo.accounts`), so the page lists the platform while it is stopped. Platforms have no
+  settings gear and their System > Settings entry only links to Accounts.
 - **Generated forms:** `choice()` fields render as a select filled by the named RPC, in settings, widget config and overlay config alike. A stored value the RPC no longer lists stays visible as "Unknown: <value>".
 
 ## State
@@ -147,6 +162,9 @@ worth noticing. Only the Rose and Light color schemes remain.
 | `Popover`           | `trigger`, `label`, `align`, `open` + `onOpenChange` (controlled when given), `onOpenAutoFocus` / `onCloseAutoFocus` (`preventDefault` to focus elsewhere)                                                                       |
 | `EditPopover`       | `label`, `trigger`, `align?`, `watch?: { value, show, onUse?, useLabel? }`, `onOpen?(opened)`, `invalid?`, `submitLabel?` ("Save"), `failureTitle`, `onSubmit(opened) => Promise<string \| null>`, children (the fields): the read-first edit popover. It owns the form (Enter submits once, an outer form isn't submitted), Cancel and the submit button (primary, last), the busy lock (it can't be closed while `onSubmit` runs) and the failure line (`onSubmit` resolves a failure text to stay open, `null` to close). `onOpen` runs on every open with `watch.value`, to reset the draft. When `watch.value` moves while it is open, it says "Changed to X meanwhile"; with `onUse` it offers "Use X", which calls it and makes X the opened value passed to `onSubmit` (e.g. an expected value the server checks); `useLabel` renames that button when the draft should stay ("Keep 8": the new value was seen, the typed one is kept). It focuses the first text box on open |
 | `ValueEditPopover`  | `type: 'number' \| 'text' \| 'yesno'`, `value` (live), `label`, `trigger`, `write(value) => Promise<string \| null>`, `show?(value)`, `align?`: the edit popover of a read-first yes/no, number or text value, built on `EditPopover` ("Change <label>"). It starts from `value` on every open, numbers get the -1/+1 steppers and "Enter a number", yes/no a segmented control; when `value` moves while it is open it says "Changed to X meanwhile" with "Use X". `write` stores the value and resolves `null` (closes) or a failure text (stays open, "Saving the value failed"). The page shows the value itself. |
+| `SettingValue`      | `contract`, `name` (a top-level string setting of the contract, `StringSettingKey<C>`), `label`, `check?(value) => string \| null`: a platform's own setting as a read-first row (the value, "Not set" when empty) with Edit (Set when empty) in an `EditPopover`. `check` runs as typed (its message by the field, Enter waits); the write is a PATCH of that one key through the core's settings endpoint, and server validation shows as the popover's failure. Owners only: it renders nothing (and requests nothing) for mods |
+| `SecretValue`       | `contract`, `name` (a user-settable secret, `UserSecretName<C>`), `label`: "Set" / "Not set", Set or Replace in a popover with a password box (an empty or blank value is refused), and Clear... in the row's "..." menu (asks first). The value goes from the box straight to the core's secrets endpoint: no prop or callback ever receives it. Owners only, like `SettingValue` |
+| `CopyValue`         | `label`, `value`: a monospace value with Copy ("Copied the <label>", or "Copying failed" when the clipboard is refused), e.g. a redirect URL. The three rows share one layout (label, value, actions) that stacks on narrow widths |
 | `Banner`            | `tone`, `action`: a page-wide state at the top of the page, with a tone icon                       |
 | `Notification`      | `tone: 'info' \| 'warning' \| 'danger'`, `title?`, children, `action?`: a problem tied to a form or section, shown inside it (`role="alert"` for danger, `status` otherwise) |
 | `LoadFailed`        | `what` ("commands"), `onRetry?`: "Couldn't load <what>." with Try again; the failed-load state (not an empty state) |

@@ -56,8 +56,9 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
 - **Tertiary (accent outline)**: the page's main action when a save scope on the same page can
   claim the primary ("New command" next to a command editor).
 - **Secondary and ghost** for everything else. Rarely used actions go into a "..." menu, placed
-  left of the main action (on its inner edge). A header with no main action has the "..." menu
-  alone (an overlay instance: Rotate token, Delete).
+  on the inner edge of the group: left of the buttons when they are right-aligned (page headers,
+  surface headers, table rows), so the main action stays outermost. A header with no main action
+  has the "..." menu alone (an overlay instance: Rotate token, Delete).
 - **Icons are 16 px**, never smaller. Icon-only buttons are squares at the control height, with a
   tooltip and an accessible name (`IconButton`'s `label`), and only for actions everybody
   recognizes: more ("..."), close, pin, settings, copy.
@@ -111,7 +112,8 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
   Tables sort by their columns (`SortHeader`: click a header, again to reverse; text starts A-Z,
   numbers and times highest/newest first); each starts in its natural order. A table with a
   natural ranking shows the rank as a muted gutter column (`data-gutter`) that stays the rank
-  while the table is filtered or sorted by another column.
+  while the table is filtered or sorted by another column. Exception: logs and events (live,
+  time-ordered streams with server paging) don't sort by column; their filters narrow them.
 - **Times** (`Time`) use the viewer's time zone. Under a day: relative ("5 min ago") with the exact date
   and time on hover. Older: date and time ("18 Nov, 21:14"). Logs and events: the exact time,
   with the date when it isn't today.
@@ -129,7 +131,9 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
 - **Choices between two to four short options** that change what the rest of the form shows use a
   `SegmentedControl`; longer lists use a `Select`.
 - **Tabs** (`Tabs`) switch between views of one page's content (global and per-viewer values); a
-  `SegmentedControl` changes a value or a form.
+  `SegmentedControl` changes a value or a form. A feature with a live view and a setup is one
+  sidebar entry with page tabs (`tabs` on the page), the live view first (Currencies: Balances,
+  Setup); each tab has its own URL.
 - **The control fits the value.** Short word lists (aliases, choice words) are a `TagInput`
   (`words` when each value is one word), longer lines a `ListEditor`, on/off inside a save scope a
   `Checkbox`, a fixed part of the value an `Input` `prefix`, a unit its `unit`. Numbers use
@@ -161,6 +165,10 @@ Hints under fields are the exception. Let the controls carry the information:
 - **Disabled controls say why.** An action someone can never take (a permission) is hidden, and
   the page says once why. A temporarily disabled action stays visible with its reason.
 - **Errors say what to do**, never raw validation wording.
+- **Say it once and briefly.** A note, hint or empty state is one sentence: what is the case and,
+  if needed, what it means. No second sentence explaining who can fix it or where ("The YouTube
+  plugin isn't running, so its accounts can't connect.", without "The owner can start it under
+  Plugins.").
 - **Labels work on their own.** A plugin's settings field descriptions become toggletips, so the
   label must make sense without them.
 
@@ -177,7 +185,10 @@ Hints under fields are the exception. Let the controls carry the information:
 - **Every page has the shared page header:** the title, the pin star, a settings gear on plugin
   pages (owners, plugins with settings), then the page's actions on the right (plugins add theirs
   with `PageActions`). At narrow widths the actions wrap below the title.
-- **All settings live in System > Settings:** General first, then one entry per plugin.
+- **Plugin settings live in System > Settings:** General first, then one entry per plugin. The
+  page header's gear is the bridge from a feature's page to its settings, so people look there
+  when an option isn't on the page. Platforms (Twitch, ...) are the exception: their whole setup
+  (credentials and accounts) is on System > Accounts, and their Settings entry only links there.
 - **List/detail pages** (pick on the left, edit on the right; `ListDetail`) become separate
   screens when the page area is narrow (phones): the list alone, then the selected item's detail
   at full width with a back link ("< Commands") above it. The back link goes through the leave
