@@ -2,6 +2,7 @@ import { Outlet, useLocation, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useConnectionStatus } from '@petalbot/ui-sdk';
 import { FocusContext } from './focus.ts';
+import { panelHref } from './links.ts';
 import { useNarrow } from './narrow.ts';
 import { ReconnectBanner } from './ReconnectBanner.tsx';
 import { RouteLeaveGuard } from './RouteLeaveGuard.tsx';
@@ -31,6 +32,20 @@ export function Shell() {
       }),
     [router],
   );
+
+  // Plain links (plugin pages, hints) navigate through the router like `Link` does.
+  useEffect(() => {
+    const onClick = (event: MouseEvent): void => {
+      const href = panelHref(event, window.location.origin);
+      if (href === undefined) return;
+      event.preventDefault();
+      void router.navigate({ href });
+    };
+    document.addEventListener('click', onClick);
+    return () => {
+      document.removeEventListener('click', onClick);
+    };
+  }, [router]);
 
   const closeDrawer = () => {
     setDrawer(false);

@@ -407,6 +407,11 @@ export default definePanel(counterContract, {
 - **Files.** A page that uploads a file (an import) posts it with `useApi()` to an own
   `ctx.http.route`, which may raise its body limit with `maxBodyBytes` (up to 16 MiB; WebSocket
   messages stay at 64 KiB). Downloads are plain links (`<a href download>`) to a `GET` route.
+- **Links** to panel pages are plain `<a href="/p/currency/currencies">`: the panel navigates
+  without reloading and asks first while the page has unsaved changes. Links with `target`,
+  `download`, to another site or to a server path (`/api/...`, `/auth/...`) stay real page loads.
+  Don't stop a link click's propagation (the panel handles it at the document); a clickable
+  row with links in it skips clicks from inside an `a` instead.
 - **Widgets** are keyed like the contract's `widgets`. Users can place the same widget several
   times; each instance has its own `config` and `instanceId`. A widget whose config has a
   required field opens a configure dialog when it's added, and a stored config that no longer
