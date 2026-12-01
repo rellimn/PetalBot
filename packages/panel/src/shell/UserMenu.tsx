@@ -41,7 +41,7 @@ export function UserMenu() {
       label="Account and appearance"
       trigger={
         <button type="button" className={styles.user}>
-          {user.name}
+          <span className={styles.userName}>{user.name}</span>
           <ChevronDown size={16} aria-hidden />
         </button>
       }

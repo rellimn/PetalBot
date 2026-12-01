@@ -40,15 +40,30 @@ const SECTION_ICONS: Readonly<Record<NavSection['id'], IconComponent>> = {
 
 /** The label with the first match of the filter marked; one element, so a flex gap can't split it. */
 function Highlighted({ text, query }: { readonly text: string; readonly query: string }) {
-  const at = query === '' ? -1 : text.toLowerCase().indexOf(query);
-  if (at < 0) return text;
+  const range = query === '' ? undefined : matchRange(text, query);
+  if (range === undefined) return text;
+  const [start, end] = range;
   return (
     <span>
-      {text.slice(0, at)}
-      <mark className={styles.match}>{text.slice(at, at + query.length)}</mark>
-      {text.slice(at + query.length)}
+      {text.slice(0, start)}
+      <mark className={styles.match}>{text.slice(start, end)}</mark>
+      {text.slice(end)}
     </span>
   );
+}
+
+/**
+ * Where `query` (lowercase) first matches in `text`, as offsets into `text` itself: lowercasing
+ * may change a character's length ("İ" becomes two), so offsets in the lowercase copy can be off.
+ */
+function matchRange(text: string, query: string): readonly [number, number] | undefined {
+  for (let start = 0; start < text.length; start += 1) {
+    if (!text.slice(start).toLowerCase().startsWith(query)) continue;
+    for (let end = start + 1; end <= text.length; end += 1) {
+      if (text.slice(start, end).toLowerCase().startsWith(query)) return [start, end];
+    }
+  }
+  return undefined;
 }
 
 /** `named`: the label carries a match mark, so the name is given whole. */

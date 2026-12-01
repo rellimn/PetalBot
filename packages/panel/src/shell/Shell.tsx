@@ -19,6 +19,12 @@ export function Shell() {
   const [drawer, setDrawer] = useState(false);
   const menuRef = useRef<HTMLButtonElement>(null);
   const narrow = useNarrow();
+  // Leaving the phone layout closes the drawer, so it doesn't pop up open on the way back.
+  const [lastNarrow, setLastNarrow] = useState(narrow);
+  if (lastNarrow !== narrow) {
+    setLastNarrow(narrow);
+    if (!narrow) setDrawer(false);
+  }
   // The drawer is modal on phones: the page behind it is out of reach while it is open.
   const drawerOpen = drawer && narrow;
   // Focus belongs to the dashboard and is never restored: any navigation ends it.
@@ -78,7 +84,16 @@ export function Shell() {
 
   return (
     <FocusContext value={{ focused, setFocused }}>
-      <RouteLeaveGuard />
+      <RouteLeaveGuard
+        onStay={() => {
+          // On phones the link was in the drawer, which closed: focus goes back to Menu once the
+          // dialog has put it back where it was (the hidden link).
+          if (!narrow) return;
+          setTimeout(() => {
+            menuRef.current?.focus();
+          }, 0);
+        }}
+      />
       <div className={styles.shell} data-focus={focused || undefined}>
         {focused ? null : (
           <TopBar

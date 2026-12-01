@@ -242,6 +242,27 @@ describe('System > Settings', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
+  it('a plugin settings page shows a spinner, not the generated form, before the plugin list arrives', async () => {
+    let release: () => void = () => undefined;
+    const ready = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await renderApp({
+      path: '/settings/commands',
+      routes: {
+        ...pluginRoutes('commands'),
+        'GET /api/plugins': async () => {
+          await ready;
+          return { plugins, problems: [] };
+        },
+      },
+    });
+    expect(await screen.findByRole('status', { name: 'Loading settings' })).toBeTruthy();
+    expect(screen.queryByLabelText('Greeting')).toBeNull();
+    release();
+    expect(await screen.findByLabelText('Greeting')).toBeTruthy();
+  });
+
   it('is for owners only', async () => {
     await renderApp({ path: '/settings', user: modUser });
     expect(await screen.findByText('This page is for owners.')).toBeTruthy();

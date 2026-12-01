@@ -263,6 +263,10 @@ describe('healthOf', () => {
     expect(health.problems.map((plugin) => plugin.id)).toEqual(['a', 'b']);
   });
 
+  it('shows only degraded plugins as a warning, like the Plugins page', () => {
+    expect(healthOf(map(pluginInfo('a', { degraded: true }))).tone).toBe('warning');
+  });
+
   it('puts a page with a group this panel does not know under Miscellaneous', () => {
     const odd = definePanel(defineContract({ id: 'odd', version: '1.0.0' }), {
       pages: [

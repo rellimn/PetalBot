@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineContract } from '@petalbot/sdk';
-import { definePanel } from '@petalbot/ui-sdk';
+import { Surface, definePanel } from '@petalbot/ui-sdk';
 import { pluginInfo, renderApp } from './harness.tsx';
 
 const queue = definePanel(defineContract({ id: 'queue', version: '1.0.0' }), {
@@ -187,6 +187,63 @@ describe('sidebar', () => {
   });
 });
 
+describe('pins and filter details', () => {
+  it('pinning a 51st page toasts Unpin a page first and stores nothing', async () => {
+    // Pages of a plugin whose bundle isn't loaded still count: they may come back.
+    const pinned = Array.from({ length: 50 }, (_, index) => `/p/queue/p${String(index)}`);
+    const harness = await renderApp({
+      path: '/flows',
+      plugins: [pluginInfo('queue', { state: 'disabled', enabled: false, panel: undefined })],
+      routes: {
+        'GET /api/me/preferences': () => preferences({ pinned }),
+        'GET /api/flows': () => ({ flows: [], subflows: [] }),
+      },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Pin Flows' }));
+    expect(await screen.findByText('Unpin a page first (50 at most)')).toBeTruthy();
+    expect(savedPreferences(harness.requests)).toEqual([]);
+  });
+
+  it('pinning drops unresolvable pins from the stored list', async () => {
+    const harness = await renderApp({
+      path: '/flows',
+      plugins: [pluginInfo('queue')],
+      panels: { queue },
+      routes: {
+        'GET /api/me/preferences': () =>
+          preferences({ pinned: ['/p/gone/page', '/variables', '/p/queue/list'] }),
+        'GET /api/flows': () => ({ flows: [], subflows: [] }),
+      },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Pin Flows' }));
+    await waitFor(() => {
+      expect(savedPreferences(harness.requests).at(-1)?.body).toEqual({
+        pinned: ['/variables', '/p/queue/list', '/flows'],
+      });
+    });
+  });
+
+  it('the highlight marks the right characters for "İstanbul" filtered by "ist"', async () => {
+    // "İ" lowercases to two characters, which shifts every later lowercase offset by one.
+    const city = definePanel(defineContract({ id: 'city', version: '1.0.0' }), {
+      pages: [
+        {
+          path: 'x',
+          title: 'İzmir Istanbul',
+          group: 'chat',
+          minRole: 'mod',
+          component: () => null,
+        },
+      ],
+    });
+    await renderApp({ path: '/', plugins: [pluginInfo('city')], panels: { city } });
+    const nav = await mainNav();
+    await userEvent.type(within(nav).getByRole('textbox', { name: 'Filter pages' }), 'ist');
+    const link = await within(nav).findByRole('link', { name: 'İzmir Istanbul' });
+    expect(link.querySelector('mark')?.textContent).toBe('Ist');
+  });
+});
+
 describe('drawer', () => {
   it('a closed drawer is inert on phones', async () => {
     narrowScreen();
@@ -228,5 +285,88 @@ describe('drawer', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close menu' }));
     expect(menu.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(menu);
+  });
+});
+
+describe('drawer and resizing', () => {
+  it('resizing from narrow with the drawer open to wide and back shows the drawer closed', async () => {
+    let narrow = true;
+    const listeners = new Set<() => void>();
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          get matches() {
+            return narrow && query === '(max-width: 720px)';
+          },
+          media: query,
+          onchange: null,
+          addEventListener: (_type: string, listener: () => void) => {
+            listeners.add(listener);
+          },
+          removeEventListener: (_type: string, listener: () => void) => {
+            listeners.delete(listener);
+          },
+          addListener: () => undefined,
+          removeListener: () => undefined,
+          dispatchEvent: () => false,
+        }) as unknown as MediaQueryList,
+    );
+    const resize = (to: boolean) => {
+      narrow = to;
+      act(() => {
+        for (const listener of listeners) listener();
+      });
+    };
+    await renderApp({ path: '/' });
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    await userEvent.click(menu);
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    resize(false);
+    resize(true);
+    expect(screen.getByRole('button', { name: 'Menu' }).getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+  });
+});
+
+describe('leave guard on phones', () => {
+  it('Keep editing after a drawer link returns focus to Menu', async () => {
+    narrowScreen();
+    const notes = definePanel(defineContract({ id: 'notes', version: '1.0.0' }), {
+      pages: [
+        {
+          path: 'dirty',
+          title: 'Notes',
+          minRole: 'mod',
+          component: () => (
+            <Surface
+              title="Note"
+              save={{
+                dirty: true,
+                onSave: () => Promise.resolve(true),
+                onDiscard: () => undefined,
+              }}
+            >
+              <p>dirty note</p>
+            </Surface>
+          ),
+        },
+      ],
+    });
+    const harness = await renderApp({
+      path: '/p/notes/dirty',
+      plugins: [pluginInfo('notes')],
+      panels: { notes },
+    });
+    await screen.findByText('dirty note');
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    await userEvent.click(menu);
+    await userEvent.click(within(await mainNav()).getByRole('link', { name: 'Dashboard' }));
+    await screen.findByRole('dialog', { name: 'Save your changes?' });
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Menu' }));
+    });
+    expect(harness.history.location.pathname).toBe('/p/notes/dirty');
   });
 });

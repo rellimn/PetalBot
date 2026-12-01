@@ -52,7 +52,10 @@ function DevRoleSwitch() {
       label={`dev login: ${user.role}`}
       trigger={
         <button type="button" className={styles.devLogin} aria-label={`dev login: ${user.role}`}>
-          <Tag>{`dev login: ${user.role}`}</Tag>
+          <Tag>
+            <span className={styles.devPrefix}>dev login: </span>
+            {user.role}
+          </Tag>
         </button>
       }
       items={[

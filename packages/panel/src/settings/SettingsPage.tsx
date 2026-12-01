@@ -13,6 +13,7 @@ import {
   SurfaceSection,
   useApi,
   usePlugin,
+  usePluginsLoaded,
   useToast,
   type PluginInfo,
 } from '@petalbot/ui-sdk';
@@ -41,7 +42,18 @@ export const secretsKey = (pluginId: string) => ['secrets', pluginId] as const;
 export function SettingsPage() {
   const { pluginId } = useParams({ from: '/settings/$pluginId' });
   const info = usePlugin(pluginId);
+  const loaded = usePluginsLoaded();
+  const panel = usePanel(pluginId);
   const name = info?.name ?? pluginLabel(pluginId);
+  // Until the plugin list (and a running plugin's bundle) arrived, it isn't known whether this is
+  // a platform, a stopped plugin or one with its own form: show nothing that may switch.
+  const bundlePending =
+    info?.state === 'running' &&
+    info.panel !== undefined &&
+    (panel === undefined || panel.status === 'loading');
+  if ((info === undefined && !loaded) || bundlePending) {
+    return <Spinner label="Loading settings" />;
+  }
   if (info?.accounts === true) {
     // A platform's whole setup is on Accounts; Settings only points there.
     return (

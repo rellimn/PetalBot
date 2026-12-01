@@ -1,10 +1,17 @@
 import { Link } from '@tanstack/react-router';
 import { Settings, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { IconButton, useUser, type PluginInfo } from '@petalbot/ui-sdk';
+import {
+  IconButton,
+  usePlugins,
+  usePluginsLoaded,
+  useToast,
+  useUser,
+  type PluginInfo,
+} from '@petalbot/ui-sdk';
 import { usePreferences, useSavePreferences } from '../app/preferences.ts';
 import { useKnownPanels } from '../plugins/registry.ts';
-import { resolvePin } from './navigation.ts';
+import { PIN_LIMIT, pinResolves, resolvePin } from './navigation.ts';
 import styles from './PageHeader.module.css';
 
 /** The star, filled while the page is pinned. */
@@ -16,6 +23,9 @@ function PinButton({ pinKey, label }: { readonly pinKey: string; readonly label:
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
   const known = useKnownPanels();
+  const plugins = usePlugins();
+  const pluginsLoaded = usePluginsLoaded();
+  const toast = useToast();
   // A pin of a moved page (a plugin's redirects) counts for the page it now stands for.
   const isThis = (key: string) => resolvePin(key, known) === pinKey;
   const pinned = preferences.pinned.some(isThis);
@@ -27,11 +37,18 @@ function PinButton({ pinKey, label }: { readonly pinKey: string; readonly label:
       className={styles.pin}
       data-pinned={pinned || undefined}
       onClick={() => {
+        // Pins of removed plugins and pages go with this change (only once the plugin list is
+        // known, so a slow load never drops a pin) and don't count toward the limit.
+        const kept = pluginsLoaded
+          ? preferences.pinned.filter((key) => pinResolves(key, plugins, known))
+          : preferences.pinned;
+        if (!pinned && kept.length >= PIN_LIMIT) {
+          toast({ title: `Unpin a page first (${String(PIN_LIMIT)} at most)`, tone: 'warning' });
+          return;
+        }
         savePreferences({
           ...preferences,
-          pinned: pinned
-            ? preferences.pinned.filter((key) => !isThis(key))
-            : [...preferences.pinned, pinKey],
+          pinned: pinned ? kept.filter((key) => !isThis(key)) : [...kept, pinKey],
         });
       }}
     />

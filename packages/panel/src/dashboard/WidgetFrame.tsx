@@ -1,6 +1,14 @@
 import type { z } from 'zod';
 import { choiceOf } from '@petalbot/sdk';
-import { Button, Card, Spinner, usePlugin, useUser, type PanelWidget } from '@petalbot/ui-sdk';
+import {
+  Button,
+  Card,
+  Spinner,
+  usePlugin,
+  useUser,
+  type PanelWidget,
+  usePluginsLoaded,
+} from '@petalbot/ui-sdk';
 import type { WidgetInstance } from '../app/endpoints.ts';
 import { hasRole } from '../app/roles.ts';
 import { PluginBoundary } from '../plugins/PluginBoundary.tsx';
@@ -41,6 +49,7 @@ export interface WidgetFrameProps {
 /** One placed widget. Missing or stopped widgets keep their slot as a muted placeholder. */
 export function WidgetFrame({ instance, onConfigure }: WidgetFrameProps) {
   const info = usePlugin(instance.plugin);
+  const pluginsLoaded = usePluginsLoaded();
   const state = usePanel(instance.plugin);
   const known = useKnownPanel(instance.plugin);
   const user = useUser();
@@ -52,6 +61,14 @@ export function WidgetFrame({ instance, onConfigure }: WidgetFrameProps) {
     widget?.title ?? `${instance.plugin} / ${instance.widget}`,
   );
 
+  // Before the plugin list arrived, "not running" would only flash.
+  if (info === undefined && !pluginsLoaded) {
+    return (
+      <Card title={title}>
+        <Spinner label={`Loading ${title}`} />
+      </Card>
+    );
+  }
   if (info?.state !== 'running') return <Placeholder text={`${title} - plugin not running`} />;
   if (!state || state.status === 'loading') {
     return (

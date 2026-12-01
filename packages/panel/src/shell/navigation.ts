@@ -182,6 +182,29 @@ export function resolvePin(key: string, known: ReadonlyMap<string, PanelDefiniti
   return pageKey(pluginId, page ?? target);
 }
 
+/** The server stores at most this many pins. */
+export const PIN_LIMIT = 50;
+
+/**
+ * Whether a stored pin still stands for a page: a core page, or a page of a plugin that still
+ * exists (its page in the known bundle, or any page while its bundle isn't known this session).
+ * Pins of removed plugins and pages don't.
+ */
+export function pinResolves(
+  key: string,
+  plugins: ReadonlyMap<string, PluginInfo>,
+  known: ReadonlyMap<string, PanelDefinition>,
+): boolean {
+  const resolved = resolvePin(key, known);
+  if (CORE_PAGES.some((page) => page.path === resolved)) return true;
+  const match = /^\/p\/([^/]+)\/(.+)$/.exec(resolved);
+  if (!match) return false;
+  const [, pluginId = '', path = ''] = match;
+  if (!plugins.has(pluginId)) return false;
+  const panel = known.get(pluginId);
+  return panel === undefined || panel.pages.some((page) => page.path === path);
+}
+
 /**
  * The sidebar: Dashboard, the pinned pages and the core groups, for one role, with the current
  * page marked and the filter applied. Stored open sections and (while filtering) every matching
@@ -236,7 +259,8 @@ export function buildNav(input: NavInput): Nav {
 }
 
 export interface Health {
-  readonly tone: 'ok' | 'idle' | 'danger';
+  /** danger: a plugin failed; warning: plugins only degraded (as the Plugins page marks them). */
+  readonly tone: 'ok' | 'idle' | 'warning' | 'danger';
   /** Enabled plugins that failed or are degraded. */
   readonly problems: readonly PluginInfo[];
 }
@@ -246,6 +270,9 @@ export function healthOf(plugins: ReadonlyMap<string, PluginInfo>): Health {
   const problems = all
     .filter((info) => info.enabled && (info.state === 'failed' || info.degraded))
     .sort((a, b) => a.id.localeCompare(b.id));
-  if (problems.length > 0) return { tone: 'danger', problems };
+  if (problems.length > 0) {
+    const failed = problems.some((info) => info.state === 'failed');
+    return { tone: failed ? 'danger' : 'warning', problems };
+  }
   return { tone: all.some((info) => info.state === 'running') ? 'ok' : 'idle', problems };
 }
