@@ -41,11 +41,14 @@ import { SlotsModesForm } from './SlotsModesForm.tsx';
 type Tab = 'markup' | 'css' | 'slots';
 
 /** "Insert token" groups, by kind. */
+/** Grouped as Stream themes shows them, so the picker reads like the page that defines them. */
 const TOKEN_GROUPS = [
-  { label: 'Colors', kind: 'color' },
-  { label: 'Sizes', kind: 'size' },
-  { label: 'Fonts', kind: 'font' },
-  { label: 'Other', kind: 'other' },
+  { label: 'Colors', group: 'colors' },
+  { label: 'Fonts', group: 'fonts' },
+  { label: 'Sizes', group: 'sizes' },
+  { label: 'Spacing', group: 'spacing' },
+  { label: 'Radius', group: 'radius' },
+  { label: 'Own Tokens', group: 'own' },
 ] as const;
 
 /** What the editor edits: a stored component, or a draft stored by its first Save. */
@@ -138,15 +141,15 @@ export function ComponentEditor({
     tokens.data === undefined
       ? []
       : unknownTokens(draft.css, new Set(tokens.data.map((token) => token.name)));
-  const tokenGroups: ValueGroup[] = TOKEN_GROUPS.map(({ label, kind }) => ({
+  const tokenGroups: ValueGroup[] = TOKEN_GROUPS.map(({ label, group }) => ({
     label,
     nodes: (tokens.data ?? [])
-      .filter((token) => token.kind === kind)
+      .filter((token) => token.group === group)
       .map((token) => ({
         expr: token.name,
         key: token.name,
         type: { kind: 'text' } as const,
-        // The group already says the kind: no "text" type label on every row.
+        // Not a value type: no "text" label on every row.
         typeName: '',
         optional: false,
         children: [],

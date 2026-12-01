@@ -221,14 +221,16 @@ describe('component editor', () => {
     expect(css.selectionStart).toBe(12 + 'var(--theme-accent)'.length);
   });
 
-  it('Insert token groups by kind', async () => {
+  it('Insert token groups as Stream themes does', async () => {
     const ui = await open();
     await openCss(ui);
     await userEvent.click(screen.getByRole('button', { name: 'Insert token' }));
     const picker = await screen.findByRole('dialog', { name: 'Theme tokens' });
-    for (const label of ['Colors', 'Sizes', 'Fonts', 'Other']) {
-      expect(within(picker).getByText(label)).toBeTruthy();
-    }
+    const headings = within(picker)
+      .getAllByRole('heading')
+      .map((heading) => heading.textContent);
+    // Groups without tokens (Spacing, Radius here) are left out.
+    expect(headings).toEqual(['Colors', 'Fonts', 'Sizes', 'Own Tokens']);
   });
 
   it("typing a sample keeps the preview's root element", async () => {
