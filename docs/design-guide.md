@@ -56,7 +56,8 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
 - **Tertiary (accent outline)**: the page's main action when a save scope on the same page can
   claim the primary ("New command" next to a command editor).
 - **Secondary and ghost** for everything else. Rarely used actions go into a "..." menu, placed
-  left of the main action.
+  left of the main action (on its inner edge). A header with no main action has the "..." menu
+  alone (an overlay instance: Rotate token, Delete).
 - **Icons are 16 px**, never smaller. Icon-only buttons are squares at the control height, with a
   tooltip and an accessible name (`IconButton`'s `label`), and only for actions everybody
   recognizes: more ("..."), close, pin, settings, copy.
@@ -92,6 +93,15 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
 - **"Reset all to defaults"** sits in the record's "..." menu, changes the draft only and is
   disabled when nothing differs. Compute it from the stored data, never from the fields on screen
   (folded options and unselected parts aren't rendered).
+- **One save scope per surface, and the page owns it.** A plugin's own form inside a page's
+  surface (an overlay's configure form) is controlled: it gets the draft, its issues and
+  `onChange`, never a Save of its own. Checks the form needs belong on the schema.
+- **Definitions shared by many records** (a theme's own tokens, which every theme has) are
+  managed in their own dialog opened from the section that shows them ("Manage..."), where each
+  change applies at once. The surface around it keeps its draft; a renamed definition carries its
+  pending value along, a removed one drops it.
+- **A new record that needs more than a name** (a component) opens as an unsaved draft after a
+  name dialog; its first Save stores it, and leaving an untouched draft asks first.
 
 ## 6. Tables, times, dialogs, feedback, empty states
 
@@ -185,4 +195,5 @@ Hints under fields are the exception. Let the controls carry the information:
 
 Stream overlays are a separate system: they follow the stream theme (`--theme-*` tokens), keep their
 own fonts and rounded corners, and aren't bound by this guide's look. Value slots default to tabular
-figures.
+figures. Theme token values are checked by their kind where they are typed (color, size, font;
+`other` only must not be empty).
