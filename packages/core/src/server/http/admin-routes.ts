@@ -481,7 +481,7 @@ export function registerAdminRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       path: '/api/overlays',
       tags: ['overlays'],
       summary: 'Create an overlay instance',
-      description: `${OWNER} The plugin must be running. The response is the only time the token is shown.`,
+      description: `${OWNER} The plugin must be running. Without config the instance starts unconfigured and shows nothing until its config is saved. The response is the only time the token is shown.`,
       security: SECURITY,
       request: {
         body: jsonBody(
@@ -501,9 +501,12 @@ export function registerAdminRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
     }),
     (c) => {
       requireRole(c, 'owner');
-      const { pluginId, overlay, name, config: instanceConfig = {} } = c.req.valid('json');
-      checkConfig(pluginId, overlay, instanceConfig);
-      const { instance, token } = overlays.create(pluginId, overlay, name, instanceConfig);
+      const { pluginId, overlay, name, config: instanceConfig } = c.req.valid('json');
+      // Without a config the instance starts unconfigured: it shows nothing on stream until
+      // its config is saved (the panel sets it up on the instance's page).
+      if (instanceConfig === undefined) overlayDef(pluginId, overlay);
+      else checkConfig(pluginId, overlay, instanceConfig);
+      const { instance, token } = overlays.create(pluginId, overlay, name, instanceConfig ?? {});
       return c.json(
         { instance: withTheme(instance), token, url: overlayUrl(instance, token) },
         201,

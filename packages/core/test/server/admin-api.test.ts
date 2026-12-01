@@ -219,6 +219,20 @@ describe('overlay API', () => {
     });
     expect(unknown.status).toBe(404);
 
+    const unconfigured = await server.request('/api/overlays', {
+      method: 'POST',
+      body: { pluginId: 'alerts', overlay: 'banner', name: 'Later' },
+    });
+    expect(unconfigured.status).toBe(201);
+    const later = (await unconfigured.json()) as { instance: { id: string; config: unknown } };
+    expect(later.instance.config).toEqual({});
+    await server.request(`/api/overlays/${later.instance.id}`, { method: 'DELETE' });
+    const badBanner = await server.request('/api/overlays', {
+      method: 'POST',
+      body: { pluginId: 'alerts', overlay: 'banner', name: 'Bad', config: {} },
+    });
+    expect(badBanner.status).toBe(400);
+
     const created = await server.request('/api/overlays', {
       method: 'POST',
       body: { pluginId: 'alerts', overlay: 'box', name: ' Main ', config: { durationMs: 3000 } },
@@ -237,6 +251,12 @@ describe('overlay API', () => {
     expect(list).toEqual({
       instances: [expect.objectContaining({ id: instance.id, name: 'Main' })],
       overlays: [
+        {
+          pluginId: 'alerts',
+          overlay: 'banner',
+          schema: expect.objectContaining({ type: 'object' }) as object,
+          hasBundle: false,
+        },
         {
           pluginId: 'alerts',
           overlay: 'box',

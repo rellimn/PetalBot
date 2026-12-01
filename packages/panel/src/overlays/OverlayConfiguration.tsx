@@ -25,6 +25,7 @@ import { errorText } from '../plugins/actions.tsx';
 import { useKnownPanel } from '../plugins/registry.ts';
 import { SchemaForm } from '../settings/SchemaForm.tsx';
 import {
+  missingErrors,
   numberErrors,
   patchOf,
   setPath,
@@ -74,10 +75,12 @@ export function OverlayConfiguration({ instance, declared }: OverlayConfiguratio
   const [serverIssues, setServerIssues] = useState<readonly z.core.$ZodIssue[]>([]);
   const [saving, setSaving] = useState(false);
 
-  // Number boxes with text that isn't a number hold Save back.
-  const numbers =
-    editable && custom === undefined ? numberErrors(fields, config) : new Map<string, string>();
-  const configErrors = numbers.size === 0 ? errors.config : new Map([...errors.config, ...numbers]);
+  // Number boxes with text that isn't a number and empty required fields (an instance starts
+  // unconfigured) hold Save back.
+  const generated = editable && custom === undefined;
+  const numbers = generated ? numberErrors(fields, config) : new Map<string, string>();
+  const missing = generated ? missingErrors(fields, config) : new Map<string, string>();
+  const configErrors = new Map([...errors.config, ...missing, ...numbers]);
   const parsedDraft = ownForm && draft !== undefined ? custom.config.safeParse(draft) : undefined;
   const issues = [...(parsedDraft?.error?.issues ?? []), ...serverIssues];
 
@@ -92,7 +95,7 @@ export function OverlayConfiguration({ instance, declared }: OverlayConfiguratio
   if (name.trim() === '') blocked = 'Give the instance a name.';
   else if (ownForm && (draft === undefined || parsedDraft?.success !== true)) {
     blocked = 'Fix the configuration';
-  } else blocked = numbers.values().next().value;
+  } else blocked = missing.values().next().value ?? numbers.values().next().value;
 
   const save = async (): Promise<boolean> => {
     if (blocked !== undefined) return false;

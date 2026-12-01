@@ -2789,7 +2789,7 @@
           "overlays"
         ],
         "summary": "Create an overlay instance",
-        "description": "Minimum role: owner. The plugin must be running. The response is the only time the token is shown.",
+        "description": "Minimum role: owner. The plugin must be running. Without config the instance starts unconfigured and shows nothing until its config is saved. The response is the only time the token is shown.",
         "security": [
           {
             "session": []

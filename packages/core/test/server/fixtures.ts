@@ -59,6 +59,12 @@ export const alertsContract = defineContract({
       events: ['alerts.shown'],
       rpc: ['alerts.recent', 'alerts.whoami'],
     },
+    /** A required setting without a default: instances can start unconfigured. */
+    banner: {
+      config: z.object({ text: z.string() }),
+      events: [],
+      rpc: [],
+    },
   },
 });
 

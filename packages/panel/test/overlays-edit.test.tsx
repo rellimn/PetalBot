@@ -142,6 +142,35 @@ describe('editing an overlay instance', () => {
     });
   });
 
+  it('an unconfigured instance asks for its required settings before Save', async () => {
+    const required = {
+      ...declared,
+      schema: z.toJSONSchema(z.object({ counter: z.string() }), { io: 'input' }),
+    };
+    const harness = await renderApp({
+      path: '/admin/overlays/a',
+      plugins: running,
+      routes: {
+        'GET /api/overlays': () => ({
+          instances: [{ ...gaming, config: {} }],
+          overlays: [required],
+        }),
+        'PATCH /api/overlays/a': ({ body }) => ({ ...gaming, ...(body as object) }),
+      },
+    });
+    await screen.findByRole('region', { name: 'Configuration' });
+    expect(await config().findByText('Enter a value')).toBeTruthy();
+    await userEvent.type(config().getByLabelText('Name'), '!');
+    expect(config().getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    await userEvent.type(config().getByLabelText('Counter'), 'c1');
+    await userEvent.click(config().getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(harness.requests.find((request) => request.method === 'PATCH')?.body).toMatchObject({
+        config: { counter: 'c1' },
+      });
+    });
+  });
+
   it('Discard restores name and config', async () => {
     await renderApp({
       path: '/admin/overlays/a',

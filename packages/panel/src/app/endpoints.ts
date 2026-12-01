@@ -203,7 +203,8 @@ export interface NewOverlay {
   readonly pluginId: string;
   readonly overlay: string;
   readonly name: string;
-  readonly config: Readonly<Record<string, unknown>>;
+  /** Left out: the instance starts unconfigured. */
+  readonly config?: Readonly<Record<string, unknown>>;
 }
 
 export interface OverlayChanges {

@@ -432,8 +432,8 @@ export default defineOverlay(alertsContract, 'box', { component: AlertBox });
 - **Instances:** owners create instances in Stream > Overlays: each has a name, its own config
   and its own URL `/overlay/<plugin>/<overlay>/<instance>?t=<token>` for OBS. The token is shown
   once; rotating or revoking it disconnects open pages. The panel shows a live preview. The
-  create dialog asks only for config fields without a default; the rest is set in the instance's
-  settings afterwards.
+  create dialog asks only for the overlay and a name; a new instance starts without a config
+  (showing nothing) until its settings are saved on its page.
 - **Public bundle:** overlay bundles are served without login (OBS has no session); do not put
   secrets into overlay code. Data comes only through the declared events and RPCs.
 
