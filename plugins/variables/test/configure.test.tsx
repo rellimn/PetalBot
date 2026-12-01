@@ -94,9 +94,9 @@ describe('display configure form', () => {
     expect(optionsOf('Component')).toEqual(['Counter', 'Sub goal']);
     await userEvent.selectOptions(screen.getByLabelText('Component'), 'component:sg');
     await userEvent.selectOptions(screen.getByLabelText('goal'), 'variable');
-    await userEvent.selectOptions(screen.getByLabelText('goal: variable'), 'v2');
+    await userEvent.selectOptions(screen.getByLabelText('Variable for goal'), 'v2');
     await userEvent.selectOptions(screen.getByLabelText('hint'), 'fixed');
-    await userEvent.click(screen.getByLabelText('hint: text'));
+    await userEvent.click(screen.getByLabelText('Text for hint'));
     await userEvent.paste('Daily subs (eating a chili)');
     await userEvent.click(screen.getByLabelText('Starts shown'));
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
@@ -128,7 +128,7 @@ describe('display configure form', () => {
       components(renamed),
     );
     expect(screen.getByLabelText<HTMLSelectElement>('target').value).toBe('variable');
-    expect(screen.getByLabelText<HTMLSelectElement>('target: variable').value).toBe('v2');
+    expect(screen.getByLabelText<HTMLSelectElement>('Variable for target').value).toBe('v2');
     await userEvent.selectOptions(screen.getByLabelText('hint'), 'fixed');
     expect(saved(drafts).bindings).toEqual({
       g: { kind: 'variable', variable: 'v2' },

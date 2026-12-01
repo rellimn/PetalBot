@@ -18,6 +18,22 @@
   border-radius: var(--pb-radius-md);
 }
 
+/* A titled group inside the host's surface section: a heading, no box. */
+.slots {
+  display: grid;
+  gap: var(--pb-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.slots > legend {
+  margin-bottom: var(--pb-space-2);
+  padding: 0;
+  font-weight: var(--pb-font-weight-bold);
+}
+
 .pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -106,6 +122,11 @@
   border-radius: var(--pb-radius-md);
   /* What the component draws stays inside the stage. */
   contain: paint;
+  /* As on stream: the overlay page's text colour and font, not the panel's. */
+  color: var(--theme-text);
+  font-family: var(--theme-font-body);
+  font-size: var(--theme-size);
+  line-height: var(--theme-line-height);
 }
 
 .stage[data-background='checker'] {

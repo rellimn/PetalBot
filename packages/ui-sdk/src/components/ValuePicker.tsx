@@ -47,6 +47,8 @@ export interface ValuePickerProps {
   readonly formats?: boolean;
   /** The popover's accessible name. Default "Values". */
   readonly label?: string;
+  /** When it closes and would focus the trigger again; preventDefault to focus elsewhere. */
+  readonly onCloseAutoFocus?: (event: Event) => void;
 }
 
 /** How each format changes a value, shown next to its name. */
@@ -71,6 +73,7 @@ export function ValuePicker({
   defaultOpen = false,
   formats = false,
   label = 'Values',
+  onCloseAutoFocus,
 }: ValuePickerProps) {
   const [open, setOpen] = useState(defaultOpen);
   const [search, setSearch] = useState('');
@@ -120,6 +123,7 @@ export function ValuePicker({
     <Popover
       trigger={trigger}
       label={label}
+      {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
       align="start"
       open={open}
       onOpenChange={(next) => {

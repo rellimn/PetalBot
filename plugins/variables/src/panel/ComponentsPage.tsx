@@ -182,6 +182,13 @@ export function ComponentsPage() {
           }
           confirmLabel="Rename"
           failureText="Could not rename the component"
+          check={(name) => {
+            const current =
+              renaming.kind === 'saved' ? renaming.component.name : (editing?.component.name ?? '');
+            // Its own name (also in another case) is no clash.
+            if (name.trim().toLowerCase() === current.toLowerCase()) return undefined;
+            return nameTaken(names, name) ? NAME_TAKEN : undefined;
+          }}
           onConfirm={rename}
           onCancel={() => {
             setRenaming(undefined);

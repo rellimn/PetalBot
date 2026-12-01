@@ -97,7 +97,7 @@ function BindingRow({
         />
       </Field>
       {binding === undefined ? null : binding.kind === 'fixed' ? (
-        <Field label={`${slot.name}: text`}>
+        <Field label={`Text for ${slot.name}`}>
           <Input
             value={binding.value}
             maxLength={200}
@@ -108,7 +108,7 @@ function BindingRow({
           />
         </Field>
       ) : (
-        <Field label={`${slot.name}: variable`}>
+        <Field label={`Variable for ${slot.name}`}>
           <Select
             options={variableOptions}
             value={binding.variable}
@@ -225,7 +225,7 @@ function Form({
       {component === undefined ? (
         <p className={styles.usage}>This component no longer exists. Pick another one.</p>
       ) : component.slots.length === 0 ? null : (
-        <fieldset className={styles.look}>
+        <fieldset className={styles.slots}>
           <legend>Slots</legend>
           {component.slots.map((slot) => (
             <BindingRow

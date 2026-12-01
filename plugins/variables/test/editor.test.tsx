@@ -215,6 +215,10 @@ describe('component editor', () => {
     const picker = await screen.findByRole('dialog', { name: 'Theme tokens' });
     await userEvent.click(within(picker).getByRole('button', { name: 'accent' }));
     expect(css.value).toBe('.a { color: var(--theme-accent); }');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(css);
+    });
+    expect(css.selectionStart).toBe(12 + 'var(--theme-accent)'.length);
   });
 
   it('Insert token groups by kind', async () => {

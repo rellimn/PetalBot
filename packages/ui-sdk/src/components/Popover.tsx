@@ -13,6 +13,8 @@ export interface PopoverProps {
   readonly onOpenChange?: (open: boolean) => void;
   /** Called when it opens and would focus its first focusable element; preventDefault to choose. */
   readonly onOpenAutoFocus?: (event: Event) => void;
+  /** Called when it closes and would focus the trigger again; preventDefault to choose. */
+  readonly onCloseAutoFocus?: (event: Event) => void;
   readonly children: ReactNode;
 }
 
@@ -23,6 +25,7 @@ export function Popover({
   open,
   onOpenChange,
   onOpenAutoFocus,
+  onCloseAutoFocus,
   children,
 }: PopoverProps) {
   return (
@@ -39,6 +42,7 @@ export function Popover({
           // Flips and shifts at the window edge; the content scrolls when taller than the room.
           collisionPadding={8}
           {...(onOpenAutoFocus === undefined ? {} : { onOpenAutoFocus })}
+          {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
           {...(label === undefined ? {} : { 'aria-label': label })}
         >
           {children}

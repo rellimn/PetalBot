@@ -13,6 +13,7 @@ export function NameDialog({
   failureText,
   onConfirm,
   onCancel,
+  check,
 }: {
   readonly title: string;
   readonly initial?: string;
@@ -21,9 +22,12 @@ export function NameDialog({
   readonly failureText: string;
   readonly onConfirm: (name: string) => Promise<string | undefined>;
   readonly onCancel: () => void;
+  /** Checks the name as typed: the error to show, or undefined when it is free. */
+  readonly check?: (name: string) => string | undefined;
 }) {
   const [name, setName] = useState(initial);
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const error = failure ?? (name.trim() === '' ? undefined : check?.(name));
   const [busy, setBusy] = useState(false);
   // Enter twice (or Enter and a click) sends once.
   const sending = useRef(false);
@@ -32,16 +36,17 @@ export function NameDialog({
   const confirm = async () => {
     const trimmed = name.trim();
     if (trimmed === '') {
-      setError('Give it a name.');
+      setFailure('Give it a name.');
       return;
     }
+    if (error !== undefined) return;
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
     try {
-      setError(await onConfirm(trimmed));
+      setFailure(await onConfirm(trimmed));
     } catch (failure) {
-      setError(`${failureText}: ${failure instanceof Error ? failure.message : String(failure)}`);
+      setFailure(`${failureText}: ${failure instanceof Error ? failure.message : String(failure)}`);
     } finally {
       sending.current = false;
       setBusy(false);
@@ -82,7 +87,7 @@ export function NameDialog({
             maxLength={40}
             onChange={(event) => {
               setName(event.target.value);
-              setError(undefined);
+              setFailure(undefined);
             }}
           />
         </Field>

@@ -254,4 +254,37 @@ describe('components page', () => {
     await userEvent.click(within(note).getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByText(/Removed when shown: .*script/)).toBeNull();
   });
+
+  it('Discard on an unsaved draft closes it and stores nothing', async () => {
+    const { server } = await open();
+    await newDraft('Glow');
+    await answerPreview(server);
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(await screen.findByRole('table')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Glow' })).toBeNull();
+    expect(server.calls('variables.createComponent')).toHaveLength(0);
+  });
+
+  it("the editor's menu offers Duplicate, which opens an unsaved copy", async () => {
+    const { server } = await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Sub goal' }));
+    await answerPreview(server);
+    await userEvent.click(screen.getByRole('button', { name: 'Sub goal actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate' }));
+    expect(await screen.findByRole('heading', { name: 'Sub goal copy' })).toBeTruthy();
+    expect(server.calls('variables.createComponent')).toHaveLength(0);
+  });
+
+  it('Rename says a name is taken as it is typed', async () => {
+    const { server } = await open();
+    await rowMenu('Sub goal');
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Rename...' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename component' });
+    const name = within(dialog).getByLabelText('Name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'counter');
+    expect(within(dialog).getByText('A component with this name exists.')).toBeTruthy();
+    await userEvent.type(name, '{Enter}');
+    expect(server.calls('variables.renameComponent')).toHaveLength(0);
+  });
 });

@@ -103,6 +103,8 @@ export function ComponentEditor({
   // A box never focused reports its cursor at 0: insert at the end then.
   const markupFocused = useRef(false);
   const cssBox = useRef<HTMLTextAreaElement>(null);
+  // Where the caret goes after "Insert token" (null: the picker closed without a pick).
+  const caretAfterInsert = useRef<number | null>(null);
   const cssFocused = useRef(false);
   const tokens = api.core.themeTokenDefinitions.useQuery();
   const slotGroups: ValueGroup[] = [
@@ -204,6 +206,16 @@ export function ComponentEditor({
 
   const items: MenuItem[] = [];
   // A draft's name can change too: a name taken at its first Save needs another one.
+  if (target.kind === 'saved' && !readOnly) {
+    items.push({
+      label: 'Duplicate',
+      onSelect: () => {
+        guard.leave(() => {
+          onCopy();
+        });
+      },
+    });
+  }
   if (!readOnly) items.push({ label: 'Rename...', onSelect: onRename });
   if (onExport !== undefined) {
     items.push({
@@ -302,16 +314,28 @@ export function ComponentEditor({
           <ValuePicker
             groups={tokenGroups}
             label="Theme tokens"
+            onCloseAutoFocus={(event) => {
+              const caret = caretAfterInsert.current;
+              const box = cssBox.current;
+              if (caret === null || box === null) return;
+              caretAfterInsert.current = null;
+              event.preventDefault();
+              box.focus();
+              box.setSelectionRange(caret, caret);
+            }}
             type={() => true}
             display={(expr) => expr}
             onPick={(name) => {
               const at =
                 (cssFocused.current ? cssBox.current?.selectionStart : undefined) ??
                 draft.css.length;
+              const inserted = `var(--theme-${name})`;
               setDraft({
                 ...draft,
-                css: `${draft.css.slice(0, at)}var(--theme-${name})${draft.css.slice(at)}`,
+                css: `${draft.css.slice(0, at)}${inserted}${draft.css.slice(at)}`,
               });
+              // Back to typing right after the token once the picker closes.
+              caretAfterInsert.current = at + inserted.length;
             }}
             trigger={
               <Button size="sm" variant="ghost" icon={Plus}>
@@ -364,7 +388,9 @@ export function ComponentEditor({
                 ...(blocked === undefined ? {} : { blocked }),
                 onSave: save,
                 onDiscard: () => {
-                  setDraft(bodyOf(component));
+                  // Nothing is stored for a draft: discarding it closes it.
+                  if (target.kind === 'draft') onBack();
+                  else setDraft(bodyOf(component));
                 },
               },
             })}
