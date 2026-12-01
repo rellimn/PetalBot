@@ -37,6 +37,8 @@ export interface NavPage {
   /** The page key: its route path (`/flows`, `/p/currency/balances`); what pins store. */
   readonly key: string;
   readonly label: string;
+  /** More words the sidebar filter finds the page by (its tab titles). */
+  readonly keywords: readonly string[];
   readonly group: NavGroupId;
   /** The plugin is not running (shown greyed out; still clickable). */
   readonly disabled: boolean;
@@ -129,6 +131,7 @@ function visiblePages(input: NavInput): Unplaced[] {
     (page) => ({
       key: page.path,
       label: page.label,
+      keywords: [],
       group: page.group,
       disabled: false,
       target: { to: page.path },
@@ -142,6 +145,7 @@ function visiblePages(input: NavInput): Unplaced[] {
       pages.push({
         key: pageKey(info.id, page.path),
         label: page.title,
+        keywords: page.tabs?.map((tab) => tab.title) ?? [],
         group: info.devOnly ? 'developer' : groupOf(page.group),
         disabled: info.state !== 'running',
         target: { to: '/p/$pluginId/$', params: { pluginId: info.id, _splat: page.path } },
@@ -149,6 +153,31 @@ function visiblePages(input: NavInput): Unplaced[] {
     }
   }
   return pages;
+}
+
+/**
+ * The page key a stored pin stands for: the key itself, or where a plugin's `redirects` send an
+ * old page path (`/p/twitch/accounts` -> `/admin/accounts`, `/p/currency/balances` -> the
+ * Currencies page), so pins of moved pages keep showing.
+ */
+export function resolvePin(key: string, known: ReadonlyMap<string, PanelDefinition>): string {
+  const match = /^\/p\/([^/]+)\/(.+)$/.exec(key);
+  if (!match) return key;
+  const [, pluginId = '', path = ''] = match;
+  const panel = known.get(pluginId);
+  if (!panel || panel.pages.some((page) => page.path === path)) return key;
+  const target = Object.hasOwn(panel.redirects, path) ? panel.redirects[path] : undefined;
+  if (target === undefined) return key;
+  if (target.startsWith('/')) return target;
+  // The longest page path the target starts with (a target may name a tab of a page).
+  const page = panel.pages
+    .filter((candidate) => target === candidate.path || target.startsWith(`${candidate.path}/`))
+    .reduce<string | undefined>(
+      (best, candidate) =>
+        best === undefined || candidate.path.length > best.length ? candidate.path : best,
+      undefined,
+    );
+  return pageKey(pluginId, page ?? target);
 }
 
 /**
@@ -177,7 +206,9 @@ export function buildNav(input: NavInput): Nav {
     const label = GROUP_LABELS[id];
     const inGroup = all.filter((page) => page.group === id).sort(byLabel);
     const pages =
-      query === '' || matches(label) ? inGroup : inGroup.filter((page) => matches(page.label));
+      query === '' || matches(label)
+        ? inGroup
+        : inGroup.filter((page) => matches(page.label) || page.keywords.some(matches));
     if (pages.length === 0) continue;
     const open = isOpen(id, pages) || pages.some((page) => page.current);
     groups.push({ id, label, open, pages });
@@ -185,10 +216,13 @@ export function buildNav(input: NavInput): Nav {
 
   const byKey = new Map(all.map((page) => [page.key, page]));
   const pinnedLabel = GROUP_LABELS.pinned;
-  const pins = input.pinned
+  const pins = [...new Set(input.pinned.map((key) => resolvePin(key, input.known)))]
     .map((key) => byKey.get(key))
     .filter((page): page is NavPage => page !== undefined)
-    .filter((page) => query === '' || matches(pinnedLabel) || matches(page.label));
+    .filter(
+      (page) =>
+        query === '' || matches(pinnedLabel) || matches(page.label) || page.keywords.some(matches),
+    );
   return {
     pinned:
       pins.length > 0

@@ -203,6 +203,54 @@ describe('buildNav', () => {
   });
 });
 
+describe('buildNav tabs and redirects', () => {
+  const tabbed = definePanel(defineContract({ id: 'money', version: '1.0.0' }), {
+    pages: [
+      {
+        path: 'currencies',
+        title: 'Currencies',
+        group: 'viewers',
+        minRole: 'mod',
+        tabs: [
+          { path: 'balances', title: 'Balances', component: Page },
+          { path: 'setup', title: 'Setup', component: Page },
+        ],
+      },
+    ],
+    redirects: { balances: 'currencies/balances', old: '/admin/logs' },
+  });
+  const input = {
+    plugins: map(pluginInfo('money')),
+    known: known(tabbed),
+  };
+
+  it('the filter "bal" finds a page through its tab title', () => {
+    const { groups } = nav({ ...input, filter: 'bal' });
+    expect(labels(group(groups, 'viewers'))).toEqual(['Currencies']);
+  });
+
+  it('a pin of a redirected key shows the target page under Pinned', () => {
+    const { pinned } = nav({
+      ...input,
+      pinned: [
+        pageKey('money', 'balances'),
+        pageKey('money', 'old'),
+        pageKey('money', 'currencies'),
+      ],
+    });
+    // The old balances pin and the page's own pin are the same page: shown once.
+    expect(pinned?.pages.map((page) => page.key)).toEqual([
+      pageKey('money', 'currencies'),
+      '/admin/logs',
+    ]);
+  });
+
+  it('the current page is marked on a tab URL', () => {
+    const { groups } = nav({ ...input, path: '/p/money/currencies/setup' });
+    expect(group(groups, 'viewers')?.pages[0]?.current).toBe(true);
+  });
+});
+
 describe('healthOf', () => {
   it('flags enabled plugins that failed or degraded', () => {
     expect(healthOf(map(pluginInfo('a'))).tone).toBe('ok');

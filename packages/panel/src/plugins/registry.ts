@@ -69,7 +69,7 @@ export class PanelRegistry {
         this.#drop(info.id, false);
       } else if (this.#wanted.get(info.id) !== panel.entry) {
         this.#wanted.set(info.id, panel.entry);
-        void this.#load(info.id, panel.entry, panel.styles);
+        void this.#load(info, panel.entry, panel.styles);
       }
     }
     for (const id of new Set([...this.states.keys(), ...this.known.keys()])) {
@@ -77,7 +77,8 @@ export class PanelRegistry {
     }
   }
 
-  async #load(id: string, entry: string, styles: readonly string[]): Promise<void> {
+  async #load(info: PluginInfo, entry: string, styles: readonly string[]): Promise<void> {
+    const id = info.id;
     if (this.states.get(id)?.status !== 'ready') this.#setState(id, { status: 'loading', entry });
     let panel: PanelDefinition;
     try {
@@ -93,6 +94,14 @@ export class PanelRegistry {
       return;
     }
     if (this.#wanted.get(id) !== entry) return;
+    if ((panel.accounts !== undefined) !== info.accounts) {
+      // The core never evaluates panel bundles, so only the panel can compare the two.
+      console.warn(
+        info.accounts
+          ? `PetalBot: ${id} is marked as a platform (petalbot.accounts) but its panel has no accounts section.`
+          : `PetalBot: ${id} has an accounts section but its package.json lacks "petalbot": { "accounts": true }; System > Accounts won't list it.`,
+      );
+    }
     this.#replaceStyles(id, styles);
     this.#state.set((state) => ({
       states: new Map(state.states).set(id, { status: 'ready', entry, panel }),

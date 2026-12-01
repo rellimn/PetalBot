@@ -1,14 +1,19 @@
-import { useParams } from '@tanstack/react-router';
-import { useState, type ReactNode } from 'react';
+import { useNavigate, useParams, useRouter } from '@tanstack/react-router';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   EmptyState,
   LoadFailed,
   Spinner,
+  Tabs,
   useConnection,
+  useLeave,
   usePlugin,
   usePluginsFailed,
   usePluginsLoaded,
   useUser,
+  type PanelDefinition,
+  type PanelPage,
+  type PanelTab,
 } from '@petalbot/ui-sdk';
 import { PageActionsSlot } from '@petalbot/ui-sdk/host';
 import { hasRole } from '../app/roles.ts';
@@ -18,6 +23,37 @@ import { NotRunning } from './NotRunning.tsx';
 import { PluginBoundary } from './PluginBoundary.tsx';
 import styles from './plugins.module.css';
 import { useKnownPanels, usePanel } from './registry.ts';
+
+interface Located {
+  readonly page: PanelPage;
+  /** The tab shown, for a page with tabs (the first one on the bare page URL). */
+  readonly tab: PanelTab | undefined;
+}
+
+/** The page (and tab) at `path`: `<page>` or `<page>/<tab>`. */
+function locate(panel: PanelDefinition | undefined, path: string): Located | undefined {
+  for (const page of panel?.pages ?? []) {
+    if (page.path === path) return { page, tab: page.tabs?.[0] };
+    if (page.tabs && path.startsWith(`${page.path}/`)) {
+      const rest = path.slice(page.path.length + 1);
+      const tab = page.tabs.find((candidate) => candidate.path === rest);
+      if (tab) return { page, tab };
+    }
+  }
+  return undefined;
+}
+
+/** Where `redirects` send an old page path: an absolute panel path, or undefined. */
+function redirectOf(
+  panel: PanelDefinition | undefined,
+  pluginId: string,
+  path: string,
+): string | undefined {
+  if (!panel || locate(panel, path)) return undefined;
+  const target = Object.hasOwn(panel.redirects, path) ? panel.redirects[path] : undefined;
+  if (target === undefined) return undefined;
+  return target.startsWith('/') ? target : pageKey(pluginId, target);
+}
 
 /** `/p/<pluginId>/<path>`: a page contributed by a plugin bundle. */
 export function PluginPage() {
@@ -32,6 +68,12 @@ export function PluginPage() {
   const loaded = usePluginsLoaded();
   const failed = usePluginsFailed();
   const connection = useConnection();
+  const router = useRouter();
+  const redirect = redirectOf(known.get(pluginId), pluginId, path);
+  useEffect(() => {
+    if (redirect !== undefined) void router.navigate({ href: redirect, replace: true });
+  }, [redirect, router]);
+  if (redirect !== undefined) return null;
 
   if (!info && !loaded && failed) {
     return (
@@ -57,12 +99,12 @@ export function PluginPage() {
   }
   // While the page can't render (stopped, loading, failed), keep its header: the star still
   // unpins a pinned page and the gear still leads to the plugin's settings.
-  const knownPage = known.get(pluginId)?.pages.find((candidate) => candidate.path === path);
+  const knownPage = locate(known.get(pluginId), path)?.page;
   const placeholder = (body: ReactNode) => (
     <div className={styles.page}>
       <PageHeader
         title={knownPage?.title ?? info.name}
-        pinKey={pageKey(pluginId, path)}
+        pinKey={pageKey(pluginId, knownPage?.path ?? path)}
         settingsOf={info}
       />
       {body}
@@ -84,16 +126,15 @@ export function PluginPage() {
       <EmptyState title={`${pluginId} could not be loaded`}>{state.message}</EmptyState>,
     );
   }
-  const page = state.panel.pages.find((candidate) => candidate.path === path);
-  if (!page) {
+  const located = locate(state.panel, path);
+  if (!located) {
     return (
       <EmptyState title="Page not found">
         {pluginId} has no page "{path}".
       </EmptyState>
     );
   }
-  const Content = page.component ?? page.tabs[0]?.component;
-  if (!Content) return null;
+  const { page, tab } = located;
   if (!hasRole(user.role, page.minRole ?? 'owner')) {
     return <EmptyState title="Not allowed">This page is for owners.</EmptyState>;
   }
@@ -103,10 +144,61 @@ export function PluginPage() {
         <div ref={setActions} className={styles.actions} />
       </PageHeader>
       <PageActionsSlot element={actions}>
-        <PluginBoundary key={state.entry} pluginId={pluginId} label={page.title}>
-          <Content />
-        </PluginBoundary>
+        {page.tabs && tab ? (
+          <PageTabs
+            pluginId={pluginId}
+            page={page}
+            tabs={page.tabs}
+            current={tab}
+            entry={state.entry}
+          />
+        ) : page.component ? (
+          <PluginBoundary key={state.entry} pluginId={pluginId} label={page.title}>
+            <page.component />
+          </PluginBoundary>
+        ) : null}
       </PageActionsSlot>
     </div>
+  );
+}
+
+/** A page's tabs: each at its own URL; switching asks first when something is unsaved. */
+function PageTabs({
+  pluginId,
+  page,
+  tabs,
+  current,
+  entry,
+}: {
+  readonly pluginId: string;
+  readonly page: PanelPage;
+  readonly tabs: readonly PanelTab[];
+  readonly current: PanelTab;
+  readonly entry: string;
+}) {
+  const navigate = useNavigate();
+  const { leave } = useLeave();
+  return (
+    <Tabs
+      label={page.title}
+      value={current.path}
+      onChange={(next) => {
+        leave(() => {
+          void navigate({
+            to: '/p/$pluginId/$',
+            params: { pluginId, _splat: `${page.path}/${next}` },
+          });
+        });
+      }}
+      tabs={tabs.map((tab) => ({
+        value: tab.path,
+        label: tab.title,
+        content: (
+          <PluginBoundary key={entry} pluginId={pluginId} label={tab.title}>
+            <tab.component />
+          </PluginBoundary>
+        ),
+      }))}
+    />
   );
 }

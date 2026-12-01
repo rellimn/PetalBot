@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { defineContract } from '@petalbot/sdk';
-import { definePanel } from '@petalbot/ui-sdk';
+import { definePanel, Surface } from '@petalbot/ui-sdk';
 import { apiError, modUser, pluginInfo, renderApp } from './harness.tsx';
 
 const quotes = defineContract({ id: 'quotes', version: '1.0.0' });
@@ -194,5 +194,78 @@ describe('plugin pages', () => {
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('quote list')).toBeTruthy();
+  });
+});
+
+const money = defineContract({ id: 'money', version: '1.0.0' });
+function DirtyFirst() {
+  return (
+    <Surface
+      title="First"
+      save={{
+        dirty: true,
+        onSave: () => Promise.resolve(true),
+        onDiscard: () => undefined,
+      }}
+    >
+      <p>first tab</p>
+    </Surface>
+  );
+}
+const tabbed = definePanel(money, {
+  pages: [
+    {
+      path: 'page',
+      title: 'Money',
+      minRole: 'mod',
+      tabs: [
+        { path: 'first', title: 'First', component: DirtyFirst },
+        { path: 'second', title: 'Second', component: () => <p>second tab</p> },
+      ],
+    },
+  ],
+  redirects: { old: 'page/second', gone: '/admin/logs' },
+});
+
+describe('plugin page tabs and redirects', () => {
+  const app = (path: string) =>
+    renderApp({ path, plugins: [pluginInfo('money')], panels: { money: tabbed } });
+
+  it('the bare page URL shows the first tab', async () => {
+    const harness = await app('/p/money/page');
+    expect(await screen.findByText('first tab')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'First', selected: true })).toBeTruthy();
+    expect(harness.history.location.pathname).toBe('/p/money/page');
+  });
+
+  it('/p/x/page/second shows the second tab', async () => {
+    await app('/p/money/page/second');
+    expect(await screen.findByText('second tab')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Second', selected: true })).toBeTruthy();
+  });
+
+  it('switching tabs with a dirty surface on the first asks before leaving', async () => {
+    const harness = await app('/p/money/page/first');
+    await screen.findByText('first tab');
+    await userEvent.click(screen.getByRole('tab', { name: 'Second' }));
+    expect(await screen.findByRole('dialog', { name: 'Save your changes?' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(harness.history.location.pathname).toBe('/p/money/page/first');
+    expect(screen.getByText('first tab')).toBeTruthy();
+  });
+
+  it('an old path in redirects replaces the URL with the target', async () => {
+    const harness = await app('/p/money/old');
+    expect(await screen.findByText('second tab')).toBeTruthy();
+    expect(harness.history.location.pathname).toBe('/p/money/page/second');
+    const other = await app('/p/money/gone');
+    await waitFor(() => {
+      expect(other.history.location.pathname).toBe('/admin/logs');
+    });
+  });
+
+  it('an unknown tab path shows Page not found', async () => {
+    await app('/p/money/page/third');
+    expect(await screen.findByText('Page not found')).toBeTruthy();
   });
 });

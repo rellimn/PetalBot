@@ -3,6 +3,8 @@ import { Settings, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton, useUser, type PluginInfo } from '@petalbot/ui-sdk';
 import { usePreferences, useSavePreferences } from '../app/preferences.ts';
+import { useKnownPanels } from '../plugins/registry.ts';
+import { resolvePin } from './navigation.ts';
 import styles from './PageHeader.module.css';
 
 /** The star, filled while the page is pinned. */
@@ -13,7 +15,10 @@ const PinnedStar = (props: { size?: number | string; 'aria-hidden'?: boolean }) 
 function PinButton({ pinKey, label }: { readonly pinKey: string; readonly label: string }) {
   const preferences = usePreferences();
   const savePreferences = useSavePreferences();
-  const pinned = preferences.pinned.includes(pinKey);
+  const known = useKnownPanels();
+  // A pin of a moved page (a plugin's redirects) counts for the page it now stands for.
+  const isThis = (key: string) => resolvePin(key, known) === pinKey;
+  const pinned = preferences.pinned.some(isThis);
   return (
     <IconButton
       label={`${pinned ? 'Unpin' : 'Pin'} ${label}`}
@@ -25,7 +30,7 @@ function PinButton({ pinKey, label }: { readonly pinKey: string; readonly label:
         savePreferences({
           ...preferences,
           pinned: pinned
-            ? preferences.pinned.filter((key) => key !== pinKey)
+            ? preferences.pinned.filter((key) => !isThis(key))
             : [...preferences.pinned, pinKey],
         });
       }}
