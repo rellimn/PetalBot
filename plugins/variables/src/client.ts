@@ -24,6 +24,7 @@ export const api = createPluginClient(variablesContract, {
     },
     'core.themeOptions': { refreshOn: ['core.listsChanged'] },
     'core.themeTokens': { refreshOn: ['core.listsChanged'] },
+    'core.themeTokenDefinitions': { refreshOn: ['core.listsChanged'] },
     'variables.components': { refreshOn: ['variables.componentsChanged', 'core.listsChanged'] },
     'variables.component': { refreshOn: ['variables.componentsChanged'] },
     'variables.overlayState': {

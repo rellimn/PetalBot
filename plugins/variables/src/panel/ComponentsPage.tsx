@@ -16,7 +16,7 @@ import {
   toast,
 } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
-import type { SavedComponent } from '../component/index.ts';
+import { sanitizeMarkup, type SavedComponent } from '../component/index.ts';
 import styles from '../panel.module.css';
 import { ComponentEditor, type EditorTarget } from './ComponentEditor.tsx';
 import { ComponentList, type ComponentInfo } from './ComponentList.tsx';
@@ -78,6 +78,7 @@ export function ComponentsPage() {
   const [renaming, setRenaming] = useState<Renaming | undefined>(undefined);
   const [deleting, setDeleting] = useState<ComponentInfo | undefined>(undefined);
   const [importError, setImportError] = useState<string | undefined>(undefined);
+  const [importNote, setImportNote] = useState<string | undefined>(undefined);
   const nextKey = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const remove = api.variables.deleteComponent.useMutation({
@@ -117,10 +118,19 @@ export function ComponentsPage() {
       return;
     }
     setImportError(undefined);
+    setImportNote(undefined);
     try {
       const result = await api.variables.importComponent.call(parsed.component);
-      if (result.ok) toast({ title: `Imported as ${result.name}`, tone: 'success' });
-      else setImportError(result.message ?? 'Could not import the component.');
+      if (result.ok) {
+        // The file may hold markup the overlay never shows: say what goes.
+        const { removed } = sanitizeMarkup(parsed.component.markup, window);
+        toast({ title: `Imported as ${result.name}`, tone: 'success' });
+        setImportNote(
+          removed.length === 0
+            ? undefined
+            : `${result.name}: Removed when shown: ${removed.join(', ')}`,
+        );
+      } else setImportError(result.message ?? 'Could not import the component.');
     } catch (error) {
       setImportError(error instanceof Error ? error.message : 'Could not import the component.');
     }
@@ -283,6 +293,7 @@ export function ComponentsPage() {
         }}
       />
       {importError === undefined ? null : <Banner tone="danger">{importError}</Banner>}
+      {importNote === undefined ? null : <Banner tone="warning">{importNote}</Banner>}
       <ComponentList
         components={components}
         onOpen={openSaved}

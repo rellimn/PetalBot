@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { renderPluginUi } from '@petalbot/testing/ui';
 import type { SavedComponent } from '../src/component/index.ts';
@@ -38,6 +40,25 @@ async function open(component: SavedComponent = stored) {
     ui.server.answer('core.themeOptions', [{ value: 'petal', label: 'Petal' }]);
   });
   return { ...ui, onBack };
+}
+
+const definitions = [
+  { name: 'text', kind: 'color', group: 'colors' },
+  { name: 'accent', kind: 'color', group: 'colors' },
+  { name: 'size', kind: 'size', group: 'sizes' },
+  { name: 'font-body', kind: 'font', group: 'fonts' },
+  { name: 'heart', kind: 'other', group: 'own' },
+];
+
+/** Opens the CSS tab and answers the token definitions. */
+async function openCss(ui: Awaited<ReturnType<typeof open>>) {
+  await userEvent.click(screen.getByRole('tab', { name: 'CSS' }));
+  await waitFor(() => {
+    expect(ui.server.calls('core.themeTokenDefinitions').length).toBeGreaterThan(0);
+  });
+  act(() => {
+    ui.server.answer('core.themeTokenDefinitions', definitions);
+  });
 }
 
 const markup = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markup' });
@@ -133,8 +154,8 @@ describe('component editor', () => {
     await waitFor(() => {
       expect(previewRoot()?.dataset.mode).toBe('normal');
     });
-    await type(screen.getByLabelText('current value'), '10');
-    await type(screen.getByLabelText('goal value'), '10');
+    await type(screen.getByLabelText('Sample for current'), '10');
+    await type(screen.getByLabelText('Sample for goal'), '10');
     await waitFor(() => {
       expect(previewRoot()?.dataset.mode).toBe('reached');
     });
@@ -171,6 +192,64 @@ describe('component editor', () => {
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
     ).toEqual(['Markup', 'CSS', 'Slots & Modes']);
+  });
+
+  it('unknown tokens are listed and Save stays possible', async () => {
+    const ui = await open();
+    await openCss(ui);
+    const css = screen.getByRole('textbox', { name: 'CSS' });
+    await type(css, '.pb-root { color: var(--theme-glwo); background: var(--theme-accent); }');
+    expect(await screen.findByText('Unknown token: --theme-glwo')).toBeTruthy();
+    expect(screen.queryByText('Unknown token: --theme-accent')).toBeNull();
+    expect(save().disabled).toBe(false);
+  });
+
+  it('Insert token inserts var(--theme-accent) at the cursor', async () => {
+    const ui = await open({ ...stored, css: '.a { color: ; }' });
+    await openCss(ui);
+    const css = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'CSS' });
+    css.focus();
+    css.setSelectionRange(12, 12);
+    fireEvent.select(css);
+    await userEvent.click(screen.getByRole('button', { name: 'Insert token' }));
+    const picker = await screen.findByRole('dialog', { name: 'Values' });
+    await userEvent.click(within(picker).getByRole('button', { name: /^accent/ }));
+    expect(css.value).toBe('.a { color: var(--theme-accent); }');
+  });
+
+  it('Insert token groups by kind', async () => {
+    const ui = await open();
+    await openCss(ui);
+    await userEvent.click(screen.getByRole('button', { name: 'Insert token' }));
+    const picker = await screen.findByRole('dialog', { name: 'Values' });
+    for (const label of ['Colors', 'Sizes', 'Fonts', 'Other']) {
+      expect(within(picker).getByText(label)).toBeTruthy();
+    }
+  });
+
+  it("typing a sample keeps the preview's root element", async () => {
+    await open();
+    await waitFor(() => {
+      expect(previewRoot()).toBeTruthy();
+    });
+    const root = previewRoot();
+    await userEvent.type(screen.getByLabelText('Sample for current'), '7');
+    expect(previewRoot()).toBe(root);
+  });
+
+  it('the preview stage has contain: paint', () => {
+    const css = readFileSync(join(import.meta.dirname, '../src/panel.module.css'), 'utf8');
+    const stage = /\.stage \{[^}]*\}/.exec(css)?.[0] ?? '';
+    expect(stage).toContain('contain: paint');
+  });
+
+  it('sample field reads Sample for value', async () => {
+    await open({
+      ...stored,
+      slots: [{ id: 'v', name: 'value', type: 'number', sample: '1' }],
+      markup: '{value}',
+    });
+    expect(screen.getByLabelText('Sample for value')).toBeTruthy();
   });
 
   it('puts the theme tokens on the preview stage', async () => {

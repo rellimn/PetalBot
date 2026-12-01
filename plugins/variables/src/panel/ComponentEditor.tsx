@@ -32,11 +32,20 @@ import {
   type SavedComponent,
 } from '../component/index.ts';
 import styles from '../panel.module.css';
+import { unknownTokens } from '../component/tokens.ts';
 import { ComponentPreview } from './ComponentPreview.tsx';
 import { NAME_TAKEN } from './NewComponentDialog.tsx';
 import { SlotsModesForm } from './SlotsModesForm.tsx';
 
 type Tab = 'markup' | 'css' | 'slots';
+
+/** "Insert token" groups, by kind. */
+const TOKEN_GROUPS = [
+  { label: 'Colors', kind: 'color' },
+  { label: 'Sizes', kind: 'size' },
+  { label: 'Fonts', kind: 'font' },
+  { label: 'Other', kind: 'other' },
+] as const;
 
 /** What the editor edits: a stored component, or a draft stored by its first Save. */
 export type EditorTarget =
@@ -92,6 +101,9 @@ export function ComponentEditor({
   const markupBox = useRef<HTMLTextAreaElement>(null);
   // A box never focused reports its cursor at 0: insert at the end then.
   const markupFocused = useRef(false);
+  const cssBox = useRef<HTMLTextAreaElement>(null);
+  const cssFocused = useRef(false);
+  const tokens = api.core.themeTokenDefinitions.useQuery();
   const slotGroups: ValueGroup[] = [
     {
       label: 'Slots',
@@ -118,6 +130,23 @@ export function ComponentEditor({
     ]),
   ];
   const removed = sanitizeMarkup(draft.markup, window).removed;
+  // Only once the definitions are known: no false alarms while they load.
+  const unknown =
+    tokens.data === undefined
+      ? []
+      : unknownTokens(draft.css, new Set(tokens.data.map((token) => token.name)));
+  const tokenGroups: ValueGroup[] = TOKEN_GROUPS.map(({ label, kind }) => ({
+    label,
+    nodes: (tokens.data ?? [])
+      .filter((token) => token.kind === kind)
+      .map((token) => ({
+        expr: token.name,
+        key: token.name,
+        type: { kind: 'text' } as const,
+        optional: false,
+        children: [],
+      })),
+  })).filter((group) => group.nodes.length > 0);
   // An untouched draft counts as unsaved too, so leaving it never loses it silently.
   const dirty = target.kind === 'draft' || !sameValue(draft, bodyOf(component));
   const blocked =
@@ -239,20 +268,49 @@ export function ComponentEditor({
     </div>
   );
   const cssTab = (
-    <Field
-      label="CSS"
-      info="Number slots are --<name> on .pb-root; stream theme tokens are --theme-*."
-    >
-      <Textarea
-        className={styles.code}
-        spellCheck={false}
-        disabled={readOnly}
-        value={draft.css}
-        onChange={(event) => {
-          setDraft({ ...draft, css: event.target.value });
-        }}
-      />
-    </Field>
+    <div className={styles.form}>
+      <Field
+        label="CSS"
+        info="Number slots are --<name> on .pb-root; stream theme tokens are --theme-*."
+      >
+        <Textarea
+          ref={cssBox}
+          onFocus={() => {
+            cssFocused.current = true;
+          }}
+          className={styles.code}
+          spellCheck={false}
+          disabled={readOnly}
+          value={draft.css}
+          onChange={(event) => {
+            setDraft({ ...draft, css: event.target.value });
+          }}
+        />
+      </Field>
+      {readOnly ? null : (
+        <div className={styles.toolbar}>
+          <ValuePicker
+            groups={tokenGroups}
+            type={() => true}
+            display={(expr) => expr}
+            onPick={(name) => {
+              const at =
+                (cssFocused.current ? cssBox.current?.selectionStart : undefined) ??
+                draft.css.length;
+              setDraft({
+                ...draft,
+                css: `${draft.css.slice(0, at)}var(--theme-${name})${draft.css.slice(at)}`,
+              });
+            }}
+            trigger={
+              <Button size="sm" variant="ghost" icon={Plus}>
+                Insert token
+              </Button>
+            }
+          />
+        </div>
+      )}
+    </div>
   );
   const slotsTab = (
     <fieldset className={styles.plain} disabled={readOnly}>
@@ -317,8 +375,9 @@ export function ComponentEditor({
                   value={tab}
                   onChange={(next) => {
                     setTab(next);
-                    // The Markup box is remounted, never focused.
+                    // The boxes are remounted, never focused.
                     markupFocused.current = false;
+                    cssFocused.current = false;
                   }}
                   tabs={[
                     { value: 'markup', label: 'Markup', content: markupTab },
@@ -336,6 +395,11 @@ export function ComponentEditor({
                 {removed.length === 0 ? null : (
                   <p className={styles.usage}>Removed when shown: {removed.join(', ')}</p>
                 )}
+                {unknown.map((name) => (
+                  <p key={name} className={styles.usage}>
+                    Unknown token: --theme-{name}
+                  </p>
+                ))}
               </div>
               <ComponentPreview
                 draft={draft}

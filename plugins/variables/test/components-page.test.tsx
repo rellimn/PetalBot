@@ -231,4 +231,23 @@ describe('components page', () => {
       name: 'Shared goal',
     });
   });
+
+  it('import reports removed parts', async () => {
+    const { server } = await open();
+    const input = screen.getByLabelText('Import a component file');
+    const risky = exportFile({
+      ...subGoal,
+      name: 'Risky',
+      markup: '<b onclick="alert(1)">{current}</b><script>x()</script>',
+    });
+    await userEvent.upload(input, new File([risky.text], risky.name, { type: 'application/json' }));
+    await waitFor(() => {
+      expect(server.calls('variables.importComponent')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('variables.importComponent', { ok: true, ref: 'component:r', name: 'Risky' });
+    });
+    expect(await screen.findByText('Imported as Risky')).toBeTruthy();
+    expect(screen.getByText(/Removed when shown: .*script/)).toBeTruthy();
+  });
 });

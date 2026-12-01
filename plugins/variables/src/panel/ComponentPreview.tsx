@@ -4,7 +4,7 @@
  * one changes the draft's sample); the mode is what the conditions pick, or one forced mode.
  */
 import { useState } from 'react';
-import { Field, Input, Select } from '@petalbot/ui-sdk';
+import { Field, Input, Select, sameValue } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import {
   ComponentFrame,
@@ -42,6 +42,11 @@ export function ComponentPreview({
   const themes = api.core.themeOptions.useQuery();
   const tokens = api.core.themeTokens.useQuery(theme === '' ? {} : { theme });
   const values = sampleValues(draft);
+  // The slots without their samples: typing a sample updates the values in place instead of
+  // rebuilding the component (which would restart its transitions).
+  const shape = draft.slots.map((slot) => ({ ...slot, sample: '' }));
+  const [frameSlots, setFrameSlots] = useState(shape);
+  if (!sameValue(frameSlots, shape)) setFrameSlots(shape);
   const mode = draft.modes.some((item) => item.name === forced)
     ? forced
     : activeMode(draft, values, null);
@@ -59,7 +64,7 @@ export function ComponentPreview({
         <ComponentFrame
           markup={draft.markup}
           css={draft.css}
-          slots={draft.slots}
+          slots={frameSlots}
           values={values}
           state={{ mode, state: 'shown', changed: [] }}
         />
@@ -99,7 +104,7 @@ export function ComponentPreview({
       {draft.slots.length === 0 ? null : (
         <div className={styles.pair}>
           {draft.slots.map((slot) => (
-            <Field key={slot.id} label={`${slot.name} value`}>
+            <Field key={slot.id} label={`Sample for ${slot.name}`}>
               <Input
                 value={slot.sample}
                 maxLength={200}

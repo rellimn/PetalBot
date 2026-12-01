@@ -40,10 +40,13 @@ stored settings no longer fit (made by an older version) asks for the variable f
 
 ## Components
 
-A component is markup (HTML and inline SVG) and CSS with declared **slots** and **modes**. You
-write them on the **Components** page: code on the left (Markup, CSS, Slots & modes), a live
-preview on the right with sample values, a mode control (Automatic or one mode), the stream
-theme and a background. Every overlay that uses a component changes when you save it.
+A component is markup (HTML and inline SVG) and CSS with declared **slots** and **modes**. The
+**Components** page lists them in a table with the overlays that use them; a row opens the
+editor: code on the left (Markup, CSS, Slots & Modes), a live preview on the right (below on
+narrow screens) with sample values, a mode control (Automatic or one mode), the stream theme and
+a background. Every overlay that uses a component changes when you save it. **New component**
+asks for a name and opens an unsaved draft; like **Duplicate** and **Make a copy to edit**, it is
+stored by its first Save (leaving an unsaved draft asks first).
 
 - **Slots** have a name, a type (number or text) and a sample value. In the markup they use the
   flow template syntax and formats: `{current}`, `{n | plural 'sub' 'subs'}`. Only slot names
@@ -52,9 +55,14 @@ theme and a background. Every overlay that uses a component changes when you sav
   `goal`, `hint` contains "chili", ...), all of which must hold. While no flow holds a mode, the
   first mode in the list whose conditions hold applies, else the default mode. A mode without
   conditions only applies when it is the default or a flow switches to it.
+- **CSS**: number slots are `--<name>` on `.pb-root`, stream theme tokens are `--theme-<name>`.
+  "Insert token" puts `var(--theme-<name>)` at the cursor (grouped by kind, own tokens
+  included). A `--theme-...` name that no token has is listed as "Unknown token" under the
+  editor; it doesn't block saving (a token may be renamed later).
 - Built-in components are read-only; **Make a copy to edit** starts your own from one.
 - **Export** saves a component as a `.petalbot-component.json` file; **Import** adds one (a
-  taken name gets " (2)"). Files hold no bindings.
+  taken name gets " (2)") and says what the overlay would remove from its markup. Files hold no
+  bindings.
 
 ### Flows
 

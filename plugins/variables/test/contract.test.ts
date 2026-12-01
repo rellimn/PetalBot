@@ -15,8 +15,8 @@ describe('variables contract', () => {
     const manifest = JSON.parse(
       readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'),
     ) as { version: string };
-    expect(variablesContract.version).toBe('3.0.1');
-    expect(manifest.version).toBe('3.0.1');
+    expect(variablesContract.version).toBe('3.1.0');
+    expect(manifest.version).toBe('3.1.0');
   });
 
   it('parses a display config with defaults', () => {
