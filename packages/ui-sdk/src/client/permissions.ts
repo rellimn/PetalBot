@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { coreContract } from '@petalbot/sdk';
-import { usePlugins, useUser } from './context.tsx';
+import { usePlugins, usePluginsLoaded, useUser } from './context.tsx';
 import { createPluginClient } from './plugin-client.ts';
 
 /**
@@ -37,18 +37,20 @@ export function usePermissionGrants(
 ): Readonly<Record<string, boolean>> | undefined {
   const enabled = options.enabled ?? true;
   const query = core.core.permissions.useQuery({ enabled });
-  // A plugin that starts brings its permissions (and their grants) along: ask again.
+  // A plugin that starts brings its permissions (and their grants) along: ask again. The first
+  // plugin list only tells which plugins were running all along: the first answer has them.
   const running = useRunningPlugins();
-  const seen = useRef(running);
+  const loaded = usePluginsLoaded();
+  const seen = useRef<string | undefined>(undefined);
   const { refetch } = query;
   useEffect(() => {
-    if (seen.current === running) return;
-    const before = new Set(seen.current.split('\n'));
+    if (!loaded || seen.current === running) return;
+    const before = seen.current === undefined ? undefined : new Set(seen.current.split('\n'));
     seen.current = running;
-    if (!enabled || running.split('\n').every((id) => before.has(id))) return;
+    if (!before || !enabled || running.split('\n').every((id) => before.has(id))) return;
     // Several components may ask at once: share one request.
     void refetch({ cancelRefetch: false });
-  }, [running, enabled, refetch]);
+  }, [running, loaded, enabled, refetch]);
   return query.data?.mods;
 }
 

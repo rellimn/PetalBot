@@ -260,11 +260,38 @@ describe('definePanel tabs, redirects and accounts', () => {
       checkPanelDefinition({ ...base, redirects: { old: 'https://x.test' } }, 'money'),
     ).toThrow('old');
     expect(
-      checkPanelDefinition({ ...base, redirects: { old: '/admin/accounts', o: 'a/b' } }, 'money')
-        .redirects,
-    ).toEqual({ old: '/admin/accounts', o: 'a/b' });
+      checkPanelDefinition({ ...base, redirects: { old: '/admin/accounts' } }, 'money').redirects,
+    ).toEqual({ old: '/admin/accounts' });
     // Bundles built before redirects existed
     expect(checkPanelDefinition(base, 'money').redirects).toEqual({});
+  });
+
+  it('redirects: a relative target must name a page or page/tab of this plugin and must not be a redirect itself', () => {
+    const tabs = [
+      { path: 'balances', title: 'Balances', component: Page },
+      { path: 'setup', title: 'Setup', component: Other },
+    ];
+    const withRedirects = (redirects: Record<string, string>) => ({
+      ...tabbed(tabs),
+      pages: [
+        { path: 'currencies', title: 'Currencies', tabs },
+        { path: 'history', title: 'History', component: Page },
+      ],
+      redirects,
+    });
+    expect(
+      checkPanelDefinition(
+        withRedirects({ a: 'currencies', b: 'currencies/setup', c: 'history' }),
+        'money',
+      ).redirects,
+    ).toEqual({ a: 'currencies', b: 'currencies/setup', c: 'history' });
+    expect(() => checkPanelDefinition(withRedirects({ old: 'missing' }), 'money')).toThrow('old');
+    expect(() => checkPanelDefinition(withRedirects({ old: 'currencies/nope' }), 'money')).toThrow(
+      'old',
+    );
+    expect(() => checkPanelDefinition(withRedirects({ old: 'history/x' }), 'money')).toThrow('old');
+    expect(() => checkPanelDefinition(withRedirects({ a: 'b', b: 'a' }), 'money')).toThrow();
+    expect(() => checkPanelDefinition(withRedirects({ a: 'a' }), 'money')).toThrow();
   });
 
   it('accounts that is not a component throws', () => {

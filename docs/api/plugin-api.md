@@ -23,6 +23,7 @@ A plugin is a workspace package. `package.json` names the plugin and its depende
     "optionalDependencies": {},
     "devOnly": false, // true: loaded only when the config's devOnlyPlugins is on (default: in dev)
     "defaultEnabled": false, // true: enabled when first discovered, also outside dev
+    "accounts": false, // true: a platform plugin, listed on System > Accounts (also while stopped)
   },
 }
 ```

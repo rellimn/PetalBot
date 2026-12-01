@@ -307,7 +307,7 @@ export function checkPanelDefinition(value: unknown, pluginId: string): PanelDef
   if (panel.accounts !== undefined && !isComponent(panel.accounts)) {
     throw new Error('The accounts section is not a component');
   }
-  const redirects = checkRedirects(panel.redirects);
+  const redirects = checkRedirects(panel.redirects, pages);
   return (panel.redirects === redirects ? panel : { ...panel, redirects }) as PanelDefinition;
 }
 
@@ -339,9 +339,18 @@ function checkPageContent(page: PanelPage): void {
   }
 }
 
-function checkRedirects(value: unknown): Readonly<Record<string, string>> {
+function checkRedirects(
+  value: unknown,
+  pages: readonly PanelPage[],
+): Readonly<Record<string, string>> {
   if (value === undefined) return {};
   if (typeof value !== 'object' || value === null) throw new Error('redirects is not an object');
+  // Relative targets must land on a page (or a tab of one) of this plugin.
+  const targets = new Set<string>();
+  for (const page of pages) {
+    targets.add(page.path);
+    for (const tab of page.tabs ?? []) targets.add(`${page.path}/${tab.path}`);
+  }
   for (const [from, to] of Object.entries(value)) {
     if (!PAGE_PATH.test(from)) {
       throw new Error(`Invalid redirect from "${from}" (expected ${String(PAGE_PATH)})`);
@@ -349,6 +358,11 @@ function checkRedirects(value: unknown): Readonly<Record<string, string>> {
     if (typeof to !== 'string' || !(to.startsWith('/') || PAGE_PATH.test(to))) {
       throw new Error(
         `Invalid redirect target for "${from}": a page path of this plugin or a panel path starting with /`,
+      );
+    }
+    if (!to.startsWith('/') && (!targets.has(to) || Object.hasOwn(value, to))) {
+      throw new Error(
+        `Invalid redirect target "${to}" for "${from}": not a page or tab of this plugin, or itself a redirect`,
       );
     }
   }

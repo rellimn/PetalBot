@@ -151,6 +151,30 @@ describe('usePermissionsLoaded', () => {
     expect(screen.getByText('loaded: yes')).toBeTruthy();
   });
 
+  it('the first plugin list does not trigger a grants refetch', async () => {
+    let arrive: (plugins: PluginInfo[]) => void = () => undefined;
+    const { socket } = renderWithPetal(<Shows name="p.editX" />, modUser, {
+      loadPlugins: () =>
+        new Promise((resolve) => {
+          arrive = (plugins) => {
+            resolve({ plugins, problems: [] });
+          };
+        }),
+    });
+    await waitFor(() => {
+      expect(permissionCalls(socket)).toHaveLength(1);
+    });
+    act(() => {
+      socket.answer('rpc', { mods: {} });
+    });
+    await screen.findByText('p.editX: no');
+    await act(async () => {
+      arrive([runningPlugin('p'), runningPlugin('q')]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(permissionCalls(socket)).toHaveLength(1);
+  });
+
   it('a plugin that starts triggers a grants refetch', async () => {
     const { socket } = renderWithPetal(<Shows name="p.editX" />, modUser, {
       loadPlugins: () => Promise.resolve({ plugins: [], problems: [] }),

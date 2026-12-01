@@ -200,6 +200,24 @@ describe('SecretValue', () => {
     expect(sent.some((request) => request.method === 'PUT')).toBe(false);
   });
 
+  it('Enter on an untouched empty value shows the error at once (secret and checked setting)', async () => {
+    const { sent } = renderRows(
+      { ...settingsRoute(''), ...secretsRoute(false) },
+      ownerUser,
+      (value) => (value.trim() === '' ? 'Enter the client ID' : null),
+    );
+    await userEvent.click(await within(row('Client secret')).findByRole('button', { name: 'Set' }));
+    const secret = await screen.findByLabelText('Client secret', { selector: 'input' });
+    await userEvent.type(secret, '{Enter}');
+    expect(secret.getAttribute('aria-invalid')).toBe('true');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(row('Client ID')).getByRole('button', { name: 'Set' }));
+    const id = await screen.findByRole('textbox', { name: 'Client ID' });
+    await userEvent.type(id, '{Enter}');
+    expect(id.getAttribute('aria-invalid')).toBe('true');
+    expect(sent.some((request) => request.method !== 'GET')).toBe(false);
+  });
+
   it('Clear asks, then sends DELETE', async () => {
     const { sent } = renderRows({
       ...settingsRoute(''),

@@ -159,6 +159,10 @@ export function SettingValue<C extends ContractShape>({
                 setDraft(event.target.value);
                 setTouched(true);
               }}
+              onKeyDown={(event) => {
+                // Enter is a submit attempt (Save is disabled while invalid): show why it can't.
+                if (event.key === 'Enter') setTouched(true);
+              }}
             />
           </Field>
         </EditPopover>
@@ -302,6 +306,10 @@ export function SecretRow({
                 onChange={(event) => {
                   setDraft(event.target.value);
                   setTouched(true);
+                }}
+                onKeyDown={(event) => {
+                  // Enter is a submit attempt (Save is disabled while invalid): show why it can't.
+                  if (event.key === 'Enter') setTouched(true);
                 }}
               />
             </Field>
