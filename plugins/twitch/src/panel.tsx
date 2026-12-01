@@ -1,24 +1,32 @@
 /**
- * The Twitch page: the application's redirect URL, the broadcaster and bot accounts with
- * Connect / Reconnect / Disconnect (owner only), the bot's role and the EventSub connections.
+ * Twitch's section on System > Accounts: the application (redirect URL, client ID, client secret;
+ * owner only) and the broadcaster and bot accounts with Connect / Reconnect / Disconnect, their
+ * login and live events connections.
  *
  * Connecting is a top-level navigation to `/api/p/twitch/auth/start` (OAuth needs one). Twitch's
- * callback comes back here with `?connected=<kind>` or `?error=<reason>`, shown as a toast.
+ * callback comes back to System > Accounts with `?connected=<kind>` or `?error=<reason>`, shown as
+ * a toast.
  *
  * Runs in the browser; imports the contract, the client and @petalbot/ui-sdk, never server code.
  */
-import { useEffect, useState, type ReactNode } from 'react';
-import { Radio } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
 import {
-  Status,
   Banner,
-  Button,
-  Card,
   ConfirmDialog,
+  CopyValue,
+  LoadFailed,
+  Menu,
+  SecretValue,
+  SettingValue,
   Spinner,
+  Status,
+  SurfaceSection,
+  Table,
+  Toggletip,
   definePanel,
   toast,
   usePermission,
+  useUser,
 } from '@petalbot/ui-sdk';
 import { api } from './client.ts';
 import {
@@ -35,8 +43,8 @@ const ROLE_NAME: Record<AccountKind, string> = { broadcaster: 'broadcaster', bot
 const TITLE: Record<AccountKind, string> = { broadcaster: 'Broadcaster', bot: 'Bot' };
 
 /** What the OAuth callback's `?error=` means for the owner. */
-const ERROR_TEXT: Record<string, string> = {
-  'not-configured': 'Set the client ID and secret first',
+const ERROR_TEXT: Readonly<Record<string, string>> = {
+  'not-configured': 'Set up the Twitch application first',
   'invalid-state': 'The login expired. Try again',
   denied: 'Twitch login was cancelled',
   'same-account': 'Use a different Twitch account for the bot and the broadcaster',
@@ -54,7 +62,8 @@ function useLoginResult(): void {
     if (connected === 'broadcaster' || connected === 'bot') {
       toast({ title: `Connected the ${ROLE_NAME[connected]} account`, tone: 'success' });
     } else if (error !== null) {
-      toast({ title: ERROR_TEXT[error] ?? 'Could not finish the Twitch login', tone: 'danger' });
+      const text = Object.hasOwn(ERROR_TEXT, error) ? ERROR_TEXT[error] : undefined;
+      toast({ title: text ?? 'Could not finish the Twitch login', tone: 'danger' });
     }
     params.delete('connected');
     params.delete('error');
@@ -77,8 +86,17 @@ function SocketMark({ state }: { readonly state: SocketState }) {
     case 'disconnected':
       return <Status tone="danger">Disconnected</Status>;
     case 'off':
-      return <Status tone="off">Off</Status>;
+      return <span className={styles.muted}>Off</span>;
   }
+}
+
+function LoginMark({ account }: { readonly account: AccountStatus | null }) {
+  if (!account) return <span className={styles.muted}>Not connected</span>;
+  return account.state === 'connected' ? (
+    <Status tone="ok">Connected</Status>
+  ) : (
+    <Status tone="warning">Reconnect required</Status>
+  );
 }
 
 /** "Reconnect the bot so it can see who is in chat (moderator:read:chatters)." */
@@ -100,12 +118,65 @@ function missingScopesText(
   return `${ask} the ${ROLE_NAME[kind]} ${why} ${listed}.`;
 }
 
-function AccountCard({
+const notEmpty = (value: string): string | null =>
+  value.trim() === '' ? 'Enter the client ID' : null;
+
+/** The owner's application rows; numbered steps until it is set up. */
+function Application({ status }: { readonly status: TwitchStatus }) {
+  const owner = useUser().role === 'owner';
+  const notSetUp = status.configured ? null : <Status tone="warning">Not set up</Status>;
+  if (!owner) {
+    // Mods can't change the credentials, so only whether they are missing matters to them.
+    return status.configured ? null : (
+      <SurfaceSection title="Application" actions={notSetUp}>
+        <p className={styles.note}>The Twitch application isn't set up.</p>
+      </SurfaceSection>
+    );
+  }
+  const rows = {
+    redirect: <CopyValue label="Redirect URL" value={status.redirectUrl} />,
+    clientId: (
+      <SettingValue contract={twitchContract} name="clientId" label="Client ID" check={notEmpty} />
+    ),
+    secret: <SecretValue contract={twitchContract} name="clientSecret" label="Client secret" />,
+  };
+  return (
+    <SurfaceSection title="Application" actions={notSetUp}>
+      {status.credentialsRejected ? (
+        <Banner tone="danger">Twitch rejected the client ID or secret.</Banner>
+      ) : null}
+      {status.configured ? (
+        <div>
+          {rows.redirect}
+          {rows.clientId}
+          {rows.secret}
+        </div>
+      ) : (
+        <ol className={styles.steps}>
+          <li>
+            <p className={styles.step}>
+              Create an application at{' '}
+              <a href="https://dev.twitch.tv/console" target="_blank" rel="noreferrer">
+                dev.twitch.tv/console
+              </a>{' '}
+              with this redirect URL:
+            </p>
+            {rows.redirect}
+          </li>
+          <li>{rows.clientId}</li>
+          <li>{rows.secret}</li>
+        </ol>
+      )}
+    </SurfaceSection>
+  );
+}
+
+function AccountRow({
   kind,
   account,
   events,
   canConnect,
-  children,
+  configured,
 }: {
   readonly kind: AccountKind;
   readonly account: AccountStatus | null;
@@ -113,9 +184,11 @@ function AccountCard({
   readonly events: SocketState;
   /** Owners, and mods with Connect accounts. */
   readonly canConnect: boolean;
-  readonly children?: ReactNode;
+  /** The application is set up, so Connect can work. */
+  readonly configured: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const hintId = useId();
   const disconnect = api.twitch.disconnect.useMutation({
     success: `Disconnected the ${ROLE_NAME[kind]} account`,
     error: 'Could not disconnect',
@@ -123,147 +196,172 @@ function AccountCard({
   const start = `/api/p/twitch/auth/start?account=${kind}`;
   const verb = account ? 'Reconnect' : 'Connect';
   return (
-    <Card
-      title={TITLE[kind]}
-      actions={
-        canConnect ? (
-          <div className={styles.row}>
-            <a className={styles.link} href={start} aria-label={`${verb} ${ROLE_NAME[kind]}`}>
-              {verb}
-            </a>
+    <tr>
+      <td>{TITLE[kind]}</td>
+      <td>{account ? account.displayName : <span className={styles.muted}>-</span>}</td>
+      <td>
+        <LoginMark account={account} />
+      </td>
+      <td>
+        <SocketMark state={events} />
+      </td>
+      <td data-actions>
+        {canConnect ? (
+          <div className={styles.actions}>
             {account ? (
-              <Button
-                variant="danger"
-                size="sm"
-                aria-label={`Disconnect ${ROLE_NAME[kind]}`}
-                loading={disconnect.isPending}
-                onClick={() => {
-                  setConfirming(true);
-                }}
-              >
-                Disconnect
-              </Button>
+              <Menu
+                label={`${TITLE[kind]} actions`}
+                items={[
+                  {
+                    label: 'Disconnect...',
+                    tone: 'danger',
+                    disabled: disconnect.isPending,
+                    onSelect: () => {
+                      setConfirming(true);
+                    },
+                  },
+                ]}
+              />
             ) : null}
-          </div>
-        ) : undefined
-      }
-    >
-      <div className={styles.row}>
-        {account ? (
-          <>
-            <span>{account.displayName}</span>
-            {account.state === 'connected' ? (
-              <Status tone="ok">Connected</Status>
+            {configured ? (
+              <a
+                className={styles.link}
+                data-variant={account ? 'tertiary' : 'secondary'}
+                href={start}
+                aria-label={`${verb} ${ROLE_NAME[kind]}`}
+              >
+                {verb}
+              </a>
             ) : (
-              <Status tone="warning">Reconnect required</Status>
+              <span className={styles.blocked}>
+                <span id={hintId} className={styles.hint}>
+                  Set up the application first
+                </span>
+                <button
+                  type="button"
+                  className={styles.link}
+                  data-variant={account ? 'tertiary' : 'secondary'}
+                  disabled
+                  aria-label={`${verb} ${ROLE_NAME[kind]}`}
+                  aria-describedby={hintId}
+                >
+                  {verb}
+                </button>
+              </span>
             )}
-          </>
-        ) : (
-          <span className={styles.muted}>Not connected</span>
-        )}
-      </div>
-      <div className={styles.row}>
-        <span>Events</span> <SocketMark state={events} />
-      </div>
-      {account && account.missingScopes.length > 0 ? (
-        <Banner tone="warning">{missingScopesText(kind, account.missingScopes, canConnect)}</Banner>
-      ) : null}
-      {children}
-      <ConfirmDialog
-        open={confirming}
-        title={`Disconnect the ${ROLE_NAME[kind]} account?`}
-        message="PetalBot revokes its access at Twitch and forgets the account."
-        confirmLabel="Disconnect"
-        tone="danger"
-        busy={disconnect.isPending}
-        onConfirm={() => {
-          setConfirming(false);
-          disconnect.mutate({ account: kind });
-        }}
-        onCancel={() => {
-          setConfirming(false);
-        }}
-      />
-    </Card>
+          </div>
+        ) : null}
+        <ConfirmDialog
+          open={confirming}
+          title={`Disconnect the ${ROLE_NAME[kind]} account?`}
+          message="PetalBot revokes its access at Twitch and forgets the account."
+          confirmLabel="Disconnect"
+          tone="danger"
+          busy={disconnect.isPending}
+          onConfirm={() => {
+            setConfirming(false);
+            disconnect.mutate({ account: kind });
+          }}
+          onCancel={() => {
+            setConfirming(false);
+          }}
+        />
+      </td>
+    </tr>
   );
 }
 
 function BotNotes({ status }: { readonly status: TwitchStatus }) {
-  if (!status.bot) return <Banner>Connect a bot account to enable chat</Banner>;
-  if (status.botRole === 'none' || status.botRole === 'vip') {
+  if (!status.bot) return <Banner>Connect a bot account to enable chat.</Banner>;
+  if (status.botRole === 'vip') {
     return (
       <Banner tone="warning">
-        Bot is not a moderator: lower chat rate limit, no timeouts or deletions
+        The bot isn't a moderator, so it can't time out or delete messages.
+      </Banner>
+    );
+  }
+  if (status.botRole === 'none') {
+    return (
+      <Banner tone="warning">
+        The bot isn't a moderator, so it can't time out or delete messages and has a lower chat rate
+        limit.
       </Banner>
     );
   }
   return null;
 }
 
-function TwitchPage() {
+function TwitchAccounts() {
   useLoginResult();
   const canConnect = usePermission('twitch.connectAccounts');
+  // TODO(task 10): hide the note until the grants have loaded.
   const query = api.twitch.status.useQuery();
   const status = query.data;
-  if (!status) return <Spinner />;
-  return (
-    <div className={styles.page}>
-      <Card title="Application">
-        {status.credentialsRejected ? (
-          <Banner tone="danger">
-            Twitch rejected the client ID or secret. Save the current ones from your Twitch
-            application
-          </Banner>
-        ) : null}
-        <p className={styles.muted}>
-          {status.configured ? null : 'Not configured. '}
-          Register this redirect URL in your Twitch application, then set its{' '}
-          <a href="/settings/twitch">Client ID and secret</a>.
-        </p>
-        <div className={styles.row}>
-          <code className={styles.url}>{status.redirectUrl}</code>
-          <Button
-            size="sm"
-            onClick={() => {
-              void navigator.clipboard.writeText(status.redirectUrl).then(() => {
-                toast({ title: 'Copied the redirect URL', tone: 'success' });
-              });
-            }}
-          >
-            Copy
-          </Button>
-        </div>
-      </Card>
-      {canConnect ? null : (
-        <p className={styles.muted}>Mods can't connect accounts (Admin &gt; Permissions).</p>
-      )}
-      <AccountCard
-        kind="broadcaster"
-        account={status.broadcaster}
-        events={status.eventSub.broadcaster}
-        canConnect={canConnect}
+  if (!status) {
+    return query.isError ? (
+      <LoadFailed
+        what="the Twitch status"
+        onRetry={() => {
+          void query.refetch();
+        }}
       />
-      <AccountCard
-        kind="bot"
-        account={status.bot}
-        events={status.eventSub.bot}
-        canConnect={canConnect}
-      >
+    ) : (
+      <Spinner label="Loading Twitch" />
+    );
+  }
+  const kinds: readonly AccountKind[] = ['broadcaster', 'bot'];
+  return (
+    <>
+      <Application status={status} />
+      <SurfaceSection title="Accounts">
+        {canConnect ? null : (
+          <p className={styles.permissionNote}>
+            Only the owner can connect accounts.
+            <Toggletip label="About connecting accounts">
+              Owners can allow it under <a href="/admin/permissions">Permissions</a>.
+            </Toggletip>
+          </p>
+        )}
+        <Table label="Twitch accounts">
+          <thead>
+            <tr>
+              <th>Role</th>
+              <th>Account</th>
+              <th>Login</th>
+              <th>Events</th>
+              <th data-actions>
+                <span className={styles.visuallyHidden}>Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {kinds.map((kind) => (
+              <AccountRow
+                key={kind}
+                kind={kind}
+                account={status[kind]}
+                events={status.eventSub[kind]}
+                canConnect={canConnect}
+                configured={status.configured}
+              />
+            ))}
+          </tbody>
+        </Table>
         <BotNotes status={status} />
-      </AccountCard>
-    </div>
+        {kinds.map((kind) => {
+          const account = status[kind];
+          return account && account.missingScopes.length > 0 ? (
+            <Banner key={kind} tone="warning">
+              {missingScopesText(kind, account.missingScopes, canConnect)}
+            </Banner>
+          ) : null;
+        })}
+      </SurfaceSection>
+    </>
   );
 }
 
 export default definePanel(twitchContract, {
-  pages: [
-    {
-      path: 'accounts',
-      title: 'Accounts',
-      icon: Radio,
-      group: 'system',
-      minRole: 'mod',
-      component: TwitchPage,
-    },
-  ],
+  accounts: TwitchAccounts,
+  redirects: { accounts: '/admin/accounts' },
 });

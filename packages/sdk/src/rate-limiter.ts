@@ -115,7 +115,9 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
   // minInterval <= windowMs, so the last start is never pruned while it still matters.
   const startAfter = (simulated: readonly number[], earliest: number): number => {
     const last = simulated.at(-1);
-    const spaced = last === undefined ? earliest : Math.max(earliest, last + minInterval);
+    // Without spacing the last start doesn't matter (also when the wall clock went back).
+    const spaced =
+      last === undefined || minInterval === 0 ? earliest : Math.max(earliest, last + minInterval);
     const blocking = simulated.at(-budget());
     return simulated.length >= budget() && blocking !== undefined
       ? Math.max(spaced, blocking + windowMs)

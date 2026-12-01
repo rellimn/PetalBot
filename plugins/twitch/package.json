@@ -1,6 +1,6 @@
 {
   "name": "@petalbot-plugin/twitch",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "petalbot": {
+    "accounts": true,
     "id": "twitch",
     "name": "Twitch",
     "apiVersion": 3,

@@ -1,49 +1,99 @@
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pb-space-3);
-  max-width: 48rem;
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pb-space-2);
-}
-
 .muted {
   color: var(--pb-text-muted);
 }
 
-.url {
-  padding: var(--pb-space-1) var(--pb-space-2);
-  border-radius: var(--pb-radius-sm);
-  background: var(--pb-surface-3);
-  font-family: ui-monospace, monospace;
-  overflow-wrap: anywhere;
+.note {
+  margin: 0;
+  color: var(--pb-text-muted);
 }
 
-/* A top-level navigation (OAuth needs one), styled like a secondary button. */
+.permissionNote {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-1);
+  margin: 0;
+  color: var(--pb-text-muted);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-2);
+  margin: 0;
+  padding-left: var(--pb-space-5);
+}
+
+.step {
+  margin: 0;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--pb-space-2);
+}
+
+.blocked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+}
+
+.hint {
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A top-level navigation (OAuth needs one), styled like a small button. */
 .link {
   display: inline-flex;
   align-items: center;
-  min-height: var(--pb-control-height);
-  padding: 0 var(--pb-space-3);
+  height: calc(var(--pb-control-height) - 8px);
+  padding: 0 var(--pb-space-2);
   border: 1px solid var(--pb-border);
   border-radius: var(--pb-radius-sm);
+  background: var(--pb-raised);
   color: var(--pb-text);
+  font: inherit;
   font-size: var(--pb-font-size-sm);
   font-weight: var(--pb-font-weight-medium);
+  white-space: nowrap;
   text-decoration: none;
+  cursor: pointer;
   transition: var(--pb-transition);
 }
 
-.link:hover {
-  background: var(--pb-surface-3);
+.link[data-variant='tertiary'] {
+  border-color: var(--pb-accent);
+  background: transparent;
+  color: var(--pb-accent-text);
+}
+
+.link:hover:not(:disabled) {
+  border-color: var(--pb-text-muted);
+}
+
+.link[data-variant='tertiary']:hover:not(:disabled) {
+  border-color: var(--pb-accent);
+  background: var(--pb-raised);
+}
+
+.link:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .link:focus-visible {
-  outline: none;
-  box-shadow: var(--pb-focus-ring);
+  outline: 2px solid var(--pb-focus-ring);
+  outline-offset: 2px;
 }

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { backToPage } from '../src/oauth.ts';
 import { SCOPES } from '../src/scopes.ts';
 import { bot, broadcaster, tokenFor } from './fake-client.ts';
 import { mod, startTwitch } from './helpers.ts';
@@ -40,7 +41,7 @@ describe('GET /auth/start', () => {
     const { get, harness } = await startTwitch({ credentials: false });
     const response = await get('/auth/start?account=bot');
     expect(response.status).toBe(302);
-    expect(response.headers.get('location')).toBe('/p/twitch/accounts?error=not-configured');
+    expect(response.headers.get('location')).toBe('/admin/accounts?error=not-configured');
     await harness.stop();
   });
 });
@@ -48,7 +49,7 @@ describe('GET /auth/start', () => {
 describe('GET /auth/callback', () => {
   it('stores the token and the account', async () => {
     const { connect, fake, harness, secrets } = await startTwitch();
-    expect(await connect('broadcaster')).toBe('/p/twitch/accounts?connected=broadcaster');
+    expect(await connect('broadcaster')).toBe('/admin/accounts?connected=broadcaster');
     expect(await harness.call('twitch.status')).toMatchObject({
       broadcaster: { ...broadcaster, state: 'connected' },
       bot: null,
@@ -71,14 +72,14 @@ describe('GET /auth/callback', () => {
     const state = await startLogin('broadcaster');
     expect((await get(`/auth/callback?code=c&state=${state}`, null)).status).toBe(302);
     const again = await get(`/auth/callback?code=c&state=${state}`, null);
-    expect(again.headers.get('location')).toBe('/p/twitch/accounts?error=invalid-state');
+    expect(again.headers.get('location')).toBe('/admin/accounts?error=invalid-state');
 
     const late = await startLogin('broadcaster');
     vi.setSystemTime(start + 600_001);
     const expired = await get(`/auth/callback?code=c&state=${late}`, null);
-    expect(expired.headers.get('location')).toBe('/p/twitch/accounts?error=invalid-state');
+    expect(expired.headers.get('location')).toBe('/admin/accounts?error=invalid-state');
     expect((await get('/auth/callback?code=c&state=unknown', null)).headers.get('location')).toBe(
-      '/p/twitch/accounts?error=invalid-state',
+      '/admin/accounts?error=invalid-state',
     );
     await harness.stop();
   });
@@ -90,7 +91,7 @@ describe('GET /auth/callback', () => {
       `/auth/callback?error=access_denied&error_description=no&state=${state}`,
       null,
     );
-    expect(response.headers.get('location')).toBe('/p/twitch/accounts?error=denied');
+    expect(response.headers.get('location')).toBe('/admin/accounts?error=denied');
     expect(secrets.keys('tokens')).toEqual([]);
     expect(await harness.call('twitch.status')).toMatchObject({ bot: null });
     await harness.stop();
@@ -101,13 +102,13 @@ describe('GET /auth/callback', () => {
     defaults.exchange = () => Promise.reject(new Error('bad code'));
     const state = await startLogin('broadcaster');
     const response = await get(`/auth/callback?code=c&state=${state}`, null);
-    expect(response.headers.get('location')).toBe('/p/twitch/accounts?error=exchange-failed');
+    expect(response.headers.get('location')).toBe('/admin/accounts?error=exchange-failed');
     await harness.stop();
   });
 
   it('refuses the same user for both roles', async () => {
     const { connect, harness, secrets } = await startTwitch({ accounts: ['broadcaster'] });
-    expect(await connect('bot', broadcaster)).toBe('/p/twitch/accounts?error=same-account');
+    expect(await connect('bot', broadcaster)).toBe('/admin/accounts?error=same-account');
     expect(await harness.call('twitch.status')).toMatchObject({ bot: null });
     expect(secrets.keys('tokens')).toEqual(['1']);
     await harness.stop();
@@ -142,7 +143,7 @@ describe('GET /auth/callback', () => {
   it('a new bot user replaces the old one and drops its token', async () => {
     const { connect, harness, secrets } = await startTwitch({ accounts: ['broadcaster', 'bot'] });
     const other = { id: '3', login: 'otherbot', displayName: 'OtherBot' };
-    expect(await connect('bot', other)).toBe('/p/twitch/accounts?connected=bot');
+    expect(await connect('bot', other)).toBe('/admin/accounts?connected=bot');
     expect(secrets.keys('tokens')).toEqual(['1', '3']);
     expect(await harness.call('twitch.status')).toMatchObject({ bot: { id: '3' } });
     await harness.stop();
@@ -158,7 +159,7 @@ describe('GET /auth/callback', () => {
     defaults.user = () => Promise.resolve(bot);
     const state = await startLogin('bot');
     const response = await get(`/auth/callback?code=c&state=${state}`, null);
-    expect(response.headers.get('location')).toBe('/p/twitch/accounts?error=missing-scopes');
+    expect(response.headers.get('location')).toBe('/admin/accounts?error=missing-scopes');
     await harness.stop();
   });
 });
@@ -179,5 +180,16 @@ describe('twitch.status', () => {
     await harness.setSecret('clientSecret', 'secret');
     expect(await harness.call('twitch.status')).toMatchObject({ configured: true });
     await harness.stop();
+  });
+});
+
+describe('backToPage', () => {
+  it('backToPage sends the browser to /admin/accounts with the outcome', () => {
+    expect(backToPage({ connected: 'bot' }).headers.get('location')).toBe(
+      '/admin/accounts?connected=bot',
+    );
+    expect(backToPage({ error: 'denied' }).headers.get('location')).toBe(
+      '/admin/accounts?error=denied',
+    );
   });
 });

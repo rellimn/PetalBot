@@ -268,6 +268,14 @@ describe('createRateLimiter', () => {
     ]);
   });
 
+  it('minIntervalMs 0 does not wait when the clock goes back', async () => {
+    vi.setSystemTime(10_000);
+    const limiter = createRateLimiter(options({ limit: 100, maxWaitMs: 100 }));
+    expect(await limiter.schedule(() => 'first')).toEqual({ ok: true, value: 'first' });
+    vi.setSystemTime(5_000);
+    expect(await limiter.schedule(() => 'second')).toEqual({ ok: true, value: 'second' });
+  });
+
   it('checks minIntervalMs', () => {
     const message = 'minIntervalMs must be between 0 and windowMs';
     expect(() => createRateLimiter(options({ minIntervalMs: -1 }))).toThrow(

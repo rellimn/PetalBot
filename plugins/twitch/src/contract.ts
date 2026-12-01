@@ -67,7 +67,7 @@ export type TwitchStatus = z.output<typeof TwitchStatus>;
 
 export const twitchContract = defineContract({
   id: 'twitch',
-  version: '1.5.0',
+  version: '1.6.0',
 
   permissions: {
     connectAccounts: {
@@ -78,11 +78,7 @@ export const twitchContract = defineContract({
   },
 
   settings: z.object({
-    clientId: z
-      .string()
-      .trim()
-      .default('')
-      .describe('From dev.twitch.tv > Your Console > Applications'),
+    clientId: z.string().trim().default(''),
   }),
 
   secrets: {

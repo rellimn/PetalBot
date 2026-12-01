@@ -9,25 +9,30 @@ consumers use `chat.*` and `stream.*` and never see Twitch. How the pieces fit:
 
 1. Create an application at [dev.twitch.tv > Your Console > Applications](https://dev.twitch.tv/console/apps)
    (category "Chat Bot", client type "Confidential").
-2. Open the **Twitch** page in the panel and register its **redirect URL** in the application
-   exactly as shown (`<publicUrl>/api/p/twitch/auth/callback`). Twitch compares it character by
+   Everything Twitch needs is in the Twitch section of **System > Accounts** (the plugin's manifest
+   sets `"accounts": true`, so the section stays listed while the plugin is stopped; the old page URL
+   `/p/twitch/accounts` redirects there). Until the application is set up, the section shows these
+   steps numbered.
+
+2. Register the section's **redirect URL** in the application exactly as shown (`<publicUrl>/api/p/twitch/auth/callback`). Twitch compares it character by
    character; plain `http` works only for `localhost` (not `127.0.0.1`), so a local `publicUrl`
    must use `http://localhost:<port>`.
-3. Paste the application's **Client ID** into the plugin's settings and its **client secret**
-   into the Secrets card on the same settings page.
+3. Set the application's **Client ID** and **Client secret** in the same section (owners only;
+   the secret is write-only: the panel only shows whether it is set).
 4. **Connect broadcaster** while logged in to Twitch as the broadcaster.
 5. **Connect bot**: Twitch asks which account to use (`force_verify`). Pick the bot account, or
    connect from a private window logged in as the bot. The bot must be a different account from
    the broadcaster: that is how the bot's own messages are told apart (`fromBot`).
-6. Make the bot a moderator (`/mod <bot>`) for the higher rate limit, timeouts and deletions.
+6. Make the bot a moderator (`/mod <bot>`) for timeouts and deletions (a VIP has the higher rate
+   limit too, but can't moderate).
 
 Connecting and disconnecting accounts needs the permission Connect accounts, which is dangerous:
 owners always have it, mods only once an owner turns it on (System > Permissions). Without it the
-page is read-only. Changing the
-client ID or secret reconnects; the accounts stay connected.
+accounts are read-only. Mods never see the application's values; they only see when it isn't set
+up. Changing the client ID or secret reconnects; the accounts stay connected.
 
 When Twitch refuses the client ID or secret (for example after **New Secret** in the Twitch
-console without saving it here), the Application card says so and the log gets one warning.
+console without saving it here), the Application section says so and the log gets one warning.
 Stream events keep working on the accounts' tokens; sending fails with `provider-error` until the
 current secret is saved.
 
@@ -50,8 +55,8 @@ current secret is saved.
 Stream events (online, offline, follows, subscriptions, gifts, raids, cheers) need only the
 broadcaster. Chat waits for the bot.
 
-An account connected before PetalBot asked for a scope keeps working without it; the Accounts page
-(System > Accounts) names the missing scopes ("Reconnect the bot to allow: ...") and the feature needing it answers
+An account connected before PetalBot asked for a scope keeps working without it; System > Accounts
+names the missing scopes ("Reconnect the bot to allow: ...") and the feature needing it answers
 `permission-denied`. A refreshed token never replaces a stored one with more scopes.
 
 ## Chat
@@ -123,11 +128,11 @@ error messages quote request URLs, so they are redacted first.
 | `src/scopes.ts`        | Scopes per account and the chat limits                                    |
 | `src/twitch-client.ts` | The only Twurple import: `TwitchClient`, plain data in and out            |
 | `src/mapping.ts`       | EventSub notifications -> domain pushes                                   |
-| `src/oauth.ts`         | Authorize URL, single-use login states, redirects back to the page        |
+| `src/oauth.ts`         | Authorize URL, single-use login states, redirects back to Accounts        |
 | `src/runtime.ts`       | One running connection: listener, stream and chat providers, bot role     |
 | `src/chat-provider.ts` | `chat.platform` methods and the failure mapping                           |
 | `src/plugin.ts`        | Wiring: routes, rebuilds on changes, token refresh, `status`/`disconnect` |
 | `src/server.ts`        | The entry: the plugin with the real Twurple client                        |
-| `src/panel.tsx`        | The Accounts page                                                         |
+| `src/panel.tsx`        | The Twitch section of System > Accounts                                   |
 
 Tests run against `test/fake-client.ts`; nothing in `pnpm check` talks to Twitch.

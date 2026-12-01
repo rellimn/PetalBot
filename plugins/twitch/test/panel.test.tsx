@@ -1,17 +1,20 @@
 // @vitest-environment happy-dom
 /**
- * The Twitch page against a fake server: accounts, the redirect URL, the bot role warning,
- * connect links, disconnect, live refresh and the OAuth result toast.
+ * Twitch's section on System > Accounts against a fake server: who may connect, Connect before
+ * the application is set up, disconnect, live refresh and the OAuth result toast.
  */
-import { act, screen, within, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { PanelUser } from '@petalbot/sdk';
+import { checkPanelDefinition } from '@petalbot/ui-sdk';
 import { renderPluginUi } from '@petalbot/testing/ui';
 import type { TwitchStatus } from '../src/contract.ts';
 import panel from '../src/panel.tsx';
 
-const TwitchPage = panel.pages[0]?.component ?? (() => null);
+const TwitchAccounts = panel.accounts ?? (() => null);
 const REDIRECT = 'http://localhost:5173/api/p/twitch/auth/callback';
+const mod: PanelUser = { id: 'm', name: 'Mod', role: 'mod' };
 
 const status = (overrides: Partial<TwitchStatus> = {}): TwitchStatus => ({
   configured: true,
@@ -36,105 +39,95 @@ const status = (overrides: Partial<TwitchStatus> = {}): TwitchStatus => ({
   ...overrides,
 });
 
-async function renderPage(answer: TwitchStatus, user?: Parameters<typeof renderPluginUi>[1]) {
-  const rendered = renderPluginUi(<TwitchPage />, user);
+const http: string[] = [];
+const answerHttp = (method: string, path: string): unknown => {
+  http.push(`${method} ${path}`);
+  if (path.endsWith('/settings')) return { values: { clientId: 'abc' }, schema: null };
+  if (path.endsWith('/secrets')) {
+    return { secrets: [{ name: 'clientSecret', label: 'Client secret', set: true }] };
+  }
+  return {};
+};
+
+async function renderSection(answer: TwitchStatus, user?: PanelUser) {
+  const rendered = renderPluginUi(<TwitchAccounts />, {
+    ...(user ? { user } : {}),
+    http: answerHttp,
+  });
   await waitFor(() => {
     expect(rendered.server.calls('twitch.status')).toHaveLength(1);
   });
   act(() => {
     rendered.server.answer('twitch.status', answer);
   });
-  await screen.findByText('Application');
+  await screen.findByRole('region', { name: 'Twitch accounts' });
   return rendered;
 }
 
 afterEach(() => {
   window.history.replaceState(null, '', '/');
+  http.length = 0;
 });
 
-describe('Twitch page', () => {
-  it('is the Accounts page in the System group', () => {
-    expect(panel.pages[0]).toMatchObject({ path: 'accounts', title: 'Accounts', group: 'system' });
+describe('Twitch on Accounts', () => {
+  it('is an accounts section with a redirect from the old page', () => {
+    const checked = checkPanelDefinition(panel, 'twitch');
+    expect(checked.pages).toEqual([]);
+    expect(checked.accounts).toBeTypeOf('function');
+    expect(checked.redirects).toEqual({ accounts: '/admin/accounts' });
   });
 
-  it('shows both accounts and the redirect URL', async () => {
-    await renderPage(status());
-    expect(screen.getByText('Robin')).toBeTruthy();
-    expect(screen.getByText('PetalBot')).toBeTruthy();
-    expect(screen.getByText('Reconnect required')).toBeTruthy();
-    expect(screen.getByText(REDIRECT)).toBeTruthy();
-    // Troubleshooting page: the healthy state is explicit too.
-    expect(screen.getByText('Robin').parentElement?.textContent).toContain('Connected');
-    // Each account card also says whether its live events connection is up; no separate card.
-    const card = (name: string) => within(screen.getByRole('region', { name }));
-    expect(card('Broadcaster').getByText('Events').parentElement?.textContent).toBe(
-      'Events Connected',
-    );
-    expect(card('Bot').getByText('Events').parentElement?.textContent).toBe('Events Off');
-    expect(screen.queryByRole('region', { name: 'EventSub' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Client ID and secret' }).getAttribute('href')).toBe(
-      '/settings/twitch',
-    );
+  it('an unknown or __proto__ error shows the generic failure toast', async () => {
+    window.history.replaceState(null, '', '/admin/accounts?error=__proto__');
+    await renderSection(status());
+    expect(await screen.findByText('Could not finish the Twitch login')).toBeTruthy();
+    expect(window.location.search).toBe('');
+    expect(window.location.pathname).toBe('/admin/accounts');
   });
 
-  it('connect links navigate to the start route', async () => {
-    await renderPage(status({ bot: null, botRole: null }));
+  it('toasts the OAuth result once and cleans the URL', async () => {
+    window.history.replaceState(null, '', '/admin/accounts?connected=bot');
+    await renderSection(status());
+    expect(await screen.findByText('Connected the bot account')).toBeTruthy();
+    expect(window.location.search).toBe('');
+  });
+
+  it('Connect is disabled with its hint while not configured', async () => {
+    await renderSection(status({ configured: false, broadcaster: null, bot: null, botRole: null }));
+    const connect = screen.getByRole('button', { name: 'Connect bot' });
+    expect((connect as HTMLButtonElement).disabled).toBe(true);
+    const hint = document.getElementById(connect.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Connect bot' })).toBeNull();
+  });
+
+  it('connect links navigate to the start route once configured', async () => {
+    await renderSection(status({ bot: null, botRole: null }));
     expect(screen.getByRole('link', { name: 'Connect bot' }).getAttribute('href')).toBe(
       '/api/p/twitch/auth/start?account=bot',
     );
     expect(screen.getByRole('link', { name: 'Reconnect broadcaster' }).getAttribute('href')).toBe(
       '/api/p/twitch/auth/start?account=broadcaster',
     );
-    expect(screen.getByText('Connect a bot account to enable chat')).toBeTruthy();
   });
 
-  it('says when the application is not configured', async () => {
-    await renderPage(status({ configured: false, broadcaster: null, bot: null, botRole: null }));
-    expect(screen.getByText(/Not configured/)).toBeTruthy();
-  });
-
-  it('says when Twitch rejected the credentials', async () => {
-    await renderPage(status({ credentialsRejected: true }));
-    expect(
-      screen.getByText(
-        'Twitch rejected the client ID or secret. Save the current ones from your Twitch application',
-      ),
-    ).toBeTruthy();
-  });
-
-  it('warns when the bot is not a moderator', async () => {
-    await renderPage(status({ botRole: 'vip' }));
-    expect(
-      screen.getByText('Bot is not a moderator: lower chat rate limit, no timeouts or deletions'),
-    ).toBeTruthy();
-  });
-
-  it('disconnect asks for confirmation and calls the RPC', async () => {
-    const { server } = await renderPage(status());
-    await userEvent.click(screen.getByRole('button', { name: 'Disconnect bot' }));
-    expect(server.calls('twitch.disconnect')).toHaveLength(0);
-    await userEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
+  it('a mod without Connect accounts sees no Connect, Reconnect or Disconnect and no Application rows', async () => {
+    const { server } = await renderSection(status(), mod);
     await waitFor(() => {
-      expect(server.calls('twitch.disconnect').at(-1)).toMatchObject({
-        input: { account: 'bot' },
-      });
+      expect(server.calls('core.permissions')).toHaveLength(1);
     });
-  });
-
-  it('mods see no account controls', async () => {
-    await renderPage(status({ bot: null, botRole: null }), {
-      user: { id: 'm', name: 'Mod', role: 'mod' },
+    act(() => {
+      server.answer('core.permissions', { mods: {} });
     });
-    expect(screen.getByText('Robin')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Connect bot' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Disconnect broadcaster' })).toBeNull();
-    expect(screen.getByText("Mods can't connect accounts (Admin > Permissions).")).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Connect/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Broadcaster actions' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Client ID' })).toBeNull();
+    expect(screen.queryByText(REDIRECT)).toBeNull();
+    expect(http).toEqual([]);
   });
 
   it('shows account controls to mods with Connect accounts', async () => {
-    const { server } = await renderPage(status({ bot: null, botRole: null }), {
-      user: { id: 'm', name: 'Mod', role: 'mod' },
-    });
+    const { server } = await renderSection(status({ bot: null, botRole: null }), mod);
     await waitFor(() => {
       expect(server.calls('core.permissions')).toHaveLength(1);
     });
@@ -144,67 +137,43 @@ describe('Twitch page', () => {
     expect(await screen.findByRole('link', { name: 'Connect bot' })).toBeTruthy();
   });
 
+  it('a mod sees "isn\'t set up" only while not configured', async () => {
+    const first = await renderSection(status(), mod);
+    expect(screen.queryByRole('heading', { name: 'Application' })).toBeNull();
+    first.unmount();
+    await renderSection(status({ configured: false, broadcaster: null, bot: null }), mod);
+    expect(screen.getByRole('heading', { name: 'Application' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Client ID' })).toBeNull();
+  });
+
+  it('owners get the application rows', async () => {
+    await renderSection(status());
+    expect(await screen.findByRole('group', { name: 'Client ID' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Client secret' })).toBeTruthy();
+    expect(screen.getByText(REDIRECT)).toBeTruthy();
+  });
+
+  it('Disconnect asks, then calls twitch.disconnect with the account', async () => {
+    const { server } = await renderSection(status());
+    await userEvent.click(screen.getByRole('button', { name: 'Bot actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Disconnect...' }));
+    expect(server.calls('twitch.disconnect')).toHaveLength(0);
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => {
+      expect(server.calls('twitch.disconnect').at(-1)).toMatchObject({
+        input: { account: 'bot' },
+      });
+    });
+  });
+
   it('refreshes on twitch.connectionChanged', async () => {
-    const { server } = await renderPage(status());
+    const { server } = await renderSection(status());
     act(() => {
       server.emit('twitch.connectionChanged', {});
     });
     await waitFor(() => {
       expect(server.calls('twitch.status')).toHaveLength(2);
     });
-  });
-
-  it('toasts the OAuth result once and cleans the URL', async () => {
-    window.history.replaceState(null, '', '/p/twitch/accounts?error=same-account');
-    await renderPage(status());
-    expect(
-      await screen.findByText('Use a different Twitch account for the bot and the broadcaster'),
-    ).toBeTruthy();
-    expect(window.location.search).toBe('');
-    expect(window.location.pathname).toBe('/p/twitch/accounts');
-  });
-
-  it('toasts a connected account', async () => {
-    window.history.replaceState(null, '', '/p/twitch/accounts?connected=bot');
-    await renderPage(status());
-    expect(await screen.findByText('Connected the bot account')).toBeTruthy();
-  });
-
-  it('says which scopes an account is missing', async () => {
-    await renderPage(
-      status({
-        bot: {
-          id: '2',
-          login: 'petalbot',
-          displayName: 'PetalBot',
-          state: 'connected',
-          missingScopes: ['moderator:read:chatters'],
-        },
-      }),
-    );
-    expect(
-      screen.getByText('Reconnect the bot so it can see who is in chat (moderator:read:chatters).'),
-    ).toBeTruthy();
-    expect(screen.queryByText(/Reconnect the broadcaster/)).toBeNull();
-  });
-
-  it('asks mods without Connect accounts to get the streamer to reconnect', async () => {
-    await renderPage(
-      status({
-        bot: {
-          id: '2',
-          login: 'petalbot',
-          displayName: 'PetalBot',
-          state: 'connected',
-          missingScopes: ['moderator:read:chatters', 'user:new:thing'],
-        },
-      }),
-      { user: { id: 'm', name: 'Mod', role: 'mod' } },
-    );
-    expect(
-      screen.getByText(
-        'Ask the streamer to reconnect the bot so it can see who is in chat (moderator:read:chatters) and user:new:thing.',
-      ),
-    ).toBeTruthy();
   });
 });

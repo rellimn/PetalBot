@@ -16,8 +16,8 @@ export type OAuthError =
   | 'missing-scopes'
   | 'exchange-failed';
 
-/** The Twitch page, relative: the browser keeps the panel's origin. */
-export const PAGE_PATH = '/p/twitch/accounts';
+/** System > Accounts, relative: the browser keeps the panel's origin. */
+export const PAGE_PATH = '/admin/accounts';
 
 export function authorizeUrl(input: {
   clientId: string;
