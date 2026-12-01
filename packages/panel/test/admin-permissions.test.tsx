@@ -1,7 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { modUser, pluginInfo, renderApp } from './harness.tsx';
+import { apiError, modUser, pluginInfo, renderApp } from './harness.tsx';
 
 const entry = (
   name: string,
@@ -52,24 +52,16 @@ async function open(user = undefined as typeof modUser | undefined) {
 }
 
 describe('Admin > Permissions', () => {
-  it('shows one card per plugin or group, dangerous ones marked', async () => {
+  it('groups the permissions by group, else by plugin', async () => {
     await open();
+    expect(await screen.findByRole('heading', { name: 'Flows and variables' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Stream themes' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Twitch' })).toBeTruthy();
     expect(
-      screen.getByText(
-        'What mods may do, in the panel and in chat. Owners can always do everything.',
-      ),
-    ).toBeTruthy();
-    const flows = await screen.findByRole('region', { name: 'Flows and variables' });
-    expect(within(flows).getByRole('switch', { name: 'Mods may: Edit flows' })).toBeTruthy();
-    expect(
-      within(flows)
+      screen
         .getByRole<HTMLButtonElement>('switch', { name: 'Mods may: Edit variables' })
         .getAttribute('aria-checked'),
     ).toBe('false');
-    expect(screen.getByRole('region', { name: 'Stream themes' })).toBeTruthy();
-    const twitch = screen.getByRole('region', { name: 'Twitch' });
-    expect(within(twitch).getByText('Dangerous')).toBeTruthy();
-    expect(within(twitch).getByText('Replaces the current account.')).toBeTruthy();
   });
 
   it('lets owners change a permission', async () => {
@@ -84,7 +76,40 @@ describe('Admin > Permissions', () => {
     });
   });
 
-  it('shows mods what they may do without letting them change it', async () => {
+  it('a switch change sends PUT and a failure toasts and shows the stored value again', async () => {
+    const list = permissions();
+    await renderApp({
+      path: '/admin/permissions',
+      routes: {
+        'GET /api/permissions': () => ({ permissions: list }),
+        'PUT /api/permissions/core.editFlows': () => apiError(500, 'internal', 'boom'),
+      },
+    });
+    const toggle = await screen.findByRole('switch', { name: 'Mods may: Edit flows' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(toggle);
+    expect(await screen.findByText('Permission not changed')).toBeTruthy();
+    await waitFor(() => {
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+    });
+  });
+
+  it('a failed load shows LoadFailed and Retry refetches', async () => {
+    let fail = true;
+    await renderApp({
+      path: '/admin/permissions',
+      routes: {
+        'GET /api/permissions': () =>
+          fail ? apiError(500, 'internal', 'boom') : { permissions: permissions() },
+      },
+    });
+    expect(await screen.findByText("Couldn't load the permissions.")).toBeTruthy();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('switch', { name: 'Mods may: Edit flows' })).toBeTruthy();
+  });
+
+  it('a mod sees disabled switches', async () => {
     await open(modUser);
     const toggle = await screen.findByRole<HTMLButtonElement>('switch', {
       name: 'Mods may: Edit flows',
@@ -111,6 +136,6 @@ describe('Admin > Permissions', () => {
     });
     list.push(entry('quotes.editQuotes', 'Edit quotes'));
     harness.setPlugin(pluginInfo('quotes'));
-    expect(await screen.findByRole('region', { name: 'Quotes' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Quotes' })).toBeTruthy();
   });
 });

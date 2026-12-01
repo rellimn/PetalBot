@@ -26,6 +26,7 @@ import {
   definePanel,
   toast,
   usePermission,
+  usePermissionsLoaded,
   useUser,
 } from '@petalbot/ui-sdk';
 import { api } from './client.ts';
@@ -294,7 +295,8 @@ function BotNotes({ status }: { readonly status: TwitchStatus }) {
 function TwitchAccounts() {
   useLoginResult();
   const canConnect = usePermission('twitch.connectAccounts');
-  // TODO(task 10): hide the note until the grants have loaded.
+  // The note waits for the grants, so it doesn't flash before they arrive.
+  const permissionsLoaded = usePermissionsLoaded();
   const query = api.twitch.status.useQuery();
   const status = query.data;
   if (!status) {
@@ -314,7 +316,7 @@ function TwitchAccounts() {
     <>
       <Application status={status} />
       <SurfaceSection title="Accounts">
-        {canConnect ? null : (
+        {canConnect || !permissionsLoaded ? null : (
           <p className={styles.permissionNote}>
             Only the owner can connect accounts.
             <Toggletip label="About connecting accounts">

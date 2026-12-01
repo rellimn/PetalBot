@@ -25,6 +25,7 @@ import {
   type FlowRunSummary,
   type MenuItem,
   type SortState,
+  usePermissionsLoaded,
 } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import {
@@ -79,6 +80,8 @@ export function useFlowsData() {
 export function FlowsPage() {
   useFlowsLive();
   const canEdit = useCanEditFlows();
+  // The note waits for the grants, so it doesn't flash before they arrive.
+  const permissionsLoaded = usePermissionsLoaded();
   const { catalog, list } = useFlowsData();
   const [creating, setCreating] = useState<'flow' | 'subflow' | null>(null);
   const [transfer, setTransfer] = useState<'export' | 'import' | null>(null);
@@ -155,7 +158,7 @@ export function FlowsPage() {
           </Button>
         ) : null}
       </PageHeader>
-      {canEdit ? null : (
+      {canEdit || !permissionsLoaded ? null : (
         <p className={styles.permissionNote}>
           Mods can't edit flows.
           <Toggletip label="About editing flows">

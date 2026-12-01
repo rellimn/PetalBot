@@ -20,6 +20,7 @@ import {
   useApi,
   sameValue,
   useSort,
+  usePermissionsLoaded,
 } from '@petalbot/ui-sdk';
 import {
   flowsKeys,
@@ -54,6 +55,8 @@ type ViewerSort = 'viewer' | 'value';
 export function VariablesPage() {
   useFlowsLive();
   const canEdit = useCanEditVariables();
+  // The note waits for the grants, so it doesn't flash before they arrive.
+  const permissionsLoaded = usePermissionsLoaded();
   const { list } = useFlowsData();
   const [tab, setTab] = useState<'global' | 'viewer'>('global');
   const [editing, setEditing] = useState<Variable | 'new' | null>(null);
@@ -109,7 +112,7 @@ export function VariablesPage() {
           </Button>
         ) : null}
       </PageHeader>
-      {canEdit ? null : (
+      {canEdit || !permissionsLoaded ? null : (
         <p className={styles.permissionNote}>
           Mods can't edit variables.
           <Toggletip label="About editing variables">

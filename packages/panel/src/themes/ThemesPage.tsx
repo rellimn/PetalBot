@@ -14,6 +14,7 @@ import {
   useApi,
   useLeave,
   usePermission,
+  usePermissionsLoaded,
 } from '@petalbot/ui-sdk';
 import { createTheme, loadThemes, type ThemeInfo } from '../app/endpoints.ts';
 import { PageHeader } from '../shell/PageHeader.tsx';
@@ -38,6 +39,8 @@ export function ThemesPage() {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: themesKey, queryFn: () => loadThemes(api) });
   const canEdit = usePermission('core.editThemes');
+  // The note waits for the grants, so it doesn't flash before they arrive.
+  const permissionsLoaded = usePermissionsLoaded();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // On narrow widths: whether the detail replaces the list.
   const [showDetail, setShowDetail] = useState(false);
@@ -58,14 +61,15 @@ export function ThemesPage() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: themesKey });
 
   const header = <PageHeader title="Stream themes" pinKey="/admin/themes" />;
-  const note = canEdit ? null : (
-    <p className={styles.permissionNote}>
-      Mods can&apos;t edit themes.
-      <Toggletip label="About editing themes">
-        Only the owner can change this, under <a href="/admin/permissions">Permissions</a>.
-      </Toggletip>
-    </p>
-  );
+  const note =
+    canEdit || !permissionsLoaded ? null : (
+      <p className={styles.permissionNote}>
+        Mods can&apos;t edit themes.
+        <Toggletip label="About editing themes">
+          Only the owner can change this, under <a href="/admin/permissions">Permissions</a>.
+        </Toggletip>
+      </p>
+    );
 
   if (query.data === undefined) {
     return (

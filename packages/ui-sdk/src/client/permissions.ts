@@ -1,5 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { coreContract } from '@petalbot/sdk';
-import { useUser } from './context.tsx';
+import { usePlugins, useUser } from './context.tsx';
 import { createPluginClient } from './plugin-client.ts';
 
 /**
@@ -34,7 +35,41 @@ const core = createPluginClient(coreContract, {
 export function usePermissionGrants(
   options: { readonly enabled?: boolean } = {},
 ): Readonly<Record<string, boolean>> | undefined {
-  return core.core.permissions.useQuery({ enabled: options.enabled ?? true }).data?.mods;
+  const enabled = options.enabled ?? true;
+  const query = core.core.permissions.useQuery({ enabled });
+  // A plugin that starts brings its permissions (and their grants) along: ask again.
+  const running = useRunningPlugins();
+  const seen = useRef(running);
+  const { refetch } = query;
+  useEffect(() => {
+    if (seen.current === running) return;
+    const before = new Set(seen.current.split('\n'));
+    seen.current = running;
+    if (!enabled || running.split('\n').every((id) => before.has(id))) return;
+    // Several components may ask at once: share one request.
+    void refetch({ cancelRefetch: false });
+  }, [running, enabled, refetch]);
+  return query.data?.mods;
+}
+
+/** The ids of the running plugins, as one string (stable while nothing starts or stops). */
+function useRunningPlugins(): string {
+  const plugins = usePlugins();
+  return [...plugins.values()]
+    .filter((info) => info.state === 'running')
+    .map((info) => info.id)
+    .sort()
+    .join('\n');
+}
+
+/**
+ * Whether `usePermission` answers for real: false for mods while the grants are still loading.
+ * Pages wait for it before showing a "Only the owner can ..." note, so it doesn't flash.
+ */
+export function usePermissionsLoaded(): boolean {
+  const owner = useUser().role === 'owner';
+  const grants = usePermissionGrants({ enabled: !owner });
+  return owner || grants !== undefined;
 }
 
 /**

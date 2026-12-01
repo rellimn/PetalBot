@@ -2,7 +2,8 @@ import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { PanelUser } from '@petalbot/sdk';
 import { useDeclaredQuery } from '../src/client/plugin-client.ts';
-import { usePermission } from '../src/client/permissions.ts';
+import { usePermission, usePermissionsLoaded } from '../src/client/permissions.ts';
+import type { PluginInfo } from '../src/client/types.ts';
 import { ownerUser, type FakeSocket } from './fake-socket.ts';
 import { renderWithPetal } from './render.tsx';
 
@@ -110,5 +111,66 @@ describe('the core client', () => {
     await waitFor(() => {
       expect(calls()).toHaveLength(2);
     });
+  });
+});
+
+function Loaded() {
+  return <p>loaded: {usePermissionsLoaded() ? 'yes' : 'no'}</p>;
+}
+
+const runningPlugin = (id: string): PluginInfo => ({
+  id,
+  name: id,
+  version: '1.0.0',
+  dir: `/plugins/${id}`,
+  state: 'running',
+  enabled: true,
+  degraded: false,
+  devOnly: false,
+  accounts: false,
+  dependencies: [],
+  optionalDependencies: [],
+  hasPanel: false,
+});
+
+describe('usePermissionsLoaded', () => {
+  it('usePermissionsLoaded is false until the grants arrive', async () => {
+    const { socket } = renderWithPetal(<Loaded />, modUser);
+    expect(screen.getByText('loaded: no')).toBeTruthy();
+    await waitFor(() => {
+      expect(permissionCalls(socket)).toHaveLength(1);
+    });
+    act(() => {
+      socket.answer('rpc', { mods: {} });
+    });
+    expect(await screen.findByText('loaded: yes')).toBeTruthy();
+  });
+
+  it('is true for owners at once', () => {
+    renderWithPetal(<Loaded />, ownerUser);
+    expect(screen.getByText('loaded: yes')).toBeTruthy();
+  });
+
+  it('a plugin that starts triggers a grants refetch', async () => {
+    const { socket } = renderWithPetal(<Shows name="p.editX" />, modUser, {
+      loadPlugins: () => Promise.resolve({ plugins: [], problems: [] }),
+    });
+    await waitFor(() => {
+      expect(permissionCalls(socket)).toHaveLength(1);
+    });
+    act(() => {
+      socket.answer('rpc', { mods: {} });
+    });
+    await screen.findByText('p.editX: no');
+    act(() => {
+      socket.receive({ type: 'plugin.state', plugin: runningPlugin('p') });
+    });
+    await waitFor(() => {
+      expect(permissionCalls(socket)).toHaveLength(2);
+    });
+    act(() => {
+      socket.answer('rpc', { mods: { 'p.editX': true } });
+    });
+    expect(await screen.findByText('p.editX: yes')).toBeTruthy();
   });
 });

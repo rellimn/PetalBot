@@ -18,6 +18,7 @@ import {
   useLeave,
   type SelectionGroup,
   type SelectionItem,
+  usePermissionsLoaded,
 } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import type { CommandView } from '../model.ts';
@@ -82,6 +83,8 @@ export function CommandsPage() {
   };
   const guard = useLeave();
   const canEdit = usePermission('commands.editCommands');
+  // The note waits for the grants, so it doesn't flash before they arrive.
+  const permissionsLoaded = usePermissionsLoaded();
 
   /** Every in-page switch: asks first (Save, Discard) while an editor holds unsaved changes. */
   const switchTo = (go: () => void) => {
@@ -204,7 +207,7 @@ export function CommandsPage() {
   return (
     <div className={styles.page}>
       {header}
-      {canEdit ? null : (
+      {canEdit || !permissionsLoaded ? null : (
         <p className={styles.permissionNote}>
           Mods can't edit commands.
           <Toggletip label="About editing commands">

@@ -163,7 +163,7 @@ describe('Currency settings page', () => {
 
   it('mods see the note and no New currency without create rights', async () => {
     await open({ user: mod });
-    expect(screen.getByText("Mods can't edit currencies.")).toBeTruthy();
+    expect(await screen.findByText("Mods can't edit currencies.")).toBeTruthy();
     expect(screen.getByRole('button', { name: 'About editing currencies' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('disabled', true);
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();

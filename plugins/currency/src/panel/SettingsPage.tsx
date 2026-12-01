@@ -17,6 +17,7 @@ import {
   Toggletip,
   useLeave,
   useUser,
+  usePermissionsLoaded,
 } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import type { Currency } from '../model.ts';
@@ -40,6 +41,8 @@ export function SettingsPage() {
   const currencies = api.currency.currencies.useQuery();
   const settings = api.currency.settings.useQuery();
   const rights = useRights();
+  // The note waits for the grants, so it doesn't flash before they arrive.
+  const permissionsLoaded = usePermissionsLoaded();
   const owner = useUser().role === 'owner';
   const [selected, setSelected] = useState<string | undefined>(undefined);
   // On narrow widths: whether the detail replaces the list.
@@ -79,14 +82,15 @@ export function SettingsPage() {
       ) : null}
     </PageActions>
   );
-  const note = rights.edit ? null : (
-    <p className={styles.permissionNote}>
-      Mods can&apos;t edit currencies.
-      <Toggletip label="About editing currencies">
-        Only the owner can change this, under <a href="/admin/permissions">Permissions</a>.
-      </Toggletip>
-    </p>
-  );
+  const note =
+    rights.edit || !permissionsLoaded ? null : (
+      <p className={styles.permissionNote}>
+        Mods can&apos;t edit currencies.
+        <Toggletip label="About editing currencies">
+          Only the owner can change this, under <a href="/admin/permissions">Permissions</a>.
+        </Toggletip>
+      </p>
+    );
 
   if (currencies.data === undefined || settings.data === undefined) {
     const failed = currencies.isError || settings.isError;

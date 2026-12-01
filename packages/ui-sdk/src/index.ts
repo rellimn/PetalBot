@@ -184,7 +184,7 @@ export {
   useUser,
   type PetalContextValue,
 } from './client/context.tsx';
-export { usePermission, usePermissionGrants } from './client/permissions.ts';
+export { usePermission, usePermissionGrants, usePermissionsLoaded } from './client/permissions.ts';
 export {
   createOverlayClient,
   createPluginClient,
