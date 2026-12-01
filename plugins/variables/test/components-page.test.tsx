@@ -79,6 +79,24 @@ describe('components page', () => {
     expect(row('Counter').getByText('-')).toBeTruthy();
   });
 
+  it('leaves Used by links to the panel and does not open the component', async () => {
+    await open();
+    let reached = false;
+    const onClick = (event: MouseEvent): void => {
+      reached = true;
+      // The panel would navigate; keep jsdom from trying.
+      event.preventDefault();
+    };
+    document.addEventListener('click', onClick);
+    try {
+      await userEvent.click(row('Sub goal').getByRole('link', { name: 'Hydrate' }));
+    } finally {
+      document.removeEventListener('click', onClick);
+    }
+    expect(reached).toBe(true);
+    expect(screen.queryByRole('heading', { name: 'Sub goal' })).toBeNull();
+  });
+
   it('Delete is disabled with Used by Hydrate', async () => {
     await open();
     await rowMenu('Sub goal');

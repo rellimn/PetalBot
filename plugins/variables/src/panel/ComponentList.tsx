@@ -118,7 +118,9 @@ export function ComponentList({
           <tr
             key={component.ref}
             className={styles.selectableRow}
-            onClick={() => {
+            onClick={(event) => {
+              // A Used by link goes to its overlay; it doesn't stop the click, the panel needs it.
+              if (event.target instanceof Element && event.target.closest('a')) return;
               onOpen(component);
             }}
           >
@@ -144,13 +146,7 @@ export function ComponentList({
               ) : (
                 <span className={styles.inline}>
                   {component.usedBy.map((overlay) => (
-                    <a
-                      key={overlay.id}
-                      href={`/admin/overlays/${encodeURIComponent(overlay.id)}`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                      }}
-                    >
+                    <a key={overlay.id} href={`/admin/overlays/${encodeURIComponent(overlay.id)}`}>
                       {overlay.name}
                     </a>
                   ))}
