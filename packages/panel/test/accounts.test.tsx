@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { defineContract } from '@petalbot/sdk';
@@ -32,20 +32,23 @@ describe('System > Accounts', () => {
         }),
       ],
     });
-    expect(await screen.findByText(/isn't running, so its accounts can't connect/)).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Twitch' })).toBeTruthy();
+    // Its surface stays, without the (unloaded) accounts section.
+    expect(await screen.findByRole('region', { name: 'Twitch' })).toBeTruthy();
+    expect(screen.queryByText('twitch accounts section')).toBeNull();
   });
 
-  it("no platform shows No platforms and owners get the Plugins link, mods don't", async () => {
+  it('no platform: owners get the Plugins link', async () => {
     const owner = await renderApp({ path: '/admin/accounts', plugins: [pluginInfo('chat')] });
-    expect(await screen.findByText('No platforms')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Open Plugins' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Plugins' }));
     expect(owner.history.location.pathname).toBe('/admin/plugins');
   });
 
-  it('mods get no Plugins link on No platforms', async () => {
+  it('no platform: mods get no Plugins link', async () => {
     await renderApp({ path: '/admin/accounts', plugins: [pluginInfo('chat')], user: modUser });
-    expect(await screen.findByText('No platforms')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Accounts', level: 1 })).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole('status', { name: /^Loading/ })).toBeNull();
+    });
     expect(screen.queryByRole('button', { name: 'Open Plugins' })).toBeNull();
   });
 

@@ -42,6 +42,9 @@ const generalSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: '/',
   component: GeneralSettings,
+  // `?general=true`: General was opened from the list (on phones it replaces the list).
+  validateSearch: (search: Record<string, unknown>): { general?: true } =>
+    search.general === true || search.general === 'true' ? { general: true } : {},
 });
 
 const pluginSettingsRoute = createRoute({

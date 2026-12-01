@@ -6,7 +6,9 @@ import styles from './DiagnosticTable.module.css';
  * Logs and Events: a `Table` of live, time-ordered entries (not sortable; the filters narrow it).
  * Prose and payloads are left-aligned. Below 720 px of width each row stacks: its `data-first`
  * cells share the first line, every other cell gets its own line with its `data-label` before it.
- * The table keeps its semantics, so assistive technology still reads each cell with its column.
+ * The table keeps its semantics, so assistive technology still reads each cell with its column:
+ * the `display` changes would drop them in some browsers, so head, rows and cells carry explicit
+ * roles (rows: `role="row"`, cells: `role="cell"`).
  */
 export function DiagnosticTable({
   label,
@@ -15,22 +17,25 @@ export function DiagnosticTable({
 }: {
   readonly label: string;
   readonly columns: readonly string[];
-  /** The rows (`tr`), their cells marked `data-label` (and `data-first` for the first line). */
+  /**
+   * The rows (`tr role="row"`), their cells (`td role="cell"`) marked `data-label` (and
+   * `data-first` for the first line).
+   */
   readonly children: ReactNode;
 }) {
   return (
     <div className={styles.wrap} data-stack="">
       <Table label={label}>
-        <thead>
-          <tr>
+        <thead role="rowgroup">
+          <tr role="row">
             {columns.map((column) => (
-              <th key={column} scope="col">
+              <th key={column} scope="col" role="columnheader">
                 {column}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>{children}</tbody>
+        <tbody role="rowgroup">{children}</tbody>
       </Table>
     </div>
   );

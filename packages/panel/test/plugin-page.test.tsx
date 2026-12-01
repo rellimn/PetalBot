@@ -87,6 +87,29 @@ describe('plugin pages', () => {
     });
   });
 
+  it('offers no pin while the page is unknown (stopped since boot), but still unpins a pinned one', async () => {
+    const stopped = pluginInfo('quotes', { state: 'disabled', enabled: false, panel: undefined });
+    await renderApp({ path: '/p/quotes/old-path', plugins: [stopped] });
+    expect(await screen.findByText('Quotes is not running')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Pin / })).toBeNull();
+    await renderApp({
+      path: '/p/quotes/list',
+      plugins: [stopped],
+      routes: {
+        'GET /api/me/preferences': () => ({
+          darkScheme: 'rose',
+          lightScheme: 'light',
+          mode: 'system',
+          density: 'comfortable',
+          activePreset: null,
+          pinned: ['/p/quotes/list'],
+          openGroups: ['pinned'],
+        }),
+      },
+    });
+    expect(await screen.findByRole('button', { name: 'Unpin Quotes' })).toBeTruthy();
+  });
+
   it('asks before enabling the plugins it needs', async () => {
     const harness = await renderApp({
       path: '/p/quotes/list',
@@ -258,6 +281,12 @@ describe('plugin page tabs and redirects', () => {
     const harness = await app('/p/money/old');
     expect(await screen.findByText('second tab')).toBeTruthy();
     expect(harness.history.location.pathname).toBe('/p/money/page/second');
+    const kept = await app('/p/money/old?from=mail#top');
+    await waitFor(() => {
+      expect(kept.history.location.pathname).toBe('/p/money/page/second');
+    });
+    expect(kept.history.location.search).toBe('?from=mail');
+    expect(kept.history.location.hash).toBe('#top');
     const other = await app('/p/money/gone');
     await waitFor(() => {
       expect(other.history.location.pathname).toBe('/admin/logs');

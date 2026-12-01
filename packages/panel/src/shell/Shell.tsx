@@ -18,6 +18,8 @@ export function Shell() {
   const [focusRequested, setFocused] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const menuRef = useRef<HTMLButtonElement>(null);
+  // Whether the navigation in progress started from a link in the open drawer.
+  const fromDrawer = useRef(false);
   const narrow = useNarrow();
   // Leaving the phone layout closes the drawer, so it doesn't pop up open on the way back.
   const [lastNarrow, setLastNarrow] = useState(narrow);
@@ -33,6 +35,7 @@ export function Shell() {
   useEffect(
     () =>
       router.subscribe('onBeforeNavigate', () => {
+        fromDrawer.current = false;
         setFocused(false);
         setDrawer(false);
       }),
@@ -86,9 +89,10 @@ export function Shell() {
     <FocusContext value={{ focused, setFocused }}>
       <RouteLeaveGuard
         onStay={() => {
-          // On phones the link was in the drawer, which closed: focus goes back to Menu once the
-          // dialog has put it back where it was (the hidden link).
-          if (!narrow) return;
+          // A link in the drawer started it and the drawer closed: focus goes back to Menu once
+          // the dialog has put it back where it was (the hidden link).
+          if (!fromDrawer.current) return;
+          fromDrawer.current = false;
           setTimeout(() => {
             menuRef.current?.focus();
           }, 0);
@@ -108,6 +112,7 @@ export function Shell() {
           <Sidebar
             open={drawer}
             onClose={() => {
+              fromDrawer.current = drawerOpen;
               setDrawer(false);
             }}
           />

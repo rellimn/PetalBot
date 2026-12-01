@@ -158,17 +158,17 @@ function LogsContent() {
     body = (
       <DiagnosticTable label="Log entries" columns={['Time', 'Level', 'Plugin', 'Message']}>
         {entries.map((entry) => (
-          <tr key={entry.id}>
-            <td data-label="Time" data-first="" className={tableStyles.muted}>
+          <tr key={entry.id} role="row">
+            <td role="cell" data-label="Time" data-first="" className={tableStyles.muted}>
               <Time at={entry.time} format="diagnostic" />
             </td>
-            <td data-label="Level" data-first="">
+            <td role="cell" data-label="Level" data-first="">
               <Level level={entry.level} />
             </td>
-            <td data-label="Plugin" data-first="" className={tableStyles.muted}>
+            <td role="cell" data-label="Plugin" data-first="" className={tableStyles.muted}>
               {pluginName(entry.plugin)}
             </td>
-            <td data-label="Message" className={tableStyles.message}>
+            <td role="cell" data-label="Message" className={tableStyles.message}>
               <div>{entry.message}</div>
               {hasData(entry.data) ? <DataDetails label="data" value={entry.data} /> : null}
             </td>

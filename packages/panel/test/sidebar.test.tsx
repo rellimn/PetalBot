@@ -369,4 +369,46 @@ describe('leave guard on phones', () => {
     });
     expect(harness.history.location.pathname).toBe('/p/notes/dirty');
   });
+
+  it('Keep editing after a link in the page leaves the focus alone, also after an earlier drawer navigation', async () => {
+    narrowScreen();
+    let dirty = false;
+    const notes = definePanel(defineContract({ id: 'notes', version: '1.0.0' }), {
+      pages: [
+        {
+          path: 'dirty',
+          title: 'Notes',
+          minRole: 'mod',
+          component: () => (
+            <Surface
+              title="Note"
+              save={{ dirty, onSave: () => Promise.resolve(true), onDiscard: () => undefined }}
+            >
+              <a href="/admin/logs">Logs</a>
+            </Surface>
+          ),
+        },
+      ],
+    });
+    const harness = await renderApp({
+      path: '/p/notes/dirty',
+      plugins: [pluginInfo('notes')],
+      panels: { notes },
+    });
+    await screen.findByRole('link', { name: 'Logs' });
+    // A drawer navigation that nothing blocks.
+    await userEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    await userEvent.click(within(await mainNav()).getByRole('link', { name: 'Dashboard' }));
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/');
+    });
+    dirty = true;
+    harness.history.push('/p/notes/dirty');
+    await userEvent.click(await screen.findByRole('link', { name: 'Logs' }));
+    await screen.findByRole('dialog', { name: 'Save your changes?' });
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Menu' }));
+    expect(harness.history.location.pathname).toBe('/p/notes/dirty');
+  });
 });

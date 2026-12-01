@@ -58,7 +58,7 @@ function PinButton({ pinKey, label }: { readonly pinKey: string; readonly label:
 export interface PageHeaderProps {
   readonly title: ReactNode;
   /** The sidebar entry this page is (its key); detail pages have none and get no star. */
-  readonly pinKey?: string;
+  readonly pinKey?: string | undefined;
   /** What the star names ("Pin Commands"); default: the title, when it is text. */
   readonly pinLabel?: string;
   /** A plugin's page: a gear to its settings, for owners, when it has settings. */

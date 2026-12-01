@@ -1,5 +1,4 @@
-import { Link, Outlet, useNavigate, useParams } from '@tanstack/react-router';
-import { useState } from 'react';
+import { Link, Outlet, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import {
   ListDetail,
   SelectionList,
@@ -17,7 +16,8 @@ const GENERAL = ':general';
 
 /**
  * Plugins listed in Settings: those with settings or user-settable secrets, platforms (they link
- * to Accounts), and stopped plugins whose definition isn't loaded yet (`hasSettings` unknown).
+ * to Accounts), and stopped plugins whose definition isn't loaded yet (`hasSettings` unknown; the
+ * page says when there is nothing to set). Stopped plugins' settings can be changed too.
  */
 const listed = (info: PluginInfo): boolean => info.accounts || info.hasSettings !== false;
 
@@ -38,8 +38,9 @@ function SettingsList() {
   const { pluginId } = useParams({ strict: false });
   const navigate = useNavigate();
   const { leave } = useLeave();
-  // General is the index route, so on phones it needs its own "opened" state.
-  const [generalOpen, setGeneralOpen] = useState(false);
+  // General is the index route, so on phones `?general=true` marks it opened: Back and any other
+  // way to /settings show the list again.
+  const generalOpen = useSearch({ strict: false }).general === true;
   const groups: SelectionGroup[] = [
     { items: [{ id: GENERAL, label: 'General' }] },
     {
@@ -47,16 +48,7 @@ function SettingsList() {
       items: [...plugins.values()]
         .filter(listed)
         .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
-        .map((info) => {
-          // Platforms only link to Accounts, which works in any state.
-          const stopped = !info.accounts && info.state !== 'running';
-          return {
-            id: info.id,
-            label: info.name,
-            disabled: stopped,
-            ...(stopped ? { hint: 'Start the plugin to change its settings' } : {}),
-          };
-        }),
+        .map((info) => ({ id: info.id, label: info.name })),
     },
   ];
   return (
@@ -65,7 +57,6 @@ function SettingsList() {
       backLabel="Settings"
       onBack={() => {
         leave(() => {
-          setGeneralOpen(false);
           void navigate({ to: '/settings' });
         });
       }}
@@ -79,11 +70,9 @@ function SettingsList() {
             item.id === GENERAL ? (
               <Link
                 to="/settings"
-                activeOptions={{ exact: true }}
+                search={{ general: true }}
+                activeOptions={{ exact: true, includeSearch: false }}
                 {...props}
-                onClick={() => {
-                  setGeneralOpen(true);
-                }}
               />
             ) : (
               <Link to="/settings/$pluginId" params={{ pluginId: item.id }} {...props} />

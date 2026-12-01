@@ -190,26 +190,67 @@ describe('System > Settings', () => {
     );
   });
 
-  it("a stopped plugin's entry is disabled", async () => {
-    await renderApp({
-      path: '/settings',
-      plugins: [pluginInfo('commands', { state: 'disabled', enabled: false })],
-      routes: zoneRoutes(),
-    });
-    const list = await settingsList();
-    expect(within(list).getByRole('link', { name: /Commands/ }).dataset.disabled).toBe('true');
-  });
-
-  it('a plugin with hasSettings undefined and stopped is listed disabled', async () => {
-    await renderApp({
+  it("a stopped plugin's entry is a working link to its form, also with hasSettings unknown", async () => {
+    const app = await renderApp({
       path: '/settings',
       plugins: [
-        pluginInfo('commands', { state: 'disabled', enabled: false, hasSettings: undefined }),
+        pluginInfo('commands', { state: 'disabled', enabled: false }),
+        pluginInfo('stream', { state: 'disabled', enabled: false, hasSettings: undefined }),
       ],
-      routes: zoneRoutes(),
+      routes: { ...zoneRoutes(), ...pluginRoutes('commands'), ...pluginRoutes('stream') },
     });
     const list = await settingsList();
-    expect(within(list).getByRole('link', { name: /Commands/ }).dataset.disabled).toBe('true');
+    for (const name of ['Commands', 'Stream']) {
+      const link = within(list).getByRole('link', { name });
+      expect(link.dataset.disabled).toBeUndefined();
+      expect(link.getAttribute('aria-disabled')).not.toBe('true');
+    }
+    await userEvent.click(within(list).getByRole('link', { name: 'Commands' }));
+    await waitFor(() => {
+      expect(app.history.location.pathname).toBe('/settings/commands');
+    });
+    expect(await screen.findByLabelText('Greeting')).toBeTruthy();
+  });
+
+  it('phones: General opened from the list does not outlive navigation; Back returns to the list', async () => {
+    const app = await renderApp({ path: '/settings', plugins, routes: zoneRoutes() });
+    const list = await settingsList();
+    const shown = () => list.closest('[data-show]')?.getAttribute('data-show');
+    expect(shown()).toBe('list');
+    await userEvent.click(within(list).getByRole('link', { name: 'General' }));
+    await waitFor(() => {
+      expect(shown()).toBe('detail');
+    });
+    app.history.back();
+    await waitFor(() => {
+      expect(shown()).toBe('list');
+    });
+    await userEvent.click(within(list).getByRole('link', { name: 'General' }));
+    await waitFor(() => {
+      expect(shown()).toBe('detail');
+    });
+    // Reaching /settings again (a pin, the sidebar) shows the list.
+    app.history.push('/settings');
+    await waitFor(() => {
+      expect(shown()).toBe('list');
+    });
+  });
+
+  it('phones: the back link with a dirty form asks exactly once', async () => {
+    const app = await renderApp({
+      path: '/settings/commands',
+      plugins,
+      routes: { ...zoneRoutes(), ...pluginRoutes('commands') },
+    });
+    await userEvent.type(await screen.findByLabelText('Greeting'), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await screen.findByRole('dialog', { name: 'Save your changes?' });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await waitFor(() => {
+      expect(app.history.location.pathname).toBe('/settings');
+    });
+    expect(screen.queryAllByRole('dialog')).toHaveLength(0);
   });
 
   it('a failed settings load shows LoadFailed and Retry refetches', async () => {

@@ -127,18 +127,22 @@ function EventsContent() {
     body = (
       <DiagnosticTable label="Events" columns={['Time', 'Event', 'Source', 'Payload']}>
         {events.map((event) => (
-          <tr key={event.id}>
-            <td data-label="Time" data-first="" className={tableStyles.muted}>
+          <tr key={event.id} role="row">
+            <td role="cell" data-label="Time" data-first="" className={tableStyles.muted}>
               <Time at={event.timestamp} format="diagnostic" />
             </td>
-            <td data-label="Event" data-first="">
+            <td role="cell" data-label="Event" data-first="">
               {event.name}
             </td>
-            <td data-label="Source" data-first="" className={tableStyles.muted}>
+            <td role="cell" data-label="Source" data-first="" className={tableStyles.muted}>
               {event.source}
               {event.depth > 0 ? `, depth ${String(event.depth)}` : ''}
             </td>
-            <td data-label="Payload" data-empty={hasData(event.payload) ? undefined : ''}>
+            <td
+              role="cell"
+              data-label="Payload"
+              data-empty={hasData(event.payload) ? undefined : ''}
+            >
               {hasData(event.payload) ? (
                 <DataDetails label="payload" value={event.payload} />
               ) : (

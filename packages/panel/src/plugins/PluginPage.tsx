@@ -1,4 +1,4 @@
-import { useNavigate, useParams, useRouter } from '@tanstack/react-router';
+import { useLocation, useNavigate, useParams, useRouter } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   EmptyState,
@@ -16,6 +16,7 @@ import {
   type PanelTab,
 } from '@petalbot/ui-sdk';
 import { PageActionsSlot } from '@petalbot/ui-sdk/host';
+import { usePreferences } from '../app/preferences.ts';
 import { hasRole } from '../app/roles.ts';
 import { pageKey } from '../shell/navigation.ts';
 import { PageHeader } from '../shell/PageHeader.tsx';
@@ -69,10 +70,18 @@ export function PluginPage() {
   const failed = usePluginsFailed();
   const connection = useConnection();
   const router = useRouter();
+  const preferences = usePreferences();
+  const { searchStr, hash } = useLocation();
   const redirect = redirectOf(known.get(pluginId), pluginId, path);
   useEffect(() => {
-    if (redirect !== undefined) void router.navigate({ href: redirect, replace: true });
-  }, [redirect, router]);
+    if (redirect === undefined) return;
+    // The old URL's query and fragment go along, unless the target brings its own.
+    const href =
+      redirect +
+      (redirect.includes('?') || redirect.includes('#') ? '' : searchStr) +
+      (redirect.includes('#') || hash === '' ? '' : `#${hash}`);
+    void router.navigate({ href, replace: true });
+  }, [redirect, router, searchStr, hash]);
   if (redirect !== undefined) return null;
 
   if (!info && !loaded && failed) {
@@ -100,13 +109,17 @@ export function PluginPage() {
   // While the page can't render (stopped, loading, failed), keep its header: the star still
   // unpins a pinned page and the gear still leads to the plugin's settings.
   const knownPage = locate(known.get(pluginId), path)?.page;
+  // Until the page is known, the URL may not name a page (an old path, a tab): the star only
+  // unpins a pin of this URL and never pins it.
+  const rawKey = pageKey(pluginId, path);
+  const placeholderPin = knownPage
+    ? pageKey(pluginId, knownPage.path)
+    : preferences.pinned.includes(rawKey)
+      ? rawKey
+      : undefined;
   const placeholder = (body: ReactNode) => (
     <div className={styles.page}>
-      <PageHeader
-        title={knownPage?.title ?? info.name}
-        pinKey={pageKey(pluginId, knownPage?.path ?? path)}
-        settingsOf={info}
-      />
+      <PageHeader title={knownPage?.title ?? info.name} pinKey={placeholderPin} settingsOf={info} />
       {body}
     </div>
   );
