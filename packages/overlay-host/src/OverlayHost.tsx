@@ -1,5 +1,5 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { Component, useEffect, useRef, type ReactNode } from 'react';
+import { Component, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ConnectionProvider, useStore, type PetalConnection } from '@petalbot/ui-sdk';
 import type { OverlayRuntime } from './runtime.ts';
 import { applyTheme } from './theme.ts';
@@ -18,7 +18,8 @@ export function OverlayHost({ connection, runtime, queryClient }: OverlayHostPro
   const ended = useStore(connection.state, (state) => state.status === 'ended');
   const theme = session?.theme;
   const applied = useRef<Readonly<Record<string, string>>>({});
-  useEffect(() => {
+  // Before the browser paints, so an overlay never shows a frame without its tokens.
+  useLayoutEffect(() => {
     if (theme === undefined) return;
     applyTheme(document.documentElement, theme, applied.current);
     applied.current = theme;
@@ -41,7 +42,7 @@ export function OverlayHost({ connection, runtime, queryClient }: OverlayHostPro
   return (
     <QueryClientProvider client={queryClient}>
       <ConnectionProvider connection={connection}>
-        <OverlayBoundary name={`${definition.pluginId}/${definition.name}`}>
+        <OverlayBoundary name={`${definition.pluginId}/${definition.name}`} config={session.config}>
           <Overlay config={parsed.data} instanceId={instanceId} preview={preview} />
         </OverlayBoundary>
       </ConnectionProvider>
@@ -51,15 +52,32 @@ export function OverlayHost({ connection, runtime, queryClient }: OverlayHostPro
 
 interface BoundaryProps {
   readonly name: string;
+  /** A new config (another object) gives a crashed overlay another try. */
+  readonly config: unknown;
   readonly children: ReactNode;
 }
 
-/** A crashing overlay renders nothing (until the page reloads) instead of an error on stream. */
-class OverlayBoundary extends Component<BoundaryProps, { readonly failed: boolean }> {
-  override state = { failed: false };
+interface BoundaryState {
+  readonly failed: boolean;
+  readonly config: unknown;
+}
 
-  static getDerivedStateFromError(): { readonly failed: boolean } {
+/**
+ * A crashing overlay renders nothing (until its config changes or the page reloads), never an
+ * error on stream.
+ */
+class OverlayBoundary extends Component<BoundaryProps, BoundaryState> {
+  override state: BoundaryState = { failed: false, config: this.props.config };
+
+  static getDerivedStateFromError(): Partial<BoundaryState> {
     return { failed: true };
+  }
+
+  static getDerivedStateFromProps(
+    props: BoundaryProps,
+    state: BoundaryState,
+  ): Partial<BoundaryState> | null {
+    return props.config === state.config ? null : { failed: false, config: props.config };
   }
 
   override componentDidCatch(error: unknown): void {

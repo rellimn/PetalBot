@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { defineContract } from '@petalbot/sdk';
@@ -148,6 +148,44 @@ describe('OverlayHost', () => {
     host.theme({ accent: 'gold' });
     expect(property('--theme-heart')).toBe('');
     expect(property('--theme-accent')).toBe('gold');
+    host.finish();
+  });
+
+  it('the theme is applied before the first paint', async () => {
+    let seen: string | undefined;
+    function Probe() {
+      useEffect(() => {
+        // The overlay's own first effect: the page has its tokens by then.
+        seen = document.documentElement.style.getPropertyValue('--theme-accent');
+      }, []);
+      return <p>probe</p>;
+    }
+    const probe = defineOverlay(counter, 'display', { component: Probe });
+    const host = setup(probe);
+    host.hello({}, bundle('h1'), false, { accent: 'gold' });
+    expect(await screen.findByText('probe')).toBeTruthy();
+    expect(seen).toBe('gold');
+    host.finish();
+  });
+
+  it('a crashed overlay renders again after its config changes', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fragile = defineOverlay(counter, 'display', {
+      component: ({ config }) => {
+        if (config.label === 'Boom') throw new Error('boom');
+        return <p>{`fine ${config.label}`}</p>;
+      },
+    });
+    const host = setup(fragile);
+    host.hello({ label: 'Boom' }, bundle('h1'));
+    await waitFor(() => {
+      expect(console.error).toHaveBeenCalled();
+    });
+    expect(screen.queryByText(/fine/)).toBeNull();
+    act(() => {
+      host.socket.receive({ type: 'overlay.config', config: { label: 'Gems' } });
+    });
+    expect(await screen.findByText('fine Gems')).toBeTruthy();
     host.finish();
   });
 
