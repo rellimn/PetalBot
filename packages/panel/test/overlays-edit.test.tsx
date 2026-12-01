@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { ValidationError, defineContract } from '@petalbot/sdk';
+import { defineContract } from '@petalbot/sdk';
 import { definePanel, type RuntimeOverlayConfigureProps } from '@petalbot/ui-sdk';
 import { apiError, pluginInfo, renderApp } from './harness.tsx';
 
@@ -101,7 +101,8 @@ describe('editing an overlay instance', () => {
           }),
       },
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    await userEvent.type(await screen.findByLabelText('Name'), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(
       await screen.findByText('Too big: expected string to have <=40 characters'),
     ).toBeTruthy();
@@ -126,11 +127,52 @@ describe('editing an overlay instance', () => {
     ).toBeTruthy();
     expect(screen.queryByLabelText('Duration ms')).toBeNull();
     expect(screen.queryByTitle('Preview of Gaming')).toBeNull();
+    await userEvent.type(screen.getByLabelText('Name'), ' 2');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Saved')).toBeTruthy();
     expect(harness.requests.find((request) => request.method === 'PATCH')?.body).toEqual({
-      name: 'Gaming',
+      name: 'Gaming 2',
     });
+  });
+
+  it('Discard restores name and config', async () => {
+    await renderApp({
+      path: '/admin/overlays/a',
+      plugins: running,
+      routes: { 'GET /api/overlays': () => ({ instances: [gaming], overlays: [declared] }) },
+    });
+    const name = await screen.findByLabelText<HTMLInputElement>('Name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Other');
+    const duration = screen.getByLabelText<HTMLInputElement>('Duration ms');
+    await userEvent.clear(duration);
+    await userEvent.type(duration, '9000');
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Gaming');
+    expect(screen.getByLabelText<HTMLInputElement>('Duration ms').value).toBe('3000');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+  });
+
+  it('selecting another instance with a dirty surface asks', async () => {
+    const harness = await renderApp({
+      path: '/admin/overlays/a',
+      plugins: running,
+      routes: {
+        'GET /api/overlays': () => ({
+          instances: [gaming, { ...gaming, id: 'b', name: 'Chatting' }],
+          overlays: [declared],
+        }),
+      },
+    });
+    await userEvent.type(await screen.findByLabelText('Name'), '!');
+    await userEvent.click(screen.getByRole('link', { name: /Chatting/ }));
+    await screen.findByRole('dialog', { name: 'Save your changes?' });
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(harness.history.location.pathname).toBe('/admin/overlays/a');
+    expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Gaming!');
   });
 
   it('previews the instance in a transparent iframe and remembers the toggles', async () => {
@@ -191,35 +233,43 @@ describe("an overlay's own configure form", () => {
     version: '1.0.0',
     overlays: {
       box: {
-        config: z.object({ durationMs: z.number().int().min(100).default(5000) }),
+        config: z.object({ durationMs: z.number().int().min(100) }),
         events: [],
         rpc: [],
       },
     },
   });
-  let failed: unknown;
-  function BoxForm({ config, save, instanceId }: RuntimeOverlayConfigureProps) {
+  function BoxForm({
+    value,
+    onChange,
+    issues,
+    disabled,
+    instanceId,
+  }: RuntimeOverlayConfigureProps) {
+    const duration = value?.durationMs;
     return (
       <div>
-        <p>{`custom ${String(config?.durationMs)}`}</p>
+        <p>{value === undefined ? 'Pick a duration' : `custom ${String(duration)}`}</p>
         <p>{`Instance ${instanceId}`}</p>
+        {issues.map((issue) => (
+          <p key={issue.message}>{`Issue: ${issue.message}`}</p>
+        ))}
         <button
           type="button"
+          disabled={disabled}
           onClick={() => {
-            void save({ durationMs: 4000 });
+            onChange({ durationMs: 4000 });
           }}
         >
-          Custom save
+          Four seconds
         </button>
         <button
           type="button"
           onClick={() => {
-            save({ durationMs: 'long' }).catch((error: unknown) => {
-              failed = error;
-            });
+            onChange({ durationMs: 5 });
           }}
         >
-          Bad save
+          Too short
         </button>
       </div>
     );
@@ -228,8 +278,7 @@ describe("an overlay's own configure form", () => {
     overlays: { box: { configure: BoxForm as never } },
   });
 
-  it("uses the plugin's configure form", async () => {
-    failed = undefined;
+  it('name and config save in one PATCH from one footer', async () => {
     const harness = await renderApp({
       path: '/admin/overlays/a',
       plugins: [pluginInfo('alerts')],
@@ -242,25 +291,68 @@ describe("an overlay's own configure form", () => {
     expect(await screen.findByText('custom 3000')).toBeTruthy();
     expect(screen.getByText('Instance a')).toBeTruthy();
     expect(screen.queryByLabelText('Duration ms')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Bad save' }));
-    await waitFor(() => {
-      expect(failed).toBeInstanceOf(ValidationError);
-    });
-    expect(harness.requests.some((request) => request.method === 'PATCH')).toBe(false);
-    await userEvent.click(screen.getByRole('button', { name: 'Custom save' }));
-    expect(await screen.findByText('Saved')).toBeTruthy();
-    expect(harness.requests.find((request) => request.method === 'PATCH')).toMatchObject({
-      path: '/api/overlays/a',
-      body: { config: { durationMs: 4000 } },
-    });
+    await userEvent.click(screen.getByRole('button', { name: 'Too short' }));
+    expect(screen.getByText(/Issue: Too small/)).toBeTruthy();
+    expect(screen.getByText('Fix the configuration')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    await userEvent.click(screen.getByRole('button', { name: 'Four seconds' }));
     const name = screen.getByLabelText<HTMLInputElement>('Name');
     await userEvent.clear(name);
     await userEvent.type(name, 'Renamed');
+    expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Saved')).toBeTruthy();
+    expect(harness.requests.filter((request) => request.method === 'PATCH')).toEqual([
+      expect.objectContaining({
+        path: '/api/overlays/a',
+        body: { name: 'Renamed', config: { durationMs: 4000 } },
+      }),
+    ]);
+  });
+
+  it('an unparsable stored config shows Fix the configuration and Save waits', async () => {
+    const harness = await renderApp({
+      path: '/admin/overlays/a',
+      plugins: [pluginInfo('alerts')],
+      panels: { alerts: panel },
+      routes: {
+        'GET /api/overlays': () => ({
+          instances: [{ ...gaming, config: { look: 'old' } }],
+          overlays: [declared],
+        }),
+        'PATCH /api/overlays/a': ({ body }) => ({ ...gaming, ...(body as object) }),
+      },
+    });
+    expect(await screen.findByText('Pick a duration')).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Name'), '!');
+    expect(screen.getByText('Fix the configuration')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    expect(harness.requests.some((request) => request.method === 'PATCH')).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Four seconds' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
-      expect(harness.requests.filter((request) => request.method === 'PATCH').at(-1)?.body).toEqual(
-        { name: 'Renamed' },
-      );
+      expect(harness.requests.find((request) => request.method === 'PATCH')?.body).toEqual({
+        name: 'Gaming!',
+        config: { durationMs: 4000 },
+      });
     });
+  });
+
+  it('a server field error lands by the field', async () => {
+    await renderApp({
+      path: '/admin/overlays/a',
+      plugins: [pluginInfo('alerts')],
+      panels: { alerts: panel },
+      routes: {
+        'GET /api/overlays': () => ({ instances: [gaming], overlays: [declared] }),
+        'PATCH /api/overlays/a': () =>
+          apiError(400, 'validation', 'Invalid', {
+            issues: [{ path: ['config', 'durationMs'], message: 'Not that long' }],
+          }),
+      },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Four seconds' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Issue: Not that long')).toBeTruthy();
   });
 });

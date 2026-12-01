@@ -1,15 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { RefreshCw, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import {
   ApiError,
   Banner,
   Button,
   Card,
   ConfirmDialog,
-  Field,
-  Input,
   useApi,
   usePlugin,
   useToast,
@@ -17,24 +15,12 @@ import {
 import {
   revokeOverlay,
   rotateOverlay,
-  updateOverlay,
   type DeclaredOverlay,
   type OverlayInstance,
 } from '../app/endpoints.ts';
-import { ValidationError } from '@petalbot/sdk';
 import { errorText } from '../plugins/actions.tsx';
-import { useKnownPanel } from '../plugins/registry.ts';
-import { SchemaForm } from '../settings/SchemaForm.tsx';
-import {
-  numberErrors,
-  patchOf,
-  setPath,
-  settingsFields,
-  type FormValues,
-} from '../settings/schema.ts';
-import settingsStyles from '../settings/settings.module.css';
-import { formErrors, NO_ERRORS, type FormErrors } from './form-errors.ts';
 import { overlaysKey } from './keys.ts';
+import { OverlayConfiguration } from './OverlayConfiguration.tsx';
 import { OverlayPreview } from './OverlayPreview.tsx';
 import { OverlayTheme } from './OverlayTheme.tsx';
 import styles from './overlays.module.css';
@@ -61,70 +47,13 @@ export function OverlayDetail({ instance, declared, onUrl, onDeleted }: OverlayD
   const pluginRunning = plugin?.state === 'running';
   const pluginName = plugin?.name ?? instance.pluginId;
   const editable = pluginRunning && declared !== undefined;
-  const fields = settingsFields(declared?.schema ?? null);
-  // The plugin's own configure form, from its panel bundle (replaces the generated fields).
-  const custom = useKnownPanel(instance.pluginId)?.overlays?.find(
-    (overlay) => overlay.name === instance.overlay,
-  );
-  const [name, setName] = useState(instance.name);
-  const [config, setConfig] = useState<FormValues>(instance.config);
-  const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
-  const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<'rotate' | 'revoke' | null>(null);
   const [busy, setBusy] = useState(false);
-  // Number boxes with text that isn't a number hold Save back.
-  const numbers =
-    editable && custom === undefined ? numberErrors(fields, config) : new Map<string, string>();
-  const configErrors = numbers.size === 0 ? errors.config : new Map([...errors.config, ...numbers]);
-
   const refresh = () => queryClient.invalidateQueries({ queryKey: overlaysKey });
   const fail = (title: string, error: unknown): void => {
     // A 401 shows the session notice instead; the typed input stays.
     if (error instanceof ApiError && error.status === 401) return;
     toast({ title, description: errorText(error), tone: 'danger' });
-  };
-
-  const save = async (): Promise<void> => {
-    if (numbers.size > 0) return;
-    const trimmed = name.trim();
-    if (trimmed === '') {
-      setErrors({ ...NO_ERRORS, name: 'Give the instance a name.' });
-      return;
-    }
-    setSaving(true);
-    try {
-      await updateOverlay(api, instance.id, {
-        name: trimmed,
-        // PATCH replaces the config: keep stored values the form cannot render (e.g. lists).
-        ...(editable && custom === undefined
-          ? { config: { ...instance.config, ...patchOf(fields, config) } }
-          : {}),
-      });
-      setErrors(NO_ERRORS);
-      toast({ title: 'Saved', tone: 'success' });
-      void refresh();
-    } catch (error) {
-      const mapped = formErrors(error, fields);
-      if (mapped) setErrors(mapped);
-      else fail('Saving failed', error);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  /** What the plugin's configure form saves: validated here, then stored as the whole config. */
-  const saveConfig = async (next: Readonly<Record<string, unknown>>): Promise<void> => {
-    if (custom === undefined) return;
-    const result = custom.config.safeParse(next);
-    if (!result.success) throw new ValidationError('overlay config', result.error.issues);
-    try {
-      await updateOverlay(api, instance.id, { config: next });
-      toast({ title: 'Saved', tone: 'success' });
-      void refresh();
-    } catch (error) {
-      fail('Saving failed', error);
-      throw error;
-    }
   };
 
   const rotate = async (): Promise<void> => {
@@ -157,49 +86,6 @@ export function OverlayDetail({ instance, declared, onUrl, onDeleted }: OverlayD
     }
   };
 
-  let configuration: ReactNode;
-  if (!pluginRunning) {
-    configuration = (
-      <Banner>
-        {pluginName} is not running. The configuration and the preview are available while it runs.
-      </Banner>
-    );
-  } else if (!declared) {
-    configuration = (
-      <Banner tone="warning">
-        {pluginName} no longer declares the overlay &quot;{instance.overlay}&quot;. Revoke this
-        instance or update the plugin.
-      </Banner>
-    );
-  } else if (custom !== undefined) {
-    const Configure = custom.configure;
-    const parsed = custom.config.safeParse(instance.config);
-    configuration = (
-      <Configure
-        config={parsed.success ? parsed.data : undefined}
-        save={saveConfig}
-        instanceId={instance.id}
-      />
-    );
-  } else if (fields.length === 0) {
-    configuration = <p className={styles.muted}>This overlay has no settings.</p>;
-  } else {
-    configuration = (
-      <fieldset className={settingsStyles.fieldset} disabled={saving}>
-        <legend>Configuration</legend>
-        <SchemaForm
-          fields={fields}
-          values={config}
-          errors={configErrors}
-          disabled={saving}
-          onChange={(path, value) => {
-            setConfig((current) => setPath(current, path, value));
-          }}
-        />
-      </fieldset>
-    );
-  }
-
   return (
     <Card
       title={instance.name}
@@ -230,38 +116,7 @@ export function OverlayDetail({ instance, declared, onUrl, onDeleted }: OverlayD
       <p className={styles.meta}>
         {pluginName} {'>'} {instance.overlay}
       </p>
-      <form
-        className={styles.form}
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        {errors.form === undefined ? null : <Banner tone="danger">{errors.form}</Banner>}
-        <Field
-          label="Name"
-          help="Tells instances apart, e.g. the OBS scene."
-          {...(errors.name === undefined ? {} : { error: errors.name })}
-        >
-          <Input
-            value={name}
-            maxLength={40}
-            disabled={saving}
-            onChange={(event) => {
-              setName(event.target.value);
-            }}
-          />
-        </Field>
-        {custom === undefined ? configuration : null}
-        <div className={styles.actions}>
-          <Button type="submit" variant="primary" loading={saving} disabled={numbers.size > 0}>
-            Save
-          </Button>
-        </div>
-      </form>
-      {/* Outside the name form: the plugin's own form has its own Save. */}
-      {custom === undefined ? null : configuration}
+      <OverlayConfiguration instance={instance} declared={declared} />
       <OverlayTheme key={instance.id} instance={instance} />
       {editable && !declared.hasBundle ? (
         <Banner tone="warning">

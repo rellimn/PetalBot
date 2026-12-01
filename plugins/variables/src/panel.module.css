@@ -132,3 +132,8 @@
 .hidden {
   display: none;
 }
+
+.error {
+  margin: 0;
+  color: var(--pb-danger);
+}

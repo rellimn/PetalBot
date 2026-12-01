@@ -86,7 +86,7 @@ function CounterSettings({ values, save }: SettingsFormProps<typeof counterContr
 | `WidgetConfigureProps<C, Id>` | Props of a widget's own `configure` form: `{ config, save, cancel }`. `config` is undefined for a new or no longer valid instance; `save` validates against the schema.                                       |
 | `SettingsFormProps<C>`        | Props of a custom settings form: `values` (parsed), `schema` (JSON Schema), `save(patch)`.                                                                                                                    |
 | `OverlayProps<Config>`        | `{ config, instanceId, preview }` of an overlay component. `preview` is true in the overlay manager's preview, not in OBS: show the overlay as it looks when shown.                                          |
-| `OverlayConfigureProps<C, N>` | Props of an overlay's own configure form (`definePanel(contract, { overlays: { <name>: { configure } } })`): `{ config, save, instanceId }`. `config` is undefined while the stored one doesn't parse; `save` validates. |
+| `OverlayConfigureProps<C, N>` | Props of an overlay's own configure form (`definePanel(contract, { overlays: { <name>: { configure } } })`), a controlled form: `{ value, onChange, issues, disabled, instanceId }`. `value` is the draft (the config's input type), undefined while the stored config doesn't parse (show an empty state; the first edit emits a whole value); `issues` are the draft's issues against the schema; the page owns Save (one PATCH with the name), Discard and the leave guard. UI SDK 3.0.0 replaced `{ config, save }`. |
 
 - **Dashboard behavior:**
   - A widget whose config has a required field without a default opens its configure form when it's added.

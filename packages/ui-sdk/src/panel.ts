@@ -111,8 +111,10 @@ export interface RuntimeSettingsProps {
 }
 
 export interface RuntimeOverlayConfigureProps {
-  readonly config: Readonly<Record<string, unknown>> | undefined;
-  readonly save: (config: Readonly<Record<string, unknown>>) => Promise<void>;
+  readonly value: Readonly<Record<string, unknown>> | undefined;
+  readonly onChange: (next: Readonly<Record<string, unknown>>) => void;
+  readonly issues: readonly z.core.$ZodIssue[];
+  readonly disabled: boolean;
   readonly instanceId: string;
 }
 

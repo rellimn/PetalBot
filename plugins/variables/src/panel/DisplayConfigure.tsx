@@ -1,11 +1,10 @@
 /**
  * The Variable display's configure form in Admin > Overlays: the variable, the component, one
  * binding per slot of the component, and whether it starts shown. Unbound slots follow the
- * overlay's variable (a number slot its value, a text slot its name).
+ * overlay's variable (a number slot its value, a text slot its name). The form is controlled:
+ * Admin > Overlays holds the draft and owns Save.
  */
-import { useState } from 'react';
 import {
-  Button,
   Checkbox,
   Field,
   Input,
@@ -20,20 +19,31 @@ import type { variablesContract } from '../contract.ts';
 import styles from '../panel.module.css';
 
 type Props = OverlayConfigureProps<typeof variablesContract, 'display'>;
+type Value = NonNullable<Props['value']>;
 type ComponentInfo = NonNullable<
   ReturnType<typeof api.variables.components.useQuery>['data']
 >[number];
 type Variable = NonNullable<ReturnType<typeof api.core.variables.useQuery>['data']>[number];
 type Kind = 'overlay' | Binding['kind'];
 
-export function DisplayConfigure({ config, save }: Props) {
+/** What `core.variableValues` answers in one call: more variables don't show on stream. */
+const MAX_VARIABLES = 20;
+
+export function DisplayConfigure({ value, onChange, issues, disabled }: Props) {
   const variables = api.core.variables.useQuery();
   const components = api.variables.components.useQuery();
   if (variables.data === undefined || components.data === undefined) {
     return <Spinner label="Loading" />;
   }
   return (
-    <Form config={config} save={save} variables={variables.data} components={components.data} />
+    <Form
+      value={value}
+      onChange={onChange}
+      issues={issues}
+      disabled={disabled}
+      variables={variables.data}
+      components={components.data}
+    />
   );
 }
 
@@ -42,11 +52,13 @@ function BindingRow({
   binding,
   variableOptions,
   onChange,
+  disabled,
 }: {
   readonly slot: Slot;
   readonly binding: Binding | undefined;
   readonly variableOptions: readonly { value: string; label: string }[];
   readonly onChange: (binding: Binding | undefined) => void;
+  readonly disabled: boolean;
 }) {
   const kinds = [
     { value: 'overlay', label: "Overlay's variable" },
@@ -66,6 +78,7 @@ function BindingRow({
         <Select
           options={kinds}
           value={binding?.kind ?? 'overlay'}
+          disabled={disabled}
           onChange={(event) => {
             pick(event.target.value as Kind);
           }}
@@ -76,6 +89,7 @@ function BindingRow({
           <Input
             value={binding.value}
             maxLength={200}
+            disabled={disabled}
             onChange={(event) => {
               onChange({ kind: 'fixed', value: event.target.value });
             }}
@@ -86,6 +100,7 @@ function BindingRow({
           <Select
             options={variableOptions}
             value={binding.variable}
+            disabled={disabled}
             onChange={(event) => {
               onChange({ kind: binding.kind, variable: event.target.value });
             }}
@@ -97,79 +112,101 @@ function BindingRow({
 }
 
 function Form({
-  config,
-  save,
+  value,
+  onChange,
+  issues,
+  disabled,
   variables,
   components,
-}: Pick<Props, 'config' | 'save'> & {
+}: Pick<Props, 'value' | 'onChange' | 'issues' | 'disabled'> & {
   readonly variables: readonly Variable[];
   readonly components: readonly ComponentInfo[];
 }) {
   const globals = variables.filter((variable) => variable.scope === 'global');
-  const [variable, setVariable] = useState(config?.variable ?? globals[0]?.id ?? '');
-  const [ref, setRef] = useState(config?.component ?? 'builtin:counter');
-  const [startsShown, setStartsShown] = useState(config?.startsShown ?? false);
-  const [bindings, setBindings] = useState<Readonly<Record<string, Binding>>>(() => {
-    const parsed: Record<string, Binding> = {};
-    for (const id of Object.keys(config?.bindings ?? {})) {
-      const binding = config === undefined ? undefined : bindingOf(config, id);
-      if (binding !== undefined) parsed[id] = binding;
-    }
-    return parsed;
-  });
-  const [variableError, setVariableError] = useState<string | undefined>(undefined);
-  const [saving, setSaving] = useState(false);
-
-  const component = components.find((item) => item.ref === ref);
   const variableOptions = globals.map((item) => ({ value: item.id, label: item.name }));
+  const issueAt = (key: string) => issues.find((issue) => issue.path[0] === key)?.message;
+  const variableError = issueAt('variable');
+  const variableErrorProps = variableError === undefined ? {} : { error: variableError };
+
+  if (value === undefined) {
+    // The stored config doesn't fit (a new or an old instance): start with the variable.
+    return (
+      <div className={styles.form}>
+        <Field label="Variable" {...variableErrorProps}>
+          <Select
+            options={[{ value: '', label: 'Pick a variable' }, ...variableOptions]}
+            value=""
+            disabled={disabled}
+            onChange={(event) => {
+              if (event.target.value === '') return;
+              onChange({
+                variable: event.target.value,
+                component: 'builtin:counter',
+                bindings: {},
+                startsShown: false,
+              });
+            }}
+          />
+        </Field>
+      </div>
+    );
+  }
+
+  const ref = value.component ?? 'builtin:counter';
+  const component = components.find((item) => item.ref === ref);
+  const bindings: Readonly<Record<string, Binding>> = Object.fromEntries(
+    Object.keys(value.bindings ?? {}).flatMap((id) => {
+      const binding = bindingOf({ variable: value.variable, bindings: value.bindings ?? {} }, id);
+      return binding === undefined ? [] : [[id, binding] as const];
+    }),
+  );
+  const change = (patch: Partial<Value>) => {
+    onChange({ ...value, ...patch });
+  };
+
   const overlayVariableOptions = [...variableOptions];
-  if (variable !== '' && !globals.some((item) => item.id === variable)) {
-    overlayVariableOptions.push({ value: variable, label: 'Unknown variable' });
+  if (value.variable !== '' && !globals.some((item) => item.id === value.variable)) {
+    overlayVariableOptions.push({ value: value.variable, label: 'Unknown variable' });
   }
   const componentOptions = components.map((item) => ({ value: item.ref, label: item.name }));
   if (component === undefined) componentOptions.push({ value: ref, label: 'Unknown component' });
 
-  const submit = async () => {
-    if (variable === '') {
-      setVariableError('Pick a variable.');
-      return;
-    }
-    setSaving(true);
-    try {
-      // Only the chosen component's slots: switching components drops the old bindings.
-      const kept = Object.fromEntries(
-        (component?.slots ?? []).flatMap((slot) => {
-          const binding = bindings[slot.id];
-          return binding === undefined ? [] : [[slot.id, binding]];
-        }),
-      );
-      await save({ variable, component: ref, bindings: kept, startsShown });
-    } catch {
-      // The overlay manager shows the toast.
-    } finally {
-      setSaving(false);
-    }
-  };
+  // The overlay's variable and every bound one count against the stream's limit.
+  const used = new Set([value.variable]);
+  for (const slot of component?.slots ?? []) {
+    const binding = bindings[slot.id];
+    if (binding !== undefined && binding.kind !== 'fixed') used.add(binding.variable);
+  }
+  const bindingsError = issueAt('bindings');
+  const componentError = issueAt('component');
 
   return (
-    <fieldset className={styles.form} disabled={saving}>
-      <legend>Configuration</legend>
-      <Field label="Variable" {...(variableError === undefined ? {} : { error: variableError })}>
+    <div className={styles.form}>
+      <Field label="Variable" {...variableErrorProps}>
         <Select
           options={overlayVariableOptions}
-          value={variable}
+          value={value.variable}
+          disabled={disabled}
           onChange={(event) => {
-            setVariable(event.target.value);
-            setVariableError(undefined);
+            change({ variable: event.target.value });
           }}
         />
       </Field>
-      <Field label="Component">
+      <Field label="Component" {...(componentError === undefined ? {} : { error: componentError })}>
         <Select
           options={componentOptions}
           value={ref}
+          disabled={disabled}
           onChange={(event) => {
-            setRef(event.target.value);
+            const next = components.find((item) => item.ref === event.target.value);
+            // Only the chosen component's slots keep their bindings.
+            const kept = Object.fromEntries(
+              (next?.slots ?? []).flatMap((slot) => {
+                const binding = bindings[slot.id];
+                return binding === undefined ? [] : [[slot.id, binding] as const];
+              }),
+            );
+            change({ component: event.target.value, bindings: kept });
           }}
         />
       </Field>
@@ -184,32 +221,39 @@ function Form({
               slot={slot}
               binding={bindings[slot.id]}
               variableOptions={variableOptions}
+              disabled={disabled}
               onChange={(binding) => {
-                const next = { ...bindings };
+                const next: Record<string, Binding> = { ...bindings };
                 if (binding === undefined) {
                   // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- slot ids are keys
                   delete next[slot.id];
                 } else {
                   next[slot.id] = binding;
                 }
-                setBindings(next);
+                change({ bindings: next });
               }}
             />
           ))}
+          {used.size > MAX_VARIABLES ? (
+            <p className={styles.usage} role="status">
+              Only the first {MAX_VARIABLES} different variables show on stream.
+            </p>
+          ) : null}
+          {bindingsError === undefined ? null : (
+            <p className={styles.error} role="alert">
+              {bindingsError}
+            </p>
+          )}
         </fieldset>
       )}
-      <Checkbox label="Starts shown" checked={startsShown} onCheckedChange={setStartsShown} />
-      <div className={styles.actions}>
-        <Button
-          variant="primary"
-          loading={saving}
-          onClick={() => {
-            void submit();
-          }}
-        >
-          Save
-        </Button>
-      </div>
-    </fieldset>
+      <Checkbox
+        label="Starts shown"
+        checked={value.startsShown ?? false}
+        disabled={disabled}
+        onCheckedChange={(startsShown) => {
+          change({ startsShown });
+        }}
+      />
+    </div>
   );
 }

@@ -63,12 +63,20 @@ export interface OverlayProps<Config> {
 type ConfigSchemaOf<C extends ContractShape, N extends OverlayName<C>> =
   OverlayOf<C, N> extends { config: infer S extends z.ZodType } ? S : never;
 
-/** Props of an overlay's own configure form in the overlay manager (replaces the generated one). */
+/**
+ * Props of an overlay's own configure form in the overlay manager (replaces the generated one).
+ * The form is controlled: the page holds the draft, checks it against the config schema and owns
+ * Save, Discard and the unsaved-changes guard.
+ */
 export interface OverlayConfigureProps<C extends ContractShape, N extends OverlayName<C>> {
-  /** The stored config, parsed; undefined while it doesn't fit the schema. */
-  readonly config: OverlayConfig<C, N> | undefined;
-  /** Validates against the contract's schema and stores the config; rejects with ApiError. */
-  readonly save: (config: z.input<ConfigSchemaOf<C, N>>) => Promise<void>;
+  /** The draft; undefined while the stored config doesn't fit the schema (show the empty state). */
+  readonly value: z.input<ConfigSchemaOf<C, N>> | undefined;
+  /** Replaces the draft with a whole value. */
+  readonly onChange: (next: z.input<ConfigSchemaOf<C, N>>) => void;
+  /** Issues of the current draft against the overlay's config schema (show them by the fields). */
+  readonly issues: readonly z.core.$ZodIssue[];
+  /** True while saving or for read-only views. */
+  readonly disabled: boolean;
   /** The instance being configured. */
   readonly instanceId: string;
 }

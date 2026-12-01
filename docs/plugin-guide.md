@@ -471,8 +471,13 @@ export default defineOverlay(counterContract, 'display', { component: Display })
   instance's settings afterwards. Give a default to everything an instance can do without.
 - The component also gets `instanceId`, so state that differs per instance (shown or hidden)
   can live in your plugin. A config the generated form can't edit (a list of looks) gets its own
-  form: `definePanel(contract, { overlays: { <name>: { configure } } })`; it gets `config`, `save`
-  and `instanceId`. The
+  form: `definePanel(contract, { overlays: { <name>: { configure } } })`. The form is
+  controlled: it gets `value` (the draft, `undefined` while the stored config doesn't fit the
+  schema: show an empty state whose first pick makes a whole value), `onChange(next)`, `issues`
+  (the draft's schema issues: show them by your fields) and `disabled`, plus `instanceId`. It has
+  no Save of its own: the page saves the instance's name and config together from one footer, and
+  waits ("Fix the configuration") while the draft is missing or has issues. A rule the form needs
+  checked belongs on the contract's config schema (a refinement), not in form code. The
   [variables plugin](../plugins/variables/README.md) does both.
 
 ## 8. Testing

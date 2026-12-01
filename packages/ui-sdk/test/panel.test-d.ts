@@ -98,13 +98,27 @@ const shows = defineContract({
     display: { config: z.object({ size: z.number().default(1) }), events: [], rpc: [] },
   },
 });
-function ConfigureDisplay({ config, save }: OverlayConfigureProps<typeof shows, 'display'>) {
-  expectTypeOf(config).toEqualTypeOf<{ size: number } | undefined>();
-  void save({});
+function ConfigureDisplay({
+  value,
+  onChange,
+  issues,
+  disabled,
+}: OverlayConfigureProps<typeof shows, 'display'>) {
+  expectTypeOf(value).toEqualTypeOf<{ size?: number | undefined } | undefined>();
+  expectTypeOf(disabled).toEqualTypeOf<boolean>();
+  expectTypeOf(issues[0]?.message).toEqualTypeOf<string | undefined>();
+  onChange({});
   // @ts-expect-error -- size is a number
-  void save({ size: 'big' });
+  onChange({ size: 'big' });
   return null;
 }
+
+describe('OverlayConfigureProps', () => {
+  it('OverlayConfigureProps has no save', () => {
+    expectTypeOf<OverlayConfigureProps<typeof shows, 'display'>>().not.toHaveProperty('save');
+    expectTypeOf<OverlayConfigureProps<typeof shows, 'display'>>().not.toHaveProperty('config');
+  });
+});
 
 describe('definePanel overlay forms', () => {
   it('types configure props by the overlay config', () => {

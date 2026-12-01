@@ -29,10 +29,14 @@ Its settings:
 - **Slots**: one row per slot of the component. Bind it to **Overlay's variable** (default: a
   number slot shows its value, a text slot its name), a **Variable**, a **Variable name** (text
   slots) or **Fixed** text, e.g. "Daily subs (eating a chili)". Bindings are kept by slot, so
-  renaming a slot in the component keeps them.
+  renaming a slot in the component keeps them. Only the first 20 different variables (the
+  overlay's and the bound ones) show on stream; the form says so when there are more.
 - **Starts shown**: whether it is visible until a flow hides it. Flows' changes live in memory,
   so after a restart every overlay starts as configured.
 - **Theme** (Stream > Overlays): the stream theme it follows, plus its own token overrides.
+
+The name and these settings are saved together from the Configuration footer. An instance whose
+stored settings no longer fit (made by an older version) asks for the variable first.
 
 ## Components
 
