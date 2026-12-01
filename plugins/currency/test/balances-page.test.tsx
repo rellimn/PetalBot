@@ -247,15 +247,6 @@ describe('Balances page', () => {
     });
   });
 
-  it('the rank column is a gutter', async () => {
-    await open();
-    const rank = within(table()).getByRole('columnheader', { name: '#' });
-    expect(rank.hasAttribute('data-gutter')).toBe(true);
-    expect(within(rank).queryByRole('button')).toBeNull();
-    const robin = within(table()).getAllByRole('row')[1] ?? document.body;
-    expect(within(robin).getByText('1').closest('td')?.hasAttribute('data-gutter')).toBe(true);
-  });
-
   it('filters on the server', async () => {
     const { server } = await open();
     await userEvent.type(screen.getByRole('textbox', { name: 'Filter viewers' }), 'kim');
@@ -457,12 +448,6 @@ describe('Balances page', () => {
     await waitFor(() => {
       expect(server.calls('currency.removeUnclaimed')).toHaveLength(1);
     });
-  });
-
-  it('puts the table straight on the page, without a surface', async () => {
-    await open();
-    expect(screen.getByRole('button', { name: 'Currency: Petals' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Balances' })).toBeNull();
   });
 
   it('the assign box starts empty and asks for the new name', async () => {

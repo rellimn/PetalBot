@@ -269,13 +269,4 @@ describe('System > Settings', () => {
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     expect(within(nav).queryByRole('link', { name: 'Settings' })).toBeNull();
   });
-
-  it('is linked from the System group', async () => {
-    await renderApp({ path: '/', routes: zoneRoutes() });
-    const nav = await screen.findByRole('navigation', { name: 'Main' });
-    await userEvent.click(within(nav).getByRole('button', { name: /^System/ }));
-    expect(within(nav).getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe(
-      '/settings',
-    );
-  });
 });

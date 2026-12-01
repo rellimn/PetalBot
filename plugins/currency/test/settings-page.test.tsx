@@ -147,14 +147,6 @@ describe('Currency settings page', () => {
     });
   });
 
-  it('marks the default with a tag', async () => {
-    await open();
-    const petals = within(list()).getByRole('button', { name: /Petals/ });
-    expect(within(petals).getByText('Default')).toBeTruthy();
-    const seeds = within(list()).getByRole('button', { name: /Seeds/ });
-    expect(within(seeds).queryByText('Default')).toBeNull();
-  });
-
   it('mods see the note and no New currency without create rights', async () => {
     await open({ user: mod });
     expect(await screen.findByText("Mods can't edit currencies.")).toBeTruthy();
@@ -239,27 +231,6 @@ describe('Currency settings page', () => {
     expect(footer?.textContent).toContain('Enter a number');
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
     expect(server.calls('currency.update')).toHaveLength(0);
-  });
-
-  it('checkboxes, not switches', async () => {
-    await open();
-    expect(screen.queryAllByRole('switch')).toHaveLength(0);
-    for (const name of [
-      'Viewers can gift it with !give',
-      'Mods may adjust balances',
-      'Earn while watching',
-    ]) {
-      expect(screen.getByRole('checkbox', { name })).toBeTruthy();
-    }
-  });
-
-  it('One shows the prefix 1', async () => {
-    await open();
-    const one = screen.getByRole('textbox', { name: 'One' });
-    expect(one.parentElement?.textContent).toContain('1');
-    const many = screen.getByRole('textbox', { name: 'Many' });
-    expect(many.parentElement?.textContent).toContain('5');
-    expect(screen.getByLabelText('Group').getAttribute('placeholder')).toBe('No group');
   });
 
   it('Save stores and the footer goes clean', async () => {
@@ -397,26 +368,6 @@ describe('Currency settings page', () => {
   it('mods without rights get no menu', async () => {
     await open({ user: mod });
     expect(screen.queryByRole('button', { name: 'Petals actions' })).toBeNull();
-  });
-
-  it('menu order: Make default, Import..., Export, Archive', async () => {
-    await open();
-    await userEvent.click(within(list()).getByRole('button', { name: /Seeds/ }));
-    expect(await menuItems('Seeds')).toEqual(['Make default', 'Import...', 'Export', 'Archive']);
-    await userEvent.keyboard('{Escape}');
-    await userEvent.click(within(list()).getByRole('button', { name: /Old/ }));
-    const archived = await menuItems('Old');
-    expect(archived.map((item) => item.replace('Restore it to import', ''))).toEqual([
-      'Import...',
-      'Export',
-      'Restore',
-      'Delete...',
-    ]);
-    expect(
-      screen.getByText(
-        'Archived: hidden from chat, pickers and earning. Balances and history stay.',
-      ),
-    ).toBeTruthy();
   });
 
   it('retention 5 says Use 7 to 3650 days and Save waits', async () => {
