@@ -13,7 +13,7 @@
   },
   "petalbot": {
     "id": "variables",
-    "name": "Overlays",
+    "name": "Stream variables",
     "apiVersion": 3,
     "defaultEnabled": true,
     "dependencies": {

@@ -1,6 +1,7 @@
-# Variables
+# Stream variables
 
-Shows the core's variables on stream and on the dashboard. Bundled and enabled by default.
+Plugin id `variables`. Shows the core's variables on stream and on the dashboard. Bundled and
+enabled by default.
 
 - **Variable display** overlay: global variables drawn by a **component** (HTML/SVG + CSS with
   slots and modes); flows show, hide and switch its mode.
@@ -17,8 +18,8 @@ this from widgets"), or when they have the permission Edit flows (for flows) or 
 
 ## The display overlay
 
-Create one in Stream > Overlays: it asks only for the variable. A new display shows the label and
-the value ("hydrate 12") with the built-in **Counter** component, like the counter overlay, with
+Create one in Stream > Overlays (overlay "Stream variables > display"), then pick the variable on
+its page. A new display shows the label and the value ("hydrate 12") with the built-in **Counter** component, like the counter overlay, with
 low-key animations: a short fade and slide on show, a fade on hide, a small bump when the value
 changes.
 

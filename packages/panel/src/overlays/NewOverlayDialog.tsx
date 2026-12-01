@@ -12,6 +12,7 @@ import {
   Input,
   Select,
   useApi,
+  usePlugins,
   useToast,
 } from '@petalbot/ui-sdk';
 import { createOverlay, type DeclaredOverlay, type OverlayToken } from '../app/endpoints.ts';
@@ -32,6 +33,7 @@ export function NewOverlayDialog({
 }) {
   const api = useApi();
   const toast = useToast();
+  const plugins = usePlugins();
   const [choice, setChoice] = useState(() => (overlays[0] ? keyOf(overlays[0]) : ''));
   const [name, setName] = useState('');
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
@@ -113,7 +115,7 @@ export function NewOverlayDialog({
             autoFocus
             options={overlays.map((overlay) => ({
               value: keyOf(overlay),
-              label: `${overlay.pluginId} > ${overlay.overlay}`,
+              label: `${plugins.get(overlay.pluginId)?.name ?? overlay.pluginId} > ${overlay.overlay}`,
             }))}
             value={choice}
             disabled={busy}

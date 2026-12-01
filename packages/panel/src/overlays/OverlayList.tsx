@@ -2,11 +2,14 @@ import { Link } from '@tanstack/react-router';
 import { SelectionList, usePlugins, type SelectionGroup } from '@petalbot/ui-sdk';
 import type { OverlayInstance } from '../app/endpoints.ts';
 
-/** Instances grouped by `plugin > overlay`, in creation order within a group. */
-function groupsOf(instances: readonly OverlayInstance[]): [string, OverlayInstance[]][] {
+/** Instances grouped by `plugin > overlay` (the plugin's display name), in creation order. */
+function groupsOf(
+  instances: readonly OverlayInstance[],
+  nameOf: (pluginId: string) => string,
+): [string, OverlayInstance[]][] {
   const groups = new Map<string, OverlayInstance[]>();
   for (const instance of instances) {
-    const label = `${instance.pluginId} > ${instance.overlay}`;
+    const label = `${nameOf(instance.pluginId)} > ${instance.overlay}`;
     groups.set(label, [...(groups.get(label) ?? []), instance]);
   }
   return [...groups].sort(([a], [b]) => a.localeCompare(b));
@@ -20,7 +23,8 @@ export function OverlayList({
   readonly selected: string | undefined;
 }) {
   const plugins = usePlugins();
-  const groups: SelectionGroup[] = groupsOf(instances).map(([label, items]) => ({
+  const nameOf = (pluginId: string) => plugins.get(pluginId)?.name ?? pluginId;
+  const groups: SelectionGroup[] = groupsOf(instances, nameOf).map(([label, items]) => ({
     label,
     items: items.map((instance) => {
       const plugin = plugins.get(instance.pluginId);

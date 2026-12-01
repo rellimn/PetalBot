@@ -53,12 +53,12 @@ describe('Admin > Overlays', () => {
         }),
       },
     });
-    const box = await screen.findByRole('region', { name: 'alerts > box' });
+    const box = await screen.findByRole('region', { name: 'Alerts > box' });
     expect(within(box).getByRole('link', { name: /Gaming/ })).toBeTruthy();
     expect(within(box).getByRole('link', { name: /Chatting/ })).toBeTruthy();
     // Running plugins are not marked; a stopped one says so.
     expect(within(box).queryByText('Alerts is running')).toBeNull();
-    const ticker = screen.getByRole('region', { name: 'quotes > ticker' });
+    const ticker = screen.getByRole('region', { name: 'Quotes > ticker' });
     expect(within(ticker).getByText('Quotes is not running')).toBeTruthy();
     expect(screen.getByText('Select an instance')).toBeTruthy();
   });
@@ -303,7 +303,7 @@ describe('Admin > Overlays', () => {
       },
     });
     expect(await screen.findByRole('heading', { name: 'Gaming' })).toBeTruthy();
-    expect(screen.getByText('alerts > box')).toBeTruthy();
+    expect(screen.getAllByText('Alerts > box').length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole('button', { name: 'Gaming actions' }));
     expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
       'Rotate token...',
