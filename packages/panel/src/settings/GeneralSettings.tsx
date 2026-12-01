@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { localTimeZone } from '@petalbot/flows';
 import {
   Field,
+  LoadFailed,
   Select,
   Spinner,
   Surface,
@@ -26,11 +27,19 @@ const zones = (current: string): string[] => {
 /** System > Settings > General: the instance-wide settings. */
 export function GeneralSettings() {
   const settings = useInstanceSettings();
-  return settings.data === undefined ? (
-    <Spinner label="Loading the settings" />
-  ) : (
-    <GeneralForm current={settings.data.timeZone} />
-  );
+  if (settings.data === undefined) {
+    return settings.isError ? (
+      <LoadFailed
+        what="the settings"
+        onRetry={() => {
+          void settings.refetch();
+        }}
+      />
+    ) : (
+      <Spinner label="Loading the settings" />
+    );
+  }
+  return <GeneralForm current={settings.data.timeZone} />;
 }
 
 function GeneralForm({ current }: { readonly current: string }) {
@@ -68,11 +77,14 @@ function GeneralForm({ current }: { readonly current: string }) {
       }}
     >
       <SurfaceSection>
-        <Field label="Time zone" help="Used to read and show times in flows and commands.">
+        <Field
+          label="Time zone"
+          info="Scheduled flows run and commands read and show times in this zone. Panel times always use your browser's zone."
+        >
           <Select
             options={zones(current).map((name) => ({
               value: name,
-              label: name === localTimeZone() ? `${name} (this server)` : name,
+              label: name === localTimeZone() ? `${name} (this browser)` : name,
             }))}
             value={zone}
             onChange={(event) => {

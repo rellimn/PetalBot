@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useParams } from '@tanstack/react-router';
+import { Link, useParams } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import {
   ApiError,
   Banner,
   EmptyState,
+  LoadFailed,
   Menu,
   sameValue,
   Spinner,
@@ -13,13 +14,14 @@ import {
   useApi,
   usePlugin,
   useToast,
+  type PluginInfo,
 } from '@petalbot/ui-sdk';
+import { SecretRow } from '@petalbot/ui-sdk/host';
 import { loadSecrets, loadSettings, saveSettings, type PluginSettings } from '../app/endpoints.ts';
 import { errorText } from '../plugins/actions.tsx';
 import { PluginBoundary } from '../plugins/PluginBoundary.tsx';
 import { usePanel } from '../plugins/registry.ts';
 import { SchemaForm } from './SchemaForm.tsx';
-import { SecretsCard, secretsKey } from './SecretsCard.tsx';
 import {
   fieldPaths,
   patchOf,
@@ -33,13 +35,39 @@ import { pluginLabel } from '../shell/navigation.ts';
 import styles from './settings.module.css';
 
 export const settingsKey = (pluginId: string) => ['settings', pluginId] as const;
+export const secretsKey = (pluginId: string) => ['secrets', pluginId] as const;
 
 /** System > Settings > a plugin: its settings form and secrets (inside `SettingsLayout`). */
 export function SettingsPage() {
   const { pluginId } = useParams({ from: '/settings/$pluginId' });
+  const info = usePlugin(pluginId);
+  const name = info?.name ?? pluginLabel(pluginId);
+  if (info?.accounts === true) {
+    // A platform's whole setup is on Accounts; Settings only points there.
+    return (
+      <Surface title={name}>
+        <SurfaceSection>
+          <p className={styles.note}>
+            {name} is set up under <Link to="/admin/accounts">Accounts</Link>.
+          </p>
+        </SurfaceSection>
+      </Surface>
+    );
+  }
+  return <PluginSettingsPage key={pluginId} pluginId={pluginId} name={name} info={info} />;
+}
+
+function PluginSettingsPage({
+  pluginId,
+  name,
+  info,
+}: {
+  readonly pluginId: string;
+  readonly name: string;
+  readonly info: PluginInfo | undefined;
+}) {
   const api = useApi();
   const queryClient = useQueryClient();
-  const info = usePlugin(pluginId);
   const panel = usePanel(pluginId);
   const query = useQuery({
     queryKey: settingsKey(pluginId),
@@ -49,25 +77,48 @@ export function SettingsPage() {
     queryKey: secretsKey(pluginId),
     queryFn: () => loadSecrets(api, pluginId),
   });
-  const secretsCard = secrets.isError ? (
-    <Banner tone="danger">Secrets could not be loaded: {errorText(secrets.error)}</Banner>
-  ) : secrets.data !== undefined && secrets.data.length > 0 ? (
-    <SecretsCard pluginId={pluginId} secrets={secrets.data} />
-  ) : null;
+  const secretsSurface =
+    secrets.data === undefined ? (
+      secrets.isError ? (
+        <LoadFailed
+          what="the secrets"
+          onRetry={() => {
+            void secrets.refetch();
+          }}
+        />
+      ) : null
+    ) : secrets.data.length > 0 ? (
+      <Surface title="Secrets">
+        <SurfaceSection>
+          {secrets.data.map((secret) => (
+            <SecretRow
+              key={secret.name}
+              pluginId={pluginId}
+              name={secret.name}
+              label={secret.label}
+            />
+          ))}
+        </SurfaceSection>
+      </Surface>
+    ) : null;
 
-  const name = info?.name ?? pluginLabel(pluginId);
   let content: ReactNode;
-  if (query.isPending) {
-    content = <Spinner label="Loading settings" />;
-  } else if (query.isError) {
-    content = (
-      <EmptyState title="Settings could not be loaded">{errorText(query.error)}</EmptyState>
+  if (query.data === undefined) {
+    content = query.isError ? (
+      <LoadFailed
+        what="the settings"
+        onRetry={() => {
+          void query.refetch();
+        }}
+      />
+    ) : (
+      <Spinner label="Loading settings" />
     );
   } else if (query.data.schema === null) {
     content = secrets.isPending ? (
       <Spinner label="Loading settings" />
     ) : (
-      (secretsCard ?? <EmptyState title="No settings">{pluginId} has no settings.</EmptyState>)
+      (secretsSurface ?? <EmptyState title="No settings">{name} has no settings.</EmptyState>)
     );
   } else {
     const Custom =
@@ -90,19 +141,19 @@ export function SettingsPage() {
         </SurfaceSection>
       </Surface>
     ) : (
-      <GeneratedSettings key={pluginId} pluginId={pluginId} name={name} settings={settings} />
+      <GeneratedSettings pluginId={pluginId} name={name} settings={settings} />
     );
     content = (
       <>
         {form}
-        {secretsCard}
+        {secretsSurface}
       </>
     );
   }
   return (
     <>
       {info && info.state !== 'running' ? (
-        <Banner tone="warning">{`${name} is not running. Changes apply when it starts.`}</Banner>
+        <Banner tone="warning">{`${name} isn't running, so changes apply when it starts.`}</Banner>
       ) : null}
       {content}
     </>

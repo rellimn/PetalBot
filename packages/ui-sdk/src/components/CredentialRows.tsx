@@ -183,6 +183,20 @@ export function SecretValue<C extends ContractShape>({
   name,
   label,
 }: SecretValueProps<C>): ReactElement | null {
+  return <SecretRow pluginId={contract.id} name={name} label={label} />;
+}
+
+/** `SecretValue` by plugin id and secret name (host-only: System > Settings lists any plugin's). */
+export function SecretRow({
+  pluginId,
+  name,
+  label,
+}: {
+  readonly pluginId: string;
+  readonly name: string;
+  readonly label: string;
+}): ReactElement | null {
+  const contract = { id: pluginId };
   const api = useApi();
   const owner = useUser().role === 'owner';
   const pluginName = usePlugin(contract.id)?.name ?? contract.id;

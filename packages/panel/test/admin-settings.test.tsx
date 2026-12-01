@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { modUser, pluginInfo, renderApp } from './harness.tsx';
+import { apiError, modUser, pluginInfo, renderApp } from './harness.tsx';
 
 const zoneRoutes = () => {
   let timeZone = 'UTC';
@@ -153,10 +153,93 @@ describe('System > Settings', () => {
       plugins: [pluginInfo('commands', { state: 'disabled', enabled: false })],
       routes: pluginRoutes('commands'),
     });
-    expect(
-      await screen.findByText('Commands is not running. Changes apply when it starts.'),
-    ).toBeTruthy();
+    expect(await screen.findByText(/isn't running/)).toBeTruthy();
     expect(await screen.findByLabelText('Greeting')).toBeTruthy();
+  });
+
+  it('selecting another entry with a dirty form asks; Keep editing keeps the draft', async () => {
+    const app = await renderApp({
+      path: '/settings/commands',
+      plugins,
+      routes: { ...zoneRoutes(), ...pluginRoutes('commands'), ...pluginRoutes('stream') },
+    });
+    const greeting = await screen.findByLabelText<HTMLInputElement>('Greeting');
+    await userEvent.type(greeting, '!');
+    await userEvent.click(within(await settingsList()).getByRole('link', { name: 'Stream' }));
+    await screen.findByRole('dialog', { name: 'Save your changes?' });
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(app.history.location.pathname).toBe('/settings/commands');
+    expect(screen.getByLabelText<HTMLInputElement>('Greeting').value).toBe('hi!');
+  });
+
+  it("a platform plugin's entry shows the Accounts link and no form", async () => {
+    const app = await renderApp({
+      path: '/settings/twitch',
+      plugins: [pluginInfo('twitch', { accounts: true, hasSettings: true })],
+      routes: pluginRoutes('twitch'),
+    });
+    const surface = await screen.findByRole('region', { name: 'Twitch' });
+    const link = within(surface).getByRole('link', { name: 'Accounts' });
+    expect(link.getAttribute('href')).toBe('/admin/accounts');
+    expect(screen.queryByLabelText('Greeting')).toBeNull();
+    expect(app.requests.some((request) => request.path.startsWith('/api/plugins/twitch'))).toBe(
+      false,
+    );
+  });
+
+  it("a stopped plugin's entry is disabled", async () => {
+    await renderApp({
+      path: '/settings',
+      plugins: [pluginInfo('commands', { state: 'disabled', enabled: false })],
+      routes: zoneRoutes(),
+    });
+    const list = await settingsList();
+    expect(within(list).getByRole('link', { name: /Commands/ }).dataset.disabled).toBe('true');
+  });
+
+  it('a plugin with hasSettings undefined and stopped is listed disabled', async () => {
+    await renderApp({
+      path: '/settings',
+      plugins: [
+        pluginInfo('commands', { state: 'disabled', enabled: false, hasSettings: undefined }),
+      ],
+      routes: zoneRoutes(),
+    });
+    const list = await settingsList();
+    expect(within(list).getByRole('link', { name: /Commands/ }).dataset.disabled).toBe('true');
+  });
+
+  it('a failed settings load shows LoadFailed and Retry refetches', async () => {
+    let fail = true;
+    await renderApp({
+      path: '/settings/commands',
+      plugins,
+      routes: {
+        ...pluginRoutes('commands'),
+        'GET /api/plugins/commands/settings': () =>
+          fail
+            ? apiError(500, 'internal', 'boom')
+            : { values: { greeting: 'hi' }, schema: { type: 'object', properties: {} } },
+      },
+    });
+    expect(await screen.findByText("Couldn't load the settings.")).toBeTruthy();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(screen.queryByText("Couldn't load the settings.")).toBeNull();
+    });
+  });
+
+  it('General: a failed instance-settings load shows LoadFailed', async () => {
+    await renderApp({
+      path: '/settings',
+      routes: { 'GET /api/admin/settings': () => apiError(500, 'internal', 'boom') },
+    });
+    expect(await screen.findByText("Couldn't load the settings.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
   it('is for owners only', async () => {

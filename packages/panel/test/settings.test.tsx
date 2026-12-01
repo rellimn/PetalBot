@@ -288,7 +288,7 @@ describe('settings page', () => {
         'GET /api/plugins/quotes/secrets': () => ({ secrets: [] }),
       },
     });
-    expect(await screen.findByText('quotes has no settings.')).toBeTruthy();
+    expect(await screen.findByText('Quotes has no settings.')).toBeTruthy();
   });
 
   it('renders choice fields as a select filled by the RPC and keeps unknown values visible', async () => {
