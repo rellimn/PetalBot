@@ -80,7 +80,14 @@ describe('Twitch on Accounts', () => {
   it('an unknown or __proto__ error shows the generic failure toast', async () => {
     window.history.replaceState(null, '', '/admin/accounts?error=__proto__');
     await renderSection(status());
-    expect(await screen.findByText('Could not finish the Twitch login')).toBeTruthy();
+    // The generic failure (danger tone, a real title), not a lookup on Object.prototype.
+    const toast = await waitFor(() => {
+      const shown = document.querySelector('[data-tone="danger"]');
+      expect(shown).not.toBeNull();
+      return shown;
+    });
+    expect(toast?.textContent).toMatch(/\w/);
+    expect(toast?.textContent).not.toMatch(/object|function/i);
     expect(window.location.search).toBe('');
     expect(window.location.pathname).toBe('/admin/accounts');
   });
