@@ -221,6 +221,34 @@ describe('overlay theme settings', () => {
     await server.close();
   });
 
+  it('PATCH with an unknown pinned theme and a new name changes nothing', async () => {
+    const server = await setup();
+    const { instance } = server.services.overlays.create('alerts', 'box', 'Main', {});
+    const response = await server.request(`/api/overlays/${instance.id}`, {
+      method: 'PATCH',
+      body: { name: 'Renamed', theme: { pinned: 'gone', overrides: {} } },
+    });
+    expect(response.status).toBe(404);
+    expect(server.services.overlays.get(instance.id)?.name).toBe('Main');
+    await server.close();
+  });
+
+  it('PATCH stores no theme when the instance is gone before the rename', async () => {
+    const server = await setup();
+    const theme = await createTheme(server, 'A');
+    const { overlays, themes } = server.services;
+    const { instance } = overlays.create('alerts', 'box', 'Main', {});
+    // The instance is revoked between the lookup and the update (a race).
+    overlays.update = () => undefined;
+    const response = await server.request(`/api/overlays/${instance.id}`, {
+      method: 'PATCH',
+      body: { name: 'Renamed', theme: { pinned: theme.id, overrides: {} } },
+    });
+    expect(response.status).toBe(404);
+    expect(themes.instance(instance.id)).toEqual({ pinned: null, overrides: {} });
+    await server.close();
+  });
+
   it('forgets the theme setting of a revoked instance', async () => {
     const server = await setup();
     const theme = await createTheme(server, 'A');

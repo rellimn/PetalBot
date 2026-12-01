@@ -33,6 +33,15 @@ export const CoreOverlayInfo = z.object({
 });
 export type CoreOverlayInfo = z.output<typeof CoreOverlayInfo>;
 
+/** A stream theme token's definition: its name (without `--theme-`), kind and group. */
+export const CoreTokenDefinition = z.object({
+  name: z.string(),
+  kind: z.enum(['color', 'size', 'font', 'other']),
+  /** A fixed token's group, or `own` for the owner's own tokens. */
+  group: z.enum(['colors', 'fonts', 'sizes', 'spacing', 'radius', 'own']),
+});
+export type CoreTokenDefinition = z.output<typeof CoreTokenDefinition>;
+
 export const variableNotFound = defineFailure({
   code: 'variable-not-found',
   reason: 'not-found',
@@ -79,7 +88,7 @@ const VariableRef = z.object({ variable: z.string() });
  */
 export const coreContract = defineContract({
   id: 'core',
-  version: '2.0.0',
+  version: '2.1.0',
   permissions: {
     editFlows: {
       label: 'Edit flows',
@@ -195,6 +204,15 @@ export const coreContract = defineContract({
       kind: 'query',
       input: z.object({ theme: z.string().optional() }),
       output: z.record(z.string(), z.string()),
+      expose: { panel: 'mod' },
+    },
+    /**
+     * Every stream theme token with its kind and group: the fixed tokens in their order, then the
+     * own tokens (`group: 'own'`). Refresh it on `core.listsChanged`.
+     */
+    themeTokenDefinitions: {
+      kind: 'query',
+      output: z.array(CoreTokenDefinition),
       expose: { panel: 'mod' },
     },
     /** Makes a stream theme active for every overlay that follows the active theme. */

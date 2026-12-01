@@ -245,13 +245,19 @@ export class ThemeStore {
       : { pinned: row.pinned, overrides: JSON.parse(row.overrides) as Record<string, string> };
   }
 
-  setInstance(id: string, setting: InstanceTheme): void {
+  /** Throws what `setInstance` would throw for the setting, without storing anything. */
+  checkInstance(setting: InstanceTheme): InstanceTheme {
     const parsed = check(InstanceTheme, setting);
     if (parsed.pinned !== null) this.#require(parsed.pinned);
     const known = this.#builtIn(this.ownTokens()).values;
     for (const token of Object.keys(parsed.overrides)) {
       if (!Object.hasOwn(known, token)) throw new ThemeError('invalid', `Unknown token "${token}"`);
     }
+    return parsed;
+  }
+
+  setInstance(id: string, setting: InstanceTheme): void {
+    const parsed = this.checkInstance(setting);
     this.#sqlite
       .prepare(
         'INSERT INTO petalbot_overlay_themes (instance_id, pinned, overrides) VALUES (?, ?, ?) ' +

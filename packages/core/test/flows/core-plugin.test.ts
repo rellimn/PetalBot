@@ -294,6 +294,36 @@ describe('core plugin', () => {
     await server.close();
   });
 
+  it('themeTokenDefinitions lists fixed tokens with kind and group and own tokens as own', async () => {
+    const server = await setup();
+    server.services.themes.addToken({ name: 'glow', kind: 'color', value: '#fff' });
+    const definitions = (await call(
+      server,
+      'core.themeTokenDefinitions',
+      undefined,
+      modUser,
+    )) as unknown[];
+    expect(definitions).toContainEqual({ name: 'accent', kind: 'color', group: 'colors' });
+    expect(definitions).toContainEqual({ name: 'radius', kind: 'size', group: 'radius' });
+    expect(definitions.at(-1)).toEqual({ name: 'glow', kind: 'color', group: 'own' });
+    await server.close();
+  });
+
+  it('an own token added appears after listsChanged', async () => {
+    const server = await setup();
+    const events: EventEnvelope[] = [];
+    server.services.kernel.tap((event) => {
+      if (event.name === 'core.listsChanged') events.push(event);
+    });
+    server.services.themes.addToken({ name: 'glow', kind: 'size', value: '2px' });
+    await server.services.kernel.idle();
+    expect(events).toHaveLength(1);
+    await expect(
+      call(server, 'core.themeTokenDefinitions', undefined, modUser),
+    ).resolves.toContainEqual({ name: 'glow', kind: 'size', group: 'own' });
+    await server.close();
+  });
+
   it('announces listsChanged when themes change', async () => {
     const server = await setup();
     const events: EventEnvelope[] = [];

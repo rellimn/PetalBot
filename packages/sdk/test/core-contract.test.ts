@@ -7,7 +7,7 @@ describe('coreContract', () => {
       checkContract(coreContract);
     }).not.toThrow();
     expect(coreContract.id).toBe('core');
-    expect(coreContract.version).toBe('2.0.0');
+    expect(coreContract.version).toBe('2.1.0');
     expect(Object.keys(coreContract.permissions)).toEqual([
       'editFlows',
       'editVariables',

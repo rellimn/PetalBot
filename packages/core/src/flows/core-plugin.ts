@@ -22,6 +22,7 @@ import {
 import type { OverlayInstanceStore } from '../server/overlays/instance-store.ts';
 import type { Permissions } from '../permissions.ts';
 import type { ThemeStore } from '../server/themes/theme-store.ts';
+import { FIXED_TOKENS } from '../server/themes/tokens.ts';
 import type { CoreSettings } from './core-settings.ts';
 import { FlowRunError, type FlowEngine } from './engine.ts';
 import type { FlowStore } from './flow-store.ts';
@@ -214,6 +215,11 @@ export function createCorePlugin(deps: CorePluginDeps): AnyPluginDefinition {
             themes.list().map((theme) => ({ value: theme.id, label: theme.name })),
 
           themeTokens: ({ theme }) => themes.tokensOf(theme),
+
+          themeTokenDefinitions: () => [
+            ...FIXED_TOKENS.map(({ name, kind, group }) => ({ name, kind, group })),
+            ...themes.ownTokens().map(({ name, kind }) => ({ name, kind, group: 'own' as const })),
+          ],
 
           switchTheme: ({ theme: id }) => {
             if (themes.get(id) === undefined) {

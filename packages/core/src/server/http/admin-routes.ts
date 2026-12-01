@@ -548,22 +548,33 @@ export function registerAdminRoutes(app: OpenAPIHono<AppEnv>, deps: AppDeps): vo
       if (instanceConfig !== undefined) {
         checkConfig(instance.pluginId, instance.overlay, instanceConfig);
       }
+      const themeError = (error: unknown) =>
+        themeApiError(error, (id) => overlays.get(id)?.name ?? id);
+      // Check the theme before changing anything, so a refused theme leaves name and config.
+      if (theme !== undefined) {
+        try {
+          themes.checkInstance(theme);
+        } catch (error) {
+          throw themeError(error);
+        }
+      }
+      let updated = instance;
+      if (name !== undefined || instanceConfig !== undefined) {
+        const changed = overlays.update(instance.id, {
+          ...(name === undefined ? {} : { name }),
+          ...(instanceConfig === undefined ? {} : { config: instanceConfig }),
+        });
+        if (!changed) {
+          throw new ApiError(404, 'not_found', `Unknown overlay instance "${instance.id}"`);
+        }
+        updated = changed;
+      }
       if (theme !== undefined) {
         try {
           themes.setInstance(instance.id, theme);
         } catch (error) {
-          throw themeApiError(error, (id) => overlays.get(id)?.name ?? id);
+          throw themeError(error);
         }
-        if (name === undefined && instanceConfig === undefined) {
-          return c.json(withTheme(instance), 200);
-        }
-      }
-      const updated = overlays.update(instance.id, {
-        ...(name === undefined ? {} : { name }),
-        ...(instanceConfig === undefined ? {} : { config: instanceConfig }),
-      });
-      if (!updated) {
-        throw new ApiError(404, 'not_found', `Unknown overlay instance "${instance.id}"`);
       }
       return c.json(withTheme(updated), 200);
     },
