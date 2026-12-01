@@ -75,3 +75,9 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.note {
+  margin: 0;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}

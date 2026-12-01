@@ -11,6 +11,7 @@ import {
   Card,
   Checkbox,
   ConfirmDialog,
+  CopyValue,
   Dialog,
   EditPopover,
   EmptyState,
@@ -510,6 +511,18 @@ function EditPopoverExample() {
   );
 }
 
+function CredentialRows() {
+  return (
+    <Section title="Credential rows">
+      <CopyValue label="Redirect URL" value="http://localhost:5173/api/p/twitch/auth/callback" />
+      <p className={styles.note}>
+        SettingValue and SecretValue read a plugin's settings and secrets endpoints; see them on
+        System &gt; Accounts.
+      </p>
+    </Section>
+  );
+}
+
 function Disclosure() {
   return (
     <Section title="Disclosure">
@@ -899,6 +912,7 @@ function GalleryPage() {
       <Overlays />
       <EditPopoverExample />
       <ValueEditPopoverExample />
+      <CredentialRows />
       <Feedback />
       <SaveSurface />
       <Notifications />

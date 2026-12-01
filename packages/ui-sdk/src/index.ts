@@ -37,6 +37,16 @@ export {
 } from './components/Dialog.tsx';
 export { EmptyState, type EmptyStateProps } from './components/EmptyState.tsx';
 export {
+  CopyValue,
+  SecretValue,
+  SettingValue,
+  type CopyValueProps,
+  type SecretValueProps,
+  type SettingValueProps,
+  type StringSettingKey,
+  type UserSecretName,
+} from './components/CredentialRows.tsx';
+export {
   EditPopover,
   type EditPopoverProps,
   type EditPopoverWatch,
