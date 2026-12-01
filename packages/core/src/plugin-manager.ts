@@ -43,6 +43,8 @@ export interface PluginInfo {
   readonly degraded: boolean;
   /** Loaded only because dev-only plugins are on (examples, test tools). */
   readonly devOnly: boolean;
+  /** A platform plugin (manifest `accounts`): its setup shows on System > Accounts. */
+  readonly accounts: boolean;
   readonly error?: string;
   readonly dependencies: readonly string[];
   readonly optionalDependencies: readonly string[];
@@ -669,6 +671,7 @@ export class PluginManager {
       enabled: this.#store.isEnabled(pluginId),
       degraded: this.#kernel.isDegraded(pluginId),
       devOnly: plugin.manifest.devOnly,
+      accounts: plugin.manifest.accounts,
       ...(status.error === undefined ? {} : { error: status.error }),
       dependencies: Object.keys(plugin.manifest.dependencies),
       optionalDependencies: Object.keys(plugin.manifest.optionalDependencies),

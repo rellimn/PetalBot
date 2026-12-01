@@ -927,6 +927,10 @@
                       "type": "boolean",
                       "description": "Loaded only because dev-only plugins are on (examples, test tools)"
                     },
+                    "accounts": {
+                      "type": "boolean",
+                      "description": "A platform plugin: its setup shows on System > Accounts"
+                    },
                     "error": {
                       "type": "string"
                     },
@@ -984,6 +988,7 @@
                     "enabled",
                     "degraded",
                     "devOnly",
+                    "accounts",
                     "dependencies",
                     "optionalDependencies",
                     "hasPanel"

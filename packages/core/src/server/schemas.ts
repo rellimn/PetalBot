@@ -19,6 +19,7 @@ export const pluginInfoSchema = z.object({
   devOnly: z
     .boolean()
     .describe('Loaded only because dev-only plugins are on (examples, test tools)'),
+  accounts: z.boolean().describe('A platform plugin: its setup shows on System > Accounts'),
   error: z.string().optional(),
   dependencies: z.array(z.string()).readonly(),
   optionalDependencies: z.array(z.string()).readonly(),

@@ -24,6 +24,7 @@ async function pluginWith(
       dependencies: {},
       optionalDependencies: {},
       devOnly: false,
+      accounts: false,
       defaultEnabled: false,
     },
     entries: {

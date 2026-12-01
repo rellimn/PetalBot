@@ -19,6 +19,8 @@ export interface PluginInfo {
   readonly degraded: boolean;
   /** Loaded only because dev-only plugins are on (examples, test tools). */
   readonly devOnly: boolean;
+  /** A platform plugin: its setup shows on System > Accounts (manifest `accounts`). */
+  readonly accounts: boolean;
   readonly error?: string;
   readonly dependencies: readonly string[];
   readonly optionalDependencies: readonly string[];

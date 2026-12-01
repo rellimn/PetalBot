@@ -534,6 +534,15 @@ describe('PluginManager dev-only and default-enabled plugins', () => {
     expect(on.manager.get('b').devOnly).toBe(false);
   });
 
+  it("plugin info carries the manifest's accounts flag for a disabled plugin", async () => {
+    const root = await rootWith({ a: { accounts: true }, b: {} });
+    const { manager } = managerFor(root, { startNewPlugins: false });
+    await manager.start();
+    expect(manager.get('a').state).toBe('disabled');
+    expect(manager.get('a').accounts).toBe(true);
+    expect(manager.get('b').accounts).toBe(false);
+  });
+
   it('enables a default-enabled plugin on first sight', async () => {
     const root = await rootWith({ a: { defaultEnabled: true }, b: {} });
     const sqlite = openDatabase(':memory:');

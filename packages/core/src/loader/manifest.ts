@@ -39,6 +39,8 @@ export const manifestSchema = z.object({
   devOnly: z.boolean().default(false),
   /** Enabled when first discovered (no stored choice), also outside dev. Bundled plugins. */
   defaultEnabled: z.boolean().default(false),
+  /** A platform plugin: its setup (credentials, accounts) shows on System > Accounts. */
+  accounts: z.boolean().default(false),
 });
 
 /** The plugin's `package.json`; its `version` is the contract version. */

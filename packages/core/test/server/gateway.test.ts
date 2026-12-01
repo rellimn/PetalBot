@@ -412,6 +412,7 @@ describe('ClientGateway', () => {
       state: 'stopping',
       enabled: true,
       devOnly: false,
+      accounts: false,
       degraded: false,
       dependencies: [],
       optionalDependencies: [],

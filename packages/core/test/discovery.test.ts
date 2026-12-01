@@ -53,6 +53,7 @@ describe('discoverPlugins', () => {
         optionalDependencies: {},
         devOnly: false,
         defaultEnabled: false,
+        accounts: false,
       },
       entries: { server: 'dist/server.js', overlays: {} },
     });
@@ -63,6 +64,15 @@ describe('discoverPlugins', () => {
     await writePackage(dir, 'quotes', manifest('quotes', { name: 'Quote board' }));
     const result = await discoverPlugins([dir]);
     expect(result.plugins.get('quotes')?.manifest.name).toBe('Quote board');
+  });
+
+  it('manifest: accounts defaults to false and accepts true', async () => {
+    const dir = await root();
+    await writePackage(dir, 'plain', manifest('plain'));
+    await writePackage(dir, 'platform', manifest('platform', { accounts: true }));
+    const result = await discoverPlugins([dir]);
+    expect(result.plugins.get('plain')?.manifest.accounts).toBe(false);
+    expect(result.plugins.get('platform')?.manifest.accounts).toBe(true);
   });
 
   it('refuses an empty or long display name', async () => {
