@@ -5,18 +5,15 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import {
   ApiError,
   Button,
   ConfirmDialog,
   Field,
-  IconButton,
   Input,
   Menu,
   Notification,
-  Select,
   Surface,
   SurfaceSection,
   useApi,
@@ -24,12 +21,9 @@ import {
   type MenuItem,
 } from '@petalbot/ui-sdk';
 import {
-  addThemeToken,
   deleteTheme,
-  removeThemeToken,
   setActiveTheme,
   updateTheme,
-  updateThemeToken,
   type FixedToken,
   type OwnToken,
   type ThemeInfo,
@@ -39,11 +33,11 @@ import {
 } from '../app/endpoints.ts';
 import { errorText } from '../plugins/actions.tsx';
 import { themesKey } from './keys.ts';
-import { GROUP_LABELS, KIND_OPTIONS } from './labels.ts';
+import { GROUP_LABELS } from './labels.ts';
 import { NameDialog } from './NameDialog.tsx';
+import { OwnTokensDialog } from './OwnTokensDialog.tsx';
 import { ThemeSample } from './ThemeSample.tsx';
 import { checkTokenValue } from './token-check.ts';
-import { TokenDialog } from './TokenDialog.tsx';
 import styles from './themes.module.css';
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -61,9 +55,7 @@ export interface ThemeEditorProps {
   readonly onDeleted: () => void;
 }
 
-type Dialog =
-  | { readonly kind: 'rename-theme' | 'delete-theme' | 'add-token' }
-  | { readonly kind: 'rename-token' | 'remove-token'; readonly token: string };
+type Dialog = 'rename-theme' | 'delete-theme' | 'own-tokens';
 
 export function ThemeEditor({
   theme,
@@ -163,15 +155,6 @@ export function ThemeEditor({
     }
   };
 
-  const tokenAction = async (title: string, run: () => Promise<void>): Promise<void> => {
-    try {
-      await run();
-      void refresh();
-    } catch (error) {
-      fail(title, error);
-    }
-  };
-
   const items: MenuItem[] = [];
   if (canEdit) {
     items.push({ label: 'Duplicate...', onSelect: onDuplicate });
@@ -186,7 +169,7 @@ export function ThemeEditor({
         {
           label: 'Rename...',
           onSelect: () => {
-            setDialog({ kind: 'rename-theme' });
+            setDialog('rename-theme');
           },
         },
         {
@@ -195,7 +178,7 @@ export function ThemeEditor({
           disabled: why !== undefined,
           ...(why === undefined ? {} : { hint: why }),
           onSelect: () => {
-            setDialog({ kind: 'delete-theme' });
+            setDialog('delete-theme');
           },
         },
       );
@@ -310,55 +293,25 @@ export function ThemeEditor({
                   </SurfaceSection>
                 ),
               )}
-              <SurfaceSection title="Own Tokens">
+              <SurfaceSection
+                title="Own Tokens"
+                {...(canEdit
+                  ? {
+                      actions: (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setDialog('own-tokens');
+                          }}
+                        >
+                          Manage...
+                        </Button>
+                      ),
+                    }
+                  : {})}
+              >
                 {ownTokens.length === 0 ? <p className={styles.muted}>None yet.</p> : null}
-                {ownTokens.map((token) => (
-                  <div key={token.name} className={styles.ownToken}>
-                    {valueField(token.name, token.kind)}
-                    {canEdit ? (
-                      <>
-                        <Select
-                          aria-label={`Kind of ${token.name}`}
-                          options={KIND_OPTIONS}
-                          value={token.kind}
-                          onChange={(event) => {
-                            const kind = event.target.value as TokenKind;
-                            void tokenAction('Changing the token failed', () =>
-                              updateThemeToken(api, token.name, { kind }),
-                            );
-                          }}
-                        />
-                        <IconButton
-                          label={`Rename ${token.name}`}
-                          icon={Pencil}
-                          onClick={() => {
-                            setDialog({ kind: 'rename-token', token: token.name });
-                          }}
-                        />
-                        <IconButton
-                          label={`Remove ${token.name}`}
-                          icon={Trash2}
-                          onClick={() => {
-                            setDialog({ kind: 'remove-token', token: token.name });
-                          }}
-                        />
-                      </>
-                    ) : null}
-                  </div>
-                ))}
-                {canEdit ? (
-                  <div>
-                    <Button
-                      size="sm"
-                      icon={Plus}
-                      onClick={() => {
-                        setDialog({ kind: 'add-token' });
-                      }}
-                    >
-                      Add token
-                    </Button>
-                  </div>
-                ) : null}
+                {ownTokens.map((token) => valueField(token.name, token.kind))}
               </SurfaceSection>
             </div>
             <div className={styles.sampleColumn}>
@@ -367,7 +320,7 @@ export function ThemeEditor({
           </div>
         </div>
       </Surface>
-      {dialog?.kind === 'rename-theme' ? (
+      {dialog === 'rename-theme' ? (
         <NameDialog
           title={`Rename ${theme.name}`}
           confirmLabel="Rename"
@@ -383,7 +336,7 @@ export function ThemeEditor({
         />
       ) : null}
       <ConfirmDialog
-        open={dialog?.kind === 'delete-theme'}
+        open={dialog === 'delete-theme'}
         title={`Delete ${theme.name}?`}
         message="Overlays that follow the active theme are not affected."
         confirmLabel="Delete"
@@ -396,59 +349,23 @@ export function ThemeEditor({
           setDialog(null);
         }}
       />
-      {dialog?.kind === 'add-token' ? (
-        <TokenDialog
-          onAdd={async (token) => {
-            await addThemeToken(api, token);
-            setDialog(null);
-            void refresh();
+      {dialog === 'own-tokens' ? (
+        <OwnTokensDialog
+          ownTokens={ownTokens}
+          fixed={fixed}
+          onChanged={refresh}
+          onRenamed={(from, to) => {
+            // A pending value follows its token to the new name.
+            setChanged((current) => renameKey(current, from, to));
           }}
-          onCancel={() => {
-            setDialog(null);
-          }}
-        />
-      ) : null}
-      {dialog?.kind === 'rename-token' ? (
-        <NameDialog
-          title={`Rename ${dialog.token}`}
-          confirmLabel="Rename"
-          initial={dialog.token}
-          maxLength={30}
-          onConfirm={async (name) => {
-            await updateThemeToken(api, dialog.token, { name });
-            // A pending edit follows the token to its new name.
-            setChanged((current) => renameKey(current, dialog.token, name));
-            setDialog(null);
-            void refresh();
-          }}
-          onCancel={() => {
-            setDialog(null);
-          }}
-        />
-      ) : null}
-      <ConfirmDialog
-        open={dialog?.kind === 'remove-token'}
-        title={`Remove ${dialog?.kind === 'remove-token' ? dialog.token : ''}?`}
-        message="It is removed from every theme and from every overlay that overrides it. This cannot be undone."
-        confirmLabel="Remove"
-        tone="danger"
-        busy={busy}
-        onConfirm={() => {
-          if (dialog?.kind !== 'remove-token') return;
-          const name = dialog.token;
-          setBusy(true);
-          void tokenAction('Removing the token failed', async () => {
-            await removeThemeToken(api, name);
+          onRemoved={(name) => {
             setChanged((current) => renameKey(current, name, undefined));
-          }).finally(() => {
-            setBusy(false);
+          }}
+          onClose={() => {
             setDialog(null);
-          });
-        }}
-        onCancel={() => {
-          setDialog(null);
-        }}
-      />
+          }}
+        />
+      ) : null}
     </>
   );
 }

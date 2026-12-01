@@ -51,6 +51,14 @@ const realisticSupports = () => {
   });
 };
 
+/** The footer's Close (the dialog's X button is named Close too). */
+const footerClose = (dialog: HTMLElement): HTMLElement => {
+  const buttons = within(dialog).getAllByRole('button', { name: 'Close' });
+  const last = buttons.at(-1);
+  if (last === undefined) throw new Error('no Close button');
+  return last;
+};
+
 const openMenu = async (name: string) => {
   await userEvent.click(await screen.findByRole('button', { name: `${name} actions` }));
 };
@@ -76,7 +84,7 @@ describe('stream themes page', () => {
     await openTheme('Halloween');
     expect(await screen.findByText("Mods can't edit themes.")).toBeTruthy();
     expect(screen.getByRole('button', { name: 'About editing themes' })).toBeTruthy();
-    for (const name of ['Make active', 'Halloween actions', 'Save', 'Add token']) {
+    for (const name of ['Make active', 'Halloween actions', 'Save', 'Manage...']) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
     expect(screen.getByLabelText<HTMLInputElement>('accent').disabled).toBe(true);
@@ -188,7 +196,7 @@ describe('stream themes page', () => {
     });
   });
 
-  it('adds an own token', async () => {
+  it('Manage... opens the dialog; adding a token stores it at once', async () => {
     const harness = await renderApp({
       path: '/admin/themes',
       routes: {
@@ -197,18 +205,68 @@ describe('stream themes page', () => {
       },
     });
     await openTheme('Halloween');
-    await userEvent.click(screen.getByRole('button', { name: 'Add token' }));
-    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage...' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Own tokens' });
+    expect(within(dialog).getByText('None yet.')).toBeTruthy();
     await userEvent.type(within(dialog).getByLabelText('Name'), 'heart-pink');
     await userEvent.selectOptions(within(dialog).getByLabelText('Kind'), 'color');
-    await userEvent.type(within(dialog).getByLabelText('Starting value'), '#ff69b4');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add token' }));
+    await userEvent.type(within(dialog).getByLabelText('Starting value'), '#ff69b4{Enter}{Enter}');
     await waitFor(() => {
-      expect(harness.requests.find((request) => request.method === 'POST')).toMatchObject({
-        path: '/api/themes/tokens',
-        body: { name: 'heart-pink', kind: 'color', value: '#ff69b4' },
-      });
+      expect(harness.requests.filter((request) => request.method === 'POST')).toEqual([
+        expect.objectContaining({
+          path: '/api/themes/tokens',
+          body: { name: 'heart-pink', kind: 'color', value: '#ff69b4' },
+        }),
+      ]);
     });
+  });
+
+  it('a taken name shows by the Name field', async () => {
+    const harness = await renderApp({
+      path: '/admin/themes',
+      routes: {
+        'GET /api/themes': () => ({
+          ...list(),
+          ownTokens: [{ name: 'heart', kind: 'color', value: 'pink' }],
+        }),
+      },
+    });
+    await openTheme('Halloween');
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage...' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Own tokens' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'heart');
+    expect(within(dialog).getByText('A token with this name exists.')).toBeTruthy();
+    await userEvent.clear(within(dialog).getByLabelText('Name'));
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'accent');
+    expect(within(dialog).getByText('A token with this name exists.')).toBeTruthy();
+    await userEvent.type(within(dialog).getByLabelText('Starting value'), 'red{Enter}');
+    expect(harness.requests.some((request) => request.method === 'POST')).toBe(false);
+  });
+
+  it('the theme draft survives opening and closing the dialog', async () => {
+    await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list() } });
+    await openTheme('Halloween');
+    const accent = await screen.findByLabelText<HTMLInputElement>('accent');
+    await userEvent.clear(accent);
+    await userEvent.type(accent, 'gold');
+    await userEvent.click(screen.getByRole('button', { name: 'Manage...' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Own tokens' });
+    await userEvent.click(footerClose(dialog));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(screen.getByLabelText<HTMLInputElement>('accent').value).toBe('gold');
+  });
+
+  it('no Manage... without Edit themes', async () => {
+    await renderApp({
+      path: '/admin/themes',
+      user: modUser,
+      routes: { 'GET /api/themes': () => list() },
+    });
+    await openTheme('Halloween');
+    await screen.findByRole('heading', { name: 'Halloween' });
+    expect(screen.queryByRole('button', { name: 'Manage...' })).toBeNull();
   });
 
   it('shows why a theme cannot be deleted', async () => {
@@ -351,12 +409,15 @@ describe('stream themes page', () => {
     const accent = screen.getByLabelText<HTMLInputElement>('accent');
     await userEvent.clear(accent);
     await userEvent.type(accent, 'gold');
-    await userEvent.click(screen.getByRole('button', { name: 'Rename heart' }));
-    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'Manage...' }));
+    const manage = await screen.findByRole('dialog', { name: 'Own tokens' });
+    await userEvent.click(within(manage).getByRole('button', { name: 'Rename heart' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename heart' });
     const name = within(dialog).getByLabelText('Name');
     await userEvent.clear(name);
-    await userEvent.type(name, 'heart-pink');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Rename' }));
+    await userEvent.type(name, 'heart-pink{Enter}');
+    expect(await within(manage).findByText('--theme-heart-pink')).toBeTruthy();
+    await userEvent.click(footerClose(manage));
     expect((await screen.findByLabelText<HTMLInputElement>('heart-pink')).value).toBe('red');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
@@ -390,10 +451,14 @@ describe('stream themes page', () => {
     const accent = screen.getByLabelText<HTMLInputElement>('accent');
     await userEvent.clear(accent);
     await userEvent.type(accent, 'gold');
-    await userEvent.click(screen.getByRole('button', { name: 'Remove heart' }));
-    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('button', { name: 'Manage...' }));
+    const manage = await screen.findByRole('dialog', { name: 'Own tokens' });
+    await userEvent.click(within(manage).getByRole('button', { name: 'Remove heart' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove heart?' });
     expect(harness.requests.some((r) => r.method === 'DELETE')).toBe(false);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(await within(manage).findByText('None yet.')).toBeTruthy();
+    await userEvent.click(footerClose(manage));
     await waitFor(() => {
       expect(screen.queryByLabelText('heart')).toBeNull();
     });

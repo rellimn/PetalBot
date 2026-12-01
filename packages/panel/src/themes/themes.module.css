@@ -165,3 +165,40 @@
   font-family: var(--theme-font-body);
   font-size: var(--theme-size);
 }
+
+.tokenList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tokenRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2);
+}
+
+.tokenName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, monospace;
+}
+
+.rowError {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--pb-danger);
+}
+
+.addToken {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-row-gap);
+  padding-top: var(--pb-space-3);
+  border-top: 1px solid var(--pb-border);
+}
