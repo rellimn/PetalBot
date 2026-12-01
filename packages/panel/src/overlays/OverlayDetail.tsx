@@ -74,7 +74,8 @@ export function OverlayDetail({ instance, declared, onUrl, onDeleted }: OverlayD
       await revokeOverlay(api, instance.id);
       setConfirm(null);
       toast({ title: `Deleted ${instance.name}`, tone: 'success' });
-      void navigate({ to: '/admin/overlays' });
+      // The instance is gone: its unsaved edits have nothing left to save into.
+      void navigate({ to: '/admin/overlays', ignoreBlocker: true });
       onDeleted?.();
       void refresh();
     } catch (error) {

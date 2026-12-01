@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { apiError, pluginInfo, renderApp, type Handler } from './harness.tsx';
 
@@ -161,6 +161,23 @@ describe('overlay theme section', () => {
         theme: { pinned: null, overrides: { accent: 'golden' } },
       });
     });
+  });
+
+  it('a stored override the browser would reject does not block changing the pin', async () => {
+    vi.stubGlobal('CSS', { supports: (_property: string, value: string) => value !== 'bad' });
+    const { harness, section } = await setup({
+      ...gaming,
+      theme: { pinned: null, overrides: { accent: 'bad' } },
+    });
+    await within(section).findByLabelText('accent');
+    await userEvent.selectOptions(within(section).getByLabelText('Stream theme'), 'h1');
+    await userEvent.click(within(section).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(patch(harness)?.body).toEqual({
+        theme: { pinned: 'h1', overrides: { accent: 'bad' } },
+      });
+    });
+    vi.unstubAllGlobals();
   });
 
   it('saving the theme refreshes the themes query', async () => {

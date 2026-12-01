@@ -65,7 +65,9 @@ export function OverlayConfiguration({ instance, declared }: OverlayConfiguratio
 
   const [name, setName] = useState(instance.name);
   const [config, setConfig] = useState<FormValues>(instance.config);
-  const [draft, setDraft] = useState<Config | undefined>(storedDraft);
+  // null: untouched, so the form follows the stored config (also once a late panel bundle loads).
+  const [edited, setEdited] = useState<Config | null>(null);
+  const draft = edited ?? storedDraft();
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   // Server issues of the plugin's config, shown in its form until the next change.
   const [serverIssues, setServerIssues] = useState<readonly z.core.$ZodIssue[]>([]);
@@ -79,8 +81,10 @@ export function OverlayConfiguration({ instance, declared }: OverlayConfiguratio
   const issues = [...(parsedDraft?.error?.issues ?? []), ...serverIssues];
 
   const nameDirty = name !== instance.name;
+  // Compared as parsed, so a partial value whose defaults fill in the stored one is clean.
   const configDirty = ownForm
-    ? draft !== undefined && !sameValue(draft, storedDraft())
+    ? edited !== null &&
+      !sameValue(parsedDraft?.success === true ? parsedDraft.data : edited, storedDraft())
     : editable && !sameValue(config, instance.config);
   const dirty = nameDirty || configDirty;
   let blocked: string | undefined;
@@ -107,6 +111,7 @@ export function OverlayConfiguration({ instance, declared }: OverlayConfiguratio
       setErrors(NO_ERRORS);
       setServerIssues([]);
       setName(name.trim());
+      setEdited(null);
       toast({ title: 'Saved', tone: 'success' });
       await queryClient.invalidateQueries({ queryKey: overlaysKey });
       return true;
@@ -162,7 +167,7 @@ export function OverlayConfiguration({ instance, declared }: OverlayConfiguratio
       <Configure
         value={draft}
         onChange={(next) => {
-          setDraft(next);
+          setEdited(next);
           setServerIssues([]);
         }}
         issues={issues}
@@ -197,7 +202,7 @@ export function OverlayConfiguration({ instance, declared }: OverlayConfiguratio
         onDiscard: () => {
           setName(instance.name);
           setConfig(instance.config);
-          setDraft(storedDraft());
+          setEdited(null);
           setErrors(NO_ERRORS);
           setServerIssues([]);
         },

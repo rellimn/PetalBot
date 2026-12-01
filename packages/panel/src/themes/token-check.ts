@@ -1,6 +1,6 @@
 /**
  * Checks a stream theme token value by its kind, as typed in the panel (the server only checks
- * length and forbidden characters). `other` tokens are never checked beyond being filled in.
+ * length and forbidden characters). `other` tokens are only checked for being filled in and for ; { }.
  */
 import type { TokenKind } from '../app/endpoints.ts';
 
@@ -19,6 +19,8 @@ export function checkTokenValue(
   supports: Supports = (property, candidate) => CSS.supports(property, candidate),
 ): string | undefined {
   if (value.trim() === '') return 'Enter a value';
+  // The server's rule: a value can't break out of its CSS declaration.
+  if (/[;{}]/.test(value)) return 'A value cannot contain ; { or }';
   if (kind === 'other') return undefined;
   const { property, error } = PROPERTY[kind];
   return supports(property, value) ? undefined : error;

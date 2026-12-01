@@ -75,6 +75,9 @@ export function ThemesPage() {
   }
 
   const { themes, activeId, fixed, ownTokens } = query.data;
+  // The first theme shown is the active one, then it stays: another tab switching the active
+  // theme must not swap the editor (and drop its edits) under the user.
+  if (selectedId === null) setSelectedId(activeId);
   const selected: ThemeInfo | undefined =
     themes.find((theme) => theme.id === (selectedId ?? activeId)) ?? themes[0];
 
@@ -128,9 +131,7 @@ export function ThemesPage() {
               ownTokens={ownTokens}
               canEdit={canEdit}
               onDuplicate={() => {
-                switchTo(() => {
-                  setDuplicating(selected);
-                });
+                setDuplicating(selected);
               }}
               onDeleted={() => {
                 setSelectedId(null);
@@ -150,9 +151,12 @@ export function ThemesPage() {
             // The list has the copy before the editor switches to it.
             await refresh();
             setDuplicating(null);
-            setSelectedId(created.id);
-            setShowDetail(true);
-            setFocusRequest((current) => current + 1);
+            // Asks about unsaved edits only now that there is a copy to switch to.
+            switchTo(() => {
+              setSelectedId(created.id);
+              setShowDetail(true);
+              setFocusRequest((current) => current + 1);
+            });
           }}
           onCancel={() => {
             setDuplicating(null);

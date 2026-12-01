@@ -151,20 +151,23 @@ describe('OverlayHost', () => {
     host.finish();
   });
 
-  it('the theme is applied before the first paint', async () => {
-    let seen: string | undefined;
+  it('a theme change is applied before the overlay paints with it', async () => {
+    const seen: string[] = [];
     function Probe() {
       useEffect(() => {
-        // The overlay's own first effect: the page has its tokens by then.
-        seen = document.documentElement.style.getPropertyValue('--theme-accent');
-      }, []);
+        // Runs after every render: the page must already have the new tokens.
+        seen.push(document.documentElement.style.getPropertyValue('--theme-accent'));
+      });
       return <p>probe</p>;
     }
     const probe = defineOverlay(counter, 'display', { component: Probe });
     const host = setup(probe);
     host.hello({}, bundle('h1'), false, { accent: 'gold' });
     expect(await screen.findByText('probe')).toBeTruthy();
-    expect(seen).toBe('gold');
+    act(() => {
+      host.socket.receive({ type: 'overlay.theme', theme: { accent: 'pink' } });
+    });
+    expect(seen.at(-1)).toBe('pink');
     host.finish();
   });
 

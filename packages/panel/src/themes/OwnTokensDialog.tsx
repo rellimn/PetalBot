@@ -6,6 +6,7 @@
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
+  ApiError,
   Button,
   ConfirmDialog,
   Dialog,
@@ -202,7 +203,10 @@ function AddToken({
   const [kind, setKind] = useState<TokenKind>('color');
   const [value, setValue] = useState('');
   const [tried, setTried] = useState(false);
-  const [failure, setFailure] = useState<string | undefined>(undefined);
+  // A refused add: shown by the field the server names (the value), otherwise by the name.
+  const [failure, setFailure] = useState<
+    { readonly field: 'name' | 'value'; readonly text: string } | undefined
+  >(undefined);
   const [busy, setBusy] = useState(false);
   // Enter twice (or Enter and a click) adds once.
   const sending = useRef(false);
@@ -213,8 +217,10 @@ function AddToken({
   else if (!NAME.test(name))
     nameError = 'Use lowercase letters, digits and dashes, starting with a letter';
   else if (taken) nameError = 'A token with this name exists.';
-  nameError ??= failure;
-  const valueError = value === '' && !tried ? undefined : checkTokenValue(kind, value);
+  if (failure?.field === 'name') nameError ??= failure.text;
+  const valueError =
+    (value === '' && !tried ? undefined : checkTokenValue(kind, value)) ??
+    (failure?.field === 'value' ? failure.text : undefined);
 
   const add = async () => {
     setTried(true);
@@ -230,7 +236,9 @@ function AddToken({
       setTried(false);
       await onAdded();
     } catch (error) {
-      setFailure(errorText(error));
+      const onValue =
+        error instanceof ApiError && error.issues.some((issue) => issue.path[0] === 'value');
+      setFailure({ field: onValue ? 'value' : 'name', text: errorText(error) });
     } finally {
       sending.current = false;
       setBusy(false);
@@ -272,6 +280,7 @@ function AddToken({
           maxLength={200}
           onChange={(event) => {
             setValue(event.target.value);
+            setFailure(undefined);
           }}
         />
       </Field>

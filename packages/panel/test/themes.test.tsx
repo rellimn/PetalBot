@@ -160,6 +160,45 @@ describe('stream themes page', () => {
     });
   });
 
+  it('keeps the open theme and its edits when another tab switches the active theme', async () => {
+    let active = 'h1';
+    const harness = await renderApp({
+      path: '/admin/themes',
+      routes: { 'GET /api/themes': () => list(active) },
+    });
+    const accent = await screen.findByLabelText<HTMLInputElement>('accent');
+    await userEvent.clear(accent);
+    await userEvent.type(accent, '#ffaa00');
+    active = 'petal';
+    await harness.queryClient.invalidateQueries();
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('navigation', { name: 'Themes' })).getByText('Active'),
+      ).toBeTruthy();
+    });
+    expect(screen.getByRole('heading', { name: 'Halloween', level: 2 })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('accent').value).toBe('#ffaa00');
+  });
+
+  it('Duplicate asks for the name before asking about unsaved edits', async () => {
+    await renderApp({
+      path: '/admin/themes',
+      routes: {
+        'GET /api/themes': () => list('h1'),
+        'POST /api/themes': ({ body }) => ({ ...halloween, id: 'h2', ...(body as object) }),
+      },
+    });
+    const accent = await screen.findByLabelText<HTMLInputElement>('accent');
+    await userEvent.clear(accent);
+    await userEvent.type(accent, '#ffaa00');
+    await openMenu('Halloween');
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate...' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Duplicate Halloween' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Save your changes?' })).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>('accent').value).toBe('#ffaa00');
+  });
+
   it('saves only the changed values', async () => {
     const harness = await renderApp({
       path: '/admin/themes',
@@ -246,6 +285,29 @@ describe('stream themes page', () => {
         }),
       ]);
     });
+  });
+
+  it('a value the server refuses shows by the Starting value field', async () => {
+    await renderApp({
+      path: '/admin/themes',
+      routes: {
+        'GET /api/themes': () => list(),
+        'POST /api/themes/tokens': () =>
+          apiError(400, 'validation', 'Invalid', {
+            issues: [{ path: ['value'], message: 'Too long for the server' }],
+          }),
+      },
+    });
+    await openTheme('Halloween');
+    await userEvent.click(await screen.findByRole('button', { name: 'Manage...' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Own tokens' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'glow');
+    await userEvent.type(within(dialog).getByLabelText('Starting value'), '#ff69b4{Enter}');
+    const value = within(dialog).getByLabelText('Starting value');
+    await waitFor(() => {
+      expect(value.getAttribute('aria-invalid')).toBe('true');
+    });
+    expect(within(dialog).getByLabelText('Name').getAttribute('aria-invalid')).not.toBe('true');
   });
 
   it('a taken name shows by the Name field', async () => {

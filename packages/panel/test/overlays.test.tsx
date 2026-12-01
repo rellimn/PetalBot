@@ -264,6 +264,30 @@ describe('Admin > Overlays', () => {
     expect(await screen.findByText('No overlay instances')).toBeTruthy();
   });
 
+  it('Delete with unsaved edits does not ask to save the deleted instance', async () => {
+    let instances = [instance('a', 'Gaming')];
+    const harness = await renderApp({
+      path: '/admin/overlays/a',
+      plugins,
+      routes: {
+        'GET /api/overlays': () => ({ instances, overlays: [declared] }),
+        'DELETE /api/overlays/a': () => {
+          instances = [];
+          return undefined;
+        },
+      },
+    });
+    await userEvent.type(await screen.findByLabelText('Name'), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Gaming actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete...' }));
+    const confirm = await screen.findByRole('dialog', { name: /Delete/ });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/admin/overlays');
+    });
+    expect(screen.queryByRole('dialog', { name: 'Save your changes?' })).toBeNull();
+  });
+
   it('Enter in New instance creates once', async () => {
     let instances = [instance('a', 'Gaming')];
     const harness = await renderApp({

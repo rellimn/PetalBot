@@ -63,8 +63,15 @@ export function OverlayTheme({ instance }: { readonly instance: OverlayInstance 
     for (const [name, value] of Object.entries(overrides)) {
       const kind = kinds.get(name);
       // A token renamed or removed meanwhile: the server would refuse the whole setting.
+      // Stored values are only checked once edited (as on Stream themes): an old value the
+      // browser rejects must not block changing the pin.
+      const stored = instance.theme.overrides[name] === value;
       const error =
-        kind === undefined ? 'This token no longer exists' : checkTokenValue(kind, value);
+        kind === undefined
+          ? 'This token no longer exists'
+          : stored
+            ? undefined
+            : checkTokenValue(kind, value);
       if (error !== undefined) errors.set(name, error);
     }
   }

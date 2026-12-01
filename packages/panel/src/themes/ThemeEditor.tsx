@@ -50,7 +50,7 @@ export interface ThemeEditorProps {
   readonly ownTokens: readonly OwnToken[];
   /** False: everything shows read-only (a mod without Edit themes). */
   readonly canEdit: boolean;
-  /** Duplicate... was picked (the page asks for the name, after its leave guard). */
+  /** Duplicate... was picked (the page asks for the name, then its leave guard). */
   readonly onDuplicate: () => void;
   readonly onDeleted: () => void;
 }

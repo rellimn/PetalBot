@@ -40,4 +40,10 @@ describe('checkTokenValue', () => {
       expect(checkTokenValue(kind, '', supports)).toBe('Enter a value');
     }
   });
+
+  it('refuses ; { and } for every kind, as the server does', () => {
+    for (const kind of ['color', 'size', 'font', 'other'] as const) {
+      expect(checkTokenValue(kind, '1.4;', supports)).toBe('A value cannot contain ; { or }');
+    }
+  });
 });

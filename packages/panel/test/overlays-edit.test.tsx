@@ -345,6 +345,72 @@ describe("an overlay's own configure form", () => {
     });
   });
 
+  it('a bundle that loads after the instance still shows the stored config', async () => {
+    let release: (value: unknown) => void = () => undefined;
+    const late = new Promise((resolve) => {
+      release = resolve;
+    });
+    await renderApp({
+      path: '/admin/overlays/a',
+      plugins: [pluginInfo('alerts')],
+      panels: { alerts: () => late.then(() => ({ default: panel })) },
+      routes: {
+        'GET /api/overlays': () => ({ instances: [gaming], overlays: [declared] }),
+      },
+    });
+    await screen.findByRole('region', { name: 'Configuration' });
+    release(undefined);
+    expect(await screen.findByText('custom 3000')).toBeTruthy();
+    expect(screen.queryByText('Fix the configuration')).toBeNull();
+  });
+
+  it('a partial value with schema defaults is clean after Save', async () => {
+    const withDefault = defineContract({
+      id: 'alerts',
+      version: '1.0.0',
+      overlays: {
+        box: {
+          config: z.object({ durationMs: z.number().int().default(3000) }),
+          events: [],
+          rpc: [],
+        },
+      },
+    });
+    function Partial({ onChange }: RuntimeOverlayConfigureProps) {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            onChange({});
+          }}
+        >
+          Defaults
+        </button>
+      );
+    }
+    let stored: object = { ...gaming, config: { durationMs: 'old' } };
+    await renderApp({
+      path: '/admin/overlays/a',
+      plugins: [pluginInfo('alerts')],
+      panels: {
+        alerts: definePanel(withDefault, { overlays: { box: { configure: Partial as never } } }),
+      },
+      routes: {
+        'GET /api/overlays': () => ({ instances: [stored], overlays: [declared] }),
+        'PATCH /api/overlays/a': ({ body }) => {
+          stored = { ...stored, ...(body as object) };
+          return stored;
+        },
+      },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Defaults' }));
+    await userEvent.click(config().getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Saved')).toBeTruthy();
+    await waitFor(() => {
+      expect(config().queryByText('Unsaved changes')).toBeNull();
+    });
+  });
+
   it('a server field error lands by the field', async () => {
     await renderApp({
       path: '/admin/overlays/a',
