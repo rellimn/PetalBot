@@ -4,9 +4,12 @@ import {
   Button,
   EmptyState,
   Field,
+  LoadFailed,
+  Notification,
   Select,
   Spinner,
   Status,
+  Time,
   useApi,
   useConnection,
   usePlugins,
@@ -18,7 +21,9 @@ import { OwnerOnly } from '../app/OwnerOnly.tsx';
 import { errorText } from '../plugins/actions.tsx';
 import styles from './admin.module.css';
 import { DataDetails } from './DataDetails.tsx';
-import { formatTime, hasData } from './format.ts';
+import { DiagnosticTable } from './DiagnosticTable.tsx';
+import tableStyles from './DiagnosticTable.module.css';
+import { hasData } from './format.ts';
 import { frameBatcher } from './live.ts';
 import { PageHeader } from '../shell/PageHeader.tsx';
 
@@ -113,6 +118,66 @@ function LogsContent() {
     (plugin === '' || (plugin === 'core' ? entry.plugin === undefined : entry.plugin === plugin));
   const entries = [...live.filter((entry) => entry.id > newest && matches(entry)), ...loaded];
 
+  const filtered = plugin !== '' || level !== 'debug';
+  const pluginName = (id: string | undefined): string =>
+    id === undefined ? 'Core' : (plugins.get(id)?.name ?? id);
+
+  let body;
+  if (history.data === undefined) {
+    body = history.isError ? (
+      <LoadFailed
+        what="the logs"
+        onRetry={() => {
+          void history.refetch();
+        }}
+      />
+    ) : (
+      <Spinner label="Loading logs" />
+    );
+  } else if (entries.length === 0) {
+    body = filtered ? (
+      <EmptyState
+        title="No matches"
+        action={
+          <Button
+            onClick={() => {
+              setPlugin('');
+              setLevel('debug');
+            }}
+          >
+            Show everything
+          </Button>
+        }
+      >
+        No log entry matches these filters.
+      </EmptyState>
+    ) : (
+      <EmptyState title="No log entries">Entries show here as they are logged.</EmptyState>
+    );
+  } else {
+    body = (
+      <DiagnosticTable label="Log entries" columns={['Time', 'Level', 'Plugin', 'Message']}>
+        {entries.map((entry) => (
+          <tr key={entry.id}>
+            <td data-label="Time" data-first="" className={tableStyles.muted}>
+              <Time at={entry.time} format="diagnostic" />
+            </td>
+            <td data-label="Level" data-first="">
+              <Level level={entry.level} />
+            </td>
+            <td data-label="Plugin" data-first="" className={tableStyles.muted}>
+              {pluginName(entry.plugin)}
+            </td>
+            <td data-label="Message" className={tableStyles.message}>
+              <div>{entry.message}</div>
+              {hasData(entry.data) ? <DataDetails label="data" value={entry.data} /> : null}
+            </td>
+          </tr>
+        ))}
+      </DiagnosticTable>
+    );
+  }
+
   return (
     <div className={styles.page}>
       <PageHeader title="Logs" pinKey="/admin/logs" />
@@ -126,7 +191,9 @@ function LogsContent() {
             options={[
               { value: '', label: 'All' },
               { value: 'core', label: 'Core' },
-              ...[...plugins.keys()].sort().map((id) => ({ value: id, label: id })),
+              ...[...plugins.values()]
+                .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
+                .map((info) => ({ value: info.id, label: info.name })),
             ]}
           />
         </Field>
@@ -140,41 +207,14 @@ function LogsContent() {
           />
         </Field>
       </div>
-      {history.isPending ? (
-        <Spinner label="Loading logs" />
-      ) : history.isError ? (
-        <EmptyState title="Logs could not be loaded">{errorText(history.error)}</EmptyState>
-      ) : entries.length === 0 ? (
-        <EmptyState title="No log entries">Nothing matches these filters yet.</EmptyState>
-      ) : (
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th scope="col">Time</th>
-              <th scope="col">Level</th>
-              <th scope="col">Plugin</th>
-              <th scope="col">Message</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((entry) => (
-              <tr key={entry.id}>
-                <td className={styles.muted}>{formatTime(entry.time)}</td>
-                <td>
-                  <Level level={entry.level} />
-                </td>
-                <td className={styles.muted}>{entry.plugin ?? 'core'}</td>
-                <td>
-                  <div>{entry.message}</div>
-                  {hasData(entry.data) ? <DataDetails label="data" value={entry.data} /> : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {history.hasNextPage ? (
-        <div>
+      {body}
+      {history.data !== undefined && history.hasNextPage ? (
+        <div className={styles.older}>
+          {history.isFetchNextPageError ? (
+            <Notification tone="danger" title="Loading older entries failed">
+              {errorText(history.error)}
+            </Notification>
+          ) : null}
           <Button
             loading={history.isFetchingNextPage}
             onClick={() => {

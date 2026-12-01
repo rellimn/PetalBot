@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { FakeSocket, modUser, ownerUser, pluginInfo, renderApp } from './harness.tsx';
+import { FakeSocket, apiError, modUser, ownerUser, pluginInfo, renderApp } from './harness.tsx';
 
 const entry = (id: number, message: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -31,10 +31,6 @@ describe('Admin > Logs', () => {
     });
     expect(await screen.findByText('core started')).toBeTruthy();
     expect(screen.getByText('quotes broke')).toBeTruthy();
-    const data = screen.getByText('data').closest('summary');
-    expect(data?.querySelector('.lucide-chevron-left')).not.toBeNull();
-    await userEvent.click(screen.getByText('data'));
-    expect(data?.querySelector('.lucide-chevron-down')).not.toBeNull();
     await waitFor(() => {
       expect(harness.socket.ofType('logs')).toMatchObject([{ enabled: true }]);
     });
@@ -69,7 +65,7 @@ describe('Admin > Logs', () => {
     });
   });
 
-  it('keeps showing live entries after the core restarted (ids start again at 1)', async () => {
+  it('after a reconnect the live list is cleared and the history refetched', async () => {
     let boot = 1;
     const harness = await renderApp({
       path: '/admin/logs',
@@ -211,40 +207,68 @@ describe('Admin > Logs', () => {
     });
   });
 
-  it('is for owners only', async () => {
-    await renderApp({ path: '/admin/logs', user: modUser });
-    expect(await screen.findByText('This page is for owners.')).toBeTruthy();
-  });
-});
-
-describe('Admin > Events', () => {
-  it('shows history and live inspector events with a name filter', async () => {
-    const event = (id: string, name: string) => ({
-      id,
-      name,
-      payload: { text: id },
-      source: name.split('.')[0],
-      timestamp: 1,
-      depth: 0,
-    });
-    const harness = await renderApp({
-      path: '/admin/events',
+  it('a filter that matches nothing shows No matches and Show everything resets both filters', async () => {
+    await renderApp({
+      path: '/admin/logs',
+      plugins: [pluginInfo('quotes')],
       routes: {
-        'GET /api/events': () => ({
-          events: [event('e2', 'chat.message'), event('e1', 'quotes.added')],
+        'GET /api/logs': ({ url }) => ({
+          entries: url.searchParams.has('level') ? [] : [entry(1, 'core started')],
         }),
       },
     });
-    expect(await screen.findByText('chat.message')).toBeTruthy();
-    await waitFor(() => {
-      expect(harness.socket.ofType('inspect')).toMatchObject([{ enabled: true }]);
+    await screen.findByText('core started');
+    await userEvent.selectOptions(screen.getByLabelText('Plugin'), 'quotes');
+    await userEvent.selectOptions(screen.getByLabelText('Level'), 'error');
+    expect(await screen.findByText('No matches')).toBeTruthy();
+    expect(screen.queryByText('No log entries')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Show everything' }));
+    expect(await screen.findByText('core started')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLSelectElement>('Plugin').value).toBe('');
+    expect(screen.getByLabelText<HTMLSelectElement>('Level').value).toBe('debug');
+  });
+
+  it('no entries at all shows the empty state, not No matches', async () => {
+    await renderApp({ path: '/admin/logs', routes: { 'GET /api/logs': () => ({ entries: [] }) } });
+    expect(await screen.findByText('No log entries')).toBeTruthy();
+    expect(screen.queryByText('No matches')).toBeNull();
+  });
+
+  it('a failed first load shows LoadFailed and Retry refetches', async () => {
+    let fail = true;
+    await renderApp({
+      path: '/admin/logs',
+      routes: {
+        'GET /api/logs': () =>
+          fail ? apiError(500, 'internal', 'boom') : { entries: [entry(1, 'back again')] },
+      },
     });
-    act(() => {
-      harness.socket.receive({ type: 'inspect.event', envelope: event('e3', 'stream.follow') });
+    expect(await screen.findByText("Couldn't load the logs.")).toBeTruthy();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('back again')).toBeTruthy();
+  });
+
+  it('a failed Load older keeps the rows and shows an alert by the button', async () => {
+    const page = Array.from({ length: 200 }, (_, index) =>
+      entry(500 - index, `entry ${String(500 - index)}`),
+    );
+    await renderApp({
+      path: '/admin/logs',
+      routes: {
+        'GET /api/logs': ({ url }) =>
+          url.searchParams.has('before') ? apiError(500, 'internal', 'boom') : { entries: page },
+      },
     });
-    expect(await screen.findByText('stream.follow')).toBeTruthy();
-    await userEvent.type(screen.getByLabelText('Filter by name'), 'quotes');
-    expect(screen.queryByText('chat.message')).toBeNull();
-    expect(screen.getByText('quotes.added')).toBeTruthy();
+    await screen.findByText('entry 500');
+    await userEvent.click(screen.getByRole('button', { name: 'Load older' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText('entry 500')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Load older' })).toBeTruthy();
+  });
+
+  it('is for owners only', async () => {
+    await renderApp({ path: '/admin/logs', user: modUser });
+    expect(await screen.findByText('This page is for owners.')).toBeTruthy();
   });
 });

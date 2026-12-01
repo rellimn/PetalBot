@@ -1,0 +1,54 @@
+.wrap {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.wrap td {
+  text-align: left;
+  vertical-align: top;
+}
+
+.wrap td[data-label='Time'],
+.wrap td[data-label='Level'],
+.wrap td[data-label='Plugin'],
+.wrap td[data-label='Source'] {
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--pb-text-muted);
+}
+
+.message {
+  overflow-wrap: anywhere;
+}
+
+/* Phones: one block per entry; the head stays for assistive technology only. */
+@container (max-width: 720px) {
+  .wrap thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .wrap tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--pb-space-1) var(--pb-space-3);
+    padding: var(--pb-row-pad-y) var(--pb-row-pad-x);
+  }
+
+  .wrap td {
+    display: block;
+    padding: 0;
+  }
+
+  .wrap td:not([data-first]) {
+    flex-basis: 100%;
+    white-space: normal;
+  }
+}

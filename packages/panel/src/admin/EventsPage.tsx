@@ -1,13 +1,25 @@
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { EventEnvelope } from '@petalbot/sdk';
-import { Button, EmptyState, Field, Input, Spinner, useApi, useConnection } from '@petalbot/ui-sdk';
+import {
+  Button,
+  EmptyState,
+  FilterInput,
+  LoadFailed,
+  Notification,
+  Spinner,
+  Time,
+  useApi,
+  useConnection,
+} from '@petalbot/ui-sdk';
 import { loadEvents } from '../app/endpoints.ts';
 import { OwnerOnly } from '../app/OwnerOnly.tsx';
 import { errorText } from '../plugins/actions.tsx';
 import styles from './admin.module.css';
 import { DataDetails } from './DataDetails.tsx';
-import { formatTime, hasData } from './format.ts';
+import { DiagnosticTable } from './DiagnosticTable.tsx';
+import tableStyles from './DiagnosticTable.module.css';
+import { hasData } from './format.ts';
 import { frameBatcher } from './live.ts';
 import { PageHeader } from '../shell/PageHeader.tsx';
 
@@ -50,6 +62,20 @@ function EventsContent() {
     };
   }, [connection, queryClient]);
 
+  useEffect(() => {
+    let wasOpen = connection.status === 'open';
+    return connection.state.subscribe((state) => {
+      const open = state.status === 'open';
+      if (open && !wasOpen) {
+        // The core may have restarted (event ids start over) and events sent while the socket
+        // was down are missing: start over from the history.
+        setLive([]);
+        void queryClient.invalidateQueries({ queryKey: ['events'] });
+      }
+      wasOpen = open;
+    });
+  }, [connection, queryClient]);
+
   const history = useInfiniteQuery({
     queryKey: ['events'],
     refetchOnMount: 'always',
@@ -65,59 +91,80 @@ function EventsContent() {
     event.name.toLowerCase().includes(needle),
   );
 
+  let body;
+  if (history.data === undefined) {
+    body = history.isError ? (
+      <LoadFailed
+        what="the events"
+        onRetry={() => {
+          void history.refetch();
+        }}
+      />
+    ) : (
+      <Spinner label="Loading events" />
+    );
+  } else if (events.length === 0) {
+    body =
+      needle !== '' ? (
+        <EmptyState
+          title="No matches"
+          action={
+            <Button
+              onClick={() => {
+                setFilter('');
+              }}
+            >
+              Show everything
+            </Button>
+          }
+        >
+          No event name contains "{filter.trim()}".
+        </EmptyState>
+      ) : (
+        <EmptyState title="No events">Events show here as they happen.</EmptyState>
+      );
+  } else {
+    body = (
+      <DiagnosticTable label="Events" columns={['Time', 'Event', 'Source', 'Payload']}>
+        {events.map((event) => (
+          <tr key={event.id}>
+            <td data-label="Time" data-first="" className={tableStyles.muted}>
+              <Time at={event.timestamp} format="diagnostic" />
+            </td>
+            <td data-label="Event" data-first="">
+              {event.name}
+            </td>
+            <td data-label="Source" data-first="" className={tableStyles.muted}>
+              {event.source}
+              {event.depth > 0 ? `, depth ${String(event.depth)}` : ''}
+            </td>
+            <td data-label="Payload">
+              {hasData(event.payload) ? (
+                <DataDetails label="payload" value={event.payload} />
+              ) : (
+                <span className={tableStyles.muted}>-</span>
+              )}
+            </td>
+          </tr>
+        ))}
+      </DiagnosticTable>
+    );
+  }
+
   return (
     <div className={styles.page}>
       <PageHeader title="Events" pinKey="/admin/events" />
       <div className={styles.toolbar}>
-        <Field label="Filter by name">
-          <Input
-            value={filter}
-            placeholder="e.g. chat."
-            onChange={(event) => {
-              setFilter(event.target.value);
-            }}
-          />
-        </Field>
+        <FilterInput label="Filter by name" value={filter} onChange={setFilter} />
       </div>
-      {history.isPending ? (
-        <Spinner label="Loading events" />
-      ) : history.isError ? (
-        <EmptyState title="Events could not be loaded">{errorText(history.error)}</EmptyState>
-      ) : events.length === 0 ? (
-        <EmptyState title="No events">Nothing matches yet.</EmptyState>
-      ) : (
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th scope="col">Time</th>
-              <th scope="col">Event</th>
-              <th scope="col">Source</th>
-              <th scope="col">Payload</th>
-            </tr>
-          </thead>
-          <tbody>
-            {events.map((event) => (
-              <tr key={event.id}>
-                <td className={styles.muted}>{formatTime(event.timestamp)}</td>
-                <td>{event.name}</td>
-                <td className={styles.muted}>
-                  {event.source}
-                  {event.depth > 0 ? ` · depth ${String(event.depth)}` : ''}
-                </td>
-                <td>
-                  {hasData(event.payload) ? (
-                    <DataDetails label="payload" value={event.payload} />
-                  ) : (
-                    <span className={styles.muted}>-</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {history.hasNextPage ? (
-        <div>
+      {body}
+      {history.data !== undefined && history.hasNextPage ? (
+        <div className={styles.older}>
+          {history.isFetchNextPageError ? (
+            <Notification tone="danger" title="Loading older entries failed">
+              {errorText(history.error)}
+            </Notification>
+          ) : null}
           <Button
             loading={history.isFetchingNextPage}
             onClick={() => {
