@@ -1,13 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import {
   ApiError,
   Banner,
-  Button,
-  Card,
   ConfirmDialog,
+  Menu,
   useApi,
   usePlugin,
   useToast,
@@ -47,7 +45,7 @@ export function OverlayDetail({ instance, declared, onUrl, onDeleted }: OverlayD
   const pluginRunning = plugin?.state === 'running';
   const pluginName = plugin?.name ?? instance.pluginId;
   const editable = pluginRunning && declared !== undefined;
-  const [confirm, setConfirm] = useState<'rotate' | 'revoke' | null>(null);
+  const [confirm, setConfirm] = useState<'rotate' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: overlaysKey });
   const fail = (title: string, error: unknown): void => {
@@ -70,54 +68,52 @@ export function OverlayDetail({ instance, declared, onUrl, onDeleted }: OverlayD
     }
   };
 
-  const revoke = async (): Promise<void> => {
+  const remove = async (): Promise<void> => {
     setBusy(true);
     try {
       await revokeOverlay(api, instance.id);
       setConfirm(null);
-      toast({ title: `Revoked ${instance.name}`, tone: 'success' });
+      toast({ title: `Deleted ${instance.name}`, tone: 'success' });
       void navigate({ to: '/admin/overlays' });
       onDeleted?.();
       void refresh();
     } catch (error) {
-      fail('Revoking failed', error);
+      fail('Deleting failed', error);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Card
-      title={instance.name}
-      actions={
-        <>
-          <Button
-            size="sm"
-            icon={RefreshCw}
-            onClick={() => {
-              setConfirm('rotate');
-            }}
-          >
-            Rotate token
-          </Button>
-          <Button
-            size="sm"
-            variant="danger"
-            icon={Trash2}
-            onClick={() => {
-              setConfirm('revoke');
-            }}
-          >
-            Revoke
-          </Button>
-        </>
-      }
-    >
-      <p className={styles.meta}>
-        {pluginName} {'>'} {instance.overlay}
-      </p>
+    <div className={styles.detail}>
+      <header className={styles.instanceHeader}>
+        <div className={styles.instanceTitle}>
+          <h2>{instance.name}</h2>
+          <p className={styles.meta}>
+            {pluginName} {'>'} {instance.overlay}
+          </p>
+        </div>
+        <Menu
+          label={`${instance.name} actions`}
+          items={[
+            {
+              label: 'Rotate token...',
+              onSelect: () => {
+                setConfirm('rotate');
+              },
+            },
+            {
+              label: 'Delete...',
+              tone: 'danger',
+              onSelect: () => {
+                setConfirm('delete');
+              },
+            },
+          ]}
+        />
+      </header>
       <OverlayConfiguration instance={instance} declared={declared} />
-      <OverlayTheme key={instance.id} instance={instance} />
+      <OverlayTheme instance={instance} />
       {editable && !declared.hasBundle ? (
         <Banner tone="warning">
           {pluginName} has no built bundle for this overlay, so it shows nothing. Build the plugin.
@@ -140,19 +136,19 @@ export function OverlayDetail({ instance, declared, onUrl, onDeleted }: OverlayD
         }}
       />
       <ConfirmDialog
-        open={confirm === 'revoke'}
-        title={`Revoke ${instance.name}?`}
+        open={confirm === 'delete'}
+        title={`Delete ${instance.name}?`}
         message="Its URL stops working at once and the instance is deleted. This cannot be undone."
-        confirmLabel="Revoke"
+        confirmLabel="Delete"
         tone="danger"
         busy={busy}
         onConfirm={() => {
-          void revoke();
+          void remove();
         }}
         onCancel={() => {
           setConfirm(null);
         }}
       />
-    </Card>
+    </div>
   );
 }

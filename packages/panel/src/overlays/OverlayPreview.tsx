@@ -80,7 +80,7 @@ export function OverlayPreview({ src, title }: { readonly src: string; readonly 
   return (
     <section className={styles.preview} aria-label="Live preview">
       <div className={styles.previewBar}>
-        <h3>Preview</h3>
+        <h3>Preview (saved settings)</h3>
         <Field label="Aspect">
           <Select
             options={ASPECTS.map((aspect) => ({ value: aspect, label: aspect }))}

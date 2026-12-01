@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -28,6 +28,9 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+/** The Configuration surface (the Theme surface has its own Save). */
+const config = () => within(screen.getByRole('region', { name: 'Configuration' }));
+
 describe('editing an overlay instance', () => {
   it('renames and saves the config of a running overlay', async () => {
     const harness = await renderApp({
@@ -46,7 +49,7 @@ describe('editing an overlay instance', () => {
     await userEvent.type(name, 'Just Chatting');
     await userEvent.clear(duration);
     await userEvent.type(duration, '4000');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(config().getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Saved')).toBeTruthy();
     expect(harness.requests.find((request) => request.method === 'PATCH')).toMatchObject({
       path: '/api/overlays/a',
@@ -77,7 +80,7 @@ describe('editing an overlay instance', () => {
     const name = await screen.findByLabelText<HTMLInputElement>('Name');
     await userEvent.clear(name);
     await userEvent.type(name, 'Renamed');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(config().getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Saved')).toBeTruthy();
     expect(harness.requests.find((request) => request.method === 'PATCH')?.body).toEqual({
       name: 'Renamed',
@@ -102,12 +105,16 @@ describe('editing an overlay instance', () => {
       },
     });
     await userEvent.type(await screen.findByLabelText('Name'), '!');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(config().getByRole('button', { name: 'Save' }));
     expect(
       await screen.findByText('Too big: expected string to have <=40 characters'),
     ).toBeTruthy();
     expect(screen.getByText('Too small: expected number to be >=100')).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('Something about the whole config');
+    expect(
+      screen
+        .getAllByRole('alert')
+        .some((alert) => alert.textContent.includes('Something about the whole config')),
+    ).toBe(true);
     expect(screen.queryByText('Saved')).toBeNull();
   });
 
@@ -128,7 +135,7 @@ describe('editing an overlay instance', () => {
     expect(screen.queryByLabelText('Duration ms')).toBeNull();
     expect(screen.queryByTitle('Preview of Gaming')).toBeNull();
     await userEvent.type(screen.getByLabelText('Name'), ' 2');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(config().getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Saved')).toBeTruthy();
     expect(harness.requests.find((request) => request.method === 'PATCH')?.body).toEqual({
       name: 'Gaming 2',
@@ -147,10 +154,10 @@ describe('editing an overlay instance', () => {
     const duration = screen.getByLabelText<HTMLInputElement>('Duration ms');
     await userEvent.clear(duration);
     await userEvent.type(duration, '9000');
-    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await userEvent.click(config().getByRole('button', { name: 'Discard' }));
     expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Gaming');
     expect(screen.getByLabelText<HTMLInputElement>('Duration ms').value).toBe('3000');
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    expect(config().getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
   });
 
   it('selecting another instance with a dirty surface asks', async () => {
@@ -294,13 +301,13 @@ describe("an overlay's own configure form", () => {
     await userEvent.click(screen.getByRole('button', { name: 'Too short' }));
     expect(screen.getByText(/Issue: Too small/)).toBeTruthy();
     expect(screen.getByText('Fix the configuration')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    expect(config().getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
     await userEvent.click(screen.getByRole('button', { name: 'Four seconds' }));
     const name = screen.getByLabelText<HTMLInputElement>('Name');
     await userEvent.clear(name);
     await userEvent.type(name, 'Renamed');
-    expect(screen.getAllByRole('button', { name: 'Save' })).toHaveLength(1);
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(config().getAllByRole('button', { name: 'Save' })).toHaveLength(1);
+    await userEvent.click(config().getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Saved')).toBeTruthy();
     expect(harness.requests.filter((request) => request.method === 'PATCH')).toEqual([
       expect.objectContaining({
@@ -326,10 +333,10 @@ describe("an overlay's own configure form", () => {
     expect(await screen.findByText('Pick a duration')).toBeTruthy();
     await userEvent.type(screen.getByLabelText('Name'), '!');
     expect(screen.getByText('Fix the configuration')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    expect(config().getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
     expect(harness.requests.some((request) => request.method === 'PATCH')).toBe(false);
     await userEvent.click(screen.getByRole('button', { name: 'Four seconds' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(config().getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(harness.requests.find((request) => request.method === 'PATCH')?.body).toEqual({
         name: 'Gaming!',
@@ -352,7 +359,7 @@ describe("an overlay's own configure form", () => {
       },
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Four seconds' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(config().getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Issue: Not that long')).toBeTruthy();
   });
 });

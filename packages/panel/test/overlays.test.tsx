@@ -225,7 +225,8 @@ describe('Admin > Overlays', () => {
         }),
       },
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'Rotate token' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Gaming actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Rotate token...' }));
     const confirm = await screen.findByRole('dialog', { name: 'Rotate the token of Gaming?' });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Rotate token' }));
     const shown = await screen.findByRole('dialog', { name: 'New URL for Gaming' });
@@ -234,7 +235,7 @@ describe('Admin > Overlays', () => {
     );
   });
 
-  it('revokes after confirmation', async () => {
+  it('Delete confirms and returns to the list', async () => {
     let instances = [instance('a', 'Gaming')];
     const harness = await renderApp({
       path: '/admin/overlays/a',
@@ -247,10 +248,16 @@ describe('Admin > Overlays', () => {
         },
       },
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Revoke Gaming?' });
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Revoke' }));
-    expect(await screen.findByText('Revoked Gaming')).toBeTruthy();
+    await userEvent.click(await screen.findByRole('button', { name: 'Gaming actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete...' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Delete Gaming?' });
+    expect(
+      within(confirm).getByText(
+        'Its URL stops working at once and the instance is deleted. This cannot be undone.',
+      ),
+    ).toBeTruthy();
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('Deleted Gaming')).toBeTruthy();
     await waitFor(() => {
       expect(harness.history.location.pathname).toBe('/admin/overlays');
     });
@@ -330,6 +337,34 @@ describe('Admin > Overlays', () => {
       expect(harness.history.location.pathname).toBe('/admin/overlays');
     });
     expect(root?.getAttribute('data-show')).toBe('list');
+  });
+
+  it('the instance menu has Rotate token... and Delete...', async () => {
+    await renderApp({
+      path: '/admin/overlays/a',
+      plugins,
+      routes: {
+        'GET /api/overlays': () => ({ instances: [instance('a', 'Gaming')], overlays: [declared] }),
+      },
+    });
+    expect(await screen.findByRole('heading', { name: 'Gaming' })).toBeTruthy();
+    expect(screen.getByText('alerts > box')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Gaming actions' }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+      'Rotate token...',
+      'Delete...',
+    ]);
+  });
+
+  it('the preview is labelled Preview (saved settings)', async () => {
+    await renderApp({
+      path: '/admin/overlays/a',
+      plugins,
+      routes: {
+        'GET /api/overlays': () => ({ instances: [instance('a', 'Gaming')], overlays: [declared] }),
+      },
+    });
+    expect(await screen.findByRole('heading', { name: 'Preview (saved settings)' })).toBeTruthy();
   });
 
   it('says when no running plugin declares an overlay', async () => {

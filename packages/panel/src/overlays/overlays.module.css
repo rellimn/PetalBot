@@ -12,10 +12,50 @@
   min-width: 0;
 }
 
+.instanceHeader {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pb-space-2);
+}
+
+.instanceTitle {
+  flex: 1;
+  min-width: 0;
+}
+
+.instanceTitle h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--pb-font-size-lg);
+}
+
 .meta {
-  margin: 0 0 var(--pb-space-3);
+  margin: 0;
   color: var(--pb-text-muted);
   font-size: var(--pb-font-size-sm);
+}
+
+.themePick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--pb-space-3);
+}
+
+.themePick > :first-child {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.themeLink {
+  padding-bottom: var(--pb-space-2);
+}
+
+.addOverride {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2);
 }
 
 .form {
@@ -48,7 +88,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--pb-space-3);
-  margin-top: var(--pb-space-4);
 }
 
 .previewBar {

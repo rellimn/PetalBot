@@ -116,6 +116,7 @@ export function ThemeEditor({
             },
       );
       setChanged({});
+      toast({ title: 'Saved', tone: 'success' });
       void refresh();
       return true;
     } catch (error) {
