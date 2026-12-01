@@ -127,3 +127,44 @@ describe('definePanel overlay forms', () => {
     definePanel(shows, { overlays: { nope: { configure: ConfigureDisplay } } });
   });
 });
+
+describe('definePanel tabs and accounts', () => {
+  it('takes tabs or a component, and an accounts component', () => {
+    const plain = defineContract({ id: 'money', version: '1.0.0' });
+    definePanel(plain, {
+      accounts: () => null,
+      pages: [
+        {
+          path: 'currencies',
+          title: 'Currencies',
+          tabs: [
+            { path: 'balances', title: 'Balances', component: () => null },
+            { path: 'setup', title: 'Setup', component: () => null },
+          ],
+        },
+      ],
+      redirects: { balances: 'currencies/balances' },
+    });
+    definePanel(plain, {
+      pages: [
+        // @ts-expect-error -- a page has a component or tabs, not both
+        {
+          path: 'x',
+          title: 'X',
+          component: () => null,
+          tabs: [{ path: 'a', title: 'A', component: () => null }],
+        },
+      ],
+    });
+    definePanel(plain, {
+      pages: [
+        {
+          path: 'x',
+          title: 'X',
+          // @ts-expect-error -- a tab needs a component
+          tabs: [{ path: 'a', title: 'A', component: 'nope' }],
+        },
+      ],
+    });
+  });
+});

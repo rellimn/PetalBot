@@ -207,6 +207,7 @@ export {
   type PanelOptions,
   type PanelOverlay,
   type PanelPage,
+  type PanelTab,
   type PanelWidget,
   type PanelWidgetOptions,
   type RuntimeConfigureProps,

@@ -13,7 +13,15 @@ export const PAGE_GROUPS = ['stream', 'chat', 'viewers', 'automation', 'misc', '
  */
 export type PageGroup = (typeof PAGE_GROUPS)[number];
 
-export interface PanelPage {
+/** One tab of a page: its own URL `/p/<pluginId>/<page>/<tab>`. */
+export interface PanelTab {
+  /** One URL segment, e.g. `setup`. */
+  readonly path: string;
+  readonly title: string;
+  readonly component: ComponentType;
+}
+
+interface PanelPageBase {
   /** URL segment(s) under `/p/<pluginId>/`, e.g. `quotes` or `quotes/history`. */
   readonly path: string;
   readonly title: string;
@@ -22,8 +30,18 @@ export interface PanelPage {
   readonly group?: PageGroup;
   /** Default 'owner'. */
   readonly minRole?: Role;
-  readonly component: ComponentType;
 }
+
+/**
+ * A sidebar page. It renders one `component`, or `tabs` (at least two) under the page header:
+ * the bare page URL shows the first tab, and the sidebar filter also finds the page by its tab
+ * titles.
+ */
+export type PanelPage = PanelPageBase &
+  (
+    | { readonly component: ComponentType; readonly tabs?: never }
+    | { readonly tabs: readonly PanelTab[]; readonly component?: never }
+  );
 
 type WidgetsOf<C> = C extends { widgets: infer W } ? W : NoMembers;
 type ConfigSchemaOf<C, Id> = Id extends keyof WidgetsOf<C>
@@ -87,6 +105,18 @@ export interface PanelOptions<C extends ContractShape> {
       readonly configure: ComponentType<OverlayConfigureProps<C, N>>;
     };
   };
+  /**
+   * A platform plugin's setup section on System > Accounts (the manifest also sets
+   * `petalbot.accounts`). Rendered inside a surface titled with the plugin's name; it renders
+   * `SurfaceSection`s.
+   */
+  readonly accounts?: ComponentType;
+  /**
+   * Old page paths under `/p/<pluginId>/` that moved: the value is a page path of this plugin
+   * (may include a tab, e.g. `currencies/balances`) or an absolute panel path (`/admin/accounts`).
+   * Old URLs and pins land on the target.
+   */
+  readonly redirects?: Readonly<Record<string, string>>;
 }
 
 /** What the panel passes to a widget component at runtime. */
@@ -145,6 +175,10 @@ export interface PanelDefinition {
   readonly settings?: ComponentType<RuntimeSettingsProps>;
   /** Overlay configure forms; absent when the plugin has none. */
   readonly overlays?: readonly PanelOverlay[];
+  /** The platform section on System > Accounts. */
+  readonly accounts?: ComponentType;
+  /** Old page path -> new page path or absolute panel path. */
+  readonly redirects: Readonly<Record<string, string>>;
 }
 
 /** The default export of a plugin's panel bundle. Throws when `widgets` differs from the contract. */
@@ -200,10 +234,13 @@ export function definePanel<const C extends ContractShape>(
       ? { settings: options.settings as unknown as ComponentType<RuntimeSettingsProps> }
       : {}),
     ...(overlays.length > 0 ? { overlays } : {}),
+    ...(options.accounts ? { accounts: options.accounts } : {}),
+    redirects: options.redirects ?? {},
   };
 }
 
 const PAGE_PATH = /^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/;
+const TAB_PATH = /^[a-z0-9-]+$/;
 const WIDGET_ID = /^[a-z][a-z0-9-]*$/;
 
 export { isComponent };
@@ -230,7 +267,7 @@ export function checkPanelDefinition(value: unknown, pluginId: string): PanelDef
     }
     if (paths.has(page.path)) throw new Error(`Duplicate page path "${page.path}"`);
     paths.add(page.path);
-    if (!isComponent(page.component)) throw new Error(`Page "${page.path}" has no component`);
+    checkPageContent(page);
     if (!isRole(page.minRole)) throw new Error(`Page "${page.path}" has an unknown minRole`);
     if (page.group !== undefined && !(PAGE_GROUPS as readonly string[]).includes(page.group)) {
       // A plugin built for a newer panel may name a group this one doesn't know: the page shows
@@ -267,5 +304,53 @@ export function checkPanelDefinition(value: unknown, pluginId: string): PanelDef
   if (panel.settings !== undefined && !isComponent(panel.settings)) {
     throw new Error('The custom settings form is not a component');
   }
-  return panel as PanelDefinition;
+  if (panel.accounts !== undefined && !isComponent(panel.accounts)) {
+    throw new Error('The accounts section is not a component');
+  }
+  const redirects = checkRedirects(panel.redirects);
+  return (panel.redirects === redirects ? panel : { ...panel, redirects }) as PanelDefinition;
+}
+
+function checkPageContent(page: PanelPage): void {
+  const tabs: unknown = page.tabs;
+  if (tabs === undefined) {
+    if (!isComponent(page.component)) throw new Error(`Page "${page.path}" has no component`);
+    return;
+  }
+  if (page.component !== undefined) {
+    throw new Error(`Page "${page.path}" has both a component and tabs`);
+  }
+  if (!Array.isArray(tabs) || tabs.length < 2) {
+    throw new Error(`Page "${page.path}" needs at least two tabs`);
+  }
+  const seen = new Set<string>();
+  for (const tab of tabs as readonly Partial<PanelTab>[]) {
+    const path = String(tab.path);
+    if (!TAB_PATH.test(path)) {
+      throw new Error(
+        `Invalid tab path "${path}" on page "${page.path}" (expected ${String(TAB_PATH)})`,
+      );
+    }
+    if (seen.has(path)) throw new Error(`Duplicate tab path "${path}" on page "${page.path}"`);
+    seen.add(path);
+    if (!isComponent(tab.component)) {
+      throw new Error(`Tab "${path}" of page "${page.path}" has no component`);
+    }
+  }
+}
+
+function checkRedirects(value: unknown): Readonly<Record<string, string>> {
+  if (value === undefined) return {};
+  if (typeof value !== 'object' || value === null) throw new Error('redirects is not an object');
+  for (const [from, to] of Object.entries(value)) {
+    if (!PAGE_PATH.test(from)) {
+      throw new Error(`Invalid redirect from "${from}" (expected ${String(PAGE_PATH)})`);
+    }
+    if (typeof to !== 'string' || !(to.startsWith('/') || PAGE_PATH.test(to))) {
+      throw new Error(
+        `Invalid redirect target for "${from}": a page path of this plugin or a panel path starting with /`,
+      );
+    }
+  }
+  return value as Readonly<Record<string, string>>;
 }

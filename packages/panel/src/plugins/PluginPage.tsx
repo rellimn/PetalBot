@@ -92,6 +92,8 @@ export function PluginPage() {
       </EmptyState>
     );
   }
+  const Content = page.component ?? page.tabs[0]?.component;
+  if (!Content) return null;
   if (!hasRole(user.role, page.minRole ?? 'owner')) {
     return <EmptyState title="Not allowed">This page is for owners.</EmptyState>;
   }
@@ -102,7 +104,7 @@ export function PluginPage() {
       </PageHeader>
       <PageActionsSlot element={actions}>
         <PluginBoundary key={state.entry} pluginId={pluginId} label={page.title}>
-          <page.component />
+          <Content />
         </PluginBoundary>
       </PageActionsSlot>
     </div>

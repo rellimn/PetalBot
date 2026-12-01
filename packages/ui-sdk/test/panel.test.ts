@@ -39,6 +39,7 @@ describe('definePanel', () => {
           config: contract.widgets.configured.config,
         },
       ],
+      redirects: {},
     });
     expect(checkPanelDefinition(panel, 'quotes')).toBe(panel);
   });
@@ -186,5 +187,90 @@ describe('definePanel overlay forms', () => {
     expect(() =>
       checkPanelDefinition({ ...panel, overlays: [{ name: 'display', configure: 42 }] }, 'shows'),
     ).toThrow('Overlay "display" has a configure entry that is not a component');
+  });
+});
+
+describe('definePanel tabs, redirects and accounts', () => {
+  const plain = defineContract({ id: 'money', version: '1.0.0' });
+  const Other = () => null;
+  const tabbed = (tabs: unknown, extra: Record<string, unknown> = {}) => ({
+    kind: 'petalbot.panel',
+    pluginId: 'money',
+    pages: [{ path: 'currencies', title: 'Currencies', tabs, ...extra }],
+    widgets: [],
+    redirects: {},
+  });
+
+  it('a page with tabs passes and keeps them in order', () => {
+    const panel = definePanel(plain, {
+      pages: [
+        {
+          path: 'currencies',
+          title: 'Currencies',
+          tabs: [
+            { path: 'balances', title: 'Balances', component: Page },
+            { path: 'setup', title: 'Setup', component: Other },
+          ],
+        },
+      ],
+      redirects: { balances: 'currencies/balances' },
+    });
+    const checked = checkPanelDefinition(panel, 'money');
+    expect(checked.pages[0]?.tabs?.map((tab) => tab.path)).toEqual(['balances', 'setup']);
+    expect(checked.redirects).toEqual({ balances: 'currencies/balances' });
+  });
+
+  it('tabs: fewer than two, a duplicate tab path, a tab path with a slash, a tab without component -> throws with the page path in the message', () => {
+    const cases: unknown[] = [
+      [{ path: 'a', title: 'A', component: Page }],
+      [
+        { path: 'a', title: 'A', component: Page },
+        { path: 'a', title: 'B', component: Page },
+      ],
+      [
+        { path: 'a/b', title: 'A', component: Page },
+        { path: 'c', title: 'C', component: Page },
+      ],
+      [
+        { path: 'a', title: 'A', component: Page },
+        { path: 'c', title: 'C' },
+      ],
+    ];
+    for (const tabs of cases) {
+      expect(() => checkPanelDefinition(tabbed(tabs), 'money')).toThrow('"currencies"');
+    }
+  });
+
+  it('a page with both component and tabs throws', () => {
+    const tabs = [
+      { path: 'a', title: 'A', component: Page },
+      { path: 'b', title: 'B', component: Page },
+    ];
+    expect(() => checkPanelDefinition(tabbed(tabs, { component: Page }), 'money')).toThrow(
+      '"currencies"',
+    );
+  });
+
+  it('redirects: a key that is not a page path throws; a value that is neither a relative page path nor starts with / throws', () => {
+    const base = { kind: 'petalbot.panel', pluginId: 'money', pages: [], widgets: [] };
+    expect(() => checkPanelDefinition({ ...base, redirects: { 'Bad Key': 'x' } }, 'money')).toThrow(
+      'Bad Key',
+    );
+    expect(() =>
+      checkPanelDefinition({ ...base, redirects: { old: 'https://x.test' } }, 'money'),
+    ).toThrow('old');
+    expect(
+      checkPanelDefinition({ ...base, redirects: { old: '/admin/accounts', o: 'a/b' } }, 'money')
+        .redirects,
+    ).toEqual({ old: '/admin/accounts', o: 'a/b' });
+    // Bundles built before redirects existed
+    expect(checkPanelDefinition(base, 'money').redirects).toEqual({});
+  });
+
+  it('accounts that is not a component throws', () => {
+    const base = { kind: 'petalbot.panel', pluginId: 'money', pages: [], widgets: [] };
+    expect(() => checkPanelDefinition({ ...base, accounts: 'x' }, 'money')).toThrow('accounts');
+    const panel = definePanel(plain, { accounts: Page });
+    expect(checkPanelDefinition(panel, 'money').accounts).toBe(Page);
   });
 });
