@@ -1,18 +1,18 @@
-import { useState } from 'react';
 import type { CoreVariableInfo, CoreVariableValue } from '@petalbot/sdk';
 import {
   Button,
   ConfirmButton,
   Numeric,
+  presentFailure,
   Spinner,
   usePermission,
   useUser,
+  ValueEditPopover,
   type WidgetProps,
 } from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import type { variablesContract } from '../contract.ts';
 import styles from '../panel.module.css';
-import { SetValueDialog } from './SetValueDialog.tsx';
 
 export const NOT_ALLOWED = "The owner hasn't allowed mods to change this";
 
@@ -69,9 +69,7 @@ function Buttons({
   readonly mayPress: boolean;
 }) {
   const add = api.core.addToVariable.useMutation({ error: `Could not change ${variable.name}` });
-  const set = api.core.setVariable.useMutation({ error: `Could not set ${variable.name}` });
   const reset = api.core.resetVariable.useMutation({ error: `Could not reset ${variable.name}` });
-  const [setting, setSetting] = useState(false);
   const blocked = mayPress ? {} : { disabled: true, title: NOT_ALLOWED };
   const amount = String(config.amount);
   const isNumber = variable.type === 'number';
@@ -103,15 +101,26 @@ function Buttons({
         </Button>
       ) : null}
       {config.set ? (
-        <Button
-          size="sm"
-          {...blocked}
-          onClick={() => {
-            setSetting(true);
-          }}
-        >
-          Set...
-        </Button>
+        mayPress ? (
+          <ValueEditPopover
+            type={variable.type}
+            value={current}
+            label={variable.name}
+            trigger={<Button size="sm">Set...</Button>}
+            write={async (value) => {
+              try {
+                const result = await api.core.setVariable.call({ variable: variable.id, value });
+                return result.ok ? null : presentFailure(result);
+              } catch {
+                return `Could not set ${variable.name}`;
+              }
+            }}
+          />
+        ) : (
+          <Button size="sm" {...blocked}>
+            Set...
+          </Button>
+        )
       ) : null}
       {config.reset ? (
         <ConfirmButton
@@ -128,26 +137,6 @@ function Buttons({
         </ConfirmButton>
       ) : null}
       {config.overlay === undefined ? null : <OverlayToggle instance={config.overlay} />}
-      {setting ? (
-        <SetValueDialog
-          variable={variable}
-          current={current}
-          busy={set.isPending}
-          onSave={(value) => {
-            set.mutate(
-              { variable: variable.id, value },
-              {
-                onSuccess: () => {
-                  setSetting(false);
-                },
-              },
-            );
-          }}
-          onClose={() => {
-            setSetting(false);
-          }}
-        />
-      ) : null}
     </div>
   );
 }

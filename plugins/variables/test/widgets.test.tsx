@@ -87,30 +87,73 @@ describe('Variable widget', () => {
     expect(screen.queryByRole('button', { name: '-1' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Reset' })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Set...' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Set title' });
-    const input = within(dialog).getByLabelText<HTMLInputElement>('Value');
+    const popover = await screen.findByRole('dialog', { name: 'Change title' });
+    const input = within(popover).getByLabelText<HTMLInputElement>('Value');
     expect(input.value).toBe('Hydrate!');
     await userEvent.clear(input);
     await userEvent.type(input, 'Drink up');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await userEvent.click(within(popover).getByRole('button', { name: 'Save' }));
     expect(server.calls('core.setVariable').at(-1)).toMatchObject({
       input: { variable: 'T', value: 'Drink up' },
     });
   });
 
-  it('sets a number, also a negative one', async () => {
+  it('Set... opens the edit popover and Enter sets the value', async () => {
     const { server } = await value({ ...base, set: true });
     await userEvent.click(screen.getByRole('button', { name: 'Set...' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Set hydrate' });
-    const input = within(dialog).getByLabelText<HTMLInputElement>('Value');
+    const popover = await screen.findByRole('dialog', { name: 'Change hydrate' });
+    const input = within(popover).getByLabelText<HTMLInputElement>('Value');
     await userEvent.clear(input);
-    expect(input.value).toBe('');
-    expect(within(dialog).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
-    await userEvent.type(input, '-3');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(server.calls('core.setVariable').at(-1)).toMatchObject({
-      input: { variable: 'H', value: -3 },
+    expect(within(popover).getByText('Enter a number')).toBeTruthy();
+    expect(within(popover).getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    await userEvent.type(input, '-3{Enter}');
+    await waitFor(() => {
+      expect(server.calls('core.setVariable').at(-1)).toMatchObject({
+        input: { variable: 'H', value: -3 },
+      });
     });
+    act(() => {
+      server.answer('core.setVariable', { ok: true, value: -3 });
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Change hydrate' })).toBeNull();
+    });
+  });
+
+  it('a failed set stays open with the reason', async () => {
+    const { server } = await value({ ...base, set: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Set...' }));
+    const popover = await screen.findByRole('dialog', { name: 'Change hydrate' });
+    await userEvent.type(within(popover).getByLabelText('Value'), '{Enter}');
+    await waitFor(() => {
+      expect(server.calls('core.setVariable')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('core.setVariable', {
+        ok: false,
+        reason: 'forbidden',
+        error: { code: 'not-allowed' },
+      });
+    });
+    expect(await within(popover).findByText('This action is not allowed.')).toBeTruthy();
+    expect(within(popover).getByText('Saving the value failed')).toBeTruthy();
+  });
+
+  it('a moved value shows Changed to X meanwhile in the widget popover', async () => {
+    const { server } = await value({ ...base, set: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Set...' }));
+    const popover = await screen.findByRole('dialog', { name: 'Change hydrate' });
+    act(() => {
+      server.emit('core.variableChanged', {
+        variable: 'H',
+        name: 'hydrate',
+        value: 120,
+        previous: 99,
+      });
+    });
+    expect(await within(popover).findByText(/Changed to 120 meanwhile/)).toBeTruthy();
+    await userEvent.click(within(popover).getByRole('button', { name: 'Use 120' }));
+    expect(within(popover).getByLabelText<HTMLInputElement>('Value').value).toBe('120');
   });
 
   it('sets a yes/no variable', async () => {
@@ -120,12 +163,19 @@ describe('Variable widget', () => {
       { variable: flag, current: 'no' },
     );
     await userEvent.click(screen.getByRole('button', { name: 'Set...' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Set live' });
-    await userEvent.click(within(dialog).getByLabelText('Yes'));
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    const popover = await screen.findByRole('dialog', { name: 'Change live' });
+    await userEvent.click(within(popover).getByRole('button', { name: 'yes' }));
+    await userEvent.click(within(popover).getByRole('button', { name: 'Save' }));
     expect(server.calls('core.setVariable').at(-1)).toMatchObject({
       input: { variable: 'Y', value: true },
     });
+  });
+
+  it('a mod without rights gets a disabled Set... with the not-allowed title', async () => {
+    await value({ ...base, set: true }, { user: mod, variable: { ...number, modsMayUse: false } });
+    const set = screen.getByRole('button', { name: 'Set...' });
+    expect(set).toHaveProperty('disabled', true);
+    expect(set.getAttribute('title')).toBe("The owner hasn't allowed mods to change this");
   });
 
   it('disables buttons a mod may not use', async () => {
