@@ -2,10 +2,18 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Button, EmptyState, Spinner, useApi, usePlugins } from '@petalbot/ui-sdk';
+import {
+  Button,
+  EmptyState,
+  ListDetail,
+  LoadFailed,
+  Spinner,
+  useApi,
+  useLeave,
+  usePlugins,
+} from '@petalbot/ui-sdk';
 import { loadOverlays, type OverlayToken } from '../app/endpoints.ts';
 import { OwnerOnly } from '../app/OwnerOnly.tsx';
-import { errorText } from '../plugins/actions.tsx';
 import { overlaysKey } from './keys.ts';
 import { NewOverlayDialog } from './NewOverlayDialog.tsx';
 import { OverlayDetail } from './OverlayDetail.tsx';
@@ -45,20 +53,31 @@ function OverlaysContent() {
   });
   const [creating, setCreating] = useState(false);
   const [shown, setShown] = useState<ShownUrl | null>(null);
+  // Bumped when a draft is discarded, so the detail starts over from the stored instance.
+  const [generation, setGeneration] = useState(0);
+  // Bumped after creating or deleting: the focus goes to the shown detail.
+  const [focusRequest, setFocusRequest] = useState(0);
+  const guard = useLeave();
 
   const created = (token: OverlayToken): void => {
     setCreating(false);
+    setFocusRequest((current) => current + 1);
     setShown({ title: `${token.instance.name} is ready`, url: token.url });
     void queryClient.invalidateQueries({ queryKey: overlaysKey });
     void navigate({ to: '/admin/overlays/$instanceId', params: { instanceId: token.instance.id } });
   };
 
   let content: ReactNode;
-  if (query.isPending) {
-    content = <Spinner label="Loading overlays" />;
-  } else if (query.isError) {
-    content = (
-      <EmptyState title="Overlays could not be loaded">{errorText(query.error)}</EmptyState>
+  if (query.data === undefined) {
+    content = query.isError ? (
+      <LoadFailed
+        what="overlays"
+        onRetry={() => {
+          void query.refetch();
+        }}
+      />
+    ) : (
+      <Spinner label="Loading overlays" />
     );
   } else if (query.data.instances.length === 0) {
     content = (
@@ -74,7 +93,7 @@ function OverlaysContent() {
     if (selected) {
       detail = (
         <OverlayDetail
-          key={selected.id}
+          key={`${selected.id}:${String(generation)}`}
           instance={selected}
           declared={query.data.overlays.find(
             (overlay) =>
@@ -82,6 +101,9 @@ function OverlaysContent() {
           )}
           onUrl={(title, url) => {
             setShown({ title, url });
+          }}
+          onDeleted={() => {
+            setFocusRequest((current) => current + 1);
           }}
         />
       );
@@ -95,10 +117,17 @@ function OverlaysContent() {
       );
     }
     content = (
-      <div className={styles.layout}>
-        <OverlayList instances={query.data.instances} selected={selected?.id} />
-        <div className={styles.detail}>{detail}</div>
-      </div>
+      <ListDetail
+        showDetail={instanceId !== undefined}
+        focusRequest={focusRequest}
+        backLabel="Overlays"
+        onBack={() => {
+          // The route change goes through the panel's leave guard.
+          void navigate({ to: '/admin/overlays' });
+        }}
+        list={<OverlayList instances={query.data.instances} selected={selected?.id} />}
+        detail={detail}
+      />
     );
   }
 
@@ -110,7 +139,11 @@ function OverlaysContent() {
           icon={Plus}
           disabled={!query.data || query.data.overlays.length === 0}
           onClick={() => {
-            setCreating(true);
+            // Creating opens the new instance: ask first while this one has unsaved changes.
+            guard.leave((outcome) => {
+              if (outcome === 'discarded') setGeneration((current) => current + 1);
+              setCreating(true);
+            });
           }}
         >
           New instance

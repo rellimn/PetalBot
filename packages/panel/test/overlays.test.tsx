@@ -257,6 +257,81 @@ describe('Admin > Overlays', () => {
     expect(await screen.findByText('No overlay instances')).toBeTruthy();
   });
 
+  it('Enter in New instance creates once', async () => {
+    let instances = [instance('a', 'Gaming')];
+    const harness = await renderApp({
+      path: '/admin/overlays',
+      plugins,
+      routes: {
+        'GET /api/overlays': () => ({ instances, overlays: [declared] }),
+        'POST /api/overlays': async ({ body }) => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          const created = instance('n1', (body as { name: string }).name);
+          instances = [...instances, created];
+          return reply(201, { instance: created, token: 'tok', url: URL_A });
+        },
+      },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'New instance' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New overlay instance' });
+    await userEvent.type(within(dialog).getByLabelText('Counter'), 'c1');
+    const name = within(dialog).getByLabelText('Name');
+    await userEvent.type(name, 'Main{Enter}{Enter}');
+    await screen.findByRole('dialog', { name: 'Main is ready' });
+    expect(harness.requests.filter((request) => request.method === 'POST')).toHaveLength(1);
+  });
+
+  it('the New instance dialog focuses its first field', async () => {
+    await renderApp({
+      path: '/admin/overlays',
+      plugins,
+      routes: { 'GET /api/overlays': () => ({ instances: [], overlays: [declared] }) },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'New instance' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New overlay instance' });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(dialog).getByLabelText('Overlay'));
+    });
+  });
+
+  it('overlays failure shows LoadFailed with retry', async () => {
+    let fail = true;
+    await renderApp({
+      path: '/admin/overlays',
+      plugins,
+      routes: {
+        'GET /api/overlays': () =>
+          fail
+            ? apiError(500, 'internal', 'Boom')
+            : { instances: [instance('a', 'Gaming')], overlays: [declared] },
+      },
+    });
+    expect(await screen.findByText("Couldn't load overlays.")).toBeTruthy();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('link', { name: /Gaming/ })).toBeTruthy();
+  });
+
+  it('at narrow width the detail replaces the list with a back link', async () => {
+    const harness = await renderApp({
+      path: '/admin/overlays/a',
+      plugins,
+      routes: {
+        'GET /api/overlays': () => ({ instances: [instance('a', 'Gaming')], overlays: [declared] }),
+      },
+    });
+    await screen.findByRole('heading', { name: 'Gaming' });
+    const root = screen
+      .getByRole('navigation', { name: 'Overlay instances' })
+      .closest('[data-show]');
+    expect(root?.getAttribute('data-show')).toBe('detail');
+    await userEvent.click(screen.getByRole('button', { name: 'Overlays' }));
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/admin/overlays');
+    });
+    expect(root?.getAttribute('data-show')).toBe('list');
+  });
+
   it('says when no running plugin declares an overlay', async () => {
     await renderApp({
       path: '/admin/overlays',

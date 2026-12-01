@@ -45,12 +45,14 @@ export interface OverlayDetailProps {
   readonly declared: DeclaredOverlay | undefined;
   /** Shows a URL with its token once (after rotating). */
   readonly onUrl: (title: string, url: string) => void;
+  /** After the instance was deleted (the page is back on the list). */
+  readonly onDeleted?: () => void;
 }
 
 const previewUrl = (instance: OverlayInstance): string =>
   `/overlay/${encodeURIComponent(instance.pluginId)}/${encodeURIComponent(instance.overlay)}/${encodeURIComponent(instance.id)}?preview`;
 
-export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps) {
+export function OverlayDetail({ instance, declared, onUrl, onDeleted }: OverlayDetailProps) {
   const api = useApi();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -146,6 +148,7 @@ export function OverlayDetail({ instance, declared, onUrl }: OverlayDetailProps)
       setConfirm(null);
       toast({ title: `Revoked ${instance.name}`, tone: 'success' });
       void navigate({ to: '/admin/overlays' });
+      onDeleted?.();
       void refresh();
     } catch (error) {
       fail('Revoking failed', error);

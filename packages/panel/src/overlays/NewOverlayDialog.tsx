@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   ApiError,
   Banner,
@@ -42,6 +42,9 @@ export function NewOverlayDialog({
   const [config, setConfig] = useState<FormValues>({});
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [busy, setBusy] = useState(false);
+  // Enter twice (or Enter and a click) creates once.
+  const sending = useRef(false);
+  const formId = useId();
   const declared = overlays.find((overlay) => keyOf(overlay) === choice);
   // Only what an instance can't do without; the rest is set in the instance's settings later.
   const fields = settingsFields(declared?.schema ?? null).filter(
@@ -59,6 +62,8 @@ export function NewOverlayDialog({
       setErrors({ ...NO_ERRORS, name: 'Give the instance a name.' });
       return;
     }
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     try {
       onCreated(
@@ -80,6 +85,7 @@ export function NewOverlayDialog({
         });
       }
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -98,21 +104,35 @@ export function NewOverlayDialog({
           </Button>
           <Button
             variant="primary"
+            type="submit"
+            form={formId}
             loading={busy}
             disabled={numbers.size > 0}
-            onClick={() => {
-              void create();
-            }}
           >
             Create
           </Button>
         </>
       }
     >
-      <div className={styles.form}>
+      <form
+        id={formId}
+        className={styles.form}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void create();
+        }}
+        onKeyDown={(event) => {
+          // Enter in any one-line box creates (the Create button sits outside the form).
+          if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return;
+          event.preventDefault();
+          void create();
+        }}
+      >
         {errors.form === undefined ? null : <Banner tone="danger">{errors.form}</Banner>}
         <Field label="Overlay">
           <Select
+            autoFocus
             options={overlays.map((overlay) => ({
               value: keyOf(overlay),
               label: `${overlay.pluginId} > ${overlay.overlay}`,
@@ -126,11 +146,7 @@ export function NewOverlayDialog({
             }}
           />
         </Field>
-        <Field
-          label="Name"
-          help="Tells instances apart, e.g. the OBS scene."
-          {...(errors.name === undefined ? {} : { error: errors.name })}
-        >
+        <Field label="Name" {...(errors.name === undefined ? {} : { error: errors.name })}>
           <Input
             value={name}
             maxLength={40}
@@ -154,7 +170,7 @@ export function NewOverlayDialog({
             />
           </fieldset>
         ) : null}
-      </div>
+      </form>
     </Dialog>
   );
 }
