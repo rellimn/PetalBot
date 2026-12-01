@@ -1,22 +1,30 @@
 /**
- * The "Components" page: built-in and own components with the overlays that use them; new,
- * duplicate, rename, export, import and delete. Editing opens the editor in place of the list.
+ * The "Components" page: a table of the built-in and own components with the overlays that use
+ * them. A row opens the editor in place of the table. New, Duplicate and Make a copy open an
+ * unsaved draft (stored by its first Save); import stores at once.
  */
+import { Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Banner, Button, Card, ConfirmDialog, Spinner, Tag, toast } from '@petalbot/ui-sdk';
+import {
+  Banner,
+  Button,
+  ConfirmDialog,
+  LoadFailed,
+  Menu,
+  PageActions,
+  Spinner,
+  toast,
+} from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import type { SavedComponent } from '../component/index.ts';
 import styles from '../panel.module.css';
-import { ComponentEditor } from './ComponentEditor.tsx';
+import { ComponentEditor, type EditorTarget } from './ComponentEditor.tsx';
+import { ComponentList, type ComponentInfo } from './ComponentList.tsx';
 import { exportFile, parseExportFile } from './exchange.ts';
 import { NameDialog } from './NameDialog.tsx';
+import { NAME_TAKEN, NewComponentDialog, nameTaken } from './NewComponentDialog.tsx';
 
-type ComponentInfo = NonNullable<
-  ReturnType<typeof api.variables.components.useQuery>['data']
->[number];
-
-const NEW_COMPONENT: SavedComponent = {
-  name: 'New component',
+const NEW_COMPONENT: Omit<SavedComponent, 'name'> = {
   markup: '<span class="value">{value}</span>',
   css: '',
   slots: [{ id: 'value', name: 'value', type: 'number', sample: '12' }],
@@ -43,54 +51,63 @@ function download(component: SavedComponent) {
   URL.revokeObjectURL(url);
 }
 
+/** "<name> copy", or the next free "<name> copy 2", "<name> copy 3", ... */
+export function copyName(names: readonly string[], name: string): string {
+  const base = `${name} copy`.slice(0, 40);
+  for (let n = 1; ; n += 1) {
+    const candidate = n === 1 ? base : `${base} ${String(n)}`;
+    if (!nameTaken(names, candidate)) return candidate;
+  }
+}
+
+interface Editing {
+  /** Stays the same when a draft is stored, so the editor keeps its state. */
+  readonly key: number;
+  readonly target: EditorTarget;
+  /** The draft's start, or the saved version until the list has it. */
+  readonly component: SavedComponent;
+}
+
+type Renaming =
+  { readonly kind: 'saved'; readonly component: ComponentInfo } | { readonly kind: 'draft' };
+
 export function ComponentsPage() {
   const list = api.variables.components.useQuery();
-  const [editing, setEditing] = useState<
-    { readonly ref: string; readonly component: SavedComponent } | undefined
-  >(undefined);
-  const [renaming, setRenaming] = useState<ComponentInfo | undefined>(undefined);
+  const [editing, setEditing] = useState<Editing | undefined>(undefined);
+  const [creating, setCreating] = useState(false);
+  const [renaming, setRenaming] = useState<Renaming | undefined>(undefined);
   const [deleting, setDeleting] = useState<ComponentInfo | undefined>(undefined);
   const [importError, setImportError] = useState<string | undefined>(undefined);
+  const nextKey = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const remove = api.variables.deleteComponent.useMutation({
     error: 'Could not delete the component',
   });
 
-  if (list.data === undefined) return <Spinner label="Loading components" />;
-
-  if (editing !== undefined) {
-    // The stored version from the list once it has it (it refreshes after a save).
-    const stored = list.data.find((item) => item.ref === editing.ref);
-    return (
-      <ComponentEditor
-        key={editing.ref}
-        componentRef={editing.ref}
-        component={stored === undefined ? editing.component : savedOf(stored)}
-        onBack={() => {
-          setEditing(undefined);
+  if (list.data === undefined) {
+    return list.isError ? (
+      <LoadFailed
+        what="components"
+        onRetry={() => {
+          void list.refetch();
         }}
       />
+    ) : (
+      <Spinner label="Loading components" />
     );
   }
+  const components = list.data;
+  const names = components.map((component) => component.name);
 
-  /** Creates the component under a free "<name>", "<name> 2", ... and opens it. */
-  const createAndEdit = async (component: SavedComponent, base: string) => {
-    for (let n = 1; n <= 20; n += 1) {
-      const name = n === 1 ? base : `${base} ${String(n)}`;
-      const result = await api.variables.createComponent.call({ ...component, name });
-      if (result.ok) {
-        setEditing({ ref: result.ref, component: { ...component, name } });
-        return;
-      }
-      if (result.error.code !== 'component-name-taken') {
-        toast({
-          title: 'Could not create the component',
-          description: result.message ?? '',
-          tone: 'danger',
-        });
-        return;
-      }
-    }
+  const open = (target: EditorTarget, component: SavedComponent) => {
+    nextKey.current += 1;
+    setEditing({ key: nextKey.current, target, component });
+  };
+  const openSaved = (component: ComponentInfo) => {
+    open({ kind: 'saved', ref: component.ref }, savedOf(component));
+  };
+  const openCopy = (component: SavedComponent) => {
+    open({ kind: 'draft' }, { ...savedOf(component), name: copyName(names, component.name) });
   };
 
   const importFile = async (file: File) => {
@@ -100,152 +117,59 @@ export function ComponentsPage() {
       return;
     }
     setImportError(undefined);
-    const result = await api.variables.importComponent.call(parsed.component);
-    if (result.ok) toast({ title: `Imported as ${result.name}`, tone: 'success' });
-    else setImportError(result.message ?? 'Could not import the component.');
+    try {
+      const result = await api.variables.importComponent.call(parsed.component);
+      if (result.ok) toast({ title: `Imported as ${result.name}`, tone: 'success' });
+      else setImportError(result.message ?? 'Could not import the component.');
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : 'Could not import the component.');
+    }
   };
 
   const rename = async (name: string): Promise<string | undefined> => {
     if (renaming === undefined) return undefined;
-    const result = await api.variables.renameComponent.call({ ref: renaming.ref, name });
+    if (renaming.kind === 'draft') {
+      // Only the draft's name: it is stored with the draft's first Save.
+      if (nameTaken(names, name)) return NAME_TAKEN;
+      setEditing((current) =>
+        current === undefined ? current : { ...current, component: { ...current.component, name } },
+      );
+      setRenaming(undefined);
+      return undefined;
+    }
+    const result = await api.variables.renameComponent.call({
+      ref: renaming.component.ref,
+      name,
+    });
     if (!result.ok) {
       return result.error.code === 'component-name-taken'
-        ? 'A component with this name exists.'
+        ? NAME_TAKEN
         : (result.message ?? 'Could not rename the component.');
     }
     setRenaming(undefined);
     return undefined;
   };
 
-  return (
-    <div className={styles.form}>
-      <div className={styles.toolbar}>
-        <Button
-          variant="primary"
-          onClick={() => {
-            void createAndEdit(NEW_COMPONENT, NEW_COMPONENT.name);
+  const dialogs = (
+    <>
+      {creating ? (
+        <NewComponentDialog
+          names={names}
+          onCreate={(name) => {
+            setCreating(false);
+            open({ kind: 'draft' }, { name, ...NEW_COMPONENT });
           }}
-        >
-          New component
-        </Button>
-        <Button
-          onClick={() => {
-            fileInput.current?.click();
-          }}
-        >
-          Import
-        </Button>
-        <input
-          ref={fileInput}
-          className={styles.hidden}
-          type="file"
-          accept=".json,application/json"
-          aria-label="Import a component file"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (file !== undefined) void importFile(file);
+          onCancel={() => {
+            setCreating(false);
           }}
         />
-      </div>
-      {importError === undefined ? null : <Banner tone="danger">{importError}</Banner>}
-      {list.data.map((component) => {
-        const inUse = component.usedBy.length > 0;
-        const saved = savedOf(component);
-        return (
-          <Card
-            key={component.ref}
-            title={component.name}
-            actions={
-              component.builtin ? (
-                <>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      void createAndEdit(saved, `${component.name} copy`);
-                    }}
-                  >
-                    Make a copy to edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      download(saved);
-                    }}
-                  >
-                    Export
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setEditing({ ref: component.ref, component: saved });
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      void createAndEdit(saved, `${component.name} copy`);
-                    }}
-                  >
-                    Duplicate
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setRenaming(component);
-                    }}
-                  >
-                    Rename
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      download(saved);
-                    }}
-                  >
-                    Export
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    disabled={inUse}
-                    onClick={() => {
-                      setDeleting(component);
-                    }}
-                  >
-                    Delete
-                  </Button>
-                </>
-              )
-            }
-          >
-            {component.builtin ? <Tag>Built-in (read-only)</Tag> : null}
-            {inUse ? (
-              <>
-                <p className={styles.usage}>
-                  Used by: {component.usedBy.map((overlay) => overlay.name).join(', ')}
-                </p>
-                {component.builtin ? null : (
-                  <p className={styles.usage}>
-                    Pick another component in these overlays to delete it.
-                  </p>
-                )}
-              </>
-            ) : (
-              <p className={styles.usage}>Not used</p>
-            )}
-          </Card>
-        );
-      })}
+      ) : null}
       {renaming === undefined ? null : (
         <NameDialog
           title="Rename component"
-          initial={renaming.name}
+          initial={
+            renaming.kind === 'saved' ? renaming.component.name : (editing?.component.name ?? '')
+          }
           confirmLabel="Rename"
           failureText="Could not rename the component"
           onConfirm={rename}
@@ -266,6 +190,10 @@ export function ComponentsPage() {
           remove.mutate(
             { ref: deleting.ref },
             {
+              onSuccess: (result) => {
+                // Deleted from the editor: back to the table.
+                if (result.ok && editing?.target.kind === 'saved') setEditing(undefined);
+              },
               onSettled: () => {
                 setDeleting(undefined);
               },
@@ -276,6 +204,98 @@ export function ComponentsPage() {
           setDeleting(undefined);
         }}
       />
+    </>
+  );
+
+  if (editing !== undefined) {
+    const { target } = editing;
+    // The stored version from the list once it has it (it refreshes after a save).
+    const stored =
+      target.kind === 'saved'
+        ? components.find((component) => component.ref === target.ref)
+        : undefined;
+    return (
+      <>
+        <ComponentEditor
+          key={editing.key}
+          target={target}
+          component={stored === undefined ? editing.component : savedOf(stored)}
+          readOnly={stored?.builtin === true}
+          usedBy={stored?.usedBy ?? []}
+          onBack={() => {
+            setEditing(undefined);
+          }}
+          onCreated={(ref, saved) => {
+            setEditing({ key: editing.key, target: { kind: 'saved', ref }, component: saved });
+          }}
+          onCopy={() => {
+            openCopy(stored === undefined ? editing.component : savedOf(stored));
+          }}
+          onRename={() => {
+            setRenaming(
+              stored === undefined ? { kind: 'draft' } : { kind: 'saved', component: stored },
+            );
+          }}
+          onDelete={() => {
+            if (stored !== undefined) setDeleting(stored);
+          }}
+          onExport={download}
+        />
+        {dialogs}
+      </>
+    );
+  }
+
+  return (
+    <div className={styles.page}>
+      <PageActions>
+        <Menu
+          label="Component actions"
+          items={[
+            {
+              label: 'Import...',
+              onSelect: () => {
+                fileInput.current?.click();
+              },
+            },
+          ]}
+        />
+        <Button
+          variant="primary"
+          icon={Plus}
+          onClick={() => {
+            setCreating(true);
+          }}
+        >
+          New component
+        </Button>
+      </PageActions>
+      <input
+        ref={fileInput}
+        className={styles.hidden}
+        type="file"
+        accept=".json,application/json"
+        aria-label="Import a component file"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file !== undefined) void importFile(file);
+        }}
+      />
+      {importError === undefined ? null : <Banner tone="danger">{importError}</Banner>}
+      <ComponentList
+        components={components}
+        onOpen={openSaved}
+        onCopy={openCopy}
+        onRename={(component) => {
+          setRenaming({ kind: 'saved', component });
+        }}
+        onExport={(component) => {
+          download(savedOf(component));
+        }}
+        onDelete={setDeleting}
+      />
+      {dialogs}
     </div>
   );
 }

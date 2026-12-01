@@ -18,7 +18,17 @@ const stored: SavedComponent = {
 async function open(component: SavedComponent = stored) {
   const onBack = vi.fn();
   const ui = renderPluginUi(
-    <ComponentEditor componentRef="component:sg" component={component} onBack={onBack} />,
+    <ComponentEditor
+      target={{ kind: 'saved', ref: 'component:sg' }}
+      component={component}
+      readOnly={false}
+      usedBy={[]}
+      onBack={onBack}
+      onCreated={() => undefined}
+      onCopy={() => undefined}
+      onRename={() => undefined}
+      onDelete={() => undefined}
+    />,
   );
   await waitFor(() => {
     expect(ui.server.calls('core.themeTokens').length).toBeGreaterThan(0);
@@ -30,7 +40,7 @@ async function open(component: SavedComponent = stored) {
   return { ...ui, onBack };
 }
 
-const markup = () => screen.getByLabelText<HTMLTextAreaElement>('Markup');
+const markup = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markup' });
 const save = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
 const previewRoot = () =>
   document
@@ -71,8 +81,8 @@ describe('component editor', () => {
   it('inserts at the end after switching tabs', async () => {
     await open({ ...stored, markup: 'x' });
     await userEvent.click(markup());
-    await userEvent.click(screen.getByRole('button', { name: 'CSS' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Markup' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'CSS' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Markup' }));
     await userEvent.click(screen.getByRole('button', { name: 'Insert slot' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
     await userEvent.click(within(picker).getByRole('button', { name: /^current/ }));
@@ -95,23 +105,23 @@ describe('component editor', () => {
   it('adds and renames a slot, rewriting the markup', async () => {
     await open();
     await type(markup(), '<b>{current} : {goal}</b>');
-    await userEvent.click(screen.getByRole('button', { name: 'Slots & modes' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Slots & Modes' }));
     await userEvent.click(screen.getByRole('button', { name: 'Add slot' }));
     await type(screen.getByLabelText('Slot 3 name'), 'goal');
     await userEvent.tab();
-    await userEvent.click(screen.getByRole('button', { name: 'Markup' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Markup' }));
     expect(screen.queryByText('Unknown slot "goal"')).toBeNull();
     expect(save().disabled).toBe(false);
-    await userEvent.click(screen.getByRole('button', { name: 'Slots & modes' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Slots & Modes' }));
     await type(screen.getByLabelText('Slot 3 name'), 'target');
     await userEvent.tab();
-    await userEvent.click(screen.getByRole('button', { name: 'Markup' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Markup' }));
     expect(markup().value).toBe('<b>{current} : {target}</b>');
   });
 
   it('discard also resets a renamed slot name', async () => {
     await open();
-    await userEvent.click(screen.getByRole('button', { name: 'Slots & modes' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Slots & Modes' }));
     await type(screen.getByLabelText('Slot 1 name'), 'subs');
     await userEvent.tab();
     await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
@@ -145,9 +155,22 @@ describe('component editor', () => {
       ref: 'component:sg',
       markup: '<i>{current}</i>',
     });
+    act(() => {
+      server.answer('variables.updateComponent', { ok: true });
+    });
     await type(markup(), '<u>{current}</u>');
     await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(markup().value).toBe(stored.markup);
+  });
+
+  it('tabs are a tab list named Component code', async () => {
+    await open();
+    const tabs = screen.getByRole('tablist', { name: 'Component code' });
+    expect(
+      within(tabs)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent),
+    ).toEqual(['Markup', 'CSS', 'Slots & Modes']);
   });
 
   it('puts the theme tokens on the preview stage', async () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Button, Dialog, Field, Input } from '@petalbot/ui-sdk';
 import styles from '../panel.module.css';
 
@@ -25,6 +25,9 @@ export function NameDialog({
   const [name, setName] = useState(initial);
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  // Enter twice (or Enter and a click) sends once.
+  const sending = useRef(false);
+  const formId = useId();
 
   const confirm = async () => {
     const trimmed = name.trim();
@@ -32,12 +35,15 @@ export function NameDialog({
       setError('Give it a name.');
       return;
     }
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     try {
       setError(await onConfirm(trimmed));
     } catch (failure) {
       setError(`${failureText}: ${failure instanceof Error ? failure.message : String(failure)}`);
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -54,21 +60,24 @@ export function NameDialog({
           <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
-          <Button
-            variant="primary"
-            loading={busy}
-            onClick={() => {
-              void confirm();
-            }}
-          >
+          <Button variant="primary" type="submit" form={formId} loading={busy}>
             {confirmLabel}
           </Button>
         </>
       }
     >
-      <div className={styles.form}>
+      <form
+        id={formId}
+        className={styles.form}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void confirm();
+        }}
+      >
         <Field label="Name" {...(error === undefined ? {} : { error })}>
           <Input
+            autoFocus
             value={name}
             maxLength={40}
             onChange={(event) => {
@@ -77,7 +86,7 @@ export function NameDialog({
             }}
           />
         </Field>
-      </div>
+      </form>
     </Dialog>
   );
 }

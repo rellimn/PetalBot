@@ -1,12 +1,29 @@
 /**
- * The component editor: code on the left (Markup, CSS, Slots & modes), the live preview on the
- * right. Problems with the slot templates or the component block saving; markup the sanitizer
- * would drop is listed, because the overlay never shows it.
+ * The component editor, one save scope: code on the left (Markup, CSS, Slots & Modes), the live
+ * preview on the right (below on narrow screens). Problems with the slot templates or the
+ * component block saving; markup the sanitizer would drop is listed, because the overlay never
+ * shows it. A draft (new, duplicated or copied) is stored by its first Save; built-ins are
+ * read-only.
  */
-import { Plus } from 'lucide-react';
+import { ChevronLeft, Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { appendFormat } from '@petalbot/flows';
-import { Button, Field, Textarea, ValuePicker, type ValueGroup } from '@petalbot/ui-sdk';
+import {
+  Button,
+  Field,
+  Menu,
+  Notification,
+  Surface,
+  SurfaceSection,
+  Tabs,
+  Textarea,
+  ValuePicker,
+  sameValue,
+  toast,
+  useLeave,
+  type MenuItem,
+  type ValueGroup,
+} from '@petalbot/ui-sdk';
 import { api } from '../client.ts';
 import {
   ComponentBody,
@@ -16,16 +33,22 @@ import {
 } from '../component/index.ts';
 import styles from '../panel.module.css';
 import { ComponentPreview } from './ComponentPreview.tsx';
+import { NAME_TAKEN } from './NewComponentDialog.tsx';
 import { SlotsModesForm } from './SlotsModesForm.tsx';
 
 type Tab = 'markup' | 'css' | 'slots';
-const TABS: readonly { readonly id: Tab; readonly label: string }[] = [
-  { id: 'markup', label: 'Markup' },
-  { id: 'css', label: 'CSS' },
-  { id: 'slots', label: 'Slots & modes' },
-];
 
-const bodyOf = ({ markup, css, slots, modes, defaultMode }: SavedComponent): ComponentBody => ({
+/** What the editor edits: a stored component, or a draft stored by its first Save. */
+export type EditorTarget =
+  { readonly kind: 'saved'; readonly ref: string } | { readonly kind: 'draft' };
+
+export const bodyOf = ({
+  markup,
+  css,
+  slots,
+  modes,
+  defaultMode,
+}: SavedComponent): ComponentBody => ({
   markup,
   css,
   slots,
@@ -33,18 +56,39 @@ const bodyOf = ({ markup, css, slots, modes, defaultMode }: SavedComponent): Com
   defaultMode,
 });
 
-export function ComponentEditor({
-  componentRef,
-  component,
-  onBack,
-}: {
-  readonly componentRef: string;
-  /** The stored version: where Discard goes back to. */
+export interface ComponentEditorProps {
+  readonly target: EditorTarget;
+  /** The stored version (or the draft's start): where Discard goes back to; its name is shown. */
   readonly component: SavedComponent;
+  /** Built-ins: disabled controls, no Save; "Make a copy to edit" instead. */
+  readonly readOnly: boolean;
+  /** The overlays that use it (Delete waits until none do). */
+  readonly usedBy: readonly { readonly id: string; readonly name: string }[];
   readonly onBack: () => void;
-}) {
+  /** A draft was stored: the editor goes on with it as a saved component. */
+  readonly onCreated: (ref: string, saved: SavedComponent) => void;
+  readonly onCopy: () => void;
+  readonly onRename: () => void;
+  readonly onDelete: () => void;
+  readonly onExport?: (body: SavedComponent) => void;
+}
+
+export function ComponentEditor({
+  target,
+  component,
+  readOnly,
+  usedBy,
+  onBack,
+  onCreated,
+  onCopy,
+  onRename,
+  onDelete,
+  onExport,
+}: ComponentEditorProps) {
   const [draft, setDraft] = useState<ComponentBody>(() => bodyOf(component));
   const [tab, setTab] = useState<Tab>('markup');
+  const [creating, setCreating] = useState(false);
+  const guard = useLeave();
   const markupBox = useRef<HTMLTextAreaElement>(null);
   // A box never focused reports its cursor at 0: insert at the end then.
   const markupFocused = useRef(false);
@@ -68,132 +112,246 @@ export function ComponentEditor({
   const templateProblems = checkSlotTemplates(draft.markup, draft.slots);
   const parsed = ComponentBody.safeParse(draft);
   const problems = [
-    ...templateProblems,
-    ...(parsed.success ? [] : parsed.error.issues.map((issue) => issue.message)),
+    ...new Set([
+      ...templateProblems,
+      ...(parsed.success ? [] : parsed.error.issues.map((issue) => issue.message)),
+    ]),
   ];
   const removed = sanitizeMarkup(draft.markup, window).removed;
+  // An untouched draft counts as unsaved too, so leaving it never loses it silently.
+  const dirty = target.kind === 'draft' || !sameValue(draft, bodyOf(component));
+  const blocked =
+    problems.length === 0
+      ? undefined
+      : `${String(problems.length)} ${problems.length === 1 ? 'problem' : 'problems'}`;
 
-  return (
+  const save = async (): Promise<boolean> => {
+    if (!parsed.success) return false;
+    if (target.kind === 'saved') {
+      try {
+        const result = await update.mutateAsync({ ref: target.ref, ...parsed.data });
+        return result.ok;
+      } catch {
+        return false;
+      }
+    }
+    setCreating(true);
+    try {
+      const saved = { name: component.name, ...parsed.data };
+      const result = await api.variables.createComponent.call(saved);
+      if (result.ok) {
+        toast({ title: 'Saved', tone: 'success' });
+        onCreated(result.ref, saved);
+        return true;
+      }
+      toast(
+        result.error.code === 'component-name-taken'
+          ? {
+              title: NAME_TAKEN,
+              description: 'Rename it from the ... menu, then save.',
+              tone: 'danger',
+            }
+          : {
+              title: 'Could not create the component',
+              description: result.message ?? '',
+              tone: 'danger',
+            },
+      );
+      return false;
+    } catch (error) {
+      toast({
+        title: 'Could not create the component',
+        description: error instanceof Error ? error.message : String(error),
+        tone: 'danger',
+      });
+      return false;
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const items: MenuItem[] = [];
+  // A draft's name can change too: a name taken at its first Save needs another one.
+  if (!readOnly) items.push({ label: 'Rename...', onSelect: onRename });
+  if (onExport !== undefined) {
+    items.push({
+      label: 'Export',
+      onSelect: () => {
+        onExport({ name: component.name, ...draft });
+      },
+    });
+  }
+  if (target.kind === 'saved' && !readOnly) {
+    const hint =
+      usedBy.length === 0 ? undefined : `Used by ${usedBy.map((item) => item.name).join(', ')}`;
+    items.push({
+      label: 'Delete...',
+      tone: 'danger',
+      disabled: hint !== undefined,
+      ...(hint === undefined ? {} : { hint }),
+      onSelect: onDelete,
+    });
+  }
+
+  const markupTab = (
     <div className={styles.form}>
-      <div className={styles.toolbar}>
-        <Button variant="ghost" onClick={onBack}>
-          Back
-        </Button>
-        <h2 className={styles.title}>{component.name}</h2>
-        <Button
-          variant="ghost"
-          onClick={() => {
-            setDraft(bodyOf(component));
+      <Field label="Markup" info="HTML and SVG; slots as {name}, e.g. {current} : {goal}.">
+        <Textarea
+          ref={markupBox}
+          onFocus={() => {
+            markupFocused.current = true;
           }}
-        >
-          Discard
-        </Button>
-        <Button
-          variant="primary"
-          disabled={problems.length > 0}
-          loading={update.isPending}
-          onClick={() => {
-            if (parsed.success) update.mutate({ ref: componentRef, ...parsed.data });
-          }}
-        >
-          Save
-        </Button>
-      </div>
-      <div className={styles.editor}>
-        <div className={styles.form}>
-          <div className={styles.tabs}>
-            {TABS.map((item) => (
-              <Button
-                key={item.id}
-                size="sm"
-                variant={item.id === tab ? 'primary' : 'ghost'}
-                aria-pressed={item.id === tab}
-                onClick={() => {
-                  setTab(item.id);
-                  // The Markup box is remounted, never focused.
-                  markupFocused.current = false;
-                }}
-              >
-                {item.label}
-              </Button>
-            ))}
-          </div>
-          {tab === 'markup' ? (
-            <>
-              <Field label="Markup" help="HTML and SVG; slots as {name}, e.g. {current} : {goal}.">
-                <Textarea
-                  ref={markupBox}
-                  onFocus={() => {
-                    markupFocused.current = true;
-                  }}
-                  className={styles.code}
-                  spellCheck={false}
-                  value={draft.markup}
-                  onChange={(event) => {
-                    setDraft({ ...draft, markup: event.target.value });
-                  }}
-                />
-              </Field>
-              <div className={styles.toolbar}>
-                <ValuePicker
-                  groups={slotGroups}
-                  type={() => true}
-                  display={(expr) => expr}
-                  formats
-                  onPick={(name, format) => {
-                    const inserted =
-                      format === undefined ? name : appendFormat(name, format.name, format.args);
-                    const at =
-                      (markupFocused.current ? markupBox.current?.selectionStart : undefined) ??
-                      draft.markup.length;
-                    setDraft({
-                      ...draft,
-                      markup: `${draft.markup.slice(0, at)}{${inserted}}${draft.markup.slice(at)}`,
-                    });
-                  }}
-                  trigger={
-                    <Button size="sm" variant="ghost" icon={Plus}>
-                      Insert slot
-                    </Button>
-                  }
-                />
-              </div>
-            </>
-          ) : tab === 'css' ? (
-            <Field label="CSS" help="Number slots are --<name> on .pb-root; tokens are --theme-*.">
-              <Textarea
-                className={styles.code}
-                spellCheck={false}
-                value={draft.css}
-                onChange={(event) => {
-                  setDraft({ ...draft, css: event.target.value });
-                }}
-              />
-            </Field>
-          ) : (
-            <SlotsModesForm draft={draft} onChange={setDraft} />
-          )}
-          {problems.length === 0 ? null : (
-            <ul className={styles.problems} aria-label="Problems">
-              {[...new Set(problems)].map((problem) => (
-                <li key={problem}>{problem}</li>
-              ))}
-            </ul>
-          )}
-          {removed.length === 0 ? null : (
-            <p className={styles.usage}>Removed when shown: {removed.join(', ')}</p>
-          )}
-        </div>
-        <ComponentPreview
-          draft={draft}
-          onSample={(slotId, sample) => {
-            setDraft({
-              ...draft,
-              slots: draft.slots.map((slot) => (slot.id === slotId ? { ...slot, sample } : slot)),
-            });
+          className={styles.code}
+          spellCheck={false}
+          disabled={readOnly}
+          value={draft.markup}
+          onChange={(event) => {
+            setDraft({ ...draft, markup: event.target.value });
           }}
         />
-      </div>
+      </Field>
+      {readOnly ? null : (
+        <div className={styles.toolbar}>
+          <ValuePicker
+            groups={slotGroups}
+            type={() => true}
+            display={(expr) => expr}
+            formats
+            onPick={(name, format) => {
+              const inserted =
+                format === undefined ? name : appendFormat(name, format.name, format.args);
+              const at =
+                (markupFocused.current ? markupBox.current?.selectionStart : undefined) ??
+                draft.markup.length;
+              setDraft({
+                ...draft,
+                markup: `${draft.markup.slice(0, at)}{${inserted}}${draft.markup.slice(at)}`,
+              });
+            }}
+            trigger={
+              <Button size="sm" variant="ghost" icon={Plus}>
+                Insert slot
+              </Button>
+            }
+          />
+        </div>
+      )}
+    </div>
+  );
+  const cssTab = (
+    <Field
+      label="CSS"
+      info="Number slots are --<name> on .pb-root; stream theme tokens are --theme-*."
+    >
+      <Textarea
+        className={styles.code}
+        spellCheck={false}
+        disabled={readOnly}
+        value={draft.css}
+        onChange={(event) => {
+          setDraft({ ...draft, css: event.target.value });
+        }}
+      />
+    </Field>
+  );
+  const slotsTab = (
+    <fieldset className={styles.plain} disabled={readOnly}>
+      <SlotsModesForm draft={draft} onChange={setDraft} />
+    </fieldset>
+  );
+
+  return (
+    <div className={styles.page}>
+      <button
+        type="button"
+        className={styles.back}
+        onClick={() => {
+          guard.leave(() => {
+            onBack();
+          });
+        }}
+      >
+        <ChevronLeft size={16} aria-hidden />
+        Components
+      </button>
+      <Surface
+        title={component.name}
+        actions={
+          <>
+            {items.length === 0 ? null : <Menu label={`${component.name} actions`} items={items} />}
+            {readOnly ? (
+              <Button variant="tertiary" onClick={onCopy}>
+                Make a copy to edit
+              </Button>
+            ) : null}
+          </>
+        }
+        {...(readOnly
+          ? {}
+          : {
+              save: {
+                dirty,
+                saving: update.isPending || creating,
+                ...(blocked === undefined ? {} : { blocked }),
+                onSave: save,
+                onDiscard: () => {
+                  setDraft(bodyOf(component));
+                },
+              },
+            })}
+      >
+        {readOnly ? (
+          <SurfaceSection>
+            <Notification
+              tone="info"
+              title="Built-in components can't be changed. Make a copy to edit it."
+            />
+          </SurfaceSection>
+        ) : null}
+        <SurfaceSection>
+          <div className={styles.editorBody}>
+            <div className={styles.editor}>
+              <div className={styles.form}>
+                <Tabs<Tab>
+                  label="Component code"
+                  value={tab}
+                  onChange={(next) => {
+                    setTab(next);
+                    // The Markup box is remounted, never focused.
+                    markupFocused.current = false;
+                  }}
+                  tabs={[
+                    { value: 'markup', label: 'Markup', content: markupTab },
+                    { value: 'css', label: 'CSS', content: cssTab },
+                    { value: 'slots', label: 'Slots & Modes', content: slotsTab },
+                  ]}
+                />
+                {problems.length === 0 ? null : (
+                  <ul className={styles.problems} aria-label="Problems">
+                    {problems.map((problem) => (
+                      <li key={problem}>{problem}</li>
+                    ))}
+                  </ul>
+                )}
+                {removed.length === 0 ? null : (
+                  <p className={styles.usage}>Removed when shown: {removed.join(', ')}</p>
+                )}
+              </div>
+              <ComponentPreview
+                draft={draft}
+                onSample={(slotId, sample) => {
+                  setDraft({
+                    ...draft,
+                    slots: draft.slots.map((slot) =>
+                      slot.id === slotId ? { ...slot, sample } : slot,
+                    ),
+                  });
+                }}
+              />
+            </div>
+          </div>
+        </SurfaceSection>
+      </Surface>
     </div>
   );
 }

@@ -36,43 +36,183 @@ async function open() {
   return ui;
 }
 
-const card = (title: string) => {
-  const heading = screen.getByRole('heading', { name: title });
-  const section = heading.closest('section');
-  if (section === null) throw new Error(`no card ${title}`);
-  return within(section);
+const row = (name: string) => {
+  const cell = screen.getByRole('button', { name });
+  const tr = cell.closest('tr');
+  if (tr === null) throw new Error(`no row ${name}`);
+  return within(tr);
+};
+
+const rowMenu = async (name: string) => {
+  await userEvent.click(row(name).getByRole('button', { name: `${name} actions` }));
+};
+
+/** Answers the editor's preview queries (theme tokens and options). */
+const answerPreview = async (server: Awaited<ReturnType<typeof open>>['server']) => {
+  await waitFor(() => {
+    expect(server.calls('core.themeTokens').length).toBeGreaterThan(0);
+  });
+  act(() => {
+    server.answer('core.themeTokens', {});
+    server.answer('core.themeOptions', [{ value: 'petal', label: 'Petal' }]);
+  });
+};
+
+const newDraft = async (name: string) => {
+  await userEvent.click(screen.getByRole('button', { name: 'New component' }));
+  const dialog = await screen.findByRole('dialog', { name: 'New component' });
+  await userEvent.type(within(dialog).getByLabelText('Name'), `${name}{Enter}`);
+  return screen.findByRole('heading', { name });
 };
 
 describe('components page', () => {
-  it('lists built-ins first, read-only, and guards components in use', async () => {
+  it('lists built-ins first in a table and guards components in use', async () => {
     await open();
-    const titles = screen.getAllByRole('heading').map((heading) => heading.textContent);
-    expect(titles.indexOf('Counter')).toBeLessThan(titles.indexOf('Sub goal'));
-    expect(card('Counter').getByText('Built-in (read-only)')).toBeTruthy();
-    expect(card('Counter').queryByRole('button', { name: 'Edit' })).toBeNull();
-    expect(card('Sub goal').getByText('Used by: Hydrate')).toBeTruthy();
-    expect(
-      card('Sub goal').getByRole<HTMLButtonElement>('button', { name: 'Delete' }).disabled,
-    ).toBe(true);
+    const table = screen.getByRole('region', { name: 'Components' });
+    const names = within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((tr) => tr.querySelector('td')?.textContent);
+    expect(names[0]).toContain('Counter');
+    expect(row('Counter').getByText('Built-in')).toBeTruthy();
+    expect(row('Sub goal').getByRole('link', { name: 'Hydrate' })).toBeTruthy();
+    expect(row('Counter').getByText('-')).toBeTruthy();
   });
 
-  it('makes a copy of a built-in and opens it in the editor', async () => {
+  it('Delete is disabled with Used by Hydrate', async () => {
+    await open();
+    await rowMenu('Sub goal');
+    const item = await screen.findByRole('menuitem', { name: 'Delete...' });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    expect(item.textContent).toContain('Used by Hydrate');
+  });
+
+  it('components failure shows LoadFailed with retry', async () => {
+    const ui = renderPluginUi(<ComponentsPage />);
+    await waitFor(() => {
+      expect(ui.server.calls('variables.components')).toHaveLength(1);
+    });
+    act(() => {
+      ui.server.fail('variables.components', 'internal', 'boom');
+    });
+    expect(await screen.findByText("Couldn't load components.")).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(ui.server.calls('variables.components')).toHaveLength(2);
+    });
+    act(() => {
+      ui.server.answer('variables.components', list);
+    });
+    expect(await screen.findByText('Sub goal')).toBeTruthy();
+  });
+
+  it('New component asks for a name and stores nothing until Save', async () => {
     const { server } = await open();
-    await userEvent.click(card('Counter').getByRole('button', { name: 'Make a copy to edit' }));
+    await newDraft('Glow');
+    await answerPreview(server);
+    expect(server.calls('variables.createComponent')).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(server.calls('variables.createComponent')).toHaveLength(1);
     });
-    expect(server.calls('variables.createComponent')[0]?.input).toMatchObject({
-      name: 'Counter copy',
-      markup: BUILTINS[0]?.component.markup,
+    expect(server.calls('variables.createComponent')[0]?.input).toMatchObject({ name: 'Glow' });
+  });
+
+  it('the New component dialog checks the name against the list', async () => {
+    await open();
+    await userEvent.click(screen.getByRole('button', { name: 'New component' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New component' });
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'sub goal{Enter}');
+    expect(within(dialog).getByText('A component with this name exists.')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'New component' })).toBeTruthy();
+  });
+
+  it('Back from an untouched new draft asks and then stores nothing', async () => {
+    const { server } = await open();
+    await newDraft('Glow');
+    await answerPreview(server);
+    await userEvent.click(screen.getByRole('button', { name: 'Components' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Save your changes?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }));
+    expect(await screen.findByRole('region', { name: 'Components' })).toBeTruthy();
+    expect(server.calls('variables.createComponent')).toHaveLength(0);
+  });
+
+  it('Save on a draft creates it and the editor continues', async () => {
+    const { server } = await open();
+    await newDraft('Glow');
+    await answerPreview(server);
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('variables.createComponent')).toHaveLength(1);
     });
     act(() => {
       server.answer('variables.createComponent', { ok: true, ref: 'component:new' });
     });
-    expect(await screen.findByRole('button', { name: 'Markup' })).toBeTruthy();
-    expect(screen.getByLabelText<HTMLTextAreaElement>('Markup').value).toBe(
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    });
+    expect(screen.getByRole('heading', { name: 'Glow' })).toBeTruthy();
+    const markup = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markup' });
+    await userEvent.type(markup, ' ');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('variables.updateComponent')).toHaveLength(1);
+    });
+    expect(server.calls('variables.updateComponent')[0]?.input).toMatchObject({
+      ref: 'component:new',
+    });
+  });
+
+  it('a name taken at Save keeps the draft and says so', async () => {
+    const { server } = await open();
+    await newDraft('Glow');
+    await answerPreview(server);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Markup' }), ' ');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(server.calls('variables.createComponent')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('variables.createComponent', {
+        ok: false,
+        reason: 'custom',
+        error: { code: 'component-name-taken', name: 'Glow' },
+      });
+    });
+    expect(await screen.findByText('A component with this name exists.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Glow' })).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markup' }).value.endsWith(' '),
+    ).toBe(true);
+  });
+
+  it('Duplicate opens an unsaved Counter copy draft', async () => {
+    const { server } = await open();
+    await rowMenu('Counter');
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Make a copy to edit' }));
+    expect(await screen.findByRole('heading', { name: 'Counter copy' })).toBeTruthy();
+    await answerPreview(server);
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markup' }).value).toBe(
       BUILTINS[0]?.component.markup,
     );
+    expect(server.calls('variables.createComponent')).toHaveLength(0);
+  });
+
+  it('a built-in opens read-only with Make a copy to edit', async () => {
+    const { server } = await open();
+    await userEvent.click(screen.getByRole('button', { name: 'Counter' }));
+    expect(await screen.findByRole('heading', { name: 'Counter' })).toBeTruthy();
+    await answerPreview(server);
+    expect(
+      screen.getByText("Built-in components can't be changed. Make a copy to edit it."),
+    ).toBeTruthy();
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Markup' }).disabled).toBe(
+      true,
+    );
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Make a copy to edit' }));
+    expect(await screen.findByRole('heading', { name: 'Counter copy' })).toBeTruthy();
   });
 
   it('imports a valid file and refuses one that is not a component', async () => {
