@@ -53,6 +53,7 @@ function useCurrencyParam(): [string | undefined, (id: string) => void] {
 
 export function BalancesPage() {
   const currencies = api.currency.currencies.useQuery();
+  const canCreate = useRights().create;
   const [wanted, setWanted] = useCurrencyParam();
   // Kept across currencies: "Other currencies" switches the page but stays on the viewer.
   const [selected, setSelected] = useState<Viewer | undefined>(undefined);
@@ -77,8 +78,18 @@ export function BalancesPage() {
     usable[0];
   if (current === undefined) {
     return (
-      <EmptyState title="No currencies yet">
-        Create one under <a href="/p/currency/currencies">Currencies</a>.
+      <EmptyState
+        title="No currencies yet"
+        action={
+          canCreate ? (
+            // A plain link: the panel switches to the Setup tab, which opens the New dialog.
+            <a className={styles.actionLink} href="/p/currency/currencies/setup?new=1">
+              Create a currency
+            </a>
+          ) : undefined
+        }
+      >
+        Viewers collect balances once a currency exists.
       </EmptyState>
     );
   }

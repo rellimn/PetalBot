@@ -1,7 +1,8 @@
 /**
- * The currency panel: Viewers > Balances and Viewers > Currencies.
+ * The currency panel: one Viewers > Currencies page with the tabs Balances (the live view, first)
+ * and Setup (currencies and their options).
  */
-import { Coins, Settings2 } from 'lucide-react';
+import { Coins } from 'lucide-react';
 import { definePanel } from '@petalbot/ui-sdk';
 import { currencyContract } from './contract.ts';
 import { BalancesPage } from './panel/BalancesPage.tsx';
@@ -10,20 +11,17 @@ import { SettingsPage } from './panel/SettingsPage.tsx';
 export default definePanel(currencyContract, {
   pages: [
     {
-      path: 'balances',
-      title: 'Balances',
+      path: 'currencies',
+      title: 'Currencies',
       icon: Coins,
       group: 'viewers',
       minRole: 'mod',
-      component: BalancesPage,
-    },
-    {
-      path: 'currencies',
-      title: 'Currencies',
-      icon: Settings2,
-      group: 'viewers',
-      minRole: 'mod',
-      component: SettingsPage,
+      tabs: [
+        { path: 'balances', title: 'Balances', component: BalancesPage },
+        { path: 'setup', title: 'Setup', component: SettingsPage },
+      ],
     },
   ],
+  // The Balances page was its own sidebar entry before.
+  redirects: { balances: 'currencies/balances' },
 });

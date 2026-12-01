@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { PanelUser } from '@petalbot/sdk';
 import { renderPluginUi } from '@petalbot/testing/ui';
+import { checkPanelDefinition } from '@petalbot/ui-sdk';
 import panel from '../src/panel.tsx';
 
-const Page = panel.pages.find((page) => page.path === 'currencies')?.component ?? (() => null);
+const Page = panel.pages[0]?.tabs?.find((tab) => tab.path === 'setup')?.component ?? (() => null);
 
 const earning = { enabled: false, amount: 10, minutes: 5, chatterBonus: 0, subscriberBonus: 0 };
 const currency = (id: string, name: string, more = {}) => ({
@@ -66,13 +67,6 @@ const guard = async () =>
   await screen.findByRole('dialog', { name: /^(Save your changes|Discard unsaved changes)\?$/ });
 
 describe('Currency settings page', () => {
-  it('declares Balances and Currencies in the Viewers group', () => {
-    expect(panel.pages.map(({ path, title, group }) => ({ path, title, group }))).toEqual([
-      { path: 'balances', title: 'Balances', group: 'viewers' },
-      { path: 'currencies', title: 'Currencies', group: 'viewers' },
-    ]);
-  });
-
   it("puts New currency into the host's page header", async () => {
     await open();
     expect(
@@ -524,5 +518,26 @@ describe('Currency settings page', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Create' }));
     expect(dialog.getByText('Enter a name')).toBeTruthy();
     expect(server.calls('currency.create')).toHaveLength(0);
+  });
+});
+
+describe('Currencies page tabs', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('the panel definition passes checkPanelDefinition with its tabs and redirect', () => {
+    const checked = checkPanelDefinition(panel, 'currency');
+    expect(checked.pages.map((page) => page.path)).toEqual(['currencies']);
+    expect(checked.pages[0]?.tabs?.map((tab) => tab.path)).toEqual(['balances', 'setup']);
+    expect(checked.redirects).toEqual({ balances: 'currencies/balances' });
+  });
+
+  it('setup with new=1 opens the New currency dialog once and removes the parameter', async () => {
+    window.history.replaceState(null, '', '/p/currency/currencies/setup?new=1');
+    await open();
+    expect(await screen.findByRole('dialog', { name: 'New currency' })).toBeTruthy();
+    expect(window.location.search).toBe('');
+    expect(window.location.pathname).toBe('/p/currency/currencies/setup');
   });
 });

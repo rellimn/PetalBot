@@ -6,7 +6,8 @@ import type { PanelUser } from '@petalbot/sdk';
 import { renderPluginUi } from '@petalbot/testing/ui';
 import panel from '../src/panel.tsx';
 
-const Page = panel.pages.find((page) => page.path === 'balances')?.component ?? (() => null);
+const Page =
+  panel.pages[0]?.tabs?.find((tab) => tab.path === 'balances')?.component ?? (() => null);
 
 const earning = {
   enabled: false,
@@ -182,6 +183,18 @@ describe('Balances page', () => {
   beforeEach(() => {
     // The page keeps its currency in the URL.
     window.history.replaceState(null, '', '/');
+  });
+
+  it('with no currency, Create a currency navigates to the setup tab with new=1', async () => {
+    const { server } = renderPluginUi(<Page />);
+    await waitFor(() => {
+      expect(server.calls('currency.currencies')).toHaveLength(1);
+    });
+    act(() => {
+      server.answer('currency.currencies', []);
+    });
+    const create = await screen.findByRole('link', { name: 'Create a currency' });
+    expect(create.getAttribute('href')).toBe('/p/currency/currencies/setup?new=1');
   });
 
   it('lists balances with rank, platform and the total', async () => {

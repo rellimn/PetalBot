@@ -4,7 +4,7 @@
  * the page's leave guard.
  */
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Button,
   EmptyState,
@@ -47,7 +47,11 @@ export function SettingsPage() {
   const [selected, setSelected] = useState<string | undefined>(undefined);
   // On narrow widths: whether the detail replaces the list.
   const [showDetail, setShowDetail] = useState(false);
-  const [creating, setCreating] = useState(false);
+  // "Create a currency" on Balances lands here with ?new=1: the New dialog opens once.
+  const [creating, setCreating] = useState(asksForNew);
+  useEffect(() => {
+    if (asksForNew()) dropNewParam();
+  }, []);
   // Bumped when a draft is discarded, so the editor starts over from the stored data.
   const [generation, setGeneration] = useState(0);
   // Bumped after creating or deleting: the focus goes to the shown editor.
@@ -236,5 +240,20 @@ export function SettingsPage() {
       />
       {dialog}
     </div>
+  );
+}
+
+/** Whether the URL asks for the New currency dialog (`?new=1`, from "Create a currency"). */
+const asksForNew = (): boolean => new URLSearchParams(window.location.search).get('new') === '1';
+
+/** Removes `?new=1`, so Back and reloads don't open the dialog again. */
+function dropNewParam(): void {
+  const params = new URLSearchParams(window.location.search);
+  params.delete('new');
+  const rest = params.toString();
+  window.history.replaceState(
+    window.history.state,
+    '',
+    `${window.location.pathname}${rest === '' ? '' : `?${rest}`}${window.location.hash}`,
   );
 }

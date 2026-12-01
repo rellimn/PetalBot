@@ -5,14 +5,19 @@ safe: whole amounts that never go below 0, every change in one transaction and i
 
 ## Pages
 
-- **Viewers > Balances**: pick a currency; its balances, highest first, with a viewer filter,
+One sidebar entry, **Viewers > Currencies**, with two tabs: **Balances** (the live view, shown
+first, `/p/currency/currencies/balances`) and **Setup** (`/p/currency/currencies/setup`). The old
+Balances URL and its pins lead to the Balances tab.
+
+- **Balances**: pick a currency; its balances, highest first, with a viewer filter,
   sortable columns (Viewer, the amount, Last change; the rank stays the place by amount),
   "Load more" and one line about the whole currency (viewers, total, earning). Selecting a
   viewer shows their balance with **Adjust...** (Add, Remove or Set to, with an optional reason;
   only with adjust rights; it says when the balance moved while it was open), the other
   currencies they hold and their history. While unclaimed balances exist, "Unclaimed (N)" lists
   them (sortable by name, amount and import time), each with Assign... and Delete.
-- **Viewers > Currencies**: every currency by group (archived ones last, the default tagged)
+  Without any currency it says so, with "Create a currency" (opens Setup's New currency dialog).
+- **Setup**: every currency by group (archived ones last, the default tagged)
   with the selected one's settings; its "..." menu has Make default, Import..., Export, Archive,
   and on archived ones Restore and Delete.... "All currencies" holds how long history is kept and
   the logins that never earn while watching. Mods without "Edit and delete currencies" see it
@@ -36,7 +41,7 @@ user id, so a renamed viewer keeps theirs). Every change writes a history entry:
 it (panel user, viewer, flow, plugin), by how much, the balance after and an optional reason.
 Earning while watching adds to one entry per viewer and show instead of one per minute.
 
-History entries are kept for the retention period (default 1 year, Currencies > All currencies). Changes
+History entries are kept for the retention period (default 1 year, Currencies > Setup > All currencies). Changes
 people made (panel adjustments, `!points add/remove/set`) and imports are kept as long as the
 currency exists.
 
@@ -107,7 +112,7 @@ see the number that moved). Their problem texts are under Argument messages.
 
 ## Import and export
 
-Viewers > Currencies > a currency > Import and export (permission "Import and export"). Export
+Viewers > Currencies > Setup > a currency > Import and export (permission "Import and export"). Export
 downloads `<name>-<YYYY-MM-DD>.json`; import reads the same format, so balances from other bots
 can be converted with a small script:
 

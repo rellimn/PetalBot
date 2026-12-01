@@ -73,7 +73,8 @@ export function ViewerDetail({
           <p className={styles.permissionNote}>
             {`Mods can't adjust ${currency.plural}.`}
             <Toggletip label="About adjusting">
-              Owners allow it per currency under <a href="/p/currency/currencies">Currencies</a>.
+              Owners allow it per currency under{' '}
+              <a href="/p/currency/currencies/setup">Currencies &gt; Setup</a>.
             </Toggletip>
           </p>
         )}
