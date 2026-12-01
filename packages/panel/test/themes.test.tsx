@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, modUser, renderApp } from './harness.tsx';
 
 const values = {
@@ -36,6 +36,25 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** happy-dom's CSS.supports accepts everything: colors here are hex or a few names. */
+const realisticSupports = () => {
+  // happy-dom hands out a new CSS object on every access, so the global is replaced.
+  vi.stubGlobal('CSS', {
+    supports: (property: string, value: string) =>
+      property === 'color'
+        ? /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(value) || ['gold', 'red', 'pink'].includes(value)
+        : true,
+  });
+};
+
+const openMenu = async (name: string) => {
+  await userEvent.click(await screen.findByRole('button', { name: `${name} actions` }));
+};
+
 const openTheme = async (name: string) => {
   const themes = await screen.findByRole('navigation', { name: 'Themes' });
   await userEvent.click(within(themes).getByRole('button', { name: new RegExp(name) }));
@@ -55,10 +74,12 @@ describe('stream themes page', () => {
       routes: { 'GET /api/themes': () => list() },
     });
     await openTheme('Halloween');
-    expect(await screen.findByText("Mods can't edit themes (Admin > Permissions).")).toBeTruthy();
-    for (const name of ['Make active', 'Duplicate', 'Rename', 'Delete', 'Save', 'Add token']) {
+    expect(await screen.findByText("Mods can't edit themes.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'About editing themes' })).toBeTruthy();
+    for (const name of ['Make active', 'Halloween actions', 'Save', 'Add token']) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
+    expect(screen.getByLabelText<HTMLInputElement>('accent').disabled).toBe(true);
   });
 
   it('lets mods with Edit themes edit', async () => {
@@ -69,9 +90,10 @@ describe('stream themes page', () => {
       routes: { 'GET /api/themes': () => list() },
     });
     await openTheme('Halloween');
-    expect(await screen.findByRole('button', { name: 'Delete' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
-    expect(screen.queryByText("Mods can't edit themes (Admin > Permissions).")).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeTruthy();
+    expect(screen.queryByText("Mods can't edit themes.")).toBeNull();
+    await openMenu('Halloween');
+    expect(await screen.findByRole('menuitem', { name: 'Delete...' })).toBeTruthy();
   });
 
   it('lists themes with the active one marked', async () => {
@@ -93,16 +115,20 @@ describe('stream themes page', () => {
     expect(within(themes).queryByRole('button', { name: /Petal/ })).toBeNull();
   });
 
-  it('shows the built-in theme read-only with Duplicate', async () => {
-    await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list() } });
+  it('built-in theme is read-only with the note', async () => {
+    await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list('h1') } });
     await openTheme('Petal');
     expect(
-      await screen.findByText('Built-in (read-only)', { selector: 'p, span, div' }),
+      await screen.findByText(
+        "The built-in theme can't be changed. Duplicate it to make your own.",
+      ),
     ).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>('accent').disabled).toBe(true);
-    expect(screen.getByRole('button', { name: 'Duplicate' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    await openMenu('Petal');
+    expect(await screen.findByRole('menuitem', { name: 'Duplicate...' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Delete...' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Rename...' })).toBeNull();
   });
 
   it('duplicates a theme under a new name', async () => {
@@ -114,10 +140,10 @@ describe('stream themes page', () => {
       },
     });
     await openTheme('Petal');
-    await userEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+    await openMenu('Petal');
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate...' }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.type(within(dialog).getByLabelText('Name'), 'Spooky');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Duplicate' }));
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Spooky{Enter}');
     await waitFor(() => {
       expect(harness.requests.find((request) => request.method === 'POST')).toMatchObject({
         path: '/api/themes',
@@ -194,11 +220,99 @@ describe('stream themes page', () => {
       },
     });
     await openTheme('Halloween');
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await openMenu('Halloween');
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete...' }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     // Exact text: a regex also matches Radix's hidden announcement copy of the toast.
     expect(await screen.findByText('Pinned by: Main scene')).toBeTruthy();
+  });
+
+  it('switching themes with an edit asks once and Keep editing keeps it', async () => {
+    await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list() } });
+    await openTheme('Halloween');
+    const accent = await screen.findByLabelText<HTMLInputElement>('accent');
+    await userEvent.clear(accent);
+    await userEvent.type(accent, 'gold');
+    await openTheme('Petal');
+    const dialog = await screen.findByRole('dialog', { name: 'Save your changes?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(screen.getByLabelText<HTMLInputElement>('accent').value).toBe('gold');
+    expect(screen.getByRole('heading', { name: 'Halloween' })).toBeTruthy();
+  });
+
+  it('a bad color shows the error and Save waits with it', async () => {
+    realisticSupports();
+    const harness = await renderApp({
+      path: '/admin/themes',
+      routes: { 'GET /api/themes': () => list() },
+    });
+    await openTheme('Halloween');
+    const accent = await screen.findByLabelText<HTMLInputElement>('accent');
+    await userEvent.clear(accent);
+    await userEvent.type(accent, '#ff88a');
+    expect(screen.getAllByText('Enter a color, like #f49ac1').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    expect(harness.requests.some((request) => request.method === 'PATCH')).toBe(false);
+  });
+
+  it('Delete is disabled with This is the active theme', async () => {
+    await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list('h1') } });
+    await openTheme('Halloween');
+    await openMenu('Halloween');
+    const item = await screen.findByRole('menuitem', { name: 'Delete...' });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    expect(item.textContent).toContain('This is the active theme');
+  });
+
+  it('Delete is disabled with Pinned by Raids', async () => {
+    await renderApp({
+      path: '/admin/themes',
+      routes: {
+        'GET /api/themes': () => ({
+          ...list(),
+          themes: [petal, { ...halloween, usedBy: [{ id: 'o1', name: 'Raids' }] }],
+        }),
+      },
+    });
+    await openTheme('Halloween');
+    expect(await screen.findByRole('link', { name: 'Raids' })).toHaveProperty(
+      'pathname',
+      '/admin/overlays/o1',
+    );
+    await openMenu('Halloween');
+    const item = await screen.findByRole('menuitem', { name: 'Delete...' });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    expect(item.textContent).toContain('Pinned by Raids');
+  });
+
+  it('Make active is absent on the active theme and outermost otherwise', async () => {
+    await renderApp({ path: '/admin/themes', routes: { 'GET /api/themes': () => list() } });
+    await openTheme('Petal');
+    await screen.findByRole('heading', { name: 'Petal' });
+    expect(screen.queryByRole('button', { name: 'Make active' })).toBeNull();
+    await openTheme('Halloween');
+    const make = await screen.findByRole('button', { name: 'Make active' });
+    const menu = screen.getByRole('button', { name: 'Halloween actions' });
+    // The menu sits on the inner edge, left of the main action.
+    expect(menu.compareDocumentPosition(make) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('themes failure shows LoadFailed with retry', async () => {
+    let fail = true;
+    await renderApp({
+      path: '/admin/themes',
+      routes: {
+        'GET /api/themes': () => (fail ? apiError(500, 'internal', 'Boom') : list()),
+      },
+    });
+    expect(await screen.findByText("Couldn't load stream themes.")).toBeTruthy();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('navigation', { name: 'Themes' })).toBeTruthy();
   });
 
   it('previews edited values in the sample', async () => {

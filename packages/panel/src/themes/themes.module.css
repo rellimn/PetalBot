@@ -5,24 +5,51 @@
   min-width: 0;
 }
 
-.layout {
-  display: grid;
-  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
-  gap: var(--pb-space-4);
-  align-items: start;
+.permissionNote {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-1);
+  margin: 0;
+  color: var(--pb-text-muted);
 }
 
-.editor {
+.inline {
   display: flex;
-  flex-direction: column;
-  gap: var(--pb-space-4);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--pb-space-1) var(--pb-space-2);
+  margin: 0;
+}
+
+/* The sample sits beside the values when the surface is wide, below them otherwise. */
+.body {
+  container-type: inline-size;
 }
 
 .columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(200px, 280px);
-  gap: var(--pb-space-4);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.values {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sampleColumn {
+  padding: var(--pb-space-3) var(--pb-space-4);
+  border-top: 1px solid var(--pb-border);
+}
+
+@container (min-width: 640px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 260px);
+  }
+
+  .sampleColumn {
+    border-left: 1px solid var(--pb-border);
+  }
 }
 
 .form {
@@ -58,6 +85,7 @@
 
 .ownToken {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--pb-space-2);
 }

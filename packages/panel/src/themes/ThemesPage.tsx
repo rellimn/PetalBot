@@ -1,235 +1,164 @@
+/**
+ * Stream themes: the themes on the left, the selected one's values as a save scope on the right.
+ * Every in-page switch goes through the page's leave guard. Everyone sees them; mods change them
+ * with Edit themes.
+ */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Pencil, Star, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import {
-  ApiError,
-  Button,
-  Card,
-  ConfirmDialog,
-  EmptyState,
+  ListDetail,
+  LoadFailed,
   SelectionList,
   Spinner,
+  Toggletip,
   useApi,
+  useLeave,
   usePermission,
-  useToast,
 } from '@petalbot/ui-sdk';
-import {
-  createTheme,
-  deleteTheme,
-  loadThemes,
-  setActiveTheme,
-  updateTheme,
-  type ThemeInfo,
-} from '../app/endpoints.ts';
-import { errorText } from '../plugins/actions.tsx';
+import { createTheme, loadThemes, type ThemeInfo } from '../app/endpoints.ts';
+import { PageHeader } from '../shell/PageHeader.tsx';
 import { themesKey } from './keys.ts';
 import { NameDialog } from './NameDialog.tsx';
 import { ThemeEditor } from './ThemeEditor.tsx';
 import styles from './themes.module.css';
-import { PageHeader } from '../shell/PageHeader.tsx';
 
-/** Stream themes: everyone sees them; mods change them with Edit themes. */
 export function ThemesPage() {
-  return <ThemesContent />;
-}
-
-type Dialog = 'duplicate' | 'rename' | 'delete' | null;
-
-function ThemesContent() {
   const api = useApi();
-  const toast = useToast();
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: themesKey, queryFn: () => loadThemes(api) });
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<Dialog>(null);
-  const [busy, setBusy] = useState(false);
   const canEdit = usePermission('core.editThemes');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // On narrow widths: whether the detail replaces the list.
+  const [showDetail, setShowDetail] = useState(false);
+  // Bumped when a draft is discarded, so the editor starts over from the stored theme.
+  const [generation, setGeneration] = useState(0);
+  // Bumped after duplicating or deleting: the focus goes to the shown editor.
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [duplicating, setDuplicating] = useState<ThemeInfo | null>(null);
+  const guard = useLeave();
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: themesKey });
-  const fail = (title: string, error: unknown): void => {
-    if (error instanceof ApiError && error.status === 401) return;
-    toast({ title, description: errorText(error), tone: 'danger' });
+  /** Every in-page switch: asks first (Save, Discard) while the editor holds unsaved changes. */
+  const switchTo = (go: () => void) => {
+    guard.leave((outcome) => {
+      if (outcome === 'discarded') setGeneration((current) => current + 1);
+      go();
+    });
   };
+  const refresh = () => queryClient.invalidateQueries({ queryKey: themesKey });
 
-  let content: ReactNode;
-  if (query.isPending) {
-    content = <Spinner label="Loading the stream themes" />;
-  } else if (query.isError) {
-    content = (
-      <EmptyState title="Stream themes could not be loaded">{errorText(query.error)}</EmptyState>
-    );
-  } else {
-    const { themes, activeId } = query.data;
-    const selected: ThemeInfo | undefined =
-      themes.find((theme) => theme.id === (selectedId ?? activeId)) ?? themes[0];
+  const header = <PageHeader title="Stream themes" pinKey="/admin/themes" />;
+  const note = canEdit ? null : (
+    <p className={styles.permissionNote}>
+      Mods can&apos;t edit themes.
+      <Toggletip label="About editing themes">
+        Only the owner can change this, under <a href="/admin/permissions">Permissions</a>.
+      </Toggletip>
+    </p>
+  );
 
-    const makeActive = async (theme: ThemeInfo): Promise<void> => {
-      try {
-        await setActiveTheme(api, theme.id);
-        toast({ title: `${theme.name} is active`, tone: 'success' });
-        void refresh();
-      } catch (error) {
-        fail('Switching the theme failed', error);
-      }
-    };
-
-    const remove = async (theme: ThemeInfo): Promise<void> => {
-      setBusy(true);
-      try {
-        await deleteTheme(api, theme.id);
-        setDialog(null);
-        setSelectedId(null);
-        toast({ title: `Deleted ${theme.name}`, tone: 'success' });
-        void refresh();
-      } catch (error) {
-        setDialog(null);
-        fail(`${theme.name} cannot be deleted`, error);
-      } finally {
-        setBusy(false);
-      }
-    };
-
-    content = (
-      <div className={styles.layout}>
-        <SelectionList
-          label="Themes"
-          filterLabel="Filter themes"
-          groups={[
-            {
-              items: themes.map((theme) => ({
-                id: theme.id,
-                label: theme.name,
-                ...(theme.id === activeId ? { hint: 'Active' } : {}),
-              })),
-            },
-          ]}
-          selected={selected?.id}
-          onSelect={setSelectedId}
-        />
-        {selected === undefined ? null : (
-          <Card
-            title={selected.name}
-            actions={
-              canEdit ? (
-                <>
-                  <Button
-                    size="sm"
-                    icon={Star}
-                    disabled={selected.id === activeId}
-                    onClick={() => {
-                      void makeActive(selected);
-                    }}
-                  >
-                    Make active
-                  </Button>
-                  <Button
-                    size="sm"
-                    icon={Copy}
-                    onClick={() => {
-                      setDialog('duplicate');
-                    }}
-                  >
-                    Duplicate
-                  </Button>
-                  {selected.builtIn ? null : (
-                    <>
-                      <Button
-                        size="sm"
-                        icon={Pencil}
-                        onClick={() => {
-                          setDialog('rename');
-                        }}
-                      >
-                        Rename
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        icon={Trash2}
-                        onClick={() => {
-                          setDialog('delete');
-                        }}
-                      >
-                        Delete
-                      </Button>
-                    </>
-                  )}
-                </>
-              ) : undefined
-            }
-          >
-            {canEdit ? null : (
-              <p className={styles.muted}>Mods can't edit themes (Admin &gt; Permissions).</p>
-            )}
-            {selected.usedBy.length > 0 ? (
-              <p className={styles.muted}>
-                Pinned by: {selected.usedBy.map((overlay) => overlay.name).join(', ')}
-              </p>
-            ) : null}
-            <ThemeEditor
-              key={selected.id}
-              theme={selected}
-              fixed={query.data.fixed}
-              ownTokens={query.data.ownTokens}
-              canEdit={canEdit}
-            />
-            {dialog === 'duplicate' ? (
-              <NameDialog
-                title={`Duplicate ${selected.name}`}
-                confirmLabel="Duplicate"
-                onConfirm={async (name) => {
-                  const created = await createTheme(api, { name, from: selected.id });
-                  setDialog(null);
-                  setSelectedId(created.id);
-                  void refresh();
-                }}
-                onCancel={() => {
-                  setDialog(null);
-                }}
-              />
-            ) : null}
-            {dialog === 'rename' ? (
-              <NameDialog
-                title={`Rename ${selected.name}`}
-                confirmLabel="Rename"
-                initial={selected.name}
-                onConfirm={async (name) => {
-                  await updateTheme(api, selected.id, { name });
-                  setDialog(null);
-                  void refresh();
-                }}
-                onCancel={() => {
-                  setDialog(null);
-                }}
-              />
-            ) : null}
-            <ConfirmDialog
-              open={dialog === 'delete'}
-              title={`Delete ${selected.name}?`}
-              message="Overlays that follow the active theme are not affected."
-              confirmLabel="Delete"
-              tone="danger"
-              busy={busy}
-              onConfirm={() => {
-                void remove(selected);
-              }}
-              onCancel={() => {
-                setDialog(null);
-              }}
-            />
-          </Card>
+  if (query.data === undefined) {
+    return (
+      <div className={styles.page}>
+        {header}
+        {query.isError ? (
+          <LoadFailed
+            what="stream themes"
+            onRetry={() => {
+              void query.refetch();
+            }}
+          />
+        ) : (
+          <Spinner label="Loading the stream themes" />
         )}
       </div>
     );
   }
 
+  const { themes, activeId, fixed, ownTokens } = query.data;
+  const selected: ThemeInfo | undefined =
+    themes.find((theme) => theme.id === (selectedId ?? activeId)) ?? themes[0];
+
   return (
     <div className={styles.page}>
-      <PageHeader title="Stream themes" pinKey="/admin/themes" />
-      <p className={styles.muted}>
-        Overlays use the active theme unless an overlay pins another one (Admin {'>'} Overlays).
-      </p>
-      {content}
+      {header}
+      {note}
+      <ListDetail
+        showDetail={showDetail}
+        focusRequest={focusRequest}
+        backLabel="Stream themes"
+        onBack={() => {
+          switchTo(() => {
+            setShowDetail(false);
+          });
+        }}
+        list={
+          <SelectionList
+            label="Themes"
+            filterLabel="Filter themes"
+            groups={[
+              {
+                items: themes.map((theme) => ({
+                  id: theme.id,
+                  label: theme.name,
+                  ...(theme.id === activeId ? { hint: 'Active' } : {}),
+                })),
+              },
+            ]}
+            selected={selected?.id}
+            onSelect={(id) => {
+              // The theme already open: nothing to leave (on phones it opens again).
+              if (id === selected?.id) {
+                setShowDetail(true);
+                return;
+              }
+              switchTo(() => {
+                setSelectedId(id);
+                setShowDetail(true);
+              });
+            }}
+          />
+        }
+        detail={
+          selected === undefined ? null : (
+            <ThemeEditor
+              key={`${selected.id}:${String(generation)}`}
+              theme={selected}
+              active={selected.id === activeId}
+              fixed={fixed}
+              ownTokens={ownTokens}
+              canEdit={canEdit}
+              onDuplicate={() => {
+                switchTo(() => {
+                  setDuplicating(selected);
+                });
+              }}
+              onDeleted={() => {
+                setSelectedId(null);
+                setShowDetail(false);
+                setFocusRequest((current) => current + 1);
+              }}
+            />
+          )
+        }
+      />
+      {duplicating === null ? null : (
+        <NameDialog
+          title={`Duplicate ${duplicating.name}`}
+          confirmLabel="Duplicate"
+          onConfirm={async (name) => {
+            const created = await createTheme(api, { name, from: duplicating.id });
+            // The list has the copy before the editor switches to it.
+            await refresh();
+            setDuplicating(null);
+            setSelectedId(created.id);
+            setShowDetail(true);
+            setFocusRequest((current) => current + 1);
+          }}
+          onCancel={() => {
+            setDuplicating(null);
+          }}
+        />
+      )}
     </div>
   );
 }

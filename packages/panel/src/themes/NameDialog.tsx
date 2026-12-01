@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Dialog, Field, Input } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import styles from './themes.module.css';
@@ -22,6 +22,8 @@ export function NameDialog({
   const [name, setName] = useState(initial);
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  // Enter twice (or Enter and a click) sends once.
+  const sending = useRef(false);
 
   const confirm = async () => {
     const trimmed = name.trim();
@@ -29,12 +31,15 @@ export function NameDialog({
       setError('Give it a name.');
       return;
     }
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     try {
       await onConfirm(trimmed);
     } catch (failure) {
       setError(errorText(failure));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -73,6 +78,7 @@ export function NameDialog({
       >
         <Field label="Name" {...(error === undefined ? {} : { error })}>
           <Input
+            autoFocus
             value={name}
             maxLength={maxLength}
             onChange={(event) => {
