@@ -132,3 +132,24 @@
   color: var(--pb-text-muted);
   font-size: var(--pb-font-size-sm);
 }
+
+.center {
+  display: flex;
+  justify-content: center;
+  padding: var(--pb-space-5);
+}
+
+.note {
+  margin: 0;
+  color: var(--pb-text-muted);
+}
+
+/* A surface title that links to where the thing is managed. */
+.titleLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.titleLink:hover {
+  text-decoration: underline;
+}

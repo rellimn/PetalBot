@@ -5,6 +5,7 @@ import {
   redirect,
   type RouterHistory,
 } from '@tanstack/react-router';
+import { AccountsPage } from '../admin/AccountsPage.tsx';
 import { EventsPage } from '../admin/EventsPage.tsx';
 import { LogsPage } from '../admin/LogsPage.tsx';
 import { PermissionsPage } from '../admin/PermissionsPage.tsx';
@@ -85,6 +86,12 @@ const adminEventsRoute = createRoute({
   component: EventsPage,
 });
 
+const adminAccountsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/admin/accounts',
+  component: AccountsPage,
+});
+
 const adminPermissionsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/admin/permissions',
@@ -156,6 +163,7 @@ export const routeTree = rootRoute.addChildren([
   adminLogsRoute,
   adminEventsRoute,
   adminPermissionsRoute,
+  adminAccountsRoute,
   adminSettingsRoute,
 ]);
 

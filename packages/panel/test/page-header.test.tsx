@@ -81,6 +81,16 @@ describe('page header', () => {
     expect(screen.queryByRole('link', { name: 'Queue settings' })).toBeNull();
   });
 
+  it('the header has no settings gear for an accounts plugin', async () => {
+    await renderApp({
+      path: '/p/queue/list',
+      plugins: [pluginInfo('queue', { hasSettings: true, accounts: true })],
+      panels: { queue },
+    });
+    await screen.findByText('queue page');
+    expect(screen.queryByRole('link', { name: 'Queue settings' })).toBeNull();
+  });
+
   it('not to mods', async () => {
     await renderApp({
       path: '/p/queue/list',

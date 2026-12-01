@@ -16,7 +16,7 @@ const counter = definePanel(defineContract({ id: 'counter', version: '1.0.0' }),
 });
 const twitch = definePanel(defineContract({ id: 'twitch', version: '1.0.0' }), {
   pages: [
-    { path: 'accounts', title: 'Accounts', group: 'system', minRole: 'mod', component: Page },
+    { path: 'chatters', title: 'Chatters', group: 'system', minRole: 'mod', component: Page },
   ],
 });
 const currency = definePanel(defineContract({ id: 'currency', version: '1.0.0' }), {
@@ -87,6 +87,7 @@ describe('buildNav', () => {
     expect(labels(group(groups, 'developer'))).toEqual(['Counters']);
     expect(labels(group(groups, 'system'))).toEqual([
       'Accounts',
+      'Chatters',
       'Events',
       'Logs',
       'Permissions',
@@ -115,7 +116,7 @@ describe('buildNav', () => {
       'misc',
       'system',
     ]);
-    expect(labels(group(groups, 'system'))).toEqual(['Accounts', 'Permissions']);
+    expect(labels(group(groups, 'system'))).toEqual(['Accounts', 'Chatters', 'Permissions']);
     expect(labels(group(groups, 'stream'))).toEqual(['Stream themes']);
     expect(labels(group(groups, 'viewers'))).toEqual(['Balances']);
     expect(nav({ plugins: new Map(), known: new Map() }).groups.map((s) => s.id)).toEqual([
@@ -168,7 +169,7 @@ describe('buildNav', () => {
     const bySystem = nav({ filter: 'sys' });
     expect(bySystem.groups.map((section) => section.id)).toEqual(['system']);
     expect(group(bySystem.groups, 'system')?.open).toBe(true);
-    expect(labels(group(bySystem.groups, 'system'))).toHaveLength(6);
+    expect(labels(group(bySystem.groups, 'system'))).toHaveLength(7);
     expect(bySystem.dashboard).toBe(false);
 
     const byPage = nav({ filter: ' THE ', pinned: ['/flows', '/admin/themes'] });

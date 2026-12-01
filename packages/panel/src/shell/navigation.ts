@@ -22,6 +22,7 @@ export type CorePath =
   | '/admin/themes'
   | '/admin/plugins'
   | '/admin/permissions'
+  | '/admin/accounts'
   | '/admin/logs'
   | '/admin/events'
   | '/settings';
@@ -106,6 +107,7 @@ export const CORE_PAGES: readonly CorePage[] = [
   { path: '/admin/themes', label: 'Stream themes', group: 'stream', minRole: 'mod' },
   { path: '/admin/plugins', label: 'Plugins', group: 'system', minRole: 'owner' },
   { path: '/admin/permissions', label: 'Permissions', group: 'system', minRole: 'mod' },
+  { path: '/admin/accounts', label: 'Accounts', group: 'system', minRole: 'mod' },
   { path: '/admin/logs', label: 'Logs', group: 'system', minRole: 'owner' },
   { path: '/admin/events', label: 'Events', group: 'system', minRole: 'owner' },
   { path: '/settings', label: 'Settings', group: 'system', minRole: 'owner' },

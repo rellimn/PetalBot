@@ -54,7 +54,9 @@ export interface PageHeaderProps {
 export function PageHeader({ title, pinKey, pinLabel, settingsOf, children }: PageHeaderProps) {
   const user = useUser();
   const label = pinLabel ?? (typeof title === 'string' ? title : '');
-  const gear = settingsOf && user.role === 'owner' && settingsOf.hasSettings !== false;
+  // Platforms are set up on System > Accounts, so their pages have no gear.
+  const gear =
+    settingsOf && user.role === 'owner' && settingsOf.hasSettings !== false && !settingsOf.accounts;
   return (
     <header className={styles.header}>
       <div className={styles.title}>

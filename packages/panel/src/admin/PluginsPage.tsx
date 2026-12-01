@@ -7,7 +7,6 @@ import {
   ConfirmDialog,
   EmptyState,
   Menu,
-  Status,
   Switch,
   Tag,
   useApi,
@@ -16,33 +15,17 @@ import {
   useStore,
   useToast,
   type DiscoveryProblem,
-  type PluginInfo,
 } from '@petalbot/ui-sdk';
 import { deletePluginData, rescanPlugins } from '../app/endpoints.ts';
 import { OwnerOnly } from '../app/OwnerOnly.tsx';
 import { errorText, usePluginActions } from '../plugins/actions.tsx';
 import styles from './admin.module.css';
+import { StateMark } from './StateMark.tsx';
 import { PageHeader } from '../shell/PageHeader.tsx';
 
 export function useDiscoveryProblems(): readonly DiscoveryProblem[] {
   const connection = useConnection();
   return useStore(connection.state, (state) => state.problems);
-}
-
-/** Marks only what is off: a running plugin shows nothing. */
-function StateMark({ info }: { readonly info: PluginInfo }) {
-  switch (info.state) {
-    case 'running':
-      return info.degraded ? <Status tone="warning">Degraded</Status> : null;
-    case 'failed':
-      return <Status tone="danger">Failed</Status>;
-    case 'disabled':
-      return <Status tone="off">Disabled</Status>;
-    case 'starting':
-      return <span className={styles.muted}>Starting...</span>;
-    case 'stopping':
-      return <span className={styles.muted}>Stopping...</span>;
-  }
 }
 
 export function PluginsPage() {
