@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   Banner,
   Button,
+  ButtonLink,
   Checkbox,
   ConfirmButton,
   ConfirmDialog,
@@ -82,6 +83,33 @@ describe('Button and IconButton', () => {
   it('names icon buttons by their label', () => {
     render(<IconButton label="Reload" icon={Star} />);
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+  });
+});
+
+describe('ButtonLink', () => {
+  it('is a link with the button look, also around a router link (asChild)', () => {
+    render(
+      <>
+        <ButtonLink variant="tertiary" href="/p/currency/setup">
+          Create a currency
+        </ButtonLink>
+        <ButtonLink asChild size="sm" icon={Star}>
+          <a href="/admin/plugins" data-router>
+            Open Plugins
+          </a>
+        </ButtonLink>
+      </>,
+    );
+    const plain = screen.getByRole('link', { name: 'Create a currency' });
+    expect(plain.getAttribute('href')).toBe('/p/currency/setup');
+    expect(plain.dataset.variant).toBe('tertiary');
+    const routed = screen.getByRole('link', { name: 'Open Plugins' });
+    // The child itself is the link: no wrapper, the button classes and the icon land on it.
+    expect(routed.dataset.router).toBe('true');
+    expect(routed.dataset.size).toBe('sm');
+    expect(routed.className).toBe(plain.className);
+    expect(routed.querySelector('svg')).not.toBeNull();
+    expect(routed.parentElement?.tagName).not.toBe('A');
   });
 });
 

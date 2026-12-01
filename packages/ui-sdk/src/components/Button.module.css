@@ -42,6 +42,11 @@
   border-color: var(--pb-text-muted);
 }
 
+/* ButtonLink: an <a> styled as a button. */
+.link {
+  text-decoration: none;
+}
+
 .button:focus-visible {
   outline: 2px solid var(--pb-focus-ring);
   outline-offset: 2px;

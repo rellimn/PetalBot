@@ -21,6 +21,9 @@ interface UnsavedChangesRegistry {
   readonly passOnce: () => void;
 }
 
+/** What a click can start a navigation from (a link, a tab, a button). */
+const ACTIVATABLE = 'a[href], button, [role="tab"], [tabindex]';
+
 const UnsavedChangesContext = createContext<UnsavedChangesRegistry | undefined>(undefined);
 
 type Answer = Exclude<LeaveOutcome, 'clean'> | undefined;
@@ -40,6 +43,12 @@ export function UnsavedChangesProvider({ children }: { readonly children: ReactN
   // While asking: whether Save is offered.
   const [asking, setAsking] = useState<{ readonly canSave: boolean } | undefined>(undefined);
   const [saving, setSaving] = useState(false);
+  // The element the last pointer press landed on (a tab switches on press, before it has the
+  // focus); cleared by keys, since then the focus is where the person is.
+  const pressed = useRef<HTMLElement | undefined>(undefined);
+  // What started the question; Keep editing puts the focus back there.
+  const origin = useRef<HTMLElement | undefined>(undefined);
+  const stayed = useRef(false);
   const dirtyEntries = (): Entry[] => [...entries.current.values()].filter((entry) => entry.dirty);
   const [registry] = useState<UnsavedChangesRegistry>(() => {
     const anyDirty = (): boolean => !passing.current && dirtyEntries().length > 0;
@@ -66,11 +75,34 @@ export function UnsavedChangesProvider({ children }: { readonly children: ReactN
           resolve = done;
         });
         pending.current = { promise, resolve };
+        const active = document.activeElement;
+        origin.current =
+          pressed.current?.isConnected === true
+            ? pressed.current
+            : active instanceof HTMLElement && active !== document.body
+              ? active
+              : undefined;
         setAsking({ canSave: dirtyEntries().every((entry) => entry.save !== undefined) });
         return promise;
       },
     };
   });
+
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target instanceof Element ? event.target.closest(ACTIVATABLE) : null;
+      pressed.current = target instanceof HTMLElement ? target : undefined;
+    };
+    const onKeyDown = (): void => {
+      pressed.current = undefined;
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, []);
 
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent): void => {
@@ -86,6 +118,7 @@ export function UnsavedChangesProvider({ children }: { readonly children: ReactN
   const answer = (value: Answer): void => {
     const current = pending.current;
     pending.current = undefined;
+    stayed.current = value === undefined;
     setAsking(undefined);
     current?.resolve(value);
   };
@@ -114,6 +147,16 @@ export function UnsavedChangesProvider({ children }: { readonly children: ReactN
         open={asking !== undefined}
         onOpenChange={(open) => {
           if (!open && !saving) answer(undefined);
+        }}
+        onCloseAutoFocus={(event) => {
+          const element = origin.current;
+          origin.current = undefined;
+          // Keep editing: back to the link or tab that started it (a pressed tab never had the
+          // focus, so the dialog would return it to the page).
+          if (stayed.current && element?.isConnected === true) {
+            event.preventDefault();
+            returnFocus(element);
+          }
         }}
         title={canSave ? 'Save your changes?' : 'Discard unsaved changes?'}
         description={
@@ -157,6 +200,23 @@ export function UnsavedChangesProvider({ children }: { readonly children: ReactN
       />
     </UnsavedChangesContext>
   );
+}
+
+/**
+ * Focuses `element`; for a tab that wasn't selected, the selected tab of its list instead (tabs
+ * select on focus, so focusing it would ask again).
+ */
+function returnFocus(element: HTMLElement): void {
+  if (element.getAttribute('role') === 'tab' && element.getAttribute('aria-selected') !== 'true') {
+    const selected = element
+      .closest('[role="tablist"]')
+      ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (selected) {
+      selected.focus();
+      return;
+    }
+  }
+  element.focus();
 }
 
 /**

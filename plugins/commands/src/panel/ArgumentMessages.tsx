@@ -224,8 +224,8 @@ export function ArgumentMessages({
               )}
             </div>
             <label className={styles.messageToggle}>
-              <Switch label="Only changed" checked={onlyChanged} onCheckedChange={setOnlyChanged} />
-              <span aria-hidden>Only changed</span>
+              <Switch label="Only custom" checked={onlyChanged} onCheckedChange={setOnlyChanged} />
+              <span aria-hidden>Only custom</span>
             </label>
           </div>
           {shown.length === 0 ? (

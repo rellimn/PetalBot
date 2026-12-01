@@ -275,6 +275,11 @@ describe('plugin page tabs and redirects', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     expect(harness.history.location.pathname).toBe('/p/money/page/first');
     expect(screen.getByText('first tab')).toBeTruthy();
+    // The focus goes back to the tab list (the selected tab: focusing Second would select it).
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'First' }));
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('an old path in redirects replaces the URL with the target', async () => {

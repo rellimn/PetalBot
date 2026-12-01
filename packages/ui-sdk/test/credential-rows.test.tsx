@@ -210,6 +210,9 @@ describe('SecretValue', () => {
     const secret = await screen.findByLabelText('Client secret', { selector: 'input' });
     await userEvent.type(secret, '{Enter}');
     expect(secret.getAttribute('aria-invalid')).toBe('true');
+    // The error is tied to the box (the ui-sdk field error pattern).
+    const error = document.getElementById(secret.getAttribute('aria-describedby') ?? '');
+    expect(error?.textContent).toMatch(/\w/);
     await userEvent.keyboard('{Escape}');
     await userEvent.click(within(row('Client ID')).getByRole('button', { name: 'Set' }));
     const id = await screen.findByRole('textbox', { name: 'Client ID' });

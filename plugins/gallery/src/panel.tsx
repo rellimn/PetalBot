@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   Banner,
   Button,
+  ButtonLink,
   Card,
   Checkbox,
   ConfirmDialog,
@@ -141,6 +142,15 @@ function Buttons() {
           </Button>
         </Row>
       ))}
+      <Row label="Links styled as buttons">
+        <ButtonLink variant="tertiary" href="/p/gallery/gallery">
+          Open the gallery
+        </ButtonLink>
+        <ButtonLink href="/p/gallery/gallery">Secondary link</ButtonLink>
+        <ButtonLink size="sm" variant="ghost" href="/p/gallery/gallery">
+          Small ghost link
+        </ButtonLink>
+      </Row>
       <Row label="Icon buttons">
         <IconButton label="Pin" icon={Star} />
         <IconButton label="Settings" icon={Settings} />

@@ -201,7 +201,7 @@ const card = (title: string) => {
 /** A reply text's one-line row (a button named by its label, then its text). */
 const replyRow = (label: string, hidden = false) =>
   screen.getByRole('button', { name: new RegExp(`^${label} `), hidden });
-/** A reply text's whole line: the row and its Changed/reset marks. */
+/** A reply text's whole line: the row and its Custom/reset marks. */
 const lineOf = (row: HTMLElement) => {
   const line = row.closest('li');
   if (line === null) throw new Error('no line');
@@ -456,11 +456,11 @@ describe('Commands page', () => {
     await findReplyRow('Balance');
     expect(screen.queryByRole('textbox', { name: 'Balance' })).toBeNull();
     expect(within(replyRow('Balance')).getByText('You have {points}.')).toBeTruthy();
-    expect(within(replyRow('Balance')).queryByText('Changed')).toBeNull();
+    expect(within(replyRow('Balance')).queryByText('Custom')).toBeNull();
     await userEvent.click(
       card('Subcommands').getByRole('button', { name: '!points add @user <amount>' }),
     );
-    expect(lineOf(await findReplyRow('Added')).getByText('Changed')).toBeTruthy();
+    expect(lineOf(await findReplyRow('Added')).getByText('Custom')).toBeTruthy();
   });
 
   it('opening another reply text closes the first', async () => {
@@ -496,7 +496,7 @@ describe('Commands page', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Balance' }), '!');
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(within(replyRow('Balance')).getByText('You have {points}.!')).toBeTruthy();
-    expect(lineOf(replyRow('Balance')).getByText('Changed')).toBeTruthy();
+    expect(lineOf(replyRow('Balance')).getByText('Custom')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(server.calls('commands.updatePlugin')).toHaveLength(1);
@@ -629,17 +629,17 @@ const message = (label: string) => screen.getByRole('button', { name: new RegExp
 describe('Argument messages', () => {
   it('shows only changed messages', async () => {
     await openMessages();
-    await userEvent.click(screen.getByRole('switch', { name: 'Only changed' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Only custom' }));
     expect(message('Not a number')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Too small/ })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Amount (Currency)' })).toBeNull();
-    await userEvent.click(screen.getByText('Only changed'));
+    await userEvent.click(screen.getByText('Only custom'));
     expect(message('Too small')).toBeTruthy();
   });
 
   it('combines only changed with the filter', async () => {
     await openMessages();
-    await userEvent.click(screen.getByRole('switch', { name: 'Only changed' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Only custom' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Filter messages' }), 'numbers');
     expect(message('Not a number')).toBeTruthy();
     await userEvent.clear(screen.getByRole('textbox', { name: 'Filter messages' }));
@@ -667,7 +667,7 @@ describe('Argument messages', () => {
         })),
       );
     });
-    await userEvent.click(screen.getByRole('switch', { name: 'Only changed' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Only custom' }));
     expect(await screen.findByText('No changed messages')).toBeTruthy();
   });
 
@@ -675,8 +675,8 @@ describe('Argument messages', () => {
     await openMessages();
     expect(screen.queryByRole('textbox', { name: 'Too small' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Amount (Currency)' })).toBeTruthy();
-    expect(lineOf(message('Not a number')).getByText('Changed')).toBeTruthy();
-    expect(lineOf(message('Too small')).queryByText('Changed')).toBeNull();
+    expect(lineOf(message('Not a number')).getByText('Custom')).toBeTruthy();
+    expect(lineOf(message('Too small')).queryByText('Custom')).toBeNull();
     expect(within(message('Not a number')).getByText('Numbers only!')).toBeTruthy();
   });
 
@@ -1145,14 +1145,14 @@ describe('plugin command editor', () => {
     );
   };
 
-  it('a changed reply shows Changed and resets into the draft', async () => {
+  it('a changed reply shows Custom and resets into the draft', async () => {
     const { server } = await open();
     await select('!points');
     await toAdd();
     const added = lineOf(await findReplyRow('Added'));
-    expect(added.getByText('Changed')).toBeTruthy();
+    expect(added.getByText('Custom')).toBeTruthy();
     await userEvent.click(added.getByRole('button', { name: 'Reset to default' }));
-    expect(lineOf(replyRow('Added')).queryByText('Changed')).toBeNull();
+    expect(lineOf(replyRow('Added')).queryByText('Custom')).toBeNull();
     expect(within(replyRow('Added')).getByText('Gave {amount}.')).toBeTruthy();
     expect(footer().getByText('Unsaved changes')).toBeTruthy();
     expect(server.calls('commands.updatePlugin')).toHaveLength(0);
@@ -1160,7 +1160,7 @@ describe('plugin command editor', () => {
     expect(within(replyRow('Added')).getByText('Gave {amount} now.')).toBeTruthy();
   });
 
-  it('a changed name shows Changed and resets to the default', async () => {
+  it('a changed name shows Custom and resets to the default', async () => {
     await open();
     await select('!points');
     const name = screen.getByLabelText<HTMLInputElement>('Name');
@@ -1242,12 +1242,12 @@ describe('plugin command editor', () => {
     expect(lastInput(server.calls('commands.removePlugin'))).toEqual({ key: 'currency:top' });
   });
 
-  it('mods see Changed but no reset buttons or menu', async () => {
+  it('mods see Custom but no reset buttons or menu', async () => {
     await open({ user: mod, modsMayEdit: false });
     await select('!points');
     await toAdd();
     expect(
-      lineOf(await screen.findByText('Added', { selector: 'span' })).getByText('Changed'),
+      lineOf(await screen.findByText('Added', { selector: 'span' })).getByText('Custom'),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Reset to default' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'More actions for !points' })).toBeNull();
@@ -1565,7 +1565,7 @@ describe('page and editor details', () => {
     expect(screen.getByRole('navigation', { name: 'Commands' })).toBeTruthy();
   });
 
-  it("mods see Changed on a plugin command's changed usage reply", async () => {
+  it("mods see Custom on a plugin command's changed usage reply", async () => {
     await open({
       user: mod,
       modsMayEdit: false,
@@ -1581,7 +1581,7 @@ describe('page and editor details', () => {
     const usage = screen.getByText('Try {usage}');
     const block = usage.closest('div');
     if (block === null) throw new Error('no block');
-    expect(within(block).getByText('Changed')).toBeTruthy();
+    expect(within(block).getByText('Custom')).toBeTruthy();
   });
 
   it('the plugin command heading is named without its info button', async () => {

@@ -96,7 +96,7 @@ start from it); the On switch and Delete (in the "..." menu) act at once. Saving
 arguments that flows use asks first: those flows get problems to fix.
 
 A plugin's command shows its subcommands; their rules, reply texts and usage reply can be
-changed. A value that differs from the plugin's default is marked "Changed" with a button that
+changed. A value that differs from the plugin's default is marked "Custom" with a button that
 puts the default back; "Reset all to defaults" in the "..." menu does that for the whole command,
 every subcommand included. Both only change the form: Save stores them, Discard undoes them.
 Replies for things that went wrong ("Name taken", "Not allowed") and the usage reply sit under
@@ -107,7 +107,7 @@ page read-only.
 
 "Argument messages" (in the page header's "..." menu) takes the editor's place and shows every
 argument message, one line each, grouped by argument type (plugin types named after their
-plugin) with a filter and "Only changed"; changed ones are marked "Changed". Clicking a line opens
+plugin) with a filter and "Only custom"; those are marked "Custom". Clicking a line opens
 it to edit, with Save and Cancel; "Reset to default" by its label puts the default text back into
 the box, and Save stores it. Each message is saved on its own, so two people editing different
 messages of one type don't overwrite each other. One line is open at a time; switching away from

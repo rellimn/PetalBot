@@ -45,7 +45,7 @@ function changedArgs(before: readonly ArgSpec[], after: readonly ArgSpec[]): Arg
 /** What the usage reply says when it is left empty. */
 export const defaultUsage = (usage: string): string => DEFAULT_USAGE.replace('{usage}', usage);
 
-/** A read-only text for mods: its label and the text as stored ("Changed" when overridden). */
+/** A read-only text for mods: its label and the text as stored ("Custom" when overridden). */
 export function ReadOnlyText({
   label,
   text,
@@ -59,7 +59,7 @@ export function ReadOnlyText({
     <div className={styles.form}>
       <span className={styles.readOnlyLabel}>
         <span className={styles.label}>{label}</span>
-        {changed ? <Tag>Changed</Tag> : null}
+        {changed ? <Tag>Custom</Tag> : null}
       </span>
       <p className={styles.code}>{text}</p>
     </div>

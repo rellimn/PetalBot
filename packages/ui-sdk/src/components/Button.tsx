@@ -1,3 +1,4 @@
+import { Slot } from 'radix-ui';
 import { useEffect, useState, type ComponentProps } from 'react';
 import styles from './Button.module.css';
 import { playBounce, type ButtonFeedback } from './feedback.ts';
@@ -70,5 +71,45 @@ export function Button({
       {spinning ? <Spinner size={16} label={null} /> : Icon ? <Icon size={16} aria-hidden /> : null}
       {children}
     </button>
+  );
+}
+
+export interface ButtonLinkProps extends ComponentProps<'a'> {
+  readonly variant?: Exclude<ButtonVariant, 'danger'>;
+  readonly size?: 'md' | 'sm';
+  readonly icon?: IconComponent;
+  /**
+   * Styles the one child element (a router's link component) instead of rendering an `<a>`;
+   * the icon goes before the child's content.
+   */
+  readonly asChild?: boolean;
+}
+
+/**
+ * A link that looks like a `Button`: it goes somewhere (another page, a top-level navigation
+ * such as a login) instead of acting on this one. A plain `href` works in plugins (the panel
+ * navigates in-app); the host passes its router's link with `asChild`. A link can't be disabled:
+ * render a disabled `Button` while it can't be followed.
+ */
+export function ButtonLink({
+  variant = 'secondary',
+  size = 'md',
+  icon: Icon,
+  asChild = false,
+  className,
+  children,
+  ...rest
+}: ButtonLinkProps) {
+  const Root = asChild ? Slot.Root : 'a';
+  return (
+    <Root
+      {...rest}
+      className={cx(styles.button, styles.link, className)}
+      data-variant={variant}
+      data-size={size}
+    >
+      {Icon ? <Icon size={16} aria-hidden /> : null}
+      <Slot.Slottable>{children}</Slot.Slottable>
+    </Root>
   );
 }

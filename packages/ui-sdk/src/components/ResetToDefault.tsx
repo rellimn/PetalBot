@@ -6,19 +6,19 @@ import { Tag } from './Tag.tsx';
 export interface ResetToDefaultProps {
   /** Whether the value differs from its declared default; nothing shows otherwise. */
   readonly changed: boolean;
-  /** Puts the default into the draft. Left out in read-only views: only "Changed" shows. */
+  /** Puts the default into the draft. Left out in read-only views: only "Custom" shows. */
   readonly onReset?: () => void;
 }
 
 /**
- * "Changed" and a reset button, for values with a declared default. `Field` shows it through
+ * "Custom" and a reset button, for values with a declared default. `Field` shows it through
  * its `reset` prop; use it directly only for values that aren't a `Field` (e.g. a closed line).
  */
 export function ResetToDefault({ changed, onReset }: ResetToDefaultProps) {
   if (!changed) return null;
   return (
     <span className={styles.reset}>
-      <Tag>Changed</Tag>
+      <Tag>Custom</Tag>
       {onReset === undefined ? null : (
         <IconButton label="Reset to default" icon={RotateCcw} size="sm" onClick={onReset} />
       )}

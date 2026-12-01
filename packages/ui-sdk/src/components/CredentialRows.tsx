@@ -7,6 +7,7 @@
  * the request: no prop or callback ever receives it.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Copy } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import type { z } from 'zod';
 import type { ContractShape, SecretsOf, SettingsOf } from '@petalbot/sdk';
@@ -119,7 +120,8 @@ export function SettingValue<C extends ContractShape>({
         query.data === undefined ? null : value === '' ? (
           <span className={styles.muted}>Not set</span>
         ) : (
-          <span className={styles.text}>{value}</span>
+          // Credentials and IDs: monospace, like the value to copy.
+          <code className={styles.code}>{value}</code>
         )
       }
       actions={
@@ -349,6 +351,7 @@ export function CopyValue({ label, value }: CopyValueProps): ReactElement {
       actions={
         <Button
           size="sm"
+          icon={Copy}
           aria-label={`Copy the ${named}`}
           onClick={() => {
             void (async () => {

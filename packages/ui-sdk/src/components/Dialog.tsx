@@ -15,15 +15,29 @@ export interface DialogProps {
   readonly children?: ReactNode;
   /** Buttons, right-aligned. */
   readonly footer?: ReactNode;
+  /**
+   * Runs when the closed dialog returns the focus; `preventDefault()` keeps it from going back
+   * to the element focused when it opened (to focus another one).
+   */
+  readonly onCloseAutoFocus?: (event: Event) => void;
 }
 
-export function Dialog({ open, onOpenChange, title, description, children, footer }: DialogProps) {
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  footer,
+  onCloseAutoFocus,
+}: DialogProps) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={styles.overlay} />
         <RadixDialog.Content
           className={styles.content}
+          onCloseAutoFocus={onCloseAutoFocus}
           {...(description === undefined ? { 'aria-describedby': undefined } : {})}
         >
           <header className={styles.header}>

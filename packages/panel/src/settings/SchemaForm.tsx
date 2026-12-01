@@ -53,7 +53,7 @@ function labelOf(field: FieldSpec): string {
 }
 
 /**
- * "Changed" and "Reset to default" for a field with a declared default (a read-only form gets
+ * "Custom" and "Reset to default" for a field with a declared default (a read-only form gets
  * only the tag). Resetting changes the draft; Save stores it.
  */
 function resetOf(

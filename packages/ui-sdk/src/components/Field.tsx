@@ -36,7 +36,7 @@ export interface FieldProps {
   /** A rule or consequence, opened from an (i) button next to the label. */
   readonly info?: ReactNode;
   /**
-   * For values with a declared default: `changed` shows a "Changed" tag, `onReset` also a
+   * For values with a declared default: `changed` shows a "Custom" tag, `onReset` also a
    * "Reset to default" button that should put the default into the draft (focus moves to the
    * control). Read-only views pass `changed` only.
    */

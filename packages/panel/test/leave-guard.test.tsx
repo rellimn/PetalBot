@@ -26,6 +26,11 @@ function LeavingEditor() {
   );
 }
 
+function LinkingEditor() {
+  useUnsavedChanges(true);
+  return <a href="/flows">Open flows</a>;
+}
+
 function CleanEditor() {
   useUnsavedChanges(false);
   return <p>clean editor</p>;
@@ -36,6 +41,7 @@ const notes = definePanel(defineContract({ id: 'notes', version: '1.0.0' }), {
     { path: 'dirty', title: 'Dirty notes', component: DirtyEditor },
     { path: 'clean', title: 'Clean notes', component: CleanEditor },
     { path: 'leaving', title: 'Leaving notes', component: LeavingEditor },
+    { path: 'linking', title: 'Linking notes', component: LinkingEditor },
   ],
 });
 
@@ -94,5 +100,20 @@ describe('leave guard', () => {
       expect(harness.history.location.pathname).toBe('/');
     });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Keep editing after an in-page link returns the focus to the link', async () => {
+    const harness = await renderApp({
+      path: '/p/notes/linking',
+      plugins: [pluginInfo('notes')],
+      panels: { notes },
+    });
+    const link = await screen.findByRole('link', { name: 'Open flows' });
+    await userEvent.click(link);
+    await userEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(link);
+    });
+    expect(harness.history.location.pathname).toBe('/p/notes/linking');
   });
 });
