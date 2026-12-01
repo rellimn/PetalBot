@@ -175,22 +175,22 @@
   list-style: none;
 }
 
+/* Name, kind, rename and remove on one line; the kind select doesn't take the row. */
 .tokenRow {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(6rem, 9rem) auto auto;
   align-items: center;
   gap: var(--pb-space-2);
 }
 
 .tokenName {
-  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
   font-family: ui-monospace, monospace;
 }
 
 .rowError {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   margin: 0;
   color: var(--pb-danger);
 }

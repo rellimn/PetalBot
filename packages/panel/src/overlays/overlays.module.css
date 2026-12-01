@@ -51,9 +51,11 @@
   padding-bottom: var(--pb-space-2);
 }
 
+/* The token picker as wide as a token name, the button beside it. */
 .addOverride {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 16rem) auto;
+  justify-content: start;
   align-items: center;
   gap: var(--pb-space-2);
 }

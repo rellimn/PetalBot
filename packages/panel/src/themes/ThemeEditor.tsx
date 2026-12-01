@@ -112,7 +112,12 @@ export function ThemeEditor({
           ? list
           : {
               ...list,
-              themes: list.themes.map((entry) => (entry.id === updated.id ? updated : entry)),
+              // The answer has the name and values only (no usedBy).
+              themes: list.themes.map((entry) =>
+                entry.id === updated.id
+                  ? { ...entry, name: updated.name, values: updated.values }
+                  : entry,
+              ),
             },
       );
       setChanged({});

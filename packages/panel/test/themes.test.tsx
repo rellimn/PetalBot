@@ -181,6 +181,33 @@ describe('stream themes page', () => {
     });
   });
 
+  it('keeps the editor after a save whose answer has no usedBy', async () => {
+    let stored = halloween;
+    await renderApp({
+      path: '/admin/themes',
+      routes: {
+        'GET /api/themes': async () => {
+          // A slow refetch: the saved answer shows first.
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          return { ...list(), themes: [petal, stored] };
+        },
+        'PATCH /api/themes/h1': () => {
+          stored = { ...halloween, values: { ...halloween.values, accent: '#ffaa00' } };
+          // The real answer carries no usedBy.
+          return { id: stored.id, name: stored.name, builtIn: false, values: stored.values };
+        },
+      },
+    });
+    await openTheme('Halloween');
+    const accent = await screen.findByLabelText<HTMLInputElement>('accent');
+    await userEvent.clear(accent);
+    await userEvent.type(accent, '#ffaa00');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Saved')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Halloween' })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('accent').value).toBe('#ffaa00');
+  });
+
   it('makes a theme active', async () => {
     const harness = await renderApp({
       path: '/admin/themes',
