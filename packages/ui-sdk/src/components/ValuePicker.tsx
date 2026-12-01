@@ -45,6 +45,8 @@ export interface ValuePickerProps {
   readonly defaultOpen?: boolean;
   /** Offer a Format button on rows whose type has formats (where a template is typed). */
   readonly formats?: boolean;
+  /** The popover's accessible name. Default "Values". */
+  readonly label?: string;
 }
 
 /** How each format changes a value, shown next to its name. */
@@ -68,6 +70,7 @@ export function ValuePicker({
   display,
   defaultOpen = false,
   formats = false,
+  label = 'Values',
 }: ValuePickerProps) {
   const [open, setOpen] = useState(defaultOpen);
   const [search, setSearch] = useState('');
@@ -116,7 +119,7 @@ export function ValuePicker({
   return (
     <Popover
       trigger={trigger}
-      label="Values"
+      label={label}
       align="start"
       open={open}
       onOpenChange={(next) => {

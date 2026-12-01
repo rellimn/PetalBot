@@ -212,8 +212,8 @@ describe('component editor', () => {
     css.setSelectionRange(12, 12);
     fireEvent.select(css);
     await userEvent.click(screen.getByRole('button', { name: 'Insert token' }));
-    const picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: /^accent/ }));
+    const picker = await screen.findByRole('dialog', { name: 'Theme tokens' });
+    await userEvent.click(within(picker).getByRole('button', { name: 'accent' }));
     expect(css.value).toBe('.a { color: var(--theme-accent); }');
   });
 
@@ -221,7 +221,7 @@ describe('component editor', () => {
     const ui = await open();
     await openCss(ui);
     await userEvent.click(screen.getByRole('button', { name: 'Insert token' }));
-    const picker = await screen.findByRole('dialog', { name: 'Values' });
+    const picker = await screen.findByRole('dialog', { name: 'Theme tokens' });
     for (const label of ['Colors', 'Sizes', 'Fonts', 'Other']) {
       expect(within(picker).getByText(label)).toBeTruthy();
     }
@@ -259,5 +259,18 @@ describe('component editor', () => {
         '#123456',
       );
     });
+  });
+
+  it('says when the theme tokens could not be loaded', async () => {
+    const ui = await open();
+    await userEvent.click(screen.getByRole('tab', { name: 'CSS' }));
+    await waitFor(() => {
+      expect(ui.server.calls('core.themeTokenDefinitions').length).toBeGreaterThan(0);
+    });
+    act(() => {
+      ui.server.fail('core.themeTokenDefinitions', 'internal', 'boom');
+    });
+    expect(await screen.findByText("Couldn't load the theme tokens.")).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Insert token' })).toBeNull();
   });
 });

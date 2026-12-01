@@ -26,6 +26,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--pb-space-2);
   align-self: end;
 }

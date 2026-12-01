@@ -249,5 +249,9 @@ describe('components page', () => {
     });
     expect(await screen.findByText('Imported as Risky')).toBeTruthy();
     expect(screen.getByText(/Removed when shown: .*script/)).toBeTruthy();
+    const note = screen.getByText(/Removed when shown: .*script/).closest('[role="status"]');
+    if (!(note instanceof HTMLElement)) throw new Error('no import note');
+    await userEvent.click(within(note).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText(/Removed when shown: .*script/)).toBeNull();
   });
 });

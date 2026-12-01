@@ -8,6 +8,7 @@ import {
   Checkbox,
   Field,
   Input,
+  LoadFailed,
   Select,
   Spinner,
   type OverlayConfigureProps,
@@ -33,6 +34,17 @@ export function DisplayConfigure({ value, onChange, issues, disabled }: Props) {
   const variables = api.core.variables.useQuery();
   const components = api.variables.components.useQuery();
   if (variables.data === undefined || components.data === undefined) {
+    if (variables.isError || components.isError) {
+      return (
+        <LoadFailed
+          what="the variables and components"
+          onRetry={() => {
+            if (variables.isError) void variables.refetch();
+            if (components.isError) void components.refetch();
+          }}
+        />
+      );
+    }
     return <Spinner label="Loading" />;
   }
   return (
@@ -74,7 +86,7 @@ function BindingRow({
   };
   return (
     <div className={styles.pair}>
-      <Field label={slot.name} help={slot.type === 'number' ? 'Number slot' : 'Text slot'}>
+      <Field label={slot.name}>
         <Select
           options={kinds}
           value={binding?.kind ?? 'overlay'}

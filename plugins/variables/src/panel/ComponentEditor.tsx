@@ -11,6 +11,7 @@ import { appendFormat } from '@petalbot/flows';
 import {
   Button,
   Field,
+  LoadFailed,
   Menu,
   Notification,
   Surface,
@@ -143,6 +144,8 @@ export function ComponentEditor({
         expr: token.name,
         key: token.name,
         type: { kind: 'text' } as const,
+        // The group already says the kind: no "text" type label on every row.
+        typeName: '',
         optional: false,
         children: [],
       })),
@@ -287,10 +290,18 @@ export function ComponentEditor({
           }}
         />
       </Field>
-      {readOnly ? null : (
+      {readOnly ? null : tokens.data === undefined && tokens.isError ? (
+        <LoadFailed
+          what="the theme tokens"
+          onRetry={() => {
+            void tokens.refetch();
+          }}
+        />
+      ) : (
         <div className={styles.toolbar}>
           <ValuePicker
             groups={tokenGroups}
+            label="Theme tokens"
             type={() => true}
             display={(expr) => expr}
             onPick={(name) => {

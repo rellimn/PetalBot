@@ -293,7 +293,24 @@ export function ComponentsPage() {
         }}
       />
       {importError === undefined ? null : <Banner tone="danger">{importError}</Banner>}
-      {importNote === undefined ? null : <Banner tone="warning">{importNote}</Banner>}
+      {importNote === undefined ? null : (
+        <Banner
+          tone="warning"
+          action={
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setImportNote(undefined);
+              }}
+            >
+              Dismiss
+            </Button>
+          }
+        >
+          {importNote}
+        </Banner>
+      )}
       <ComponentList
         components={components}
         onOpen={openSaved}

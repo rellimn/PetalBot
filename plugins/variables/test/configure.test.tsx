@@ -209,4 +209,20 @@ describe('display configure form', () => {
     expect(screen.getByLabelText('Variable').getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('Too many bindings')).toBeTruthy();
   });
+
+  it('shows LoadFailed with retry when its lists fail', async () => {
+    const ui = renderPluginUi(<Host initial={{ variable: 'v1' }} onDraft={() => undefined} />);
+    await waitFor(() => {
+      expect(ui.server.calls('variables.components')).toHaveLength(1);
+    });
+    act(() => {
+      ui.server.answer('core.variables', variables);
+      ui.server.fail('variables.components', 'internal', 'boom');
+    });
+    expect(await screen.findByText("Couldn't load the variables and components.")).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(ui.server.calls('variables.components')).toHaveLength(2);
+    });
+  });
 });
