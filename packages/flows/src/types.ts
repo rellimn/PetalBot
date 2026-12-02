@@ -38,6 +38,8 @@ export interface FlowField {
   /** Optional, defaulted or nullable: the value may be missing. */
   readonly optional: boolean;
   readonly label: string;
+  /** What the field means, when its schema has a `title` and a `description`. */
+  readonly description?: string;
 }
 
 export interface TypeOptions {
@@ -50,6 +52,7 @@ interface Unwrapped {
   readonly optional: boolean;
   readonly nullable: boolean;
   readonly description: string | undefined;
+  readonly title: string | undefined;
 }
 
 const WRAPPERS: ReadonlySet<string> = new Set([
@@ -61,12 +64,13 @@ const WRAPPERS: ReadonlySet<string> = new Set([
   'catch',
 ]);
 
-/** Looks through optional, default, nullable and readonly, keeping the first description. */
+/** Looks through optional, default, nullable and readonly, keeping the first title and description. */
 export function unwrap(schema: z.core.$ZodType): Unwrapped {
   let current = schema;
   let optional = false;
   let nullable = false;
   let description = z.globalRegistry.get(current)?.description;
+  let title = z.globalRegistry.get(current)?.title;
   for (;;) {
     const def = current._zod.def as unknown as { type: string; innerType?: z.core.$ZodType };
     if (!WRAPPERS.has(def.type) || def.innerType === undefined) break;
@@ -74,8 +78,9 @@ export function unwrap(schema: z.core.$ZodType): Unwrapped {
     else if (def.type !== 'readonly') optional = true;
     current = def.innerType;
     description ??= z.globalRegistry.get(current)?.description;
+    title ??= z.globalRegistry.get(current)?.title;
   }
-  return { schema: current, optional, nullable, description };
+  return { schema: current, optional, nullable, description, title };
 }
 
 const USER_FIELDS = ['id', 'login', 'displayName'] as const;
@@ -169,15 +174,15 @@ export function fieldsOf(
   if (def.type !== 'object' || def.shape === undefined) return {};
   return Object.fromEntries(
     Object.entries(def.shape).map(([key, field]) => {
-      const { optional, nullable, description } = unwrap(field);
-      return [
-        key,
-        {
-          type: typeOf(field, options),
-          optional: optional || nullable,
-          label: description ?? humanize(key),
-        },
-      ];
+      const { optional, nullable, description, title } = unwrap(field);
+      const flowField: FlowField = {
+        type: typeOf(field, options),
+        optional: optional || nullable,
+        // A title is the label and the description explains it; a description alone is the label.
+        label: title ?? description ?? humanize(key),
+        ...(title !== undefined && description !== undefined ? { description } : {}),
+      };
+      return [key, flowField];
     }),
   );
 }

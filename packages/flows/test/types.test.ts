@@ -74,6 +74,35 @@ describe('typeOf', () => {
     expect(fields.step?.label).toBe('How much one click adds');
   });
 
+  it('takes the label from the title and the description from the description', () => {
+    const fields = fieldsOf(
+      z.object({ a: z.string().meta({ title: 'Name', description: 'With or without @.' }) }),
+    );
+    expect(fields.a).toEqual({
+      type: { kind: 'text' },
+      optional: false,
+      label: 'Name',
+      description: 'With or without @.',
+    });
+  });
+
+  it('keeps a description without a title as the label', () => {
+    const field = fieldsOf(z.object({ a: z.string().describe('Viewer') })).a;
+    expect(field?.label).toBe('Viewer');
+    expect(field).not.toHaveProperty('description');
+  });
+
+  it('humanizes the key without either', () => {
+    expect(fieldsOf(z.object({ messageId: z.string() })).messageId?.label).toBe('Message id');
+  });
+
+  it('finds a title through optional and default', () => {
+    const field = fieldsOf(
+      z.object({ a: z.number().meta({ title: 'Seconds', description: 'x' }).optional() }),
+    ).a;
+    expect(field).toMatchObject({ label: 'Seconds', description: 'x', optional: true });
+  });
+
   it('marks optional, defaulted and nullable fields optional', () => {
     const fields = fieldsOf(
       z.object({ a: z.string().optional(), b: z.number().default(1), c: z.string().nullable() }),
