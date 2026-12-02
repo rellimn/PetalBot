@@ -142,10 +142,7 @@ export const helloContract = defineContract({
       expose: { panel: 'mod', overlay: true },
     },
     // A write (no kind: a mutation): adds the step and answers the new total.
-    press: {
-      output: z.object({ presses: z.number().int() }),
-      expose: { panel: 'mod' },
-    },
+    press: { output: z.object({ presses: z.number().int() }), expose: { panel: 'mod' } },
   },
 
   // Dashboard widgets. src/panel.tsx implements them; users place them on their dashboards.
@@ -436,7 +433,13 @@ function OverviewPage() {
   return (
     <div className={styles.page}>
       <PageActions>
-        <Button variant="primary" loading={press.isPending} onClick={() => press.mutate()}>
+        <Button
+          variant="primary"
+          loading={press.isPending}
+          onClick={() => {
+            press.mutate();
+          }}
+        >
           Press
         </Button>
       </PageActions>
@@ -449,7 +452,12 @@ function OverviewPage() {
         </div>
       ) : status.isError ? (
         // Only without data: a failed refresh keeps showing the last total.
-        <LoadFailed what="the presses" onRetry={() => void status.refetch()} />
+        <LoadFailed
+          what="the presses"
+          onRetry={() => {
+            void status.refetch();
+          }}
+        />
       ) : (
         <Spinner label="Loading" />
       )}
