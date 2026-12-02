@@ -1,24 +1,11 @@
 /**
- * The counter's contract: everything other code may know about the plugin.
- *
- * Runs everywhere: in Node (the server and other plugins), in the panel and in the overlay
- * host. It therefore imports only zod and @petalbot/sdk, never server code such as the Drizzle
- * schema. Names are always qualified ("counter.changed"), here and everywhere else.
- *
- * Guide: docs/plugin-guide.md#3-the-contract.
- * Read next: src/db/schema.ts.
+ * A test fixture: the contract of a small "counter" plugin (a choice list, a declared failure, a
+ * trigger with a filter, steps and a value), used by the flow catalog tests here and in the panel.
  */
 import { z } from 'zod';
 import { Choices, Result, defineFailure, choice, defineContract } from '@petalbot/sdk';
 
-/**
- * One counter, as clients see it.
- *
- * Deliberately separate from the Drizzle table (src/db/schema.ts): the table is a server detail
- * that can change (new columns, renames) without breaking anyone who depends on this contract.
- * The server maps rows to this shape in one small function (`toCounter`). See
- * docs/plugin-guide.md#3-the-contract.
- */
+/** One counter, as clients see it. */
 export const Counter = z.object({
   id: z.string(),
   name: z.string(),

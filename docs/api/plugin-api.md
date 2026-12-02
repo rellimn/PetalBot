@@ -39,7 +39,7 @@ The ids listed under `dependencies` and `optionalDependencies` must match the co
 of steps and values. Without it the panel shows the id, capitalized ("test-chat" -> "Test-chat").
 `PluginInfo.name` and the flow catalog's `plugins[].name` carry it.
 
-`devOnly` is for examples and test tools (the counter): with `devOnlyPlugins: false` in the
+`devOnly` is for examples and test tools (Test chat, the gallery): with `devOnlyPlugins: false` in the
 config the core doesn't even list them. System > Plugins marks them "Dev only".
 
 ## The core contract: `coreContract`
@@ -348,23 +348,22 @@ configure dialog, "Needs configuration" and the title suffix are described in
 
 The client is described in `docs/api/ui-sdk.md` (Client). Whether an RPC gets `useQuery` or
 `useMutation` comes from its `kind` in the contract; the definition only says how queries stay
-fresh. The counter's `src/client.ts` is the worked example:
+fresh. From the variables plugin's `src/client.ts` (shortened):
 
 ```ts
-export const api = createPluginClient(counterContract, {
+export const api = createPluginClient(variablesContract, {
   queries: {
-    'counter.list': { refreshOn: ['counter.listChanged'] },
-    'counter.get': {
-      refreshOn: ['counter.listChanged'],
+    'variables.components': { refreshOn: ['variables.componentsChanged'] },
+    'variables.overlayState': {
       update: {
-        'counter.changed': (data, event, input) =>
-          data !== null && event.payload.counter === input.counter
-            ? { ...data, value: event.payload.value }
+        'variables.overlayChanged': (data, event, input) =>
+          event.payload.instance === input.instance
+            ? { shown: event.payload.shown, mode: event.payload.mode }
             : data,
       },
     },
   },
-  mutations: { 'counter.increment': { invalidates: [] } },
+  mutations: { 'variables.showOverlay': { invalidates: [] } },
 });
 ```
 
@@ -601,11 +600,11 @@ translate private platform errors; they cannot add private codes to the slot's o
 [chat failure table](../../plugins/chat/README.md#failure-contract) for the concrete contract.
 
 This migration requires SDK/UI SDK `1.0.0` and `petalbot.apiVersion: 2` (API 1 is rejected).
-Chat is `2.0.0`, counter `4.0.0`; stream stays `1.0.0` and targets API 2. Rebuild plugins and
-update actual dependency ranges to `chat: ^2.0.0` / `counter: ^4.0.0`.
+Chat is `2.0.0`; stream stays `1.0.0` and targets API 2. Rebuild plugins and update actual
+dependency ranges to `chat: ^2.0.0`.
 
 The provider-slot change that followed requires SDK `2.0.0` and `petalbot.apiVersion: 3`
-(API 2 is rejected). Chat is `3.0.0`, stream `2.0.0`; counter stays `4.0.0`. See the server
+(API 2 is rejected). Chat is `3.0.0`, stream `2.0.0`. See the server
 entry and the `ctx` reference above.
 
 ## Defaults and limits

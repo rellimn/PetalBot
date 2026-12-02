@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import { TriggerFields, defineContract } from '@petalbot/sdk';
 import { chatContract } from '../../../plugins/chat/src/contract.ts';
-import { counterContract } from '../../../plugins/counter/src/contract.ts';
+import { counterContract } from './counter-contract.ts';
 import { streamContract } from '../../../plugins/stream/src/contract.ts';
 import { buildCatalog, withTriggerFields } from '../src/catalog.ts';
 

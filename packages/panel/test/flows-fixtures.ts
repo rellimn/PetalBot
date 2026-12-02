@@ -1,6 +1,6 @@
 import { buildCatalog, type Block, type Flow, type Setting, type Variable } from '@petalbot/flows';
 import { chatContract } from '../../../plugins/chat/src/contract.ts';
-import { counterContract } from '../../../plugins/counter/src/contract.ts';
+import { counterContract } from '../../flows/test/counter-contract.ts';
 import { streamContract } from '../../../plugins/stream/src/contract.ts';
 import type { FlowDetail, FlowRow, FlowRunSummary, VariableRow } from '../src/flows/api.ts';
 import type { Handler } from './harness.tsx';

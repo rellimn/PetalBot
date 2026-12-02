@@ -19,7 +19,7 @@ this from widgets"), or when they have the permission Edit flows (for flows) or 
 ## The display overlay
 
 Create one in Stream > Overlays (overlay "Stream variables > display"), then pick the variable on
-its page. A new display shows the label and the value ("hydrate 12") with the built-in **Counter** component, like the counter overlay, with
+its page. A new display shows the label and the value ("hydrate 12") with the built-in **Counter** component, with
 low-key animations: a short fade and slide on show, a fade on hide, a small bump when the value
 changes.
 

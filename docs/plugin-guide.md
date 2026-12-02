@@ -1,6 +1,6 @@
 # Writing a PetalBot plugin
 
-Everything in PetalBot is a plugin: chat, alerts, commands, the counter. A plugin is trusted
+Everything in PetalBot is a plugin: chat, commands, currency, stream variables. A plugin is trusted
 TypeScript code that runs inside the core's Node process. It can add server logic (storage, RPCs,
 events, timers, HTTP routes), panel pages and dashboard widgets, and OBS overlays. Plugins talk
 to each other only through typed **contracts**, so every name and payload autocompletes.
@@ -8,11 +8,12 @@ to each other only through typed **contracts**, so every name and payload autoco
 This guide walks through a plugin from start to finish, then lists the rules that bite, a
 "when to use what" section, how platforms plug in and a glossary. The API references hold the details:
 [docs/api/plugin-api.md](api/plugin-api.md) (contracts, server, build, testing) and
-[docs/api/ui-sdk.md](api/ui-sdk.md) (client, components, tokens). The counter
-([plugins/counter](../plugins/counter/README.md)) is the full worked example; most excerpts below
-come from it. It is an example for plugin authors, not a feature: to count things on stream, use
-variables. Its manifest marks it `"devOnly": true`, so it loads only in dev (see
-[plugin-api.md](api/plugin-api.md) for the manifest).
+[docs/api/ui-sdk.md](api/ui-sdk.md) (client, components, tokens).
+
+**The example is the scaffold.** `pnpm create-plugin hello --db --overlay display` writes a small
+working plugin; sections 3-8 walk through what it generates (excerpts are marked with their
+generated path, `plugins/hello/...`). For patterns the scaffold is too small to show, the excerpts
+come from real plugins, and [Where to look](#where-to-look) lists them.
 
 ## 1. Before you start
 
@@ -69,9 +70,10 @@ The scaffold is a tiny working plugin with every basic pattern:
 - a stored total (KV key `presses`, or the table `<id>_presses` with `--db`);
 - a read RPC `status` (`kind: 'query'`) and a write RPC `press` that adds `step` and announces it with the event
   `pressed`;
-- a page and a dashboard widget that stay live through the client definition;
+- a page (the total, with Press in the page header) and a dashboard widget that stay live
+  through the client definition;
 - with `--overlay`, an overlay that shows the total;
-- server tests (including a concurrency test) and a widget test.
+- server tests (including a concurrency test) and a page test.
 
 **The dev loop.** With `pnpm dev` running, a new plugin is picked up within seconds: the dev
 script starts its build watcher, the core discovers it and, because this is dev, enables it.
@@ -82,6 +84,29 @@ label in `src/panel.tsx`, save, and watch the page.
 Adding a new file in `src/overlays/` needs a restart of `pnpm dev`, because a build watcher fixes
 its entries when it starts.
 
+### Where to look
+
+The scaffold covers the basics. Real plugins show the rest:
+
+| Pattern                                                        | Where                                                                                 |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| A contract shape separate from the table, mapped in one place  | currency: `Currency` in `src/model.ts`, `toStored` in `src/currencies.ts`             |
+| An atomic update: read and write in one synchronous transaction | currency: `add` and `spend` in `src/ledger.ts`                                        |
+| A check and an insert in one transaction                       | currency: `createCurrency` in `src/currencies.ts`                                     |
+| A `ValidationError` on one field                               | commands: `createForFlows` in `src/server.ts`                                         |
+| `Result` with declared failures                                | currency: `currencyNotFound` and `BalanceResult` in `src/contract.ts` (and [below](#declaring-exact-failures)) |
+| Missing, not an error, for things deleted since                | variables: `core.variableValues` leaves deleted ids out; `src/panel/ValueWidget.tsx`  |
+| A widget configured with `choice(...)`                         | variables: `widgets` in `src/contract.ts`                                             |
+| Live lists through `refreshOn` and `update`                    | variables: `src/client.ts`; stream: `src/client.ts`                                   |
+| Mutations that don't refetch (`invalidates: []`)               | the scaffold's `src/client.ts`; currency: `src/client.ts`                             |
+| An overlay client limited to its declaration                   | the scaffold's overlay; variables: `src/overlays/display.tsx`                         |
+| A page with a list, a detail and a save scope                  | commands: `src/panel/CommandsPage.tsx`                                                |
+| Chat commands from a plugin                                    | currency: `src/chat-commands.ts` (section 13)                                         |
+| A platform plugin                                              | twitch (section 12)                                                                   |
+| Harness, settings, UI and overlay tests                        | the scaffold's `test/`; currency, commands and variables `test/`                      |
+
+The plugin paths are under `plugins/<plugin>/`.
+
 ## 3. The contract
 
 `src/contract.ts` describes everything other code may know about the plugin: its events, RPCs,
@@ -89,58 +114,91 @@ hooks, providers, settings, widgets and overlays. The server, the panel, the ove
 other plugins all import it, so it may import only `zod` and `@petalbot/sdk`, never server code.
 
 ```ts
-// plugins/counter/src/contract.ts
-export const counterNotFound = defineFailure({
-  code: 'counter-not-found',
-  reason: 'not-found',
-  details: z.object({ counterId: z.string() }),
-});
-export const counterContract = defineContract({
-  id: 'counter',
+// plugins/hello/src/contract.ts
+export const helloContract = defineContract({
+  id: 'hello',
   // Must equal the package.json version. A breaking change to this contract is a major bump.
-  version: '4.0.0',
-  // ...
-  rpc: {
-    // `kind: 'query'` marks a read: clients get useQuery for it and may repeat it freely (on
-    // mount, on focus, after events). Everything without a kind is a mutation (useMutation).
-    // RPCs without `input` take none: callers write ctx.call('counter.list').
-    list: { kind: 'query', output: z.array(Counter), expose: { panel: 'mod' } },
-    // The values behind choice('counter.options') below: [{ value: id, label: name }].
-    // choice() only accepts queries.
-    options: { kind: 'query', output: Choices, expose: { panel: 'mod' } },
-    // null rather than an error: a widget or overlay may point at a counter deleted since.
-    get: {
-      kind: 'query',
-      input: CounterRef,
-      output: Counter.nullable(),
-      expose: { panel: 'mod', overlay: true },
+  version: '0.1.0',
+
+  // The panel generates a form for these. Every field needs a default: a fresh install starts
+  // without stored settings.
+  settings: z.object({
+    step: z.number().int().min(1).max(100).default(1).describe('How much one press adds'),
+  }),
+
+  events: {
+    // Sent after every press, so every open view updates live.
+    pressed: {
+      schema: z.object({ presses: z.number().int(), by: z.string() }),
+      expose: ['panel', 'overlay'],
     },
-    // Result: "not found" is an expected outcome the caller handles, not a crash.
-    increment: {
-      input: CounterRef,
-      output: Result(z.object({ counter: Counter }), [counterNotFound]),
-      expose: { panel: 'mod' },
-    },
-    // …
   },
 
+  rpc: {
+    // A read (kind 'query'): clients get useQuery for it, and src/client.ts keeps it live.
+    status: {
+      kind: 'query',
+      output: z.object({ presses: z.number().int() }),
+      expose: { panel: 'mod', overlay: true },
+    },
+    // A write (no kind: a mutation): adds the step and answers the new total.
+    press: {
+      output: z.object({ presses: z.number().int() }),
+      expose: { panel: 'mod' },
+    },
+  },
+
+  // Dashboard widgets. src/panel.tsx implements them; users place them on their dashboards.
+  widgets: { presses: {} },
+
+  // OBS overlays. Each may only use the events and RPCs it lists; the server enforces it.
+  overlays: {
+    display: {
+      config: z.object({
+        label: z.string().max(40).default('Presses').describe('Shown above the total'),
+      }),
+      events: ['hello.pressed'],
+      rpc: ['hello.status'],
+    },
+  },
+});
+```
+
+Two things the scaffold doesn't need. An outcome the caller must handle is a declared failure in a
+`Result`; a widget that points at one of the plugin's things picks it with `choice()`:
+
+```ts
+// plugins/currency/src/contract.ts
+export const currencyNotFound = defineFailure({
+  code: 'currency-not-found',
+  reason: 'not-found',
+  details: z.object({ currency: z.string() }),
+});
+// ...
+    balance: {
+      kind: 'query',
+      input: z.object({ currency: DefaultRef, viewer: Viewer.describe('Viewer') }),
+      output: Result(z.object({ balance: Amount }), [currencyNotFound]),
+      expose: { panel: 'mod' },
+    },
+
+// plugins/variables/src/contract.ts
   widgets: {
-    // One dashboard widget per counter: the user picks which one when placing it.
     value: {
       config: z.object({
-        counter: choice('counter.options').describe('Which counter this widget shows'),
+        // The values behind it come from an own query RPC: [{ value: id, label: name }].
+        variable: choice('variables.variableOptions').describe('Which variable'),
+        // ...
       }),
     },
   },
-  // …
-});
 ```
 
 - **Id and version.** The id is the plugin id. The version equals the package version and
   follows semver: adding members or optional fields is minor; removing or renaming anything,
   making a field required or changing a type is major.
-- **Qualified names.** Members are always named with their contract: `counter.changed`,
-  `counter.get`. Member names are unique across events, hooks, RPCs and providers.
+- **Qualified names.** Members are always named with their contract: `hello.pressed`,
+  `hello.status`. Member names are unique across events, hooks, RPCs and providers.
 - **Events** (`schema`, `expose: ['panel', 'overlay']`) are fire-and-forget announcements. Only
   the owner emits them.
 - **RPCs** (`kind` optional, `input` optional, `output`,
@@ -168,8 +226,9 @@ export const counterContract = defineContract({
   as a chatter's role (broadcaster `owner`, moderator `mod`, anyone else none), so one switch
   covers the panel and chat. In the panel, `usePermission(name)` hides what a mod can't do.
 
-Keep the contract's data shapes separate from storage: the counter's `Counter` schema is not its
-Drizzle table, so the table can change without breaking anyone who depends on the contract.
+Keep the contract's data shapes separate from storage: currency's `Currency` schema is not its
+Drizzle table (rows are mapped in one function, `toStored`), so the table can change without
+breaking anyone who depends on the contract.
 
 ## 4. The server
 
@@ -182,20 +241,20 @@ calls and events, so a plugin that calls you on a user's behalf passes that user
 display label (the user's or viewer's name, `'overlay'`, or a plugin id).
 
 ```ts
-// plugins/counter/src/server.ts
-        // `who` is a label for the caller: the panel user's name, 'overlay', or a plugin id.
-        increment: ({ counter }, { who }) => {
-          // One UPDATE … RETURNING statement reads and writes the value. Nothing can run in
-          // between, unlike "read the value, await something, write value + step", which loses
-          // clicks when two arrive at once.
-          // Drizzle types `.get()` as always finding a row, but it's undefined when none matched.
-          const row = ctx.db
-            .update(counters)
-            .set({ value: sql`${counters.value} + ${ctx.settings.get().step}` })
-            .where(eq(counters.id, counter))
-            .returning()
-            .get() as Row | undefined;
-          return row ? changed(row, who) : notFound(counter);
+// plugins/hello/src/server.ts
+        // who names the caller: the panel user's name, 'overlay', or a plugin id.
+        press: (_input, { who }) => {
+          // One synchronous transaction: nothing can run between the insert and the sum, and a
+          // failure writes nothing.
+          const presses = ctx.db.transaction((tx) => {
+            tx.insert(pressLog)
+              .values({ amount: ctx.settings.get().step, by: who, pressedAt: new Date() })
+              .run();
+            return tx.select({ sum }).from(pressLog).get()?.sum ?? 0;
+          });
+          // Emit after the write: whoever reacts to the event already sees the new total.
+          ctx.emit('hello.pressed', { presses, by: who });
+          return { presses };
         },
 ```
 
@@ -218,7 +277,7 @@ The `ctx` you get in `setup`:
 | `ctx.onDispose(fn)`                   | Custom teardown. Everything registered through `ctx` is cleaned up automatically.                          |
 | `ctx.log`                             | A logger tagged with the plugin.                                                                           |
 
-The scaffold's KV variant shows the atomic update:
+Without `--db`, the scaffold keeps the total in KV and shows the atomic KV update:
 
 ```ts
 // src/server.ts as `pnpm create-plugin my-plugin` writes it
@@ -243,26 +302,30 @@ applied; add a new one. better-sqlite3 is synchronous, so a `ctx.db.transaction(
 without `await` inside runs as one unit:
 
 ```ts
-// plugins/counter/src/server.ts
-        create: ({ name }) => {
-          // The name check and the insert run in one transaction, so two creates with the same
-          // name can't both pass the check. A duplicate is the caller's mistake, so it throws a
-          // ValidationError (the panel shows it on the name field) instead of returning a Result.
-          const row = ctx.db.transaction((tx) => {
-            const taken = tx
-              .select({ id: counters.id })
-              .from(counters)
-              .where(eq(counters.name, name))
-              .get();
-            if (taken) {
-              throw new ValidationError('counter name', [
-                // …
-              ]);
-            }
-            // …
-          });
-          ctx.emit('counter.listChanged', {});
-          return toCounter(row);
+// plugins/currency/src/currencies.ts
+export function createCurrency(db: CurrencyDb, input: CurrencyInput, now: number) {
+  // The name check and the insert run in one transaction, so two creates with the same name
+  // can't both pass the check. The caller turns `taken` into a declared failure.
+  return db.transaction(() => {
+    const taken = takenBy(db, input.name);
+    if (taken !== undefined) return { ok: false, taken } as const;
+    const id = randomUUID();
+    db.insert(currencies)
+      .values({ id, ...columns(input), archivedAt: null, createdAt: now })
+      .run();
+    return { ok: true, id } as const;
+  });
+}
+```
+
+A caller's mistake that a form shows by its field throws a `ValidationError` instead:
+
+```ts
+// plugins/commands/src/server.ts
+        createForFlows: async ({ name }, meta) => {
+          const parsed = CommandName.safeParse(name.trim().replace(/^!/, ''));
+          if (!parsed.success) throw new ValidationError('name', parsed.error.issues);
+          // ...
         },
 ```
 
@@ -276,32 +339,39 @@ handle (`not-found`, `forbidden`, `rate-limited`, …). Anything else that throw
 `src/client.ts` creates the panel client once, at module scope:
 
 ```ts
-// plugins/counter/src/client.ts
-export const api = createPluginClient(counterContract, {
+// plugins/hello/src/client.ts
+export const api = createPluginClient(helloContract, {
   queries: {
-    // `update` computes the new list from the event: no round trip per click. It must return
-    // a new array (never mutate), because the cache and the React Compiler compare by reference.
-    'counter.list': {
-      refreshOn: ['counter.listChanged'],
-      update: {
-        'counter.changed': (list, event) =>
-          list.map((item) =>
-            item.id === event.payload.counter ? { ...item, value: event.payload.value } : item,
-          ),
-      },
+    // Patched from the event: a press anywhere shows up without a refetch. `update` returns a
+    // new object (never mutate), because the cache compares by reference.
+    'hello.status': {
+      update: { 'hello.pressed': (_data, event) => ({ presses: event.payload.presses }) },
     },
-    // …
   },
   mutations: {
-    // Events already keep every view live (in every tab), so a click needs no extra refetch.
-    // Without `invalidates`, a mutation refetches all of the counter's queries in this tab.
-    'counter.increment': { invalidates: [] },
-    'counter.reset': { invalidates: [] },
+    // The event already updates every view, so a press needs no refetch.
+    'hello.press': { invalidates: [] },
   },
 });
 ```
 
-- **Handles.** `api.<contract id>.<member>` mirrors the qualified name: `api.counter.list`. Ids
+Lists usually combine both: `refreshOn` when an event only says "this changed", `update` when its
+payload holds the new value (`input` is the cached entry's input):
+
+```ts
+// plugins/variables/src/client.ts
+    'variables.components': { refreshOn: ['variables.componentsChanged', 'core.listsChanged'] },
+    'variables.overlayState': {
+      update: {
+        'variables.overlayChanged': (data, event, input) =>
+          event.payload.instance === input.instance
+            ? { shown: event.payload.shown, mode: event.payload.mode }
+            : data,
+      },
+    },
+```
+
+- **Handles.** `api.<contract id>.<member>` mirrors the qualified name: `api.currency.balance`. Ids
   with dashes need brackets: `api['my-plugin'].status`. Pass dependency contracts in
   `dependencies` to get their namespaces too.
 - **Queries** are the RPCs the contract marks `kind: 'query'`: `useQuery(input?, { enabled })`.
@@ -317,15 +387,17 @@ export const api = createPluginClient(counterContract, {
   queries in this tab. `invalidates: [...]` replaces that list; `[]` turns it off when events
   already keep things live. Other tabs, users and overlays only learn about changes through
   events.
-- **Toasts.** `useMutation({ error: 'Could not count' })` shows a toast on failure; a failed
+- **Toasts.** `useMutation({ error: 'Could not press' })` shows a toast on failure; a failed
   `Result` counts as a failure. Its description comes from the client's `failures` (one
   presenter per failure code, declared next to `mutations`), else from the reason's generic
   text, never from diagnostic `message`. Returned failures still invoke `onSuccess`; rejected
   calls invoke `onError`.
 
   ```ts
+  // plugins/currency/src/client.ts
   failures: {
-    'counter-not-found': () => 'This counter no longer exists.',
+    'currency-not-found': () => 'This currency no longer exists.',
+    'currency-name-taken': (failure) => `There is a currency called ${failure.error.name} already.`,
   },
   ```
 
@@ -353,33 +425,60 @@ export const api = createPluginClient(counterContract, {
 `src/panel.tsx` default-exports `definePanel(contract, { pages, widgets, settings? })`:
 
 ```tsx
-// plugins/counter/src/panel.tsx
-function CounterWidget({ config }: WidgetProps<typeof counterContract, 'value'>) {
-  const counter = api.counter.get.useQuery({ counter: config.counter });
-  const increment = api.counter.increment.useMutation({ error: 'Could not count' });
-  if (counter.isPending) return <Spinner label="Loading the counter" />;
-  // null, not an error: the counter was deleted after this widget was placed.
-  if (counter.data === null || counter.data === undefined) {
-    return <p className={styles.muted}>This counter was deleted</p>;
-  }
-  // …
+// plugins/hello/src/panel.tsx
+/**
+ * The page: no save scope, so no surface or card. The main action sits in the page header
+ * (PageActions); the value is shown plainly with its label.
+ */
+function OverviewPage() {
+  const status = api.hello.status.useQuery();
+  const press = api.hello.press.useMutation({ error: 'Could not press' });
+  return (
+    <div className={styles.page}>
+      <PageActions>
+        <Button variant="primary" loading={press.isPending} onClick={() => press.mutate()}>
+          Press
+        </Button>
+      </PageActions>
+      {status.data !== undefined ? (
+        <div className={styles.stat}>
+          <span className={styles.label}>Presses</span>
+          <span className={styles.value}>
+            <Numeric>{status.data.presses}</Numeric>
+          </span>
+        </div>
+      ) : status.isError ? (
+        // Only without data: a failed refresh keeps showing the last total.
+        <LoadFailed what="the presses" onRetry={() => void status.refetch()} />
+      ) : (
+        <Spinner label="Loading" />
+      )}
+    </div>
+  );
 }
 
-export default definePanel(counterContract, {
-  pages: [
-    { path: 'counter', title: 'Counters', icon: Hash, minRole: 'mod', component: CountersPage },
-  ],
-  // Keys must match the contract's widgets; the config type comes from there.
+export default definePanel(helloContract, {
+  pages: [{ path: 'overview', title: 'Hello', minRole: 'mod', component: OverviewPage }],
+  // Keys must match the contract's widgets.
   widgets: {
-    value: {
-      title: 'Counter',
-      description: 'An example for plugin authors. To count things on stream, use variables.',
+    presses: {
+      title: 'Hello',
+      description: 'The total with a Press button',
       minRole: 'mod',
-      component: CounterWidget,
+      component: Presses,
     },
   },
-  // No custom settings form: the generated one handles `step` well enough.
 });
+```
+
+A widget that points at something the user may delete later shows that instead of an error:
+
+```tsx
+// plugins/variables/src/panel/ValueWidget.tsx
+  if (variables.isPending) return <Spinner label="Loading the variable" />;
+  if (variable === undefined) {
+    return <p className={styles.muted}>This variable no longer exists</p>;
+  }
 ```
 
 - **Pages** live under `/p/<id>/<path>` and appear in the sidebar. `minRole` is `'owner'` by
@@ -419,11 +518,11 @@ export default definePanel(counterContract, {
   times; each instance has its own `config` and `instanceId`. A widget whose config has a
   required field opens a configure dialog when it's added, and a stored config that no longer
   fits the schema shows "Needs configuration". Titles get a suffix from the first `choice()`
-  field ("Counter · Deaths").
+  field ("Variable · Deaths").
 - **Settings** get a generated form under System > Settings (one entry per plugin, reached from
   the gear on the plugin's pages too). Write a custom `settings` component
   (`SettingsFormProps<typeof contract>`: `values`, `schema`, `save(patch)`) only when the
-  generated one can't express what you need; the counter deliberately has none.
+  generated one can't express what you need; the scaffold deliberately has none.
 - **Styling.** Use `@petalbot/ui-sdk` components (`Button`, `Field`, `Input`, `Status`, `Tag`, ...)
   and CSS Modules with the `--pb-*` tokens, so the plugin follows every color scheme and density.
   Follow the [design guide](design-guide.md): one surface per save scope, status only for
@@ -443,30 +542,28 @@ An overlay is a page OBS shows as a browser source. Declare it in the contract, 
 `src/overlays/<name>.tsx`:
 
 ```tsx
-// plugins/counter/src/overlays/display.tsx
-const display = createOverlayClient(counterContract, 'display', {
+// plugins/hello/src/overlays/display.tsx
+const overlay = createOverlayClient(helloContract, 'display', {
   queries: {
-    'counter.get': {
-      // A removed counter answers null after this refetch, and the overlay disappears.
-      refreshOn: ['counter.listChanged'],
-      update: {
-        'counter.changed': (data, event, input) =>
-          data !== null && event.payload.counter === input.counter
-            ? { ...data, value: event.payload.value }
-            : data,
-      },
+    'hello.status': {
+      update: { 'hello.pressed': (_data, event) => ({ presses: event.payload.presses }) },
     },
   },
 });
 
-function Display({ config }: OverlayProps<OverlayConfig<typeof counterContract, 'display'>>) {
-  const current = display.counter.get.useQuery({ counter: config.counter });
-  // Nothing while loading, and nothing for a deleted counter: OBS shows a transparent page.
-  if (!current.data) return null;
-  // …
+function Display({ config }: OverlayProps<OverlayConfig<typeof helloContract, 'display'>>) {
+  const status = overlay.hello.status.useQuery();
+  // Nothing while loading: OBS shows a transparent page.
+  if (!status.data) return null;
+  return (
+    <div className={styles.overlay}>
+      <span className={styles.label}>{config.label}</span>
+      <span className={styles.value}>{status.data.presses}</span>
+    </div>
+  );
 }
 
-export default defineOverlay(counterContract, 'display', { component: Display });
+export default defineOverlay(helloContract, 'display', { component: Display });
 ```
 
 - The overlay client has exactly the events and RPCs the contract's overlay declaration lists;
@@ -500,17 +597,11 @@ Server code is tested with `createTestHarness` from `@petalbot/testing`. It runs
 real core on an in-memory database, with the real migrations:
 
 ```ts
-// plugins/counter/test/server.test.ts
-it('stays exact under concurrent increments', async () => {
-  // Each increment is one UPDATE … RETURNING statement, so none can overwrite another.
-  const harness = await start();
-  const { id } = await harness.call('counter.create', { name: 'Clicks' });
-  await Promise.all(
-    Array.from({ length: 100 }, () => harness.call('counter.increment', { counter: id })),
-  );
-  await expect(harness.call('counter.get', { counter: id })).resolves.toMatchObject({
-    value: 100,
-  });
+// plugins/hello/test/server.test.ts
+it('counts every press when many arrive at once', async () => {
+  const harness = await createTestHarness(plugin);
+  await Promise.all(Array.from({ length: 50 }, () => harness.call('hello.press')));
+  await expect(harness.call('hello.status')).resolves.toEqual({ presses: 50 });
   await harness.stop();
 });
 ```
@@ -520,22 +611,29 @@ The harness has `call(rpc, input?)`, `emit(event, payload)` (as a dependency wou
 `stop()`. Options: `settings` (typed from the contract) and `fakes` for dependencies' RPCs.
 
 UI code is tested with `renderPluginUi` from `@petalbot/testing/ui`, against a fake server that
-the test drives. Mark such files with `// @vitest-environment happy-dom`:
+the test drives. Mark such files with `// @vitest-environment happy-dom`. Test what a page does
+(the calls it makes, retries, guards), not how it looks:
 
 ```tsx
-// plugins/counter/test/panel.test.tsx
-const { server } = renderPluginUi(<CounterWidget config={{ counter: 'a' }} instanceId="w1" />);
-await waitFor(() => {
-  expect(server.calls('counter.get')).toMatchObject([{ input: { counter: 'a' } }]);
+// plugins/hello/test/panel.test.tsx
+it('a failed status query shows Try again and retries', async () => {
+  const { server } = renderPluginUi(<Page />);
+  await waitFor(() => {
+    expect(server.calls('hello.status')).toHaveLength(1);
+  });
+  act(() => {
+    server.fail('hello.status', 'internal', 'Down');
+  });
+  await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+  await waitFor(() => {
+    expect(server.calls('hello.status')).toHaveLength(2);
+  });
 });
-act(() => {
-  server.answer('counter.get', deaths);
-});
-expect(await screen.findByText('3')).toBeTruthy();
 ```
 
 `server.answer(rpc, result)` and `server.fail(rpc, code, message)` answer the latest call of that RPC;
-`server.emit(event, payload)` sends an event; `server.calls(rpc)` lists the calls.
+`server.emit(event, payload)` sends an event; `server.calls(rpc)` lists the calls. `PageActions`
+render into a banner named "Page actions".
 
 ## 9. Iterate and ship
 
@@ -589,25 +687,25 @@ expect(await screen.findByText('3')).toBeTruthy();
 
 | Use …      | when                                                                        | Example                                      |
 | ---------- | --------------------------------------------------------------------------- | -------------------------------------------- |
-| an event   | something happened and anyone may react; the emitter doesn't wait           | `counter.changed`, `stream.follow`           |
+| an event   | something happened and anyone may react; the emitter doesn't wait           | `hello.pressed`, `stream.follow`             |
 | a hook     | other plugins may change or veto something before it happens (awaited)      | a moderation plugin vetoing a chat message   |
-| an RPC     | a caller needs an answer or asks the owner to do something                  | `counter.increment`, `counter.list`          |
+| an RPC     | a caller needs an answer or asks the owner to do something                  | `hello.press`, `currency.balance`            |
 | a provider | the owner defines an interface that other plugins implement, per connection | `chat` platform slot implemented by `twitch` |
 
 **`refreshOn` vs. `update` vs. invalidation**
 
 | Use …                      | when                                                                   | Example                                      |
 | -------------------------- | ---------------------------------------------------------------------- | -------------------------------------------- |
-| `refreshOn`                | an event means "this changed", but its payload doesn't hold the answer | the counter list on `counter.listChanged`    |
-| `update`                   | the payload holds the new value; busy streams                          | `counter.get` patched from `counter.changed` |
+| `refreshOn`                | an event means "this changed", but its payload doesn't hold the answer | the currencies on `currency.changed`         |
+| `update`                   | the payload holds the new value; busy streams                          | `hello.status` patched from `hello.pressed`  |
 | invalidation (the default) | this tab changed something no event announces                          | a settings-like mutation without an event    |
-| `invalidates: []`          | events already keep every view live                                    | `counter.increment`                          |
+| `invalidates: []`          | events already keep every view live                                    | `hello.press`                                |
 
 **`useQuery` vs. `useEvent`**
 
 | Use …      | when                                             | Example                                 |
 | ---------- | ------------------------------------------------ | --------------------------------------- |
-| `useQuery` | showing what _is_: anything rendered as state    | a counter's value, a list               |
+| `useQuery` | showing what _is_: anything rendered as state    | a total, a list                         |
 | `useEvent` | reacting to what _happened_, once per occurrence | a sound on a follow, an alert animation |
 
 Effects on query data are no replacement for `useEvent`: they fire on loads and refetches, miss
@@ -617,11 +715,11 @@ repeated values and lose the cause.
 
 | Use …          | for                                                 | Example                            |
 | -------------- | --------------------------------------------------- | ---------------------------------- |
-| settings       | plugin-wide options the owner edits                 | the counter's `step`               |
-| widget config  | per placed widget                                   | which counter a widget shows       |
-| overlay config | per overlay instance (per OBS scene)                | the counter and size of an overlay |
+| settings       | plugin-wide options the owner edits                 | the scaffold's `step`              |
+| widget config  | per placed widget                                   | which variable a widget shows      |
+| overlay config | per overlay instance (per OBS scene)                | the scaffold overlay's label       |
 | KV             | a few values the plugin owns, small and JSON-shaped | the scaffold's total               |
-| the plugin DB  | records, lists, anything you query or that grows    | the counters                       |
+| the plugin DB  | records, lists, anything you query or that grows    | currencies and balances            |
 | secrets        | tokens and passwords                                | a Twitch OAuth token               |
 
 **`kv.update` vs. `lock` vs. a DB transaction**
@@ -645,9 +743,9 @@ repeated values and lose the cause.
 
 | Use …      | for                                                   | Example             |
 | ---------- | ----------------------------------------------------- | ------------------- |
-| a page     | managing things: lists, forms, history                | the Counters page   |
-| a widget   | a glance or one action on the dashboard, per instance | one counter with +1 |
-| an overlay | what viewers see on stream                            | a counter in OBS    |
+| a page     | managing things: lists, forms, history                | the Commands page   |
+| a widget   | a glance or one action on the dashboard, per instance | a total with Press  |
+| an overlay | what viewers see on stream                            | a total in OBS      |
 
 **`Result` vs. throwing**
 
@@ -823,15 +921,16 @@ Flows (built in the panel, run by the core) use what plugins mark in their contr
 new primitive: a step is an RPC you already wrote and tested.
 
 ```ts
+// plugins/currency/src/contract.ts, shortened
 events: {
-  // A trigger. `filter` names top-level payload fields a flow can pin ("only this counter").
-  changed: { schema: Changed, flow: { label: 'Counter changed', filter: ['counter'] } },
+  // A trigger. `filter` names top-level payload fields a flow can pin ("only this currency").
+  balanceChanged: { schema: BalanceChanged, flow: { label: 'Balance changed', filter: ['currency'] } },
 },
 rpc: {
   // A mutation is a step; its success fields are what later steps can use.
-  increment: { input: CounterRef, output: Result(...), flow: { label: 'Increment counter' } },
+  add: { input: AddInput, output: BalanceResult, flow: { label: 'Add to balance' } },
   // A query is a value, used inline in templates, checks and settings.
-  get: { kind: 'query', input: CounterRef, output: Counter.nullable(), flow: { label: 'Counter' } },
+  balance: { kind: 'query', input: BalanceRef, output: Result(...), flow: { label: 'Balance' } },
 },
 ```
 
@@ -899,7 +998,7 @@ Plugin authors declare nothing extra for the editor; it reads the contract.
   `user`, a `Target` to the trigger's connection, an object to the trigger's payload), is not
   shown on the row and sits under "More options" in the side panel. Name inputs so the defaults
   are right most of the time (`chat.delete({ target, messageId })` shows only `messageId`).
-- **Choices.** A `choice()` field shows its choice's label (a counter's name), not the stored id.
+- **Choices.** A `choice()` field shows its choice's label (a currency's name), not the stored id.
 - **Outputs.** The success fields of a step's result are listed as "Later steps can use", as
   `steps.<step name>.<field>`.
 
@@ -914,7 +1013,7 @@ checks who pressed. To count things on stream, use variables and the bundled
 [variables plugin](../plugins/variables/README.md), not a plugin of your own.
 
 Which blocks the domains offer: [chat](../plugins/chat/README.md#flow-blocks),
-[stream](../plugins/stream/README.md#flow-blocks), [counter](../plugins/counter/README.md#flow-blocks).
+[stream](../plugins/stream/README.md#flow-blocks), [currency](../plugins/currency/README.md#flows-and-other-plugins).
 Templates and the type language: [packages/flows](../packages/flows/README.md).
 
 ### Shipping commands
@@ -1023,7 +1122,7 @@ ctx.provide('commands.pluginCommand', 'currency:points', {
 - **Preset:** a user's named dashboard layout, holding widget instances.
 - **Provider and slot:** a slot is an interface a contract defines; a provider is another
   plugin's implementation of it for one connection (section 12).
-- **Qualified name:** `<contract id>.<member>`, e.g. `counter.changed`; the only way names are
+- **Qualified name:** `<contract id>.<member>`, e.g. `hello.pressed`; the only way names are
   written.
 - **Query:** an RPC with `kind: 'query'`: it only reads, and clients get `useQuery` for it,
   cached per input (sections 3 and 5).
@@ -1044,7 +1143,7 @@ The [SDK Result example](api/plugin-api.md#errors-and-results) shows hierarchica
 errors, a custom queue failure, exact narrowing and an explicit client presenter. Every Result
 builder needs a failure list (`[]` for success only); adding a variant to an operation is a major
 contract change. The SDK/UI SDK are now `1.0.0`; plugins target API 2 only. Rebuild existing
-plugins; real chat/counter dependency ranges are `^2.0.0`/`^4.0.0`.
+plugins.
 
 Provider slots and their methods select exact unions too. The
 [chat failure table](../plugins/chat/README.md#failure-contract) is authoritative for platform

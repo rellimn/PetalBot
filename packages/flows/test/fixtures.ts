@@ -1,5 +1,5 @@
 import { chatContract } from '../../../plugins/chat/src/contract.ts';
-import { counterContract } from '../../../plugins/counter/src/contract.ts';
+import { counterContract } from './counter-contract.ts';
 import { streamContract } from '../../../plugins/stream/src/contract.ts';
 import { buildCatalog } from '../src/catalog.ts';
 import type { Block, Flow, Setting, Variable } from '../src/schema.ts';

@@ -5,30 +5,30 @@ Everything panel and overlay code needs: a typed client, React hooks, components
 ## Client
 
 ```ts
-// src/client.ts: once, at module scope
-export const api = createPluginClient(counterContract, {
+// src/client.ts: once, at module scope (modelled on the variables plugin's)
+export const api = createPluginClient(variablesContract, {
   dependencies: [chatContract],
   queries: {
-    'counter.list': { refreshOn: ['counter.listChanged'] },
-    'counter.get': {
+    'variables.components': { refreshOn: ['variables.componentsChanged'] },
+    'variables.overlayState': {
       update: {
-        'counter.changed': (data, event, input) =>
-          data !== null && event.payload.counter === input.counter
-            ? { ...data, value: event.payload.value }
+        'variables.overlayChanged': (data, event, input) =>
+          event.payload.instance === input.instance
+            ? { shown: event.payload.shown, mode: event.payload.mode }
             : data,
       },
     },
   },
-  mutations: { 'counter.increment': { invalidates: [] } },
+  mutations: { 'variables.showOverlay': { invalidates: [] } },
 });
 
 // components
-const list = api.counter.list.useQuery(); // RPC without input
-const one = api.counter.get.useQuery({ counter: id }, { enabled: open });
-const increment = api.counter.increment.useMutation({ error: 'Could not count' });
-increment.mutate({ counter: id });
+const list = api.variables.components.useQuery(); // RPC without input
+const state = api.variables.overlayState.useQuery({ instance: id }, { enabled: open });
+const show = api.variables.showOverlay.useMutation({ error: 'Could not show the overlay' });
+show.mutate({ instance: id });
 await api.chat.send.call({ text: 'hi' }); // also outside components
-api.counter.changed.useEvent((event) => playSound());
+api.variables.overlayChanged.useEvent((event) => playSound());
 ```
 
 - **Shape:** `api.<contractId>.<member>` mirrors the qualified name. There's one namespace for the own contract and one per dependency, with only the members the client may use: for the panel, RPCs with `expose.panel` and events exposed to `panel`; for an overlay, what its declaration lists.
@@ -74,11 +74,11 @@ Clients decode event payloads and RPC results with the contract schemas (codecs,
 ## Widgets and settings
 
 ```tsx
-function CounterWidget({ config, instanceId }: WidgetProps<typeof counterContract, 'value'>) {
-  const counter = api.counter.get.useQuery({ counter: config.counter });
-  …
+function ValueWidget({ config, instanceId }: WidgetProps<typeof variablesContract, 'value'>) {
+  const values = api.core.variableValues.useQuery({ ids: [config.variable] });
+  ...
 }
-function CounterSettings({ values, save }: SettingsFormProps<typeof counterContract>) { … }
+function HelloSettings({ values, save }: SettingsFormProps<typeof helloContract>) { ... }
 ```
 
 | Type                          | Meaning                                                                                                                                                                                                       |
@@ -281,10 +281,10 @@ it), so a code names one failure. Should two contracts of one client use a code 
 failures, the presenter receives their union.
 
 ```ts
-export const api = createPluginClient(counterContract, {
+export const api = createPluginClient(currencyContract, {
   failures: {
-    // failure.error.counterId is typed; no annotation, no extra import.
-    'counter-not-found': (failure) => 'This counter no longer exists.',
+    // failure.error.name is typed; no annotation, no extra import.
+    'currency-name-taken': (failure) => `There is a currency called ${failure.error.name} already.`,
   },
 });
 ```
@@ -293,9 +293,9 @@ A mutation can override that with `presentFailure`, e.g. with text from props. R
 `undefined` falls through to the client presenter, then to the category fallback:
 
 ```ts
-const increment = api.counter.increment.useMutation({
-  error: 'Could not count',
-  presentFailure: () => `${counter.name} no longer exists.`,
+const archive = api.currency.archive.useMutation({
+  error: 'Could not archive',
+  presentFailure: () => `${currency.name} no longer exists.`,
 });
 ```
 

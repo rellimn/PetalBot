@@ -28,7 +28,7 @@ export function presentFailure<F extends Failure>(
 }
 
 /**
- * Presenters by failure code, declared once per client: `failures: { 'counter-not-found': ... }`.
+ * Presenters by failure code, declared once per client: `failures: { 'currency-not-found': ... }`.
  * Each presenter receives exactly the failure of its code.
  */
 export type FailurePresenters<F extends Failure> = [F] extends [never]

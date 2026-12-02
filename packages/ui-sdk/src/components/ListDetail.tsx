@@ -13,7 +13,7 @@ export interface ListDetailProps {
   /** The page wraps it in its leave guard. */
   readonly onBack: () => void;
   /**
-   * Change it (a counter) to move the focus to the detail's heading once it has one, at any
+   * Change it (e.g. a number you increase) to move the focus to the detail's heading once it has one, at any
    * width: after creating, deleting or closing something the focus would otherwise drop to the
    * page.
    */
