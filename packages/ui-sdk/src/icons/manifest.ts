@@ -31,7 +31,7 @@ export const ICONS: Readonly<Record<string, IconSource>> = {
   Minus: 'remove',
   // Cropped to the dots' width: at the full 960 grid each dot is 1.6 px at 16 px.
   More: { file: 'more_horiz', viewBox: '160 -800 640 640' },
-  Move: 'open_with',
+  Move: 'low_priority',
   Paused: 'pause_circle',
   Play: 'play_arrow',
   Puzzle: 'extension',
