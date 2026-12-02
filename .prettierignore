@@ -7,3 +7,4 @@ plugins/*/drizzle
 packages/create-plugin/.out
 docs
 packages/create-plugin/src/template.ts
+packages/ui-sdk/src/icons/icons.generated.ts

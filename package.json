@@ -18,7 +18,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
-    "docs:api": "node packages/core/scripts/api-docs.ts"
+    "docs:api": "node packages/core/scripts/api-docs.ts",
+    "icons": "node packages/ui-sdk/scripts/icons.ts"
   },
   "devDependencies": {
     "@petalbot/tooling": "workspace:*",

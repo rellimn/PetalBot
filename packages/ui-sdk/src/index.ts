@@ -67,6 +67,7 @@ export { IconButton, type IconButtonProps } from './components/IconButton.tsx';
 export { ListDetail, type ListDetailProps } from './components/ListDetail.tsx';
 export { ResetToDefault, type ResetToDefaultProps } from './components/ResetToDefault.tsx';
 export type { IconComponent } from './components/icon.ts';
+export * as icons from './icons/icons.generated.ts';
 export {
   Checkbox,
   Input,

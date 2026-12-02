@@ -1,4 +1,4 @@
 {
   "extends": "@petalbot/tooling/tsconfig/react.json",
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["src", "scripts", "test", "vitest.config.ts"]
 }
