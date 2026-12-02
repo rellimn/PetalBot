@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
-import { DEFAULT_APPEARANCE, useApi, useToast } from '@petalbot/ui-sdk';
+import { DEFAULT_APPEARANCE, sameValue, useApi, useToast } from '@petalbot/ui-sdk';
 import { loadPreferences, patchPreferences, type Preferences } from './endpoints.ts';
 
 export const PREFERENCES_KEY = ['me', 'preferences'] as const;
@@ -27,9 +27,7 @@ export function usePreferences(): Preferences {
 function changedFields(current: Preferences, next: Preferences): Partial<Preferences> {
   const before: Record<string, unknown> = { ...current };
   return Object.fromEntries(
-    Object.entries(next).filter(
-      ([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key]),
-    ),
+    Object.entries(next).filter(([key, value]) => !sameValue(value, before[key])),
   );
 }
 

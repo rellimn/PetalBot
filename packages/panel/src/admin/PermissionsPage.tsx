@@ -54,7 +54,7 @@ function sectionsOf(entries: readonly PermissionEntry[], names: ReadonlyMap<stri
   return [...cards.entries()];
 }
 
-/** Admin > Permissions: what mods may do. Mods see it read-only. */
+/** System > Permissions: what mods may do. Mods see it read-only. */
 export function PermissionsPage() {
   const api = useApi();
   const user = useUser();

@@ -80,7 +80,8 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
 - **Edit-first pages** (settings, a command, a currency) are save scopes: changes wait for Save,
   and leaving with unsaved changes asks first: "Save your changes?" with Keep editing, Discard and
   Save (Save saves, then goes on), or only Keep editing and Discard while Save is blocked
-  (`useUnsavedChanges`, built into `Surface`; `useLeave` for in-page switches).
+  (`useUnsavedChanges`, built into `Surface`; `useLeave` for in-page switches). Whether a draft
+  is dirty compares values (`sameValue`), never JSON text (key order differs).
 - **Read-first views** (tables of live values, balances, logs) show plain values. Editing goes
   through an explicit action: a popover for one value (`EditPopover`), a dialog for more, each
   with its own Save/Cancel (Enter saves). A value that changes while its popover is open says so
@@ -115,9 +116,9 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
   natural ranking shows the rank as a muted gutter column (`data-gutter`) that stays the rank
   while the table is filtered or sorted by another column. Exception: logs and events (live,
   time-ordered streams with server paging) don't sort by column; their filters narrow them.
-- **Times** (`Time`) use the viewer's time zone. Under a day: relative ("5 min ago") with the exact date
-  and time on hover. Older: date and time ("18 Nov, 21:14"). Logs and events: the exact time,
-  with the date when it isn't today.
+- **Times** (`Time`) use the viewer's time zone. Under a day: relative ("5 min ago", ahead
+  "in 5 min") with the exact date and time on hover. Further: date and time ("18 Nov, 21:14").
+  Logs and events: the exact time, with the date when it isn't today.
 - **Numbers that change while people watch** (clocks, timers, counters, amounts) use tabular
   figures (`Numeric`), so they don't jump.
 - **Dialogs:** single-line creation dialogs submit on Enter, with the same checks as the button and
@@ -194,6 +195,8 @@ Hints under fields are the exception. Let the controls carry the information:
   screens when the page area is narrow (phones): the list alone, then the selected item's detail
   at full width with a back link ("< Commands") above it. The back link goes through the leave
   guard like any other in-page switch. The phone's own Back button leaves the page.
+- **Nothing scrolls the page sideways** at phone width (390 px): rows wrap, wide tables scroll
+  inside themselves, header actions wrap below the title.
 
 ## 9. Deviations from Carbon
 

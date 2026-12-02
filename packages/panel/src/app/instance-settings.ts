@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { localTimeZone } from '@petalbot/flows';
 import { useApi, type Api } from '@petalbot/ui-sdk';
 
-/** Instance-wide settings (Admin > Settings). */
+/** Instance-wide settings (System > Settings > General). */
 export interface InstanceSettings {
   readonly timeZone: string;
 }

@@ -1,8 +1,8 @@
 /**
- * The Variable display's configure form in Admin > Overlays: the variable, the component, one
+ * The Variable display's configure form in Stream > Overlays: the variable, the component, one
  * binding per slot of the component, and whether it starts shown. Unbound slots follow the
  * overlay's variable (a number slot its value, a text slot its name). The form is controlled:
- * Admin > Overlays holds the draft and owns Save.
+ * Stream > Overlays holds the draft and owns Save.
  */
 import {
   Checkbox,

@@ -40,7 +40,7 @@ The build writes `dist/server/server.js`, `dist/panel/`, `dist/overlays/<name>/`
 `dist/build.json`, which tells the core what was built.
 
 Commands (run from the repository root unless noted). In this repository pnpm runs as
-`npx -y pnpm@12.10.1 …`; the guide writes `pnpm …` for short.
+`npx -y pnpm@12.10.1 ...`; the guide writes `pnpm ...` for short.
 
 | Command                            | What it does                                                                |
 | ---------------------------------- | --------------------------------------------------------------------------- |
@@ -214,7 +214,7 @@ export const currencyNotFound = defineFailure({
 - **`choice('<plugin>.<rpc>')`** is a string field whose valid values an own query RPC lists at
   runtime (`kind: 'query'`, no input, output `Choices`: `[{ value, label }]`). Forms render it
   as a select.
-- **`Result(z.object({ ... }), [definitions])`** is an RPC output that is either `{ ok: true, … }` or
+- **`Result(z.object({ ... }), [definitions])`** is an RPC output that is either `{ ok: true, ... }` or
   `{ ok: false, reason, error: { code, ...details }, message? }`, for outcomes the caller must handle.
 - **Permissions** (`label`, `description`, `dangerous?`, `group?`) are what owners may allow mods
   to do. Owners always may everything; mods get a normal permission until an owner turns it off,
@@ -268,12 +268,12 @@ The `ctx` you get in `setup`:
 | `ctx.hook` / `ctx.runHook`            | Tap a dependency's hook / run an own hook.                                                                 |
 | `ctx.settings.get()` / `onChange(fn)` | The current, validated settings.                                                                           |
 | `ctx.kv.get/set/delete/update`        | Declared keys (`kv: { name: schema }`); values must survive JSON. `update` is an atomic read-modify-write. |
-| `ctx.lock(key, fn)`                   | Run `fn` one at a time per key, for read–await–write sections.                                             |
+| `ctx.lock(key, fn)`                   | Run `fn` one at a time per key, for read-await-write sections.                                             |
 | `ctx.db`                              | The plugin's Drizzle database (`db: { schema }`).                                                          |
 | `ctx.secrets`                         | Declared credentials (contract `secrets`), encrypted; user-settable ones are entered on the settings page. |
 | `ctx.http.url(path)`                  | Absolute URL of an own route (OAuth redirect URLs).                                                        |
 | `ctx.schedule.after/every/cron`       | Timers, disposed on stop.                                                                                  |
-| `ctx.http.route(…)`                   | HTTP routes under `/api/p/<id>/` (webhooks, OAuth callbacks, uploads with `maxBodyBytes`).                 |
+| `ctx.http.route(...)`                   | HTTP routes under `/api/p/<id>/` (webhooks, OAuth callbacks, uploads with `maxBodyBytes`).                 |
 | `ctx.onDispose(fn)`                   | Custom teardown. Everything registered through `ctx` is cleaned up automatically.                          |
 | `ctx.log`                             | A logger tagged with the plugin.                                                                           |
 
@@ -295,10 +295,10 @@ Without `--db`, the scaffold keeps the total in KV and shows the atomic KV updat
 ```
 
 **The plugin database.** With `db: { schema }` the plugin gets its own Drizzle database. Tables
-must be named `<id>_…` (the core refuses others). Define them in `src/db/schema.ts`, then run
+must be named `<id>_...` (the core refuses others). Define them in `src/db/schema.ts`, then run
 `pnpm db:generate --name <change>` in the plugin folder: drizzle-kit writes a migration into
 `drizzle/`, and the core applies it when the plugin starts. Never edit a migration that was
-applied; add a new one. better-sqlite3 is synchronous, so a `ctx.db.transaction((tx) => …)`
+applied; add a new one. better-sqlite3 is synchronous, so a `ctx.db.transaction((tx) => ...)`
 without `await` inside runs as one unit:
 
 ```ts
@@ -331,7 +331,7 @@ A caller's mistake that a form shows by its field throws a `ValidationError` ins
 
 **Errors.** Throw `ValidationError` for the caller's mistakes (the panel shows its issues on the
 form fields). Return `fail(definition, details, message?)` from a `Result` RPC for outcomes the caller must
-handle (`not-found`, `forbidden`, `rate-limited`, …). Anything else that throws becomes an
+handle (`not-found`, `forbidden`, `rate-limited`, ...). Anything else that throws becomes an
 `internal` error for browsers and counts toward the plugin's health.
 
 ## 5. The client
@@ -685,7 +685,7 @@ render into a banner named "Page actions".
 
 **Event vs. hook vs. RPC vs. provider**
 
-| Use …      | when                                                                        | Example                                      |
+| Use ...      | when                                                                        | Example                                      |
 | ---------- | --------------------------------------------------------------------------- | -------------------------------------------- |
 | an event   | something happened and anyone may react; the emitter doesn't wait           | `hello.pressed`, `stream.follow`             |
 | a hook     | other plugins may change or veto something before it happens (awaited)      | a moderation plugin vetoing a chat message   |
@@ -694,7 +694,7 @@ render into a banner named "Page actions".
 
 **`refreshOn` vs. `update` vs. invalidation**
 
-| Use …                      | when                                                                   | Example                                      |
+| Use ...                      | when                                                                   | Example                                      |
 | -------------------------- | ---------------------------------------------------------------------- | -------------------------------------------- |
 | `refreshOn`                | an event means "this changed", but its payload doesn't hold the answer | the currencies on `currency.changed`         |
 | `update`                   | the payload holds the new value; busy streams                          | `hello.status` patched from `hello.pressed`  |
@@ -703,7 +703,7 @@ render into a banner named "Page actions".
 
 **`useQuery` vs. `useEvent`**
 
-| Use …      | when                                             | Example                                 |
+| Use ...      | when                                             | Example                                 |
 | ---------- | ------------------------------------------------ | --------------------------------------- |
 | `useQuery` | showing what _is_: anything rendered as state    | a total, a list                         |
 | `useEvent` | reacting to what _happened_, once per occurrence | a sound on a follow, an alert animation |
@@ -713,7 +713,7 @@ repeated values and lose the cause.
 
 **Where data lives**
 
-| Use …          | for                                                 | Example                            |
+| Use ...          | for                                                 | Example                            |
 | -------------- | --------------------------------------------------- | ---------------------------------- |
 | settings       | plugin-wide options the owner edits                 | the scaffold's `step`              |
 | widget config  | per placed widget                                   | which variable a widget shows      |
@@ -724,16 +724,16 @@ repeated values and lose the cause.
 
 **`kv.update` vs. `lock` vs. a DB transaction**
 
-| Use …             | when                                                               |
+| Use ...             | when                                                               |
 | ----------------- | ------------------------------------------------------------------ |
 | `kv.update`       | the new KV value depends only on the old one                       |
-| one SQL statement | the same for a DB row (`UPDATE … SET value = value + ? RETURNING`) |
+| one SQL statement | the same for a DB row (`UPDATE ... SET value = value + ? RETURNING`) |
 | a DB transaction  | several statements that must happen together, with no `await`      |
 | `lock`            | an `await` must sit between reading and writing (e.g. an API call) |
 
 **Client store vs. query vs. component state**
 
-| Use …                          | for                                                                   |
+| Use ...                          | for                                                                   |
 | ------------------------------ | --------------------------------------------------------------------- |
 | a query                        | data the server owns, including buffers of recent events (via an RPC) |
 | a client store (`createStore`) | UI state shared between components: drafts, filters, a selection      |
@@ -741,7 +741,7 @@ repeated values and lose the cause.
 
 **Page vs. widget vs. overlay**
 
-| Use …      | for                                                   | Example             |
+| Use ...      | for                                                   | Example             |
 | ---------- | ----------------------------------------------------- | ------------------- |
 | a page     | managing things: lists, forms, history                | the Commands page   |
 | a widget   | a glance or one action on the dashboard, per instance | a total with Press  |
@@ -749,7 +749,7 @@ repeated values and lose the cause.
 
 **`Result` vs. throwing**
 
-| Use …                    | when                                                                       |
+| Use ...                    | when                                                                       |
 | ------------------------ | -------------------------------------------------------------------------- |
 | `Result` (`ok` / `fail`) | an expected outcome the caller handles: not found, forbidden, rate-limited |
 | throw `ValidationError`  | the caller sent something invalid (shown on the form field)                |
@@ -1126,7 +1126,7 @@ ctx.provide('commands.pluginCommand', 'currency:points', {
   written.
 - **Query:** an RPC with `kind: 'query'`: it only reads, and clients get `useQuery` for it,
   cached per input (sections 3 and 5).
-- **`Result`:** an RPC output that is `{ ok: true, … }` or `{ ok: false, reason, error: { code, ...details }, message? }`
+- **`Result`:** an RPC output that is `{ ok: true, ... }` or `{ ok: false, reason, error: { code, ...details }, message? }`
   (section 4).
 - **RPC:** a validated request-and-response call (section 3).
 - **Secrets:** encrypted per-plugin values such as tokens; never sent to the panel. Declared in the contract; the owner enters user-settable ones in the Secrets card.

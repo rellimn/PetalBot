@@ -72,7 +72,7 @@ permission `core.editFlows` (runs) or `core.editVariables` (writes); otherwise t
 
 ## Creating a plugin
 
-`pnpm create-plugin <id> [--no-panel] [--db] [--overlay <name>]…` writes `plugins/<id>/` (a tiny
+`pnpm create-plugin <id> [--no-panel] [--db] [--overlay <name>]...` writes `plugins/<id>/` (a tiny
 working plugin: one setting, a read and a write RPC, one event, a live page and widget, tests),
 installs it, generates the first migration with `--db` and builds it once. A running `pnpm dev`
 picks it up within seconds. [docs/plugin-guide.md](../plugin-guide.md) walks through every file.
@@ -212,7 +212,7 @@ fail with `PluginUnavailableError`. Each implementation gets `(input, { caller, 
 After the plugin stops, every `ctx` method throws `PluginUnavailableError`.
 
 **Concurrent writes:** use `kv.update` when the new value depends only on the old one, a single SQL
-statement (`UPDATE … SET value = value + ? RETURNING`) or a synchronous `ctx.db.transaction(…)` for
+statement (`UPDATE ... SET value = value + ? RETURNING`) or a synchronous `ctx.db.transaction(...)` for
 the DB, and `lock` only when an `await` must sit between the read and the write.
 
 ## HTTP routes
@@ -317,7 +317,7 @@ second copy of `@tanstack/react-query`; use the clients below.
 import { Quote } from 'lucide-react';
 import { definePanel, type WidgetProps } from '@petalbot/ui-sdk';
 
-function LatestQuote({ config }: WidgetProps<typeof quotesContract, 'latest'>) { … }
+function LatestQuote({ config }: WidgetProps<typeof quotesContract, 'latest'>) { ... }
 
 export default definePanel(quotesContract, {
   pages: [{ path: 'list', title: 'Quotes', icon: Quote, minRole: 'mod', component: QuotesPage }],
@@ -454,7 +454,7 @@ the schema's output type on both ends.
   `z.coerce.date()` also works.
 - For other values use a codec: `codecs.isoDate()` (a `Date`, an ISO string on the wire) and
   `codecs.bigintString()` from `@petalbot/sdk`, or your own `z.codec(wire, value, { decode, encode })`.
-- One-way transforms (`.transform(…)`, `.pipe(z.coerce.…)`) and `z.date()`, `z.bigint()`,
+- One-way transforms (`.transform(...)`, `.pipe(z.coerce....)`) and `z.date()`, `z.bigint()`,
   `Map`/`Set` cannot be encoded: such an event is not delivered to browsers (the core logs an
   error) and such an RPC answers `internal`.
 - Inputs (`emit`, `call`, RPC inputs from the browser) are passed in the schema's input form, as
@@ -617,9 +617,9 @@ entry and the `ctx` reference above.
 | Event causation depth        | 16                                                                                     |
 | Degraded                     | 10 failures within 60 s, or any uncaught error                                         |
 | WebSocket                    | 64 KiB frames, 32 concurrent RPCs per socket                                           |
-| Browser bundles              | ≤ 1000 files per bundle folder, ≤ 20 MiB per plugin; served only while the plugin runs |
+| Browser bundles              | at most 1000 files per bundle folder, at most 20 MiB per plugin; served only while the plugin runs |
 | Log ring                     | last 2000 entries at the configured level                                              |
-| Dashboard                    | 1–3 columns, ≤ 20 widgets per column, ≤ 20 presets per user                            |
+| Dashboard                    | 1-3 columns, at most 20 widgets per column, at most 20 presets per user                            |
 | Secret keys                  | 1-128 characters                                                                       |
 | Secret values from the panel | <= 16384 characters                                                                    |
 

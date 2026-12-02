@@ -65,7 +65,7 @@ api.variables.overlayChanged.useEvent((event) => playSound());
 | `useConnectionStatus()`                                                 | `'connecting' \| 'open' \| 'reconnecting' \| 'ended'`.                                                                                                               |
 | `useConnection().state`                                                 | `ReadonlyStore` of `{ status, plugins, pluginsLoaded, problems }` for `useStore` or `subscribe`.                                                                     |
 | `useConnection().streamFlows(listener)`                                 | Panel only (core pages): `FlowsMessage` (`flows.run` with a `FlowRunSummary`, `flows.changed`) while someone listens; re-enabled after reconnects. Returns the unsubscribe. |
-| `useApi()`                                                              | JSON over HTTP (`get/post/put/patch/delete`, results are `unknown`), e.g. for `/api/p/<id>/…` routes.                                                                |
+| `useApi()`                                                              | JSON over HTTP (`get/post/put/patch/delete`, results are `unknown`), e.g. for `/api/p/<id>/...` routes.                                                                |
 | `toast(input)`, `useToast()`                                            | `toast({ title, description?, tone?: 'info' \| 'success' \| 'warning' \| 'danger', durationMs? })`, also outside components. `useToast()` returns the same function. |
 | `ClientError`, `ApiError`                                               | Error classes (`code`, `message`; `ApiError` also `status`, `plugins`, `issues`).                                                                                    |
 
@@ -229,7 +229,7 @@ people watch: clocks, timers, counters, amounts.
   - text: `--pb-text`, `--pb-text-muted`
   - accent: `--pb-accent`, `--pb-accent-fg`, `--pb-accent-text` (accent as text color), `--pb-brand`; all are plain colors
   - status and focus: `--pb-success`, `--pb-warning`, `--pb-danger`, `--pb-danger-fg`, `--pb-focus-ring`, `--pb-backdrop`
-- Size: `--pb-font-size`, `-sm`, `-lg`, `-xl`, `--pb-line-height`, `--pb-space-1` … `--pb-space-5`,
+- Size: `--pb-font-size`, `-sm`, `-lg`, `-xl`, `--pb-line-height`, `--pb-space-1` ... `--pb-space-5`,
   `--pb-row-pad-y`, `--pb-row-pad-x`, `--pb-row-gap`, `--pb-control-height`
 - Fixed: `--pb-radius-lg`, `--pb-radius-md`, `--pb-radius-sm` (all `0`: the panel is square; only circles
   such as status dots and switches stay round), `--pb-font-family` and `--pb-font-family-display` (Figtree),
