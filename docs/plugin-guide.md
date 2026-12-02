@@ -508,12 +508,16 @@ A widget that points at something the user may delete later shows that instead o
   `PageActions`; it renders nothing outside a panel page:
 
   ```tsx
+  import { Button, PageActions, icons } from '@petalbot/ui-sdk';
+
   <PageActions>
-    <Button variant="primary" icon={Plus} onClick={create}>
+    <Button variant="primary" icon={icons.Add} onClick={create}>
       New quote
     </Button>
   </PageActions>
   ```
+- **Icons** come from the UI SDK's `icons` (Developer > Gallery lists them); plugins don't add an
+  icon library.
 - **Files.** A page that uploads a file (an import) posts it with `useApi()` to an own
   `ctx.http.route`, which may raise its body limit with `maxBodyBytes` (up to 16 MiB; WebSocket
   messages stay at 64 KiB). Downloads are plain links (`<a href download>`) to a `GET` route.

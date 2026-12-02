@@ -190,6 +190,16 @@ worth noticing. Only the Rose and Light color schemes remain.
 | `ExpandChevron`     | `open`: the expansion indicator for anything that folds open (left when closed, down when open), at the end of its row |
 | `ValuePicker`       | `groups: ValueGroup[]`, `type` (a `FlowType` to assign to, or a test), `display`, `onPick(expr, format?)`, `trigger`, `formats`, `label` (the popover's name, default "Values"), `onCloseAutoFocus` (e.g. back into the box a value was inserted into): the searchable typed value tree; with `formats`, rows whose type has formats get a Format button (`plural` asks for its two words). A `ValueNode` with `inputs: ValueInput[]` (`name`, `label`, `type`, `optional`, `initial`) opens an input step first (headed by the node's `label`, else `display(expr)`): one row per input, filled with the flow's values of that type grouped by their `ValueGroup` (a node's `shortcutFor` hides the path it stands for, so `user` shows once) or the input's choices (written by label); Insert adds the inputs that differ from `initial` as arguments, and Back from its Format step keeps them. `filterTree`, `fitsType`, `typeLabel`, `unknownValues` come with it |
 
+### Icons
+
+`icons` from `@petalbot/ui-sdk` are Material Symbols (Sharp style, outlined), 16 px by default.
+Pass one to any `icon` prop (`<Button icon={icons.Add}>`) or render it (`<icons.Add aria-hidden />`,
+`size` to change it). Each is an `IconComponent`; the SVG is decorative (`aria-hidden` when given,
+`focusable="false"`), so icon-only buttons keep their own accessible name. Developer > Gallery's
+Icons section lists them all. Adding one is a line in `src/icons/manifest.ts` (our name -> the
+Material file name) plus `pnpm icons`, which regenerates `src/icons/icons.generated.ts` (a test
+fails while it is stale).
+
 ### Unsaved changes
 
 `useUnsavedChanges(dirty, save?)` registers a component's unsaved changes while it is mounted and

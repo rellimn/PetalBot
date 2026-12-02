@@ -62,6 +62,8 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
 - **Icons are 16 px**, never smaller. Icon-only buttons are squares at the control height, with a
   tooltip and an accessible name (`IconButton`'s `label`), and only for actions everybody
   recognizes: more ("..."), close, pin, settings, copy.
+- **Icons come from the UI SDK's `icons`** (Material Symbols, Sharp style, outlined); plugins don't
+  bring their own icon library.
 - **Icons in text buttons only for high-importance actions** (a `plus` on "New ..."; never a typed
   "+").
 - **A button group is consistent:** all buttons with icons or none. If only one would deserve an
