@@ -150,6 +150,43 @@ describe('Test chat page', () => {
     expect(top).toBe(600);
   });
 
+  it('after a clear the transcript follows new lines again', async () => {
+    const { server } = await open();
+    act(() => {
+      server.answer('test-chat.transcript', [line('1')]);
+    });
+    const log = await screen.findByRole('log', { name: 'Test chat messages' });
+    let top = 0;
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 1000 });
+    Object.defineProperty(log, 'clientHeight', { configurable: true, value: 200 });
+    Object.defineProperty(log, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = value;
+      },
+    });
+    const next = async (lines: ReturnType<typeof line>[]) => {
+      const before = server.calls('test-chat.transcript').length;
+      act(() => {
+        server.emit('test-chat.changed', {});
+      });
+      await waitFor(() => {
+        expect(server.calls('test-chat.transcript')).toHaveLength(before + 1);
+      });
+      act(() => {
+        server.answer('test-chat.transcript', lines);
+      });
+    };
+
+    top = 600;
+    fireEvent.scroll(log);
+    await next([]);
+    await next([line('4')]);
+    await screen.findByText('message 4');
+    expect(top).toBe(1000);
+  });
+
   it('a failed transcript query offers a retry', async () => {
     const { server } = await open();
     act(() => {

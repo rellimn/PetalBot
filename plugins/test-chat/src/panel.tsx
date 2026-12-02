@@ -13,6 +13,7 @@ import {
   LoadFailed,
   PageActions,
   Spinner,
+  Time,
   Toggletip,
   definePanel,
 } from '@petalbot/ui-sdk';
@@ -35,14 +36,14 @@ const MARKS: Readonly<Record<Badge, string>> = {
   subscriber: '[sub]',
 };
 
-const time = (at: number) =>
-  new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
 function LineView({ line }: { readonly line: Line }) {
   if (line.from === 'note') {
     return (
       <li className={styles.noteLine}>
-        <span className={styles.time}>{time(line.at)}</span> {line.text}
+        <span className={styles.time}>
+          <Time at={line.at} format="diagnostic" />
+        </span>{' '}
+        {line.text}
       </li>
     );
   }
@@ -51,7 +52,9 @@ function LineView({ line }: { readonly line: Line }) {
   );
   return (
     <li className={line.from === 'bot' ? styles.bot : styles.line}>
-      <span className={styles.time}>{time(line.at)}</span>{' '}
+      <span className={styles.time}>
+        <Time at={line.at} format="diagnostic" />
+      </span>{' '}
       <span className={styles.name}>{line.user?.displayName ?? ''}</span>
       {marks.map((mark) => (
         <span key={mark} className={styles.mark}>
@@ -83,10 +86,12 @@ function TestChatPage() {
   const lines = transcript.data ?? [];
   const lastId = lines.at(-1)?.id;
   useEffect(() => {
+    // An empty transcript (after Clear) has nothing to scroll away from.
+    if (lines.length === 0) atBottom.current = true;
     const element = log.current;
     // Only the transcript box scrolls, never the page; a reader scrolled up stays put.
     if (element !== null && atBottom.current) element.scrollTop = element.scrollHeight;
-  }, [lastId]);
+  }, [lastId, lines.length]);
 
   const typed = login.trim();
   const loginValid = LOGIN.test(typed);
@@ -100,15 +105,11 @@ function TestChatPage() {
     const restore = () => {
       setText((current) => (current === '' ? message : current));
     };
-    say.mutate(
-      { login: typed, displayName: typed, badges, text: message },
-      {
-        onSuccess: (result) => {
-          if (!result.ok) restore();
-        },
-        onError: restore,
-      },
-    );
+    // mutateAsync, not mutate's per-call callbacks: TanStack runs those only for the latest
+    // call, so a failure overtaken by a second send would lose its text.
+    say.mutateAsync({ login: typed, displayName: typed, badges, text: message }).then((result) => {
+      if (!result.ok) restore();
+    }, restore);
     setText('');
     box.current?.focus();
   };
@@ -143,9 +144,8 @@ function TestChatPage() {
         ) : (
           <Spinner label="Loading the test chat" />
         )
-      ) : lines.length === 0 ? (
-        <EmptyState title="No messages yet" />
       ) : (
+        // The log stays mounted when empty, so screen readers announce the first new line.
         <div
           ref={log}
           role="log"
@@ -158,11 +158,15 @@ function TestChatPage() {
               element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_SLACK;
           }}
         >
-          <ul className={styles.lines}>
-            {lines.map((line) => (
-              <LineView key={line.id} line={line} />
-            ))}
-          </ul>
+          {lines.length === 0 ? (
+            <EmptyState title="No messages yet" />
+          ) : (
+            <ul className={styles.lines}>
+              {lines.map((line) => (
+                <LineView key={line.id} line={line} />
+              ))}
+            </ul>
+          )}
         </div>
       )}
       <form
