@@ -82,7 +82,7 @@ const RefInput = z.object({ ref: ComponentRef });
 export const variablesContract = defineContract({
   id: 'variables',
   // Must equal the package.json version.
-  version: '3.1.1',
+  version: '3.1.2',
 
   events: {
     /** A flow or a widget showed, hid or held a mode of an overlay; `mode` is the held mode. */
@@ -204,7 +204,7 @@ export const variablesContract = defineContract({
     'run-flow': {
       config: z.object({
         flow: choice('variables.flowOptions').describe('Which manual flow'),
-        label: z.string().max(40).default('').describe('Button text (default: the flow name)'),
+        label: z.string().max(40).default('').describe('Button text (default: Run)'),
         confirm: z.boolean().default(false).describe('Ask before running'),
       }),
     },

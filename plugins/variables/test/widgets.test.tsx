@@ -244,7 +244,10 @@ describe('Run flow widget', () => {
 
   it('runs a flow', async () => {
     const { server } = await runFlow({ flow: 'F', label: '', confirm: false });
-    await userEvent.click(await screen.findByRole('button', { name: 'Socials' }));
+    // "Run" on the button (the frame already shows the flow), the flow name for screen readers.
+    const button = await screen.findByRole('button', { name: 'Run Socials' });
+    expect(button.textContent).toBe('Run');
+    await userEvent.click(button);
     expect(server.calls('core.runFlow').at(-1)).toMatchObject({ input: { flow: 'F' } });
     act(() => {
       server.answer('core.runFlow', {

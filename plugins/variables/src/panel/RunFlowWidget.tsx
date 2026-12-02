@@ -12,7 +12,9 @@ export function RunFlowWidget({ config }: WidgetProps<typeof variablesContract, 
   const run = api.core.runFlow.useMutation({ error: 'Could not run the flow' });
   if (flows.isPending) return <Spinner label="Loading the flow" />;
   if (flow === undefined) return <p className={styles.muted}>This flow no longer exists</p>;
-  const label = config.label === '' ? flow.name : config.label;
+  // "Run" by default: the frame's title already names the flow.
+  const label = config.label === '' ? 'Run' : config.label;
+  const name = config.label === '' ? { 'aria-label': `Run ${flow.name}` } : {};
   const blocked = mayPress ? {} : { disabled: true, title: NOT_ALLOWED };
   const start = () => {
     run.mutate({ flow: flow.id });
@@ -24,6 +26,7 @@ export function RunFlowWidget({ config }: WidgetProps<typeof variablesContract, 
       loading={run.isPending}
       loadingDelay={300}
       {...blocked}
+      {...name}
       onConfirm={start}
     >
       {label}
@@ -34,6 +37,7 @@ export function RunFlowWidget({ config }: WidgetProps<typeof variablesContract, 
       loading={run.isPending}
       loadingDelay={300}
       {...blocked}
+      {...name}
       onClick={start}
     >
       {label}
