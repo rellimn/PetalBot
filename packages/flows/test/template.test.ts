@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatsFor } from '../src/formats.ts';
+import { chainType, formatsFor } from '../src/formats.ts';
 import { templateWithIds, templateWithNames } from '../src/template-names.ts';
 import {
   appendFormat,
@@ -223,6 +223,25 @@ describe('formats for the picker', () => {
     expect(formatsFor({ kind: 'yesno' })).toEqual([]);
     expect(formatsFor({ kind: 'list', of: { kind: 'text' } })).toEqual([]);
     expect(formatsFor({ kind: 'object', fields: {} })).toEqual([]);
+  });
+
+  it('types a chain of formats', () => {
+    const number = { kind: 'number', integer: true } as const;
+    const format = (name: string) => ({ name, args: [] }) as Expr['formats'][number];
+    expect(chainType(number, [format('number'), format('upper')])).toEqual({
+      ok: true,
+      type: { kind: 'text' },
+    });
+    expect(chainType(number, [format('upper')])).toEqual({ ok: false, at: 0, format: 'upper' });
+    expect(chainType({ kind: 'time' }, [format('relative'), format('lower')])).toMatchObject({
+      ok: true,
+    });
+    expect(chainType({ kind: 'viewer' }, [format('upper')])).toMatchObject({ ok: true });
+    expect(chainType({ kind: 'text' }, [format('plural')])).toEqual({
+      ok: false,
+      at: 0,
+      format: 'plural',
+    });
   });
 
   it('appends a format to an expression', () => {

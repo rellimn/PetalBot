@@ -30,19 +30,42 @@ export function isFormatName(name: string): name is FormatName {
   return Object.hasOwn(FORMAT_ARITY, name);
 }
 
+/**
+ * What each format takes and gives, in the order the value picker offers them. `plural` gives only
+ * the word ("hugs"), not the number.
+ */
+export const FORMAT_TYPES: Readonly<
+  Record<FormatName, { readonly takes: readonly FlowType['kind'][]; readonly gives: 'text' }>
+> = {
+  number: { takes: ['number'], gives: 'text' },
+  duration: { takes: ['number'], gives: 'text' },
+  plural: { takes: ['number'], gives: 'text' },
+  upper: { takes: ['text', 'viewer'], gives: 'text' },
+  lower: { takes: ['text', 'viewer'], gives: 'text' },
+  date: { takes: ['time'], gives: 'text' },
+  datetime: { takes: ['time'], gives: 'text' },
+  relative: { takes: ['time'], gives: 'text' },
+};
+
 /** The formats that make sense for a value of `type`, as the value picker offers them. */
 export function formatsFor(type: FlowType): readonly FormatName[] {
-  switch (type.kind) {
-    case 'number':
-      return ['number', 'duration', 'plural'];
-    case 'text':
-    case 'viewer':
-      return ['upper', 'lower'];
-    case 'time':
-      return ['date', 'datetime', 'relative'];
-    default:
-      return [];
+  return (Object.keys(FORMAT_TYPES) as FormatName[]).filter((name) =>
+    FORMAT_TYPES[name].takes.includes(type.kind),
+  );
+}
+
+/** The type a chain of formats ends with, or the first format that doesn't fit what it gets. */
+export function chainType(
+  type: FlowType,
+  formats: readonly Format[],
+): { ok: true; type: FlowType } | { ok: false; at: number; format: FormatName } {
+  let current = type;
+  for (const [at, format] of formats.entries()) {
+    const { takes, gives } = FORMAT_TYPES[format.name];
+    if (!takes.includes(current.kind)) return { ok: false, at, format: format.name };
+    current = { kind: gives };
   }
+  return { ok: true, type: current };
 }
 
 const numbers = new Intl.NumberFormat('en');

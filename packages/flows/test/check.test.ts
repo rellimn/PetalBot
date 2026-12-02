@@ -11,6 +11,7 @@ import { referencesOf, rewriteReferences } from '../src/references.ts';
 import type { Block, Check, Condition, Flow } from '../src/schema.ts';
 import {
   HUGS_ID,
+  RAIDS_ID,
   SUBFLOW_ID,
   catalog,
   fixed,
@@ -132,6 +133,67 @@ describe('normalizeFlow', () => {
     expect(
       errors(flow({ blocks: [step('snd1', 'chat.send', { text: value('message.timestamp') })] })),
     ).toEqual([]);
+  });
+
+  it("reports a format that doesn't fit its value", () => {
+    const stored = flow({
+      blocks: [step('snd1', 'chat.send', { text: text(`{vars.#${RAIDS_ID} | upper}`) })],
+    });
+    expect(errors(stored)).toMatchObject([
+      { blockId: 'snd1', message: 'Format "upper" doesn\'t fit a number' },
+    ]);
+  });
+
+  it('accepts a chain that fits', () => {
+    const stored = flow({
+      blocks: [step('snd1', 'chat.send', { text: text(`{vars.#${RAIDS_ID} | number | upper}`) })],
+    });
+    expect(errors(stored)).toEqual([]);
+  });
+
+  it('checks formats on functions too', () => {
+    const stored = flow({
+      blocks: [step('snd1', 'chat.send', { text: text("{now | plural 'a' 'b'}") })],
+    });
+    expect(errors(stored)).toMatchObject([
+      { blockId: 'snd1', message: 'Format "plural" doesn\'t fit a time' },
+    ]);
+  });
+
+  it('says when a value became a step', () => {
+    const stepCatalog: FlowContext['catalog'] = {
+      ...catalog,
+      values: catalog.values.filter((v) => v.id !== 'chat.findViewer'),
+      steps: [
+        ...catalog.steps.filter((s) => s.id !== 'chat.findViewer'),
+        {
+          id: 'chat.findViewer',
+          plugin: 'chat',
+          member: 'findViewer',
+          major: 4,
+          label: 'Find viewer',
+          inputs: {},
+          outputs: {},
+          failures: [],
+          retryable: false,
+          group: 'viewers',
+          query: true,
+        },
+      ],
+    };
+    const stored = flow({
+      blocks: [
+        step('snd1', 'chat.send', {
+          text: text("{chat.findViewer.displayName name='robin'}"),
+        }),
+      ],
+    });
+    expect(errors(stored, { ...context, catalog: stepCatalog })).toMatchObject([
+      {
+        blockId: 'snd1',
+        message: 'Find viewer is a step now: add a Find viewer step and use its output',
+      },
+    ]);
   });
 
   it('checks fixed values against the field', () => {

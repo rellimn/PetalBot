@@ -4,6 +4,8 @@ export * from './template.ts';
 export * from './template-names.ts';
 export {
   FORMAT_ARITY,
+  FORMAT_TYPES,
+  chainType,
   formatValue,
   formatsFor,
   toText,

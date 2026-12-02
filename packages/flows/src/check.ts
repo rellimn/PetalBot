@@ -4,6 +4,7 @@
  * number. Shared by the server (on save) and the editor (as you type), so both report the same.
  */
 import type { Catalog, CatalogStep, CatalogTrigger } from './catalog.ts';
+import { chainType, type FormatName } from './formats.ts';
 import {
   isCheck,
   type Block,
@@ -311,6 +312,10 @@ export const MAX_PATTERN_LENGTH = 200;
 type Typed =
   | { readonly ok: true; readonly type: FlowType; readonly mayBeMissing: boolean }
   | { readonly ok: false; readonly message: string };
+
+function formatMisfit(format: FormatName, type: FlowType): Typed {
+  return { ok: false, message: `Format "${format}" doesn't fit ${KIND_NAMES[type.kind][1]}` };
+}
 
 interface Env {
   readonly roots: Roots;
@@ -890,23 +895,19 @@ class Checker {
 
   #type(expr: Expr, env: Env): Typed {
     if (expr.kind === 'call') {
-      // `now` is the current time; formatted, or any other function but random, it is text.
-      const type =
-        expr.formats.length > 0
-          ? TEXT
-          : expr.fn === 'random'
-            ? NUMBER
-            : expr.fn === 'now'
-              ? TIME
-              : TEXT;
-      return { ok: true, type, mayBeMissing: false };
+      // `now` is the current time, `random` a number, `pick` text.
+      const type = expr.fn === 'random' ? NUMBER : expr.fn === 'now' ? TIME : TEXT;
+      const chained = chainType(type, expr.formats);
+      if (!chained.ok) return formatMisfit(chained.format, type);
+      return { ok: true, type: chained.type, mayBeMissing: false };
     }
     const typed = this.#typePath(expr, env);
     if (!typed.ok) return typed;
-    const formatted = expr.formats.length > 0 ? TEXT : typed.type;
+    const chained = chainType(typed.type, expr.formats);
+    if (!chained.ok) return formatMisfit(chained.format, typed.type);
     return {
       ok: true,
-      type: formatted,
+      type: chained.type,
       mayBeMissing: typed.mayBeMissing && expr.fallback === undefined,
     };
   }
@@ -971,6 +972,15 @@ class Checker {
       const problem = this.#args(expr, value.inputs, env, value.label);
       if (problem !== undefined) return { ok: false, message: problem };
       return walkFields(value.output, rest, value.mayBeMissing, value.label);
+    }
+    const step = this.#context.catalog.steps.find(
+      (s) => s.plugin === root && s.member === second && s.query === true,
+    );
+    if (step !== undefined) {
+      return {
+        ok: false,
+        message: `${step.label} is a step now: add a ${step.label} step and use its output`,
+      };
     }
     return { ok: false, message: `Unknown value "${expr.path.join('.')}"` };
   }
