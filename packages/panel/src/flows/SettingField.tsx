@@ -17,6 +17,7 @@ import {
   NumberInput,
   Select,
   TemplateField,
+  Toggletip,
   typeLabel,
   ValuePicker,
   type Fits,
@@ -106,6 +107,9 @@ export function SettingField(props: SettingFieldProps) {
       <div className={styles.settingHead}>
         <span className={styles.settingName}>{name}</span>
         <span className={styles.muted}>{typeLabel(field.type, field.optional)}</span>
+        {field.description === undefined ? null : (
+          <Toggletip label={`About ${name}`}>{field.description}</Toggletip>
+        )}
         {toggle}
       </div>
       {asValue ? (

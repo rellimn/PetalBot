@@ -232,7 +232,18 @@ describe('formats for the picker', () => {
       ok: true,
       type: { kind: 'text' },
     });
-    expect(chainType(number, [format('upper')])).toEqual({ ok: false, at: 0, format: 'upper' });
+    expect(chainType(number, [format('upper')])).toEqual({
+      ok: false,
+      at: 0,
+      format: 'upper',
+      got: number,
+    });
+    expect(chainType(number, [format('number'), format('duration')])).toEqual({
+      ok: false,
+      at: 1,
+      format: 'duration',
+      got: { kind: 'text' },
+    });
     expect(chainType({ kind: 'time' }, [format('relative'), format('lower')])).toMatchObject({
       ok: true,
     });
@@ -241,6 +252,7 @@ describe('formats for the picker', () => {
       ok: false,
       at: 0,
       format: 'plural',
+      got: { kind: 'text' },
     });
   });
 

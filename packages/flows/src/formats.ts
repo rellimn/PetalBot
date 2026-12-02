@@ -58,11 +58,11 @@ export function formatsFor(type: FlowType): readonly FormatName[] {
 export function chainType(
   type: FlowType,
   formats: readonly Format[],
-): { ok: true; type: FlowType } | { ok: false; at: number; format: FormatName } {
+): { ok: true; type: FlowType } | { ok: false; at: number; format: FormatName; got: FlowType } {
   let current = type;
   for (const [at, format] of formats.entries()) {
     const { takes, gives } = FORMAT_TYPES[format.name];
-    if (!takes.includes(current.kind)) return { ok: false, at, format: format.name };
+    if (!takes.includes(current.kind)) return { ok: false, at, format: format.name, got: current };
     current = { kind: gives };
   }
   return { ok: true, type: current };

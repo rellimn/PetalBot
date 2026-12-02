@@ -313,8 +313,17 @@ type Typed =
   | { readonly ok: true; readonly type: FlowType; readonly mayBeMissing: boolean }
   | { readonly ok: false; readonly message: string };
 
-function formatMisfit(format: FormatName, type: FlowType): Typed {
-  return { ok: false, message: `Format "${format}" doesn't fit ${KIND_NAMES[type.kind][1]}` };
+/** A format whose input doesn't fit: names what it got, and the format before it in a chain. */
+function formatMisfit(
+  misfit: { readonly at: number; readonly format: FormatName; readonly got: FlowType },
+  formats: readonly { readonly name: FormatName }[],
+): Typed {
+  const before = misfit.at > 0 ? formats[misfit.at - 1]?.name : undefined;
+  const after = before === undefined ? '' : ` (after "${before}")`;
+  return {
+    ok: false,
+    message: `Format "${misfit.format}" doesn't fit ${KIND_NAMES[misfit.got.kind][1]}${after}`,
+  };
 }
 
 interface Env {
@@ -898,13 +907,13 @@ class Checker {
       // `now` is the current time, `random` a number, `pick` text.
       const type = expr.fn === 'random' ? NUMBER : expr.fn === 'now' ? TIME : TEXT;
       const chained = chainType(type, expr.formats);
-      if (!chained.ok) return formatMisfit(chained.format, type);
+      if (!chained.ok) return formatMisfit(chained, expr.formats);
       return { ok: true, type: chained.type, mayBeMissing: false };
     }
     const typed = this.#typePath(expr, env);
     if (!typed.ok) return typed;
     const chained = chainType(typed.type, expr.formats);
-    if (!chained.ok) return formatMisfit(chained.format, typed.type);
+    if (!chained.ok) return formatMisfit(chained, expr.formats);
     return {
       ok: true,
       type: chained.type,

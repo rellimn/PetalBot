@@ -965,8 +965,10 @@ rpc: {
   readable output is shown. A key that is neither an input nor an output is ignored.
 - **Lookups as steps.** A query whose input nobody can default (a name to look up) is better as a
   step than as a value: `step: true` on its `flow` lists it with the steps, and later steps use
-  its outputs. Find viewer (`chat.findViewer`) is one; its output is `steps.<name>.viewer`. A
-  failure fails the step like a mutation's.
+  its outputs. Find viewer (`chat.findViewer`) is one. A step whose success is a `Viewer` (a
+  query or a mutation) has a single output `viewer`: later steps read `steps.<name>.viewer`
+  (also its extra fields, `steps.<name>.viewer.badges`). A failure fails the step like a
+  mutation's.
 - **People are Viewers.** An input that acts on a person takes the SDK's `Viewer` (a platform user
   plus `platform` and `connection`); flows bind it to the trigger's `user` by default
   (`chat.timeout({ viewer, seconds })`). In an event payload with a `source`, every user-shaped

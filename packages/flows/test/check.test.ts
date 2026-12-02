@@ -151,6 +151,17 @@ describe('normalizeFlow', () => {
     expect(errors(stored)).toEqual([]);
   });
 
+  it('names what a format got further down a chain', () => {
+    const stored = flow({
+      blocks: [
+        step('snd1', 'chat.send', { text: text(`{vars.#${RAIDS_ID} | number | duration}`) }),
+      ],
+    });
+    expect(errors(stored)).toMatchObject([
+      { blockId: 'snd1', message: 'Format "duration" doesn\'t fit text (after "number")' },
+    ]);
+  });
+
   it('checks formats on functions too', () => {
     const stored = flow({
       blocks: [step('snd1', 'chat.send', { text: text("{now | plural 'a' 'b'}") })],
@@ -194,6 +205,39 @@ describe('normalizeFlow', () => {
         message: 'Find viewer is a step now: add a Find viewer step and use its output',
       },
     ]);
+  });
+
+  it("types a viewer step's output under viewer", () => {
+    const stepCatalog: FlowContext['catalog'] = {
+      ...catalog,
+      steps: [
+        ...catalog.steps.filter((s) => s.id !== 'chat.findViewer'),
+        {
+          id: 'chat.findViewer',
+          plugin: 'chat',
+          member: 'findViewer',
+          major: 4,
+          label: 'Find viewer',
+          inputs: {},
+          outputs: { viewer: { type: { kind: 'viewer' }, optional: false, label: 'Viewer' } },
+          failures: [],
+          retryable: false,
+          group: 'viewers',
+          query: true,
+          wholeOutput: 'viewer',
+        },
+      ],
+    };
+    const using = (path: string) =>
+      flow({
+        blocks: [
+          step('fv01', 'chat.findViewer', {}),
+          step('snd1', 'chat.send', { text: text(`{steps.#fv01.${path}}`) }),
+        ],
+      });
+    const at = { ...context, catalog: stepCatalog };
+    expect(errors(using('viewer.displayName'), at)).toEqual([]);
+    expect(errors(using('displayName'), at)).toMatchObject([{ blockId: 'snd1' }]);
   });
 
   it('checks fixed values against the field', () => {
