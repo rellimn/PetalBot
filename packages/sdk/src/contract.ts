@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { choiceOf, createOf, type Choice } from './choice.ts';
+import type { FlowGroup } from './flow-groups.ts';
 import { failuresIn, type Failure, type FailureDefinition } from './result.ts';
 import type { EventDefsOf, IsUnion, MergeMaps, RpcDefsOf } from './type-utils.ts';
 
@@ -10,6 +11,8 @@ export type ClientKind = 'panel' | 'overlay';
 export interface EventFlowDef {
   readonly label: string;
   readonly description?: string;
+  /** The sidebar group the editor's pickers list the trigger under (none: Miscellaneous). */
+  readonly group?: FlowGroup;
   /** Top-level payload fields a flow can filter on; a `choice()` field gets a dropdown. */
   readonly filter?: readonly string[];
   /**
@@ -29,8 +32,14 @@ export interface EventFlowDef {
 export interface RpcFlowDef {
   readonly label: string;
   readonly description?: string;
+  /** The sidebar group the editor's pickers list the block under (none: Miscellaneous). */
+  readonly group?: FlowGroup;
   /** Mutations only: a `rate-limited` failure of the whole RPC means it changed nothing. */
   readonly retryable?: boolean;
+  /** One input or output key whose value a run's result line shows for this step. */
+  readonly summary?: string;
+  /** Queries only: offered as a step whose outputs later steps use, instead of as a value. */
+  readonly step?: true;
 }
 
 export interface EventDef<S extends z.ZodType = z.ZodType> {

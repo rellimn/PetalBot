@@ -28,3 +28,4 @@ export * from './platform.ts';
 export * from './actor.ts';
 export * from './flow-meta.ts';
 export * from './core-contract.ts';
+export * from './flow-groups.ts';

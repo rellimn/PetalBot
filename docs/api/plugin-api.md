@@ -132,12 +132,16 @@ RPCs without `input` take none: `ctx.call('alerts.recent')`. An RPC or a provide
 `timeoutMs` wins; otherwise the default is 5 s.
 
 **Flow marks** (read by the flow engine; see [the guide](../plugin-guide.md#13-flow-blocks)): an event may declare
-`flow: { label, description?, filter?, fields? }` (a trigger; `filter` names top-level payload
+`flow: { label, description?, group?, filter?, fields? }` (a trigger; `filter` names top-level payload
 fields; `fields: { by, at, rpc, refreshOn? }` types payload field `at` per value of filter `by`,
 listed by own query `rpc` with output `TriggerFields`), an
-RPC `flow: { label, description?, retryable? }` (a mutation is a step, a query a value;
+RPC `flow: { label, description?, group?, retryable?, summary?, step? }` (a mutation is a step, a query a value;
 `retryable: true` promises that a `rate-limited` failure of the whole RPC changed nothing and is
-for mutations only). Member names must be unique across
+for mutations only). `group` is a sidebar group id (`FLOW_GROUPS`: `stream`, `chat`, `viewers`,
+`automation`, `system`); the editor's pickers group blocks by it, and a block without one lands
+under Miscellaneous. `summary` names the input or output key whose value a run's result line
+shows for the step. `step: true` offers a query as a step whose outputs later steps use, instead
+of as a value. Member names must be unique across
 `events`, `hooks`, `rpc` and `providers`. `choice('<own rpc>')` makes a string field whose valid
 values an own RPC lists at runtime (`kind: 'query'`, no input, output `Choices`, `expose.panel`; an option with `hidden: true` keeps a stored value's label without being offered, e.g. an archived currency). It's allowed in
 top-level fields of `settings`, widget `config` and overlay `config`. `choice(rpc, { create, createLabel })`

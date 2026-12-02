@@ -1,8 +1,9 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
-import { Choices, choice, defineContract, type NoMembers } from '@petalbot/sdk';
+import { Choices, choice, defineContract, type FlowGroup, type NoMembers } from '@petalbot/sdk';
 import {
   definePanel,
+  type PageGroup,
   type SettingsFormProps,
   type WidgetConfigureProps,
   type WidgetProps,
@@ -166,5 +167,11 @@ describe('definePanel tabs and accounts', () => {
         },
       ],
     });
+  });
+});
+
+describe('flow groups', () => {
+  it('are all page groups', () => {
+    expectTypeOf<FlowGroup>().toExtend<PageGroup>();
   });
 });
