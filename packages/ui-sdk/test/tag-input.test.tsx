@@ -45,6 +45,47 @@ describe('tag input', () => {
     fireEvent.paste(input, { clipboardData: { getData: () => ' !lurk ,LURK,, so ' } });
     expect(current()).toBe('so|lurk');
   });
+
+  function Words() {
+    const [values, setValues] = useState<readonly string[]>([]);
+    return (
+      <>
+        <Field label="Words">
+          <TagInput values={values} onChange={setValues} words />
+        </Field>
+        <output>{values.join('|')}</output>
+      </>
+    );
+  }
+
+  const pasteInto = (input: HTMLInputElement, text: string, start: number, end: number): void => {
+    input.setSelectionRange(start, end);
+    fireEvent.paste(input, { clipboardData: { getData: () => text } });
+  };
+
+  it('a paste replaces the selected part of the draft', async () => {
+    render(<Words />);
+    const input = screen.getByLabelText<HTMLInputElement>('Words');
+    await userEvent.type(input, 'abcd');
+    pasteInto(input, 'x y', 2, 4);
+    expect(current()).toBe('abx|y');
+  });
+
+  it('a paste without a selection goes in at the caret', async () => {
+    render(<Words />);
+    const input = screen.getByLabelText<HTMLInputElement>('Words');
+    await userEvent.type(input, 'ab');
+    pasteInto(input, ' c', 2, 2);
+    expect(current()).toBe('ab|c');
+  });
+
+  it('a paste over the whole draft replaces it', async () => {
+    render(<Words />);
+    const input = screen.getByLabelText<HTMLInputElement>('Words');
+    await userEvent.type(input, 'abcd');
+    pasteInto(input, 'x y', 0, 4);
+    expect(current()).toBe('x|y');
+  });
 });
 
 describe('TagInput with saved data', () => {

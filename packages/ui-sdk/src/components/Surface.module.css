@@ -3,6 +3,7 @@
   flex-direction: column;
   min-width: 0;
   background: var(--pb-surface-2);
+  --pb-banner-fill: var(--pb-raised);
 }
 
 .header,

@@ -116,7 +116,7 @@
 }
 
 .button[data-size='sm'].iconOnly {
-  width: calc(var(--pb-control-height) - 6px);
-  height: calc(var(--pb-control-height) - 6px);
+  width: calc(var(--pb-control-height) - 8px);
+  height: calc(var(--pb-control-height) - 8px);
   padding: 0;
 }

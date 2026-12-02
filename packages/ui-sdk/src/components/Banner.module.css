@@ -6,7 +6,8 @@
   width: 100%;
   padding: var(--pb-space-2) var(--pb-space-3);
   border-left: 3px solid var(--pb-tone);
-  background: var(--pb-surface-2);
+  /* A surface raises it (`--pb-banner-fill`), so it doesn't share the surface's fill. */
+  background: var(--pb-banner-fill, var(--pb-surface-2));
   --pb-tone: var(--pb-accent);
 }
 

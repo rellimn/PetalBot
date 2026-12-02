@@ -100,9 +100,11 @@
   display: inline-grid;
   place-content: center;
   flex: none;
-  width: 16px;
-  height: 16px;
+  /* The box and its tick scale together from the font size. */
+  width: 1em;
+  height: 1em;
   margin: 0;
+  font-size: 16px;
   border: 1px solid var(--pb-text-muted);
   border-radius: var(--pb-radius-sm);
   background: var(--pb-bg);
@@ -112,11 +114,11 @@
 
 /* The check mark: an L rotated into a tick. */
 .checkbox input::after {
-  width: 5px;
-  height: 9px;
-  margin-top: -2px;
+  width: 0.3em;
+  height: 0.55em;
+  margin-top: -0.125em;
   border: solid var(--pb-accent-fg);
-  border-width: 0 2px 2px 0;
+  border-width: 0 0.125em 0.125em 0;
   content: '';
   transform: rotate(45deg) scale(0);
 }
@@ -133,6 +135,17 @@
 .checkbox input:focus-visible {
   outline: 2px solid var(--pb-focus-ring);
   outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .checkbox input:checked {
+    border-color: SelectedItem;
+    background: SelectedItem;
+  }
+
+  .checkbox input::after {
+    border-color: SelectedItemText;
+  }
 }
 
 .checkbox input:disabled {

@@ -16,7 +16,7 @@ export interface SelectionItem {
   readonly keywords?: string;
   /** Muted text before the status dot, e.g. "flows". */
   readonly hint?: string;
-  /** Shown after the label, e.g. an "Active" badge. */
+  /** Shown after the label, e.g. a status tag. */
   readonly badge?: ReactNode;
   readonly status?: SelectionStatus;
   /** Greyed out (still selectable). */

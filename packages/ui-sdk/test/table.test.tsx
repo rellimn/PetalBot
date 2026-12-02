@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Table } from '../src/components/Table.tsx';
 import { Time } from '../src/components/Time.tsx';
 import { formatExact } from '../src/time.ts';
@@ -25,7 +25,6 @@ describe('Table', () => {
       </Table>,
     );
     const region = screen.getByRole('region', { name: 'Plugins' });
-    expect(region.getAttribute('tabindex')).toBe('0');
     expect(within(region).getByRole('table')).toBeTruthy();
     expect(within(region).getByRole('cell', { name: '12' }).hasAttribute('data-numeric')).toBe(
       true,
@@ -49,6 +48,64 @@ describe('Table', () => {
     );
     expect(actions).toContain('width: 1%');
     expect(actions).toContain('white-space: nowrap');
+  });
+});
+
+const observers: (() => void)[] = [];
+class FakeResizeObserver {
+  constructor(callback: () => void) {
+    observers.push(callback);
+  }
+  observe = vi.fn();
+  disconnect = vi.fn();
+}
+
+function sized(scrollWidth: number, clientWidth: number): void {
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(scrollWidth);
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(clientWidth);
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(100);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+}
+
+describe('Table tab stop', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    observers.length = 0;
+  });
+
+  const table = (
+    <Table label="Plugins">
+      <tbody>
+        <tr>
+          <td>Chat</td>
+        </tr>
+      </tbody>
+    </Table>
+  );
+
+  it('has no tab stop when it fits', () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    sized(300, 300);
+    render(table);
+    expect(screen.getByRole('region', { name: 'Plugins' }).hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('gains a tab stop when it overflows and loses it when it fits again', () => {
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    sized(300, 300);
+    render(table);
+    const region = screen.getByRole('region', { name: 'Plugins' });
+    sized(600, 300);
+    act(() => {
+      for (const notify of observers) notify();
+    });
+    expect(region.getAttribute('tabindex')).toBe('0');
+    sized(300, 300);
+    act(() => {
+      for (const notify of observers) notify();
+    });
+    expect(region.hasAttribute('tabindex')).toBe(false);
   });
 });
 

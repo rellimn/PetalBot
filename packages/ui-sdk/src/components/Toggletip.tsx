@@ -17,6 +17,7 @@ export function Toggletip({ label, children }: ToggletipProps) {
     <Popover
       label={label}
       align="start"
+      className={styles.popover}
       trigger={<IconButton label={label} icon={Info} size="sm" className={styles.button} />}
     >
       <div className={styles.text}>{children}</div>

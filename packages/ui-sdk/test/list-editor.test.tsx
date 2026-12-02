@@ -41,6 +41,15 @@ describe('list editor', () => {
     });
     expect(current()).toBe('one|two, too|three');
   });
+
+  it('a paste over the selected draft replaces it', async () => {
+    render(<Replies />);
+    const input = screen.getByLabelText<HTMLInputElement>('Replies');
+    await userEvent.type(input, 'one');
+    input.setSelectionRange(0, 3);
+    fireEvent.paste(input, { clipboardData: { getData: () => 'two\nthree' } });
+    expect(current()).toBe('two|three');
+  });
 });
 
 describe('ListEditor with saved data', () => {

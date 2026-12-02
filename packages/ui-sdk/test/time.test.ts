@@ -5,11 +5,16 @@ const now = new Date(2026, 10, 20, 12, 0).getTime();
 const options = { now, locale: 'en-GB' };
 
 describe('formatWhen', () => {
-  it('just now within a minute and for the future', () => {
+  it('just now within a minute either way', () => {
     expect(formatWhen(now, options)).toBe('just now');
     expect(formatWhen(now - 59_000, options)).toBe('just now');
     expect(formatWhen(now + 30_000, options)).toBe('just now');
-    expect(formatWhen(now + 5 * 60_000, options)).toBe('just now');
+  });
+
+  it('future times: minutes and hours ahead, then the date', () => {
+    expect(formatWhen(now + 5 * 60_000, options)).toBe('in 5 min');
+    expect(formatWhen(now + 3 * 3_600_000, options)).toBe('in 3 h');
+    expect(formatWhen(now + 2 * 86_400_000, options)).toBe('22 Nov, 12:00');
   });
 
   it('minutes and hours ago', () => {
@@ -43,6 +48,12 @@ describe('formatDiagnostic', () => {
     expect(formatDiagnostic(new Date(2026, 10, 19, 23, 59, 58, 4).getTime(), options)).toBe(
       '19 Nov 23:59:58.004',
     );
+  });
+
+  it('diagnostic in another year with the year', () => {
+    const text = formatDiagnostic(new Date(2025, 10, 19, 11, 32, 5, 120).getTime(), options);
+    expect(text).toContain('2025');
+    expect(text.endsWith('11:32:05.120')).toBe(true);
   });
 });
 

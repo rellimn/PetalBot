@@ -88,7 +88,10 @@ export function ListEditor({
             const text = event.clipboardData.getData('text');
             if (!separator.test(text)) return;
             event.preventDefault();
-            add(`${draft}${text}`);
+            // The paste replaces the selection, like typing would.
+            const { selectionStart, selectionEnd } = event.currentTarget;
+            const start = selectionStart ?? draft.length;
+            add(`${draft.slice(0, start)}${text}${draft.slice(selectionEnd ?? start)}`);
           }}
         />
         <Button

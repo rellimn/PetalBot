@@ -1,5 +1,6 @@
 import { Popover as RadixPopover } from 'radix-ui';
 import type { ReactElement, ReactNode } from 'react';
+import { cx } from './icon.ts';
 import styles from './Popover.module.css';
 
 export interface PopoverProps {
@@ -15,6 +16,8 @@ export interface PopoverProps {
   readonly onOpenAutoFocus?: (event: Event) => void;
   /** Called when it closes and would focus the trigger again; preventDefault to choose. */
   readonly onCloseAutoFocus?: (event: Event) => void;
+  /** Extra class on the floating content (a Toggletip raises its fill above surfaces). */
+  readonly className?: string | undefined;
   readonly children: ReactNode;
 }
 
@@ -26,6 +29,7 @@ export function Popover({
   onOpenChange,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  className,
   children,
 }: PopoverProps) {
   return (
@@ -36,7 +40,7 @@ export function Popover({
       <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
       <RadixPopover.Portal>
         <RadixPopover.Content
-          className={styles.content}
+          className={cx(styles.content, className)}
           align={align}
           sideOffset={6}
           // Flips and shifts at the window edge; the content scrolls when taller than the room.
