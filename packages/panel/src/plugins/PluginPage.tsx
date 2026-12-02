@@ -150,6 +150,10 @@ export function PluginPage() {
     );
   }
   const located = locate(state.panel, path);
+  // The plugin's root with no page this role may open (the redirect found none).
+  if (!located && path === '' && state.panel.pages.length > 0) {
+    return <EmptyState title="Not allowed">This page is for owners.</EmptyState>;
+  }
   if (!located) {
     return (
       <EmptyState title="Page not found">

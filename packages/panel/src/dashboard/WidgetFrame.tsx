@@ -69,7 +69,9 @@ export function WidgetFrame({ instance, onConfigure }: WidgetFrameProps) {
       </Card>
     );
   }
-  if (info?.state !== 'running') return <Placeholder text={`${title} - plugin not running`} />;
+  // A removed plugin leaves its placed widgets behind; say so, the user may remove them.
+  if (info === undefined) return <Placeholder text={`${title} - plugin not installed`} />;
+  if (info.state !== 'running') return <Placeholder text={`${title} - plugin not running`} />;
   if (!state || state.status === 'loading') {
     return (
       <Card title={title}>

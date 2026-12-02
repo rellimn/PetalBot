@@ -196,6 +196,20 @@ describe('plugin pages', () => {
     expect(harness.history.location.pathname).toBe('/p/quotes/list');
   });
 
+  it('a mod opening /p/<plugin> with only owner pages is not allowed, not "page not found"', async () => {
+    const ownerOnly = definePanel(quotes, {
+      pages: [{ path: 'admin', title: 'Quote admin', component: () => <p>owner things</p> }],
+    });
+    await renderApp({
+      path: '/p/quotes',
+      user: modUser,
+      plugins: [pluginInfo('quotes')],
+      panels: { quotes: ownerOnly },
+    });
+    expect(await screen.findByText('This page is for owners.')).toBeTruthy();
+    expect(screen.queryByText(/has no page/)).toBeNull();
+  });
+
   it('an unknown page names the plugin by its display name', async () => {
     await renderApp({
       path: '/p/quotes/nope',

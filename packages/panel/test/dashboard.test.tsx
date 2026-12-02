@@ -105,6 +105,21 @@ describe('dashboard', () => {
     });
   });
 
+  it('says a widget plugin is not installed when it is gone, not that it is stopped', async () => {
+    const gone = preset('p3', 'Gone', [
+      [{ id: 'counter/value', plugin: 'counter', widget: 'value' }],
+      [{ id: 'timer/clock', plugin: 'timer', widget: 'clock' }],
+    ]);
+    await renderApp({
+      path: '/',
+      user: modUser,
+      plugins,
+      panels,
+      routes: { 'GET /api/me/presets': () => ({ presets: [gone] }) },
+    });
+    expect(await screen.findByText('counter / value - plugin not installed')).toBeTruthy();
+  });
+
   it('shows placeholders for widgets of stopped plugins and brings them back', async () => {
     const harness = await renderApp({
       path: '/',
