@@ -33,6 +33,11 @@ export const sendFailed = defineFailure({
   reason: 'platform-error',
   details: z.object({}),
 });
+export const viewerNotFound = defineFailure({
+  code: 'viewer-not-found',
+  reason: 'not-found',
+  details: z.object({ name: z.string() }),
+});
 export const sendVetoed = defineFailure({
   code: 'send-vetoed',
   reason: 'forbidden',
@@ -57,6 +62,12 @@ export const chatContract = defineContract({
       input: z.object({ viewer: Viewer, seconds: z.number().int().min(1) }),
       output: Result(z.object({}), [sendFailed]),
       flow: { label: 'Time out viewer' },
+    },
+    findViewer: {
+      kind: 'query',
+      input: z.object({ connection: ConnectionId, name: z.string().trim().min(1) }),
+      output: Result(Viewer, [viewerNotFound]),
+      flow: { label: 'Find viewer', step: true },
     },
   },
 });

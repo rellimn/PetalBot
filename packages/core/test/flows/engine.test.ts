@@ -129,6 +129,14 @@ async function setup(options: { manualSleep?: boolean } = {}) {
               return { ok: true as const, messageId: `m${String(sent.length)}` };
             },
             timeout: () => ({ ok: true as const }),
+            findViewer: ({ connection, name }) => ({
+              ok: true as const,
+              id: name,
+              login: name,
+              displayName: name,
+              platform: 'twitch',
+              connection,
+            }),
           },
         };
       },

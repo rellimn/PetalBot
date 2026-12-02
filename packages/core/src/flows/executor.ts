@@ -340,9 +340,10 @@ class Run {
           entry,
         );
       }
-      const outputs = isRecord(output)
+      const fields = isRecord(output)
         ? Object.fromEntries(Object.entries(output).filter(([key]) => key !== 'ok'))
         : { result: output };
+      const outputs = found.wholeOutput === undefined ? fields : { [found.wholeOutput]: fields };
       frame.scope.steps.set(block.id, outputs);
       entry.outputs = truncate(outputs) as Record<string, unknown>;
       return { kind: 'completed' };

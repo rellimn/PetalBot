@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
-import { TriggerFields, defineContract } from '@petalbot/sdk';
+import { Result, TriggerFields, Viewer, defineContract, defineFailure } from '@petalbot/sdk';
 import { chatContract } from '../../../plugins/chat/src/contract.ts';
 import { counterContract } from './counter-contract.ts';
 import { streamContract } from '../../../plugins/stream/src/contract.ts';
@@ -95,6 +95,80 @@ describe('buildCatalog', () => {
 
   it('is JSON-safe', () => {
     expect(JSON.parse(JSON.stringify(catalog))).toEqual(catalog);
+  });
+});
+
+describe('flow marks', () => {
+  const notFound = defineFailure({
+    code: 'thing-not-found',
+    reason: 'not-found',
+    details: z.object({}),
+  });
+  const marked = buildCatalog([
+    {
+      contract: defineContract({
+        id: 'marks',
+        version: '1.0.0',
+        events: {
+          said: { schema: z.object({ text: z.string() }), flow: { label: 'Said', group: 'chat' } },
+        },
+        rpc: {
+          post: {
+            input: z.object({ text: z.string() }),
+            output: Result(z.object({ messageId: z.string() }), []),
+            flow: { label: 'Post', summary: 'text' },
+          },
+          postId: {
+            input: z.object({ text: z.string() }),
+            output: Result(z.object({ messageId: z.string() }), []),
+            flow: { label: 'Post id', summary: 'messageId' },
+          },
+          typo: {
+            input: z.object({ text: z.string() }),
+            output: Result(z.object({ messageId: z.string() }), []),
+            flow: { label: 'Typo', summary: 'nope' },
+          },
+          find: {
+            kind: 'query',
+            input: z.object({ name: z.string() }),
+            output: Result(Viewer, [notFound]),
+            flow: { label: 'Find viewer', step: true, group: 'viewers' },
+          },
+          count: {
+            kind: 'query',
+            output: z.number(),
+            flow: { label: 'Count', group: 'viewers' },
+          },
+        },
+      }),
+      running: true,
+    },
+  ]);
+  const markedStep = (id: string) => marked.steps.find((s) => s.id === id);
+
+  it('puts a block in its declared group, else misc', () => {
+    expect(marked.triggers.find((t) => t.id === 'marks.said')?.group).toBe('chat');
+    expect(markedStep('marks.post')?.group).toBe('misc');
+    expect(marked.values.find((v) => v.id === 'marks.count')?.group).toBe('viewers');
+  });
+
+  it('keeps a summary only when it names an input or output', () => {
+    expect(markedStep('marks.post')?.summary).toBe('text');
+    expect(markedStep('marks.postId')?.summary).toBe('messageId');
+    expect(markedStep('marks.typo')).not.toHaveProperty('summary');
+  });
+
+  it('lists a query marked as a step under steps', () => {
+    const find = markedStep('marks.find');
+    expect(find).toMatchObject({ query: true, retryable: false, group: 'viewers' });
+    expect(find?.outputs.viewer?.type.kind).toBe('viewer');
+    expect(find?.failures.map((f) => f.code)).toContain('thing-not-found');
+    expect(marked.values.find((v) => v.id === 'marks.find')).toBeUndefined();
+  });
+
+  it('keeps unmarked queries as values', () => {
+    expect(marked.values.find((v) => v.id === 'marks.count')).toBeDefined();
+    expect(markedStep('marks.count')).toBeUndefined();
   });
 });
 

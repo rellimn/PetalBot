@@ -8,6 +8,7 @@ import {
   failuresIn,
   type ContractShape,
   type FailureReason,
+  type FlowGroup,
   type RpcDef,
 } from '@petalbot/sdk';
 import { fieldsOf, typeOf, unwrap, type FlowField, type FlowType } from './types.ts';
@@ -21,6 +22,8 @@ export interface CatalogTrigger {
   readonly major: number;
   readonly label: string;
   readonly description?: string;
+  /** The sidebar group the editor lists it under; `misc` when the contract names none. */
+  readonly group: FlowGroup | 'misc';
   /** The name its values live under in expressions, e.g. `raid`. */
   readonly root: string;
   readonly payload: FlowType;
@@ -56,6 +59,13 @@ export interface CatalogStep {
   readonly failures: readonly { readonly code: string; readonly reason: FailureReason }[];
   readonly retryable: boolean;
   readonly timeoutMs?: number;
+  readonly group: FlowGroup | 'misc';
+  /** The input or output key whose value a run's result line shows. */
+  readonly summary?: string;
+  /** A query offered as a step (it changes nothing). */
+  readonly query?: true;
+  /** The success value as a whole is this one output (a viewer), not its fields. */
+  readonly wholeOutput?: string;
 }
 
 export interface CatalogValue {
@@ -68,6 +78,7 @@ export interface CatalogValue {
   readonly inputs: Readonly<Record<string, FlowField>>;
   readonly output: FlowType;
   readonly mayBeMissing: boolean;
+  readonly group: FlowGroup | 'misc';
 }
 
 export interface Catalog {
@@ -122,6 +133,34 @@ function unusableInput(inputs: Readonly<Record<string, FlowField>>): string | un
 const described = (description: string | undefined) =>
   description === undefined ? {} : { description };
 
+/** A step's outputs: the success fields, or the whole success value as one output. */
+function stepOutputs(def: RpcDef): {
+  outputs: Record<string, FlowField>;
+  wholeOutput?: string;
+} {
+  const success = successOf(def.output);
+  const outputType = typeOf(success ?? def.output);
+  if (outputType.kind === 'viewer') {
+    // A viewer is one value (`steps.<id>.viewer`), not five text fields.
+    const extra = Object.entries(outputType.extra ?? {}).filter(([key]) => key !== 'ok');
+    const viewer: FlowType =
+      extra.length === 0
+        ? { kind: 'viewer' }
+        : { kind: 'viewer', extra: Object.fromEntries(extra) };
+    return {
+      outputs: { viewer: { type: viewer, optional: false, label: 'Viewer' } },
+      wholeOutput: 'viewer',
+    };
+  }
+  if (success !== undefined) return { outputs: withoutOk(fieldsOf(success)) };
+  return {
+    outputs:
+      outputType.kind === 'object'
+        ? outputType.fields
+        : { result: { type: outputType, optional: false, label: 'Result' } },
+  };
+}
+
 export function buildCatalog(sources: readonly CatalogSource[]): Catalog {
   const triggers: CatalogTrigger[] = [];
   const steps: CatalogStep[] = [];
@@ -150,6 +189,7 @@ export function buildCatalog(sources: readonly CatalogSource[]): Catalog {
         ...base(member),
         label: def.flow.label,
         ...described(def.flow.description),
+        group: def.flow.group ?? 'misc',
         root: member,
         payload,
         hasUser: payloadFields.user?.type.kind === 'viewer',
@@ -173,8 +213,10 @@ export function buildCatalog(sources: readonly CatalogSource[]): Catalog {
         skipped.push({ id, why: `input "${unusable}" has a type flows can't fill` });
         continue;
       }
-      const success = successOf(def.output);
-      if (def.kind === 'query') {
+      const group = def.flow.group ?? 'misc';
+      const query = def.kind === 'query';
+      if (query && def.flow.step !== true) {
+        const success = successOf(def.output);
         const { nullable, optional } = unwrap(def.output);
         values.push({
           ...base(member),
@@ -183,24 +225,28 @@ export function buildCatalog(sources: readonly CatalogSource[]): Catalog {
           inputs,
           output: typeOf(success ?? def.output),
           mayBeMissing: nullable || optional,
+          group,
         });
         continue;
       }
-      const outputType = typeOf(success ?? def.output);
+      const { outputs, wholeOutput } = stepOutputs(def);
+      const summary = def.flow.summary;
       steps.push({
         ...base(member),
         label: def.flow.label,
         ...described(def.flow.description),
         inputs,
-        outputs:
-          success !== undefined
-            ? withoutOk(fieldsOf(success))
-            : outputType.kind === 'object'
-              ? outputType.fields
-              : { result: { type: outputType, optional: false, label: 'Result' } },
+        outputs,
         failures: [...failuresIn(def.output)].map(({ code, reason }) => ({ code, reason })),
-        retryable: def.flow.retryable === true,
+        retryable: !query && def.flow.retryable === true,
         ...(def.timeoutMs === undefined ? {} : { timeoutMs: def.timeoutMs }),
+        group,
+        ...(summary !== undefined &&
+        (Object.hasOwn(inputs, summary) || Object.hasOwn(outputs, summary))
+          ? { summary }
+          : {}),
+        ...(query ? { query: true as const } : {}),
+        ...(wholeOutput === undefined ? {} : { wholeOutput }),
       });
     }
   }

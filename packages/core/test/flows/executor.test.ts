@@ -169,6 +169,56 @@ describe('executeFlow', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('runs a query step and exposes its output', async () => {
+    const robin = {
+      id: 'u2',
+      login: 'robin',
+      displayName: 'robin',
+      platform: 'twitch',
+      connection: 'twitch:robin',
+    };
+    const { run, calls } = setup({ ...sent, 'chat.findViewer': () => ({ ok: true, ...robin }) });
+    const find = step('chat.findViewer', { connection: value('connection'), name: fixed('robin') });
+    const result = await run(flow([find, send(`Hi {steps.#${find.id}.viewer.displayName}`)]));
+    expect(result.status).toBe('done');
+    expect(calls[1]?.input).toMatchObject({ text: 'Hi robin' });
+    expect(result.record.trace[0]?.outputs).toEqual({ viewer: robin });
+  });
+
+  it('fails a query step on its declared failure', async () => {
+    const missing = {
+      ok: false,
+      reason: 'not-found',
+      error: { code: 'viewer-not-found', name: 'robin' },
+      message: 'No viewer "robin"',
+    };
+    const { run, calls } = setup({ ...sent, 'chat.findViewer': () => missing });
+    const find = (onFailure: Extract<Block, { type: 'step' }>['onFailure']) =>
+      step(
+        'chat.findViewer',
+        { connection: value('connection'), name: fixed('robin') },
+        {
+          onFailure,
+        },
+      );
+    const continued = await run(flow([find({ mode: 'continue' }), send('after')]));
+    expect(continued.status).toBe('done');
+    expect(ids(continued.record.trace).map((s) => s.split(':')[1])).toEqual(['failed', 'ok']);
+    const handled = await run(
+      flow([find({ mode: 'handle', blocks: [send('sorry')] }), send('after')]),
+    );
+    expect(handled).toMatchObject({
+      status: 'outcome',
+      summary: 'Ended early at Find viewer: No viewer "robin"',
+    });
+    expect(calls.map((c) => c.name)).toEqual([
+      'chat.findViewer',
+      'chat.send',
+      'chat.findViewer',
+      'chat.send',
+    ]);
+  });
+
   it('runs a failure path, then stops', async () => {
     const { run, calls } = setup({ ...sent, 'counter.increment': () => notFound });
     const result = await run(

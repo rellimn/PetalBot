@@ -583,6 +583,7 @@ describe('Only when', () => {
           member: 'used',
           major: 1,
           label: 'Used',
+          group: 'misc',
           root: 'used',
           payload: {
             kind: 'object',
