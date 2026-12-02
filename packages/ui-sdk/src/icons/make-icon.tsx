@@ -10,14 +10,17 @@ export type MaterialIcon = ComponentType<{
   className?: string | undefined;
 }>;
 
-/** Turns one Material Symbols path (view box `0 -960 960 960`) into an icon component. */
-export const makeIcon = (name: string, path: string): MaterialIcon => {
+/**
+ * Turns one Material Symbols path into an icon component. `viewBox` crops the 960 grid for
+ * glyphs that are too small at 16 px (the "..." icon).
+ */
+export const makeIcon = (name: string, path: string, viewBox = '0 -960 960 960'): MaterialIcon => {
   const Icon: MaterialIcon = ({ size = 16, 'aria-hidden': ariaHidden, className }) => (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       width={size}
       height={size}
-      viewBox="0 -960 960 960"
+      viewBox={viewBox}
       fill="currentColor"
       aria-hidden={ariaHidden}
       focusable="false"

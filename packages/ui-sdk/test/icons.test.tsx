@@ -46,6 +46,23 @@ describe('icons', () => {
     );
   });
 
+  it('passes a cropped view box through for icons that need a bigger glyph', async () => {
+    await writeFile(
+      join(dir, 'more_horiz.svg'),
+      '<svg viewBox="0 -960 960 960"><path d="M1 1Z"/></svg>',
+    );
+    const text = await renderIcons(dir, {
+      More: { file: 'more_horiz', viewBox: '160 -800 640 640' },
+    });
+    expect(text).toContain("export const More = makeIcon('More', 'M1 1Z', '160 -800 640 640');");
+  });
+
+  it('renders a cropped view box', () => {
+    const Icon = makeIcon('More', 'M0 0Z', '160 -800 640 640');
+    const { container } = render(<Icon aria-hidden />);
+    expect(container.querySelector('svg')?.getAttribute('viewBox')).toBe('160 -800 640 640');
+  });
+
   it('names a missing file', async () => {
     await expect(renderIcons(dir, { Nope: 'nope' })).rejects.toThrow('nope.svg not found');
   });

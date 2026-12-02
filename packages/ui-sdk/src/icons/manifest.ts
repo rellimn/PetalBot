@@ -1,5 +1,8 @@
-/** The UI SDK's icons: our name -> the Material Symbols file (Sharp, outlined) without `.svg`. */
-export const ICONS: Readonly<Record<string, string>> = {
+/** A Material Symbols file (Sharp, outlined) without `.svg`, optionally with a cropped view box. */
+export type IconSource = string | { readonly file: string; readonly viewBox: string };
+
+/** The UI SDK's icons: our name -> its Material Symbols source. */
+export const ICONS: Readonly<Record<string, IconSource>> = {
   Add: 'add',
   Alert: 'error',
   ArrowBack: 'arrow_back',
@@ -26,7 +29,8 @@ export const ICONS: Readonly<Record<string, string>> = {
   Menu: 'menu',
   Minimize: 'close_fullscreen',
   Minus: 'remove',
-  More: 'more_horiz',
+  // Cropped to the dots' width: at the full 960 grid each dot is 1.6 px at 16 px.
+  More: { file: 'more_horiz', viewBox: '160 -800 640 640' },
   Move: 'open_with',
   Paused: 'pause_circle',
   Play: 'play_arrow',

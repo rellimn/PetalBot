@@ -1,6 +1,8 @@
 .button {
   display: inline-flex;
   align-items: center;
+  /* The arrow comes first in right-aligned headers and would set the baseline. */
+  vertical-align: middle;
   gap: var(--pb-space-1);
   padding: 0;
   border: 0;
