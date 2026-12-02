@@ -2,8 +2,7 @@
  * The variables plugin's panel: the display overlay's configure form, the Components page and the
  * dashboard widgets.
  */
-import { Puzzle } from 'lucide-react';
-import { definePanel } from '@petalbot/ui-sdk';
+import { icons, definePanel } from '@petalbot/ui-sdk';
 import { variablesContract } from './contract.ts';
 import { ComponentsPage } from './panel/ComponentsPage.tsx';
 import { DisplayConfigure } from './panel/DisplayConfigure.tsx';
@@ -15,7 +14,7 @@ export default definePanel(variablesContract, {
     {
       path: 'components',
       title: 'Components',
-      icon: Puzzle,
+      icon: icons.Puzzle,
       group: 'stream',
       component: ComponentsPage,
     },

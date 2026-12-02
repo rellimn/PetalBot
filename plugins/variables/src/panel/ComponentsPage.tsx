@@ -3,9 +3,9 @@
  * them. A row opens the editor in place of the table. New, Duplicate and Make a copy open an
  * unsaved draft (stored by its first Save); import stores at once.
  */
-import { Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
+  icons,
   Banner,
   Button,
   ConfirmDialog,
@@ -279,7 +279,7 @@ export function ComponentsPage() {
         />
         <Button
           variant="primary"
-          icon={Plus}
+          icon={icons.Add}
           onClick={() => {
             setCreating(true);
           }}

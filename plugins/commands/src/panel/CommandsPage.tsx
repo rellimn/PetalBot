@@ -2,9 +2,9 @@
  * The Commands page: every command on the left (yours and the built-in one, then one group per
  * plugin), the selected one's editor on the right.
  */
-import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import {
+  icons,
   Button,
   EmptyState,
   ListDetail,
@@ -116,7 +116,7 @@ export function CommandsPage() {
       {canEdit ? (
         <Button
           variant="tertiary"
-          icon={Plus}
+          icon={icons.Add}
           onClick={() => {
             setCreating(true);
           }}

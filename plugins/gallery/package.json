@@ -1,6 +1,6 @@
 {
   "name": "@petalbot-plugin/gallery",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,7 +17,6 @@
   "dependencies": {
     "@petalbot/sdk": "workspace:*",
     "@petalbot/ui-sdk": "workspace:*",
-    "lucide-react": "^1.55.0",
     "react": "^19.3.0"
   },
   "devDependencies": {

@@ -2,9 +2,8 @@
  * The page's currency: a button showing the chosen one, opening a filterable list grouped by
  * the currencies' groups (archived ones left out).
  */
-import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Popover, SelectionList, type SelectionGroup } from '@petalbot/ui-sdk';
+import { icons, Button, Popover, SelectionList, type SelectionGroup } from '@petalbot/ui-sdk';
 import type { Currency } from '../model.ts';
 import styles from '../panel.module.css';
 
@@ -39,7 +38,7 @@ export function CurrencyPicker({
       onOpenChange={setOpen}
       trigger={
         <Button aria-label={`Currency: ${selected.name}`}>
-          {selected.name} <ChevronDown size={16} aria-hidden />
+          {selected.name} <icons.ChevronDown size={16} aria-hidden />
         </Button>
       }
     >

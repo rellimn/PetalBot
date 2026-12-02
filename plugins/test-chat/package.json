@@ -1,6 +1,6 @@
 {
   "name": "@petalbot-plugin/test-chat",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "exports": {
@@ -23,7 +23,6 @@
   "dependencies": {
     "@petalbot/sdk": "workspace:*",
     "@petalbot/ui-sdk": "workspace:*",
-    "lucide-react": "^1.55.0",
     "react": "^19.3.0",
     "zod": "^4.6.5"
   },

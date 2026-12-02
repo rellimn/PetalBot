@@ -27,7 +27,6 @@
     "@twurple/api": "8.2.0",
     "@twurple/auth": "8.2.0",
     "@twurple/eventsub-ws": "8.2.0",
-    "lucide-react": "^1.55.0",
     "react": "^19.3.0",
     "zod": "^4.6.5"
   },

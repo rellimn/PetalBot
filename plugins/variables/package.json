@@ -1,6 +1,6 @@
 {
   "name": "@petalbot-plugin/variables",
-  "version": "3.1.2",
+  "version": "3.1.3",
   "private": true,
   "type": "module",
   "exports": {
@@ -25,7 +25,6 @@
     "@petalbot/sdk": "workspace:*",
     "@petalbot/ui-sdk": "workspace:*",
     "dompurify": "^3.4.15",
-    "lucide-react": "^1.55.0",
     "react": "^19.3.0",
     "zod": "^4.6.5"
   },

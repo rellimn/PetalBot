@@ -82,7 +82,7 @@ const RefInput = z.object({ ref: ComponentRef });
 export const variablesContract = defineContract({
   id: 'variables',
   // Must equal the package.json version.
-  version: '3.1.2',
+  version: '3.1.3',
 
   events: {
     /** A flow or a widget showed, hid or held a mode of an overlay; `mode` is the held mode. */

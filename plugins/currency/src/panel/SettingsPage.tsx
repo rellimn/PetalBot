@@ -3,9 +3,9 @@
  * archived ones last), the selected one's editor on the right. Every in-page switch goes through
  * the page's leave guard.
  */
-import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
+  icons,
   Button,
   EmptyState,
   ListDetail,
@@ -76,7 +76,7 @@ export function SettingsPage() {
       {rights.create ? (
         <Button
           variant="tertiary"
-          icon={Plus}
+          icon={icons.Add}
           onClick={() => {
             switchTo(() => {
               setCreating(true);
@@ -153,7 +153,7 @@ export function SettingsPage() {
             rights.create ? (
               <Button
                 variant="tertiary"
-                icon={Plus}
+                icon={icons.Add}
                 onClick={() => {
                   setCreating(true);
                 }}

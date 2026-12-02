@@ -3,9 +3,9 @@
  * message, opened one at a time to edit.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Search, X } from 'lucide-react';
 import type { ValueGroup } from '@petalbot/ui-sdk';
 import {
+  icons,
   Button,
   EmptyState,
   Field,
@@ -153,7 +153,7 @@ export function ArgumentMessages({
       command&apos;s usage reply shows it as {'{problem}'}.
     </>
   );
-  const actions = <IconButton label="Close" icon={X} onClick={onClose} />;
+  const actions = <IconButton label="Close" icon={icons.Close} onClick={onClose} />;
   if (query.data === undefined) {
     return (
       <Surface title={title} info={info} infoLabel="About argument messages" actions={actions}>
@@ -197,7 +197,7 @@ export function ArgumentMessages({
         <div className={styles.detail} ref={root}>
           <div className={styles.messageTools}>
             <div className={styles.messageFilter}>
-              <Search size={16} aria-hidden className={styles.messageFilterIcon} />
+              <icons.Search size={16} aria-hidden className={styles.messageFilterIcon} />
               <Input
                 aria-label="Filter messages"
                 placeholder="Filter messages"
@@ -213,7 +213,7 @@ export function ArgumentMessages({
               {filter === '' ? null : (
                 <IconButton
                   label="Clear filter"
-                  icon={X}
+                  icon={icons.Close}
                   size="sm"
                   variant="ghost"
                   className={styles.messageFilterClear}

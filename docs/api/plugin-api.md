@@ -314,13 +314,12 @@ second copy of `@tanstack/react-query`; use the clients below.
 
 ```tsx
 // src/panel.tsx
-import { Quote } from 'lucide-react';
-import { definePanel, type WidgetProps } from '@petalbot/ui-sdk';
+import { definePanel, icons, type WidgetProps } from '@petalbot/ui-sdk';
 
 function LatestQuote({ config }: WidgetProps<typeof quotesContract, 'latest'>) { ... }
 
 export default definePanel(quotesContract, {
-  pages: [{ path: 'list', title: 'Quotes', icon: Quote, minRole: 'mod', component: QuotesPage }],
+  pages: [{ path: 'list', title: 'Quotes', icon: icons.Quote, minRole: 'mod', component: QuotesPage }],
   // One entry per widget the contract declares (`widgets` in the contract), keyed by its id.
   widgets: {
     latest: { title: 'Latest quote', minRole: 'mod', component: LatestQuote },
@@ -332,7 +331,7 @@ export default definePanel(quotesContract, {
 | Field          | Meaning                                                                                                                                                                                                                        |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `pages[].path` | URL under `/p/<pluginId>/`, lower-case segments, e.g. `list` or `list/archive`.                                                                                                                                                |
-| `pages[].icon` | A component such as a `lucide-react` icon (only the icons you import are bundled). The sidebar doesn't show page icons.                                                                                                       |
+| `pages[].icon` | One of the UI SDK's `icons` (any `IconComponent` works). The sidebar doesn't show page icons.                                                                                                                                  |
 | `pages[].group` | The sidebar group (`PageGroup`): `'stream'`, `'chat'`, `'viewers'`, `'automation'`, `'misc'` (default) or `'system'`. Pages of `devOnly` plugins always show under Developer. An unknown group fails at load. |
 | `minRole`      | `'owner'` (default) or `'mod'`, for pages and widgets. The server still checks every RPC.                                                                                                                                      |
 | `widgets`      | Keys must equal the contract's widget ids; a mismatch is a compile error and fails at load. The component gets `WidgetProps` (`{ config, instanceId }`); an optional `configure` component replaces the generated config form. |

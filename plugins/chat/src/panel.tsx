@@ -5,8 +5,8 @@
  * than one connection each message names its connection, and a picker chooses where to send.
  */
 import { useState } from 'react';
-import { Trash } from 'lucide-react';
 import {
+  icons,
   Tag,
   Button,
   EmptyState,
@@ -44,7 +44,7 @@ function Message({
         <IconButton
           className={styles.deleteMessage}
           label="Delete Message"
-          icon={Trash}
+          icon={icons.Delete}
           size="md"
           onClick={() => {
             deleteMessage.mutate({
@@ -91,7 +91,7 @@ function LocalMessageItem({
       <IconButton
         className={styles.deleteMessage}
         label="Delete Message"
-        icon={Trash}
+        icon={icons.Delete}
         size="md"
         disabled
       />

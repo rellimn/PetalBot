@@ -1,6 +1,6 @@
 {
   "name": "@petalbot-plugin/currency",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "private": true,
   "type": "module",
   "exports": {
@@ -28,7 +28,6 @@
     "@petalbot/sdk": "workspace:*",
     "@petalbot/ui-sdk": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "lucide-react": "^1.55.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "zod": "^4.6.5"

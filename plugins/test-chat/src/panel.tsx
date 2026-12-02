@@ -3,8 +3,8 @@
  * answers there.
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import { MessageSquareDashed } from 'lucide-react';
 import {
+  icons,
   Button,
   Checkbox,
   EmptyState,
@@ -285,7 +285,7 @@ export default definePanel(testChatContract, {
     {
       path: 'chat',
       title: 'Test chat',
-      icon: MessageSquareDashed,
+      icon: icons.Forum,
       minRole: 'mod',
       component: TestChatPage,
     },

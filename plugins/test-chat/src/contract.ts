@@ -34,7 +34,7 @@ export const viewerTimedOut = defineFailure({
 
 export const testChatContract = defineContract({
   id: 'test-chat',
-  version: '1.1.0',
+  version: '1.1.1',
 
   events: {
     /** The transcript changed: refetch. */

@@ -260,7 +260,7 @@ const ReplyTarget = z.object({ id: z.string().min(1), source: Source, user: Chat
 
 export const chatContract = defineContract({
   id: 'chat',
-  version: '4.3.0',
+  version: '4.3.1',
 
   events: {
     message: { schema: ChatMessage, expose: ['panel'], flow: { label: 'Chat message' } },

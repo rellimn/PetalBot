@@ -1,6 +1,6 @@
-import { Plus, X } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
 import {
+  icons,
   Button,
   Checkbox,
   IconButton,
@@ -312,7 +312,7 @@ export function ArgumentsSection({
                           <IconButton
                             size="sm"
                             variant="ghost"
-                            icon={X}
+                            icon={icons.Close}
                             label={`Remove argument ${String(index + 1)}`}
                             onClick={() => {
                               onChange(args.filter((_, i) => i !== index));
@@ -356,7 +356,7 @@ export function ArgumentsSection({
           <div className={styles.inline}>
             <Button
               size="sm"
-              icon={Plus}
+              icon={icons.Add}
               disabled={args.length >= MAX_ARGS}
               onClick={() => {
                 // After an optional argument only optional ones fit.

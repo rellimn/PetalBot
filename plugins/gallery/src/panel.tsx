@@ -3,9 +3,9 @@
  * scheme and density switch for checking them. The switch writes the attributes on <html>
  * without saving preferences; leaving the page restores your own.
  */
-import { Copy, Plus, Settings, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
+  icons,
   Banner,
   Button,
   ButtonLink,
@@ -124,7 +124,7 @@ function Buttons() {
           <Button size={size} variant="primary">
             Save
           </Button>
-          <Button size={size} variant="tertiary" icon={Plus}>
+          <Button size={size} variant="tertiary" icon={icons.Add}>
             New command
           </Button>
           <Button size={size}>Secondary</Button>
@@ -152,10 +152,10 @@ function Buttons() {
         </ButtonLink>
       </Row>
       <Row label="Icon buttons">
-        <IconButton label="Pin" icon={Star} />
-        <IconButton label="Settings" icon={Settings} />
-        <IconButton label="Copy" icon={Copy} />
-        <IconButton label="Delete" icon={Trash2} size="sm" />
+        <IconButton label="Pin" icon={icons.Star} />
+        <IconButton label="Settings" icon={icons.Settings} />
+        <IconButton label="Copy" icon={icons.Copy} />
+        <IconButton label="Delete" icon={icons.Delete} size="sm" />
         <Menu
           label="More"
           items={[
@@ -485,7 +485,9 @@ function EditPopoverExample() {
         <span>{value}</span>
         <EditPopover
           label="Change hugs"
-          trigger={<IconButton size="sm" variant="ghost" icon={Settings} label="Change hugs" />}
+          trigger={
+            <IconButton size="sm" variant="ghost" icon={icons.Settings} label="Change hugs" />
+          }
           watch={{ value: live, show: String, onUse: setDraft }}
           onOpen={(opened) => {
             setDraft(opened);
@@ -815,6 +817,22 @@ const HOUR = 3_600_000;
 
 type CommandColumn = 'name' | 'uses' | 'at';
 
+function Icons() {
+  const entries = Object.entries(icons).sort(([a], [b]) => a.localeCompare(b));
+  return (
+    <Section title="Icons">
+      <ul className={styles.icons}>
+        {entries.map(([name, Icon]) => (
+          <li key={name} className={styles.icon}>
+            <Icon aria-hidden />
+            <span>{name}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 function TableAndTimes() {
   const [now] = useState(() => Date.now());
   const { sort, toggle } = useSort<CommandColumn>(
@@ -927,6 +945,7 @@ function GalleryPage() {
       <SaveSurface />
       <Notifications />
       <TableAndTimes />
+      <Icons />
     </div>
   );
 }

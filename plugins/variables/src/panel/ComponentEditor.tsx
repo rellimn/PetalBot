@@ -5,10 +5,10 @@
  * shows it. A draft (new, duplicated or copied) is stored by its first Save; built-ins are
  * read-only.
  */
-import { ChevronLeft, Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { appendFormat } from '@petalbot/flows';
 import {
+  icons,
   Button,
   Field,
   LoadFailed,
@@ -276,7 +276,7 @@ export function ComponentEditor({
               });
             }}
             trigger={
-              <Button size="sm" variant="ghost" icon={Plus}>
+              <Button size="sm" variant="ghost" icon={icons.Add}>
                 Insert slot
               </Button>
             }
@@ -341,7 +341,7 @@ export function ComponentEditor({
               caretAfterInsert.current = at + inserted.length;
             }}
             trigger={
-              <Button size="sm" variant="ghost" icon={Plus}>
+              <Button size="sm" variant="ghost" icon={icons.Add}>
                 Insert token
               </Button>
             }
@@ -367,7 +367,7 @@ export function ComponentEditor({
           });
         }}
       >
-        <ChevronLeft size={16} aria-hidden />
+        <icons.ChevronLeft size={16} aria-hidden />
         Components
       </button>
       <Surface

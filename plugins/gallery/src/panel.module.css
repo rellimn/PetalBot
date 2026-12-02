@@ -66,6 +66,22 @@
   max-width: 320px;
 }
 
+.icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--pb-space-2) var(--pb-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.icon {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+  font-size: var(--pb-font-size-sm);
+}
+
 /* Read out by screen readers, not shown. */
 .hidden {
   position: absolute;
