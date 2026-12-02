@@ -234,7 +234,7 @@ function EditableColumns({ columns, onChange, onConfigure, container }: Editable
         >
           <div className={styles.columnHeader}>
             <span>
-              Column {columnIndex + 1} · {column.width}%
+              Column {columnIndex + 1}: {column.width}%
             </span>
             {columns.length > 1 ? (
               <IconButton

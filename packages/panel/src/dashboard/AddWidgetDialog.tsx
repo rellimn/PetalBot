@@ -40,7 +40,7 @@ export function AddWidgetDialog({ available, columns, onAdd, onCancel }: AddWidg
         {available.map((widget) => (
           <li key={widgetKey(widget.ref)} className={styles.item}>
             <div>
-              <strong>{widget.title}</strong> · {widget.pluginId}
+              <strong>{widget.title}</strong>
               {widget.description === undefined ? null : <p>{widget.description}</p>}
             </div>
             <Button
