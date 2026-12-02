@@ -25,7 +25,10 @@ function Placeholder({ title, text }: { readonly title: string; readonly text: s
   );
 }
 
-/** "Title · Label" from the config's first choice() field, so instances can be told apart. */
+/**
+ * The label of the config's first choice() field ("Deaths"), so instances can be told apart;
+ * the widget's own title when there is none, "<Title> (deleted)" when the choice is gone.
+ */
 function useInstanceTitle(
   widget: PanelWidget | undefined,
   config: Readonly<Record<string, unknown>> | undefined,
@@ -38,7 +41,7 @@ function useInstanceTitle(
   const value = field ? config?.[field.key] : undefined;
   if (typeof value !== 'string' || choices.data === undefined) return title;
   const label = choices.data.find((choice) => choice.value === value)?.label;
-  return `${title} · ${label ?? '(deleted)'}`;
+  return label ?? `${title} (deleted)`;
 }
 
 export interface WidgetFrameProps {

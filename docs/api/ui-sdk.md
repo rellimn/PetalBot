@@ -92,7 +92,7 @@ function HelloSettings({ values, save }: SettingsFormProps<typeof helloContract>
 - **Dashboard behavior:**
   - A widget whose config has a required field without a default opens its configure form when it's added.
   - A stored config that no longer parses (the plugin changed its schema) shows "Needs configuration" with a Configure button. The component is never called with an invalid config.
-  - Frames are titled "Widget · Label" from the config's first `choice()` field. The label comes from the choice RPC, and a value it no longer lists shows "(deleted)".
+  - Frames are titled by the label of the config's first `choice()` field ("Deaths"). The label comes from the choice RPC; a value it no longer lists shows "<Widget> (deleted)".
 - **Pages:** `PanelPage` is `{ path, title, icon?, group?, minRole?, component? }` (`component`
   is required unless the page has `tabs`). `group: PageGroup`
   (`'stream' | 'chat' | 'viewers' | 'automation' | 'misc' | 'system'`; `PAGE_GROUPS` lists them in

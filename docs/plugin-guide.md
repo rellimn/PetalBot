@@ -525,8 +525,8 @@ A widget that points at something the user may delete later shows that instead o
 - **Widgets** are keyed like the contract's `widgets`. Users can place the same widget several
   times; each instance has its own `config` and `instanceId`. A widget whose config has a
   required field opens a configure dialog when it's added, and a stored config that no longer
-  fits the schema shows "Needs configuration". Titles get a suffix from the first `choice()`
-  field ("Variable · Deaths").
+  fits the schema shows "Needs configuration". An instance is titled by the label of its
+  first `choice()` field ("Deaths"), so make that label say what the widget shows.
 - **Settings** get a generated form under System > Settings (one entry per plugin, reached from
   the gear on the plugin's pages too). Write a custom `settings` component
   (`SettingsFormProps<typeof contract>`: `values`, `schema`, `save(patch)`) only when the

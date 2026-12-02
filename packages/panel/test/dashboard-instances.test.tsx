@@ -142,14 +142,14 @@ describe('widget instances', () => {
     expect(await screen.findByText('value of a (i1)')).toBeTruthy();
   });
 
-  it('suffixes the frame title with the choice label', async () => {
+  it('titles the frame with the choice label', async () => {
     const { answerChoices } = await render([
       { id: 'i1', plugin: 'counter', widget: 'value', config: { counter: 'a' } },
       { id: 'i2', plugin: 'counter', widget: 'value', config: { counter: 'gone' } },
     ]);
     await answerChoices();
-    expect(await screen.findByText('Counter · Deaths')).toBeTruthy();
-    expect(screen.getByText('Counter · (deleted)')).toBeTruthy();
+    expect(await screen.findByText('Deaths')).toBeTruthy();
+    expect(screen.getByText('Counter (deleted)')).toBeTruthy();
     expect(screen.getByText('value of a (i1)')).toBeTruthy();
     expect(screen.getByText('value of gone (i2)')).toBeTruthy();
   });
@@ -179,7 +179,7 @@ describe('widget instances', () => {
       { id: 'i1', plugin: 'counter', widget: 'value', config: { counter: 'a' } },
     ]);
     await answerChoices();
-    expect(await screen.findByText('Counter · Deaths')).toBeTruthy();
+    expect(await screen.findByText('Deaths')).toBeTruthy();
     const options = () =>
       harness.socket.ofType('rpc').filter((message) => message.name === 'counter.options');
     act(() => {
@@ -201,7 +201,7 @@ describe('widget instances', () => {
     act(() => {
       harness.socket.answer('rpc', [], (message) => message.name === 'counter.options');
     });
-    expect(await screen.findByText('Counter · (deleted)')).toBeTruthy();
+    expect(await screen.findByText('Counter (deleted)')).toBeTruthy();
   });
 
   it('shows config fields JSON Schema cannot describe as unsupported instead of crashing', async () => {
