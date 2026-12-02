@@ -1,7 +1,6 @@
 import { Link, useLocation } from '@tanstack/react-router';
-import { Menu as MenuIcon } from 'lucide-react';
 import type { RefObject } from 'react';
-import { IconButton, Menu, Tag, useUser } from '@petalbot/ui-sdk';
+import { icons, IconButton, Menu, Tag, useUser } from '@petalbot/ui-sdk';
 import { useDevAuth, useLeave } from '../app/context.ts';
 import { HealthDot } from './HealthDot.tsx';
 import styles from './TopBar.module.css';
@@ -24,7 +23,7 @@ export function TopBar({
         ref={menuRef}
         className={styles.menuButton}
         label="Menu"
-        icon={MenuIcon}
+        icon={icons.Menu}
         aria-expanded={menuOpen}
         aria-controls="sidebar"
         onClick={onMenu}

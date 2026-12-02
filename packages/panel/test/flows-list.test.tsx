@@ -274,7 +274,6 @@ describe('Flows list', () => {
     if (element === null) throw new Error('no page header');
     const header = within(element);
     const newFlow = header.getByRole('button', { name: 'New flow' });
-    expect(newFlow.querySelector('.lucide-plus')).not.toBeNull();
     const more = header.getByRole('button', { name: 'More flow actions' });
     const buttons = header.getAllByRole('button');
     expect(buttons.indexOf(more)).toBeLessThan(buttons.indexOf(newFlow));

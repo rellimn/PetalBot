@@ -1,4 +1,3 @@
-import { Braces } from 'lucide-react';
 import { useId, useState } from 'react';
 import {
   defaultExpr,
@@ -12,6 +11,7 @@ import {
   parseTimeInput,
 } from '@petalbot/flows';
 import {
+  icons,
   IconButton,
   Input,
   NumberInput,
@@ -80,7 +80,7 @@ export function SettingField(props: SettingFieldProps) {
       <IconButton
         size="sm"
         variant="ghost"
-        icon={Braces}
+        icon={icons.Braces}
         label={asValue ? 'Type it in' : 'Use a value'}
         aria-pressed={asValue}
         onClick={() => {

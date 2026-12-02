@@ -58,6 +58,15 @@ describe('page header', () => {
     expect(saved(app.requests)[1]?.body).toMatchObject({ pinned: [] });
   });
 
+  it('shows the filled star while the page is pinned', async () => {
+    await renderApp({ path: '/flows' });
+    const pin = await screen.findByRole('button', { name: 'Pin Flows' });
+    expect(pin.querySelector('[data-icon="Star"]')).not.toBeNull();
+    await userEvent.click(pin);
+    const unpin = await screen.findByRole('button', { name: 'Unpin Flows' });
+    expect(unpin.querySelector('[data-icon="StarFilled"]')).not.toBeNull();
+  });
+
   it('shows the gear to owners of plugins with settings', async () => {
     await renderApp({ path: '/p/queue/list', plugins: [pluginInfo('queue')], panels: { queue } });
     await screen.findByText('queue page');

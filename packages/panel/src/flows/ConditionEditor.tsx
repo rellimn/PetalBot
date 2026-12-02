@@ -1,4 +1,3 @@
-import { Plus, Trash2 } from 'lucide-react';
 import {
   OPERATORS_BY_KIND,
   rootsOf,
@@ -10,7 +9,15 @@ import {
   type Operator,
   type Setting,
 } from '@petalbot/flows';
-import { Button, IconButton, Input, Select, ValuePicker, type ValueGroup } from '@petalbot/ui-sdk';
+import {
+  icons,
+  Button,
+  IconButton,
+  Input,
+  Select,
+  ValuePicker,
+  type ValueGroup,
+} from '@petalbot/ui-sdk';
 import { OPERATOR_LABELS } from './Canvas.tsx';
 import { SettingField } from './SettingField.tsx';
 import { displayExpr, settingType, shortcutFor, valueTree } from './values.ts';
@@ -118,7 +125,7 @@ export function ConditionEditor({
             <Button
               size="sm"
               variant="ghost"
-              icon={Trash2}
+              icon={icons.Delete}
               onClick={() => {
                 setItem(index, undefined);
               }}
@@ -131,7 +138,7 @@ export function ConditionEditor({
       <span className={styles.inline}>
         <Button
           size="sm"
-          icon={Plus}
+          icon={icons.Add}
           onClick={() => {
             onChange({ ...condition, items: [...condition.items, newCheck()] });
           }}
@@ -141,7 +148,7 @@ export function ConditionEditor({
         <Button
           size="sm"
           variant="ghost"
-          icon={Plus}
+          icon={icons.Add}
           onClick={() => {
             onChange({
               ...condition,
@@ -230,7 +237,7 @@ function CheckEditor({
         <IconButton
           size="sm"
           variant="ghost"
-          icon={Trash2}
+          icon={icons.Delete}
           label={`Remove ${name.toLowerCase()}`}
           onClick={() => {
             onChange(undefined);

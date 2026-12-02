@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
-import { Settings, Star } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
+  icons,
   IconButton,
   usePlugins,
   usePluginsLoaded,
@@ -13,11 +13,6 @@ import { usePreferences, useSavePreferences } from '../app/preferences.ts';
 import { useKnownPanels } from '../plugins/registry.ts';
 import { PIN_LIMIT, pinResolves, resolvePin } from './navigation.ts';
 import styles from './PageHeader.module.css';
-
-/** The star, filled while the page is pinned. */
-const PinnedStar = (props: { size?: number | string; 'aria-hidden'?: boolean }) => (
-  <Star {...props} fill="currentColor" />
-);
 
 function PinButton({ pinKey, label }: { readonly pinKey: string; readonly label: string }) {
   const preferences = usePreferences();
@@ -32,7 +27,7 @@ function PinButton({ pinKey, label }: { readonly pinKey: string; readonly label:
   return (
     <IconButton
       label={`${pinned ? 'Unpin' : 'Pin'} ${label}`}
-      icon={pinned ? PinnedStar : Star}
+      icon={pinned ? icons.StarFilled : icons.Star}
       aria-pressed={pinned}
       className={styles.pin}
       data-pinned={pinned || undefined}
@@ -87,7 +82,7 @@ export function PageHeader({ title, pinKey, pinLabel, settingsOf, children }: Pa
             aria-label={`${settingsOf.name} settings`}
             title={`${settingsOf.name} settings`}
           >
-            <Settings size={16} aria-hidden />
+            <icons.Settings size={16} aria-hidden />
           </Link>
         ) : null}
       </div>

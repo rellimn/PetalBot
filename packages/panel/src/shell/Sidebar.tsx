@@ -1,19 +1,7 @@
 import { Link, useLocation } from '@tanstack/react-router';
-import {
-  Ellipsis,
-  FlaskConical,
-  LayoutDashboard,
-  MessageSquare,
-  Search,
-  Server,
-  Star,
-  Tv,
-  Users,
-  X,
-  Zap,
-} from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import {
+  icons,
   ExpandChevron,
   IconButton,
   Input,
@@ -28,14 +16,14 @@ import { useNarrow } from './narrow.ts';
 import styles from './Sidebar.module.css';
 
 const SECTION_ICONS: Readonly<Record<NavSection['id'], IconComponent>> = {
-  pinned: Star,
-  stream: Tv,
-  chat: MessageSquare,
-  viewers: Users,
-  automation: Zap,
-  misc: Ellipsis,
-  developer: FlaskConical,
-  system: Server,
+  pinned: icons.Star,
+  stream: icons.Tv,
+  chat: icons.Chat,
+  viewers: icons.Group,
+  automation: icons.Bolt,
+  misc: icons.More,
+  developer: icons.Science,
+  system: icons.Server,
 };
 
 /** The label with the first match of the filter marked; one element, so a flex gap can't split it. */
@@ -223,7 +211,7 @@ export function Sidebar({
       inert={narrow && !open}
     >
       <div className={styles.filter}>
-        <Search size={16} aria-hidden className={styles.filterIcon} />
+        <icons.Search size={16} aria-hidden className={styles.filterIcon} />
         <Input
           aria-label="Filter pages"
           placeholder="Filter"
@@ -242,7 +230,7 @@ export function Sidebar({
         {filter === '' ? null : (
           <IconButton
             label="Clear filter"
-            icon={X}
+            icon={icons.Close}
             size="sm"
             className={styles.clear}
             onClick={() => {
@@ -260,7 +248,7 @@ export function Sidebar({
           aria-label={query === '' ? undefined : 'Dashboard'}
           onClick={onClose}
         >
-          <LayoutDashboard size={16} aria-hidden />
+          <icons.Dashboard size={16} aria-hidden />
           <Highlighted text="Dashboard" query={query} />
         </Link>
       ) : null}

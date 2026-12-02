@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { Pencil, Play, Save } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { choiceRpcs, normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
 import { useChoiceLists } from '@petalbot/ui-sdk/host';
 import {
+  icons,
   Status,
   Banner,
   Button,
@@ -288,7 +288,7 @@ function FlowView({
           {menuItems.length > 0 ? <Menu label="More flow actions" items={menuItems} /> : null}
           {canEdit ? (
             <Button
-              icon={Play}
+              icon={icons.Play}
               title="Start it now with values you choose"
               disabled={editing ? errorsOf(problems).length > 0 : storedErrors}
               onClick={() => {
@@ -301,7 +301,7 @@ function FlowView({
           {canEdit && editing ? (
             <Button
               variant="primary"
-              icon={Save}
+              icon={icons.Save}
               loading={saving}
               disabled={numberErrors.size > 0}
               onClick={() => {
@@ -314,7 +314,7 @@ function FlowView({
           {canEdit && !editing ? (
             <Button
               variant="primary"
-              icon={Pencil}
+              icon={icons.Edit}
               onClick={() => {
                 if (draft === undefined) drafts.start();
                 setMode('edit');

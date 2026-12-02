@@ -1,6 +1,6 @@
-import { Columns3, GripVertical, Move, Plus, Settings2, X } from 'lucide-react';
 import { useRef, useState, type RefObject } from 'react';
 import {
+  icons,
   Button,
   Field,
   IconButton,
@@ -95,7 +95,7 @@ export function PresetEditor({ preset, onDone }: PresetEditorProps) {
           </Field>
         </div>
         <Button
-          icon={Columns3}
+          icon={icons.Columns}
           disabled={columns.length >= MAX_COLUMNS}
           onClick={() => {
             setColumns(addColumn);
@@ -104,7 +104,7 @@ export function PresetEditor({ preset, onDone }: PresetEditorProps) {
           Add column
         </Button>
         <Button
-          icon={Plus}
+          icon={icons.Add}
           onClick={() => {
             setAdding(true);
           }}
@@ -240,7 +240,7 @@ function EditableColumns({ columns, onChange, onConfigure, container }: Editable
               <IconButton
                 size="sm"
                 label={`Remove column ${String(columnIndex + 1)}`}
-                icon={X}
+                icon={icons.Close}
                 onClick={() => {
                   onChange(removeColumn(columns, columnIndex));
                 }}
@@ -346,13 +346,13 @@ function EditableWidget({
       }}
     >
       <div className={styles.widgetHeader}>
-        <GripVertical size={16} aria-hidden />
+        <icons.DragHandle size={16} aria-hidden />
         <span>{title}</span>
         {widget?.config ? (
           <IconButton
             size="sm"
             label={`Configure ${title}`}
-            icon={Settings2}
+            icon={icons.Tune}
             onClick={() => {
               onConfigure(instance);
             }}
@@ -360,7 +360,7 @@ function EditableWidget({
         ) : null}
         <Menu
           label={`Move ${title}`}
-          trigger={<IconButton size="sm" label={`Move ${title}`} icon={Move} />}
+          trigger={<IconButton size="sm" label={`Move ${title}`} icon={icons.Move} />}
           items={moves.map((move) => ({
             label: move.label,
             disabled: move.disabled,
@@ -372,7 +372,7 @@ function EditableWidget({
         <IconButton
           size="sm"
           label={`Remove ${title}`}
-          icon={X}
+          icon={icons.Close}
           onClick={() => {
             onChange(removeWidget(columns, slot));
           }}

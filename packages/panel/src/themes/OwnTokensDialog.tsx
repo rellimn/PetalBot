@@ -3,9 +3,9 @@
  * change is stored at once (not part of the theme's draft); the theme editor moves or drops a
  * pending value when its token is renamed or removed.
  */
-import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
+  icons,
   ApiError,
   Button,
   ConfirmDialog,
@@ -110,7 +110,7 @@ export function OwnTokensDialog({
                   <span className={styles.muted}>{kindLabel(token.kind)}</span>
                   <IconButton
                     label={`Rename ${token.name}`}
-                    icon={Pencil}
+                    icon={icons.Edit}
                     variant="ghost"
                     onClick={() => {
                       setRenaming(token.name);
@@ -118,7 +118,7 @@ export function OwnTokensDialog({
                   />
                   <IconButton
                     label={`Remove ${token.name}`}
-                    icon={Trash2}
+                    icon={icons.Delete}
                     variant="ghost"
                     onClick={() => {
                       setRemoving(token.name);
@@ -273,7 +273,7 @@ function AddToken({
         />
       </Field>
       <div>
-        <Button type="submit" icon={Plus} loading={busy}>
+        <Button type="submit" icon={icons.Add} loading={busy}>
           Add token
         </Button>
       </div>

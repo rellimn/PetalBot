@@ -5,9 +5,9 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import {
+  icons,
   ApiError,
   Button,
   Field,
@@ -157,7 +157,7 @@ export function OverlayTheme({ instance }: { readonly instance: OverlayInstance 
                 </Field>
                 <IconButton
                   label={`Remove ${name}`}
-                  icon={Trash2}
+                  icon={icons.Delete}
                   variant="ghost"
                   disabled={saving}
                   onClick={() => {
@@ -180,7 +180,7 @@ export function OverlayTheme({ instance }: { readonly instance: OverlayInstance 
               }}
             />
             <Button
-              icon={Plus}
+              icon={icons.Add}
               disabled={toAdd === '' || saving}
               onClick={() => {
                 setOverrides((current) => ({ ...current, [toAdd]: used?.values[toAdd] ?? '' }));

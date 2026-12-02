@@ -1,6 +1,6 @@
-import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import {
+  icons,
   Button,
   Field,
   Popover,
@@ -42,7 +42,7 @@ export function UserMenu() {
       trigger={
         <button type="button" className={styles.user}>
           <span className={styles.userName}>{user.name}</span>
-          <ChevronDown size={16} aria-hidden />
+          <icons.ChevronDown size={16} aria-hidden />
         </button>
       }
     >

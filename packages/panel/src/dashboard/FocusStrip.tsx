@@ -1,5 +1,4 @@
-import { Minimize2 } from 'lucide-react';
-import { Button, Select } from '@petalbot/ui-sdk';
+import { icons, Button, Select } from '@petalbot/ui-sdk';
 import type { Preset } from '../app/endpoints.ts';
 import { HealthDot } from '../shell/HealthDot.tsx';
 import { useFocus } from '../shell/focus.ts';
@@ -19,7 +18,7 @@ export function FocusStrip({ presets, active, onSelect }: FocusStripProps) {
       <Button
         size="sm"
         variant="ghost"
-        icon={Minimize2}
+        icon={icons.Minimize}
         onClick={() => {
           setFocused(false);
         }}

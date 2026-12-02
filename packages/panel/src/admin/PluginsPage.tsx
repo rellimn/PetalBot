@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router';
-import { RefreshCw } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import {
+  icons,
   Banner,
   Button,
   ConfirmDialog,
@@ -117,7 +117,7 @@ function PluginsContent() {
     <div className={styles.page}>
       <PageHeader title="Plugins" pinKey="/admin/plugins">
         <Button
-          icon={RefreshCw}
+          icon={icons.Refresh}
           loading={rescanning}
           onClick={() => {
             void rescan();
@@ -147,7 +147,7 @@ function PluginsContent() {
           title="No plugins"
           action={
             <Button
-              icon={RefreshCw}
+              icon={icons.Refresh}
               loading={rescanning}
               onClick={() => {
                 void rescan();

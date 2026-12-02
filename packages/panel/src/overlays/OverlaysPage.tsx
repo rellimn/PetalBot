@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import {
+  icons,
   Button,
   EmptyState,
   ListDetail,
@@ -136,7 +136,7 @@ function OverlaysContent() {
       <PageHeader title="Overlays" pinKey="/admin/overlays">
         <Button
           variant="primary"
-          icon={Plus}
+          icon={icons.Add}
           disabled={!query.data || query.data.overlays.length === 0}
           onClick={() => {
             // Creating opens the new instance: ask first while this one has unsaved changes.

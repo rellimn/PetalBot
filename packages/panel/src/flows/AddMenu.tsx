@@ -1,7 +1,6 @@
-import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { rootsOf, type Block, type Flow, type FlowContext } from '@petalbot/flows';
-import { Input, Popover } from '@petalbot/ui-sdk';
+import { icons, Input, Popover } from '@petalbot/ui-sdk';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
 import { CONTROL_LABELS, newControl, newStep, type ControlType, type LaneRef } from './blocks.ts';
 import { pluginName } from './values.ts';
@@ -111,7 +110,7 @@ export function AddMenu({
             className={styles.addButton}
             aria-label={`Add to ${LANE_NAMES[at.lane]}`}
           >
-            <Plus size={16} aria-hidden /> Add
+            <icons.Add size={16} aria-hidden /> Add
           </button>
         }
       >

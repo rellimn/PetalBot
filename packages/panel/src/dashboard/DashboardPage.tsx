@@ -1,6 +1,6 @@
-import { Maximize2, Pencil, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
+  icons,
   Button,
   ConfirmDialog,
   EmptyState,
@@ -156,7 +156,7 @@ export function DashboardPage() {
             ]}
           />
           <Button
-            icon={Maximize2}
+            icon={icons.Maximize}
             onClick={() => {
               setFocused(true);
             }}
@@ -164,7 +164,7 @@ export function DashboardPage() {
             Focus
           </Button>
           <Button
-            icon={Pencil}
+            icon={icons.Edit}
             onClick={() => {
               setEditing(true);
             }}
@@ -178,7 +178,7 @@ export function DashboardPage() {
           title="No widgets yet"
           action={
             <Button
-              icon={Plus}
+              icon={icons.Add}
               onClick={() => {
                 setEditing(true);
               }}

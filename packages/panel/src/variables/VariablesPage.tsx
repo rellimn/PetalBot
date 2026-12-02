@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Plus } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { variableType, type Variable } from '@petalbot/flows';
 import {
+  icons,
   Button,
   FilterInput,
   EmptyState,
@@ -107,7 +107,7 @@ export function VariablesPage() {
     <div className={flowStyles.page}>
       <PageHeader title="Variables" pinKey="/variables">
         {canEdit ? (
-          <Button variant="primary" icon={Plus} onClick={newVariable}>
+          <Button variant="primary" icon={icons.Add} onClick={newVariable}>
             New variable
           </Button>
         ) : null}
@@ -208,7 +208,7 @@ function GlobalTable({
         {...(canEdit
           ? {
               action: (
-                <Button icon={Plus} onClick={onNew}>
+                <Button icon={icons.Add} onClick={onNew}>
                   New variable
                 </Button>
               ),
@@ -440,7 +440,7 @@ function ViewerValues({
         {...(canEdit
           ? {
               action: (
-                <Button icon={Plus} onClick={openSetValue}>
+                <Button icon={icons.Add} onClick={openSetValue}>
                   Set a value
                 </Button>
               ),
@@ -552,7 +552,7 @@ function ViewerValues({
           </>
         )}
         {canEdit ? (
-          <Button size="sm" icon={Plus} onClick={openSetValue}>
+          <Button size="sm" icon={icons.Add} onClick={openSetValue}>
             Set a value
           </Button>
         ) : null}

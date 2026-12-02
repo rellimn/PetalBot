@@ -15,8 +15,8 @@ import {
   type Problem,
   type Setting,
 } from '@petalbot/flows';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import {
+  icons,
   Button,
   Checkbox,
   ConfirmButton,
@@ -690,7 +690,7 @@ function EntryPanel({
           <Button
             size="sm"
             variant="ghost"
-            icon={Trash2}
+            icon={icons.Delete}
             onClick={() => {
               onChange(removeTrigger(flow, index));
               onSelect?.('trigger');
@@ -878,7 +878,7 @@ function BlockControls({
         <IconButton
           size="sm"
           variant="ghost"
-          icon={ArrowUp}
+          icon={icons.ArrowUp}
           label="Move up"
           onClick={() => {
             onFlow({ ...flow, blocks: moveBlock(flow.blocks, block.id, -1) });
@@ -887,7 +887,7 @@ function BlockControls({
         <IconButton
           size="sm"
           variant="ghost"
-          icon={ArrowDown}
+          icon={icons.ArrowDown}
           label="Move down"
           onClick={() => {
             onFlow({ ...flow, blocks: moveBlock(flow.blocks, block.id, 1) });
@@ -896,7 +896,7 @@ function BlockControls({
         <ConfirmButton
           size="sm"
           variant="ghost"
-          icon={Trash2}
+          icon={icons.Delete}
           confirmLabel="Remove step"
           onConfirm={() => {
             onFlow({ ...flow, blocks: removeBlock(flow.blocks, block.id) }, 'trigger');
@@ -1057,7 +1057,7 @@ function ParamEditor({
               <IconButton
                 size="sm"
                 variant="ghost"
-                icon={Trash2}
+                icon={icons.Delete}
                 label={`Remove ${label.toLowerCase()}`}
                 onClick={() => {
                   set(index, undefined);
@@ -1072,7 +1072,7 @@ function ParamEditor({
       })}
       <Button
         size="sm"
-        icon={Plus}
+        icon={icons.Add}
         onClick={() => {
           onChange([
             ...params,

@@ -1,5 +1,4 @@
-import { Copy } from 'lucide-react';
-import { Button, Dialog, Field, Input, useToast } from '@petalbot/ui-sdk';
+import { icons, Button, Dialog, Field, Input, useToast } from '@petalbot/ui-sdk';
 
 /** Shows an overlay URL with its token: the only time it is visible. */
 export function TokenDialog({
@@ -36,7 +35,7 @@ export function TokenDialog({
       footer={
         <>
           <Button
-            icon={Copy}
+            icon={icons.Copy}
             onClick={() => {
               void copy();
             }}

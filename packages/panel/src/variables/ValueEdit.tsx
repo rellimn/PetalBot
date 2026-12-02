@@ -2,10 +2,9 @@
  * A variable's value, read-first: the plain value and a Change button that opens the ui-sdk's
  * value edit popover. It saves on Save or Enter only, and says when the value moved while open.
  */
-import { Pencil } from 'lucide-react';
 import type { ReactElement } from 'react';
 import type { Variable } from '@petalbot/flows';
-import { IconButton, useApi, ValueEditPopover } from '@petalbot/ui-sdk';
+import { icons, IconButton, useApi, ValueEditPopover } from '@petalbot/ui-sdk';
 import { writeVariableValue, type ViewerValue } from '../flows/api.ts';
 import { errorText } from '../plugins/actions.tsx';
 import { shownValue } from './values.ts';
@@ -55,7 +54,9 @@ export function ValueEdit({
         value={value}
         label={label}
         show={shownValue}
-        trigger={<IconButton size="sm" variant="ghost" icon={Pencil} label={`Change ${label}`} />}
+        trigger={
+          <IconButton size="sm" variant="ghost" icon={icons.Edit} label={`Change ${label}`} />
+        }
         write={write}
       />
     </span>

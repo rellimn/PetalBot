@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { paramType, type Catalog, type Problem } from '@petalbot/flows';
 import {
+  icons,
   Button,
   FilterInput,
   EmptyState,
@@ -148,7 +148,7 @@ export function FlowsPage() {
         {canEdit ? (
           <Button
             variant="primary"
-            icon={Plus}
+            icon={icons.Add}
             disabled={!catalog.data}
             onClick={() => {
               setCreating('flow');
@@ -279,7 +279,7 @@ function FlowTables({
             {...(canEdit
               ? {
                   action: (
-                    <Button icon={Plus} onClick={onNew}>
+                    <Button icon={icons.Add} onClick={onNew}>
                       New flow
                     </Button>
                   ),
