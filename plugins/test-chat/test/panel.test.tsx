@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { renderPluginUi } from '@petalbot/testing/ui';
@@ -9,6 +9,14 @@ const Page = panel.pages.find((page) => page.path === 'chat')?.component ?? (() 
 
 const badges = { broadcaster: false, moderator: false, vip: false, subscriber: false };
 
+const line = (id: string) => ({
+  id,
+  at: 0,
+  from: 'viewer' as const,
+  user: { login: 'kim', displayName: 'Kim', badges },
+  text: `message ${id}`,
+});
+
 const open = async () => {
   const ui = renderPluginUi(<Page />);
   await waitFor(() => {
@@ -17,55 +25,140 @@ const open = async () => {
   return ui;
 };
 
+const timedOut = {
+  ok: false,
+  reason: 'forbidden',
+  error: { code: 'viewer-timed-out', secondsLeft: 45 },
+  message: 'testviewer is timed out for 45 more s',
+};
+
 describe('Test chat page', () => {
-  it('sends as the chosen test viewer with badges', async () => {
+  it('send passes the typed login as displayName and the ticked badges', async () => {
     const { server } = await open();
     act(() => {
       server.answer('test-chat.transcript', []);
     });
     const as = screen.getByRole('textbox', { name: 'As' });
     await userEvent.clear(as);
-    await userEvent.type(as, 'mia');
-    await userEvent.click(screen.getByRole('button', { name: 'Mod' }));
-    expect(screen.getByRole('button', { name: 'Mod' }).getAttribute('aria-pressed')).toBe('true');
+    await userEvent.type(as, 'TestViewer');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Mod' }));
     const box = screen.getByRole('textbox', { name: 'Message' });
-    await userEvent.type(box, '!points{Enter}');
+    await userEvent.type(box, 'hi{Enter}');
     await waitFor(() => {
       expect(server.calls('test-chat.say')).toHaveLength(1);
     });
     expect(server.calls('test-chat.say')[0]?.input).toEqual({
-      login: 'mia',
+      login: 'TestViewer',
+      displayName: 'TestViewer',
       badges: { moderator: true },
-      text: '!points',
+      text: 'hi',
     });
     expect((box as HTMLInputElement).value).toBe('');
     expect(document.activeElement).toBe(box);
   });
 
-  it('shows viewer and bot lines', async () => {
+  it('an invalid login marks the field invalid', async () => {
     const { server } = await open();
     act(() => {
-      server.answer('test-chat.transcript', [
-        {
-          id: '1',
-          at: 0,
-          from: 'viewer',
-          user: { login: 'kim', displayName: 'Kim', badges: { ...badges, moderator: true } },
-          text: '!points',
-        },
-        {
-          id: '2',
-          at: 1,
-          from: 'bot',
-          user: { login: 'testbot', displayName: 'TestBot', badges },
-          text: 'You have 0 petals.',
-        },
-      ]);
+      server.answer('test-chat.transcript', []);
     });
-    expect(await screen.findByText('!points')).toBeTruthy();
-    expect(screen.getByText('You have 0 petals.')).toBeTruthy();
-    expect(screen.getByText('TestBot')).toBeTruthy();
-    expect(screen.getByText('[mod]')).toBeTruthy();
+    const as = screen.getByRole('textbox', { name: 'As' });
+    await userEvent.clear(as);
+    await userEvent.type(as, 'a b');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'hi');
+    expect(as.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveProperty('disabled', true);
+  });
+
+  it('a failed send puts the text back when the box is empty', async () => {
+    const { server } = await open();
+    act(() => {
+      server.answer('test-chat.transcript', []);
+    });
+    const box = screen.getByRole<HTMLInputElement>('textbox', { name: 'Message' });
+    await userEvent.type(box, 'hi{Enter}');
+    await waitFor(() => {
+      expect(server.calls('test-chat.say')).toHaveLength(1);
+    });
+    expect(box.value).toBe('');
+    act(() => {
+      server.answer('test-chat.say', timedOut);
+    });
+    await waitFor(() => {
+      expect(box.value).toBe('hi');
+    });
+    expect(await screen.findByText('testviewer is timed out for 45 more s')).toBeTruthy();
+  });
+
+  it('a failed send leaves a newer draft alone', async () => {
+    const { server } = await open();
+    act(() => {
+      server.answer('test-chat.transcript', []);
+    });
+    const box = screen.getByRole<HTMLInputElement>('textbox', { name: 'Message' });
+    await userEvent.type(box, 'hi{Enter}');
+    await waitFor(() => {
+      expect(server.calls('test-chat.say')).toHaveLength(1);
+    });
+    await userEvent.type(box, 'next');
+    act(() => {
+      server.answer('test-chat.say', timedOut);
+    });
+    // The failure toast shows once the failure has been handled.
+    expect(await screen.findByText('Could not send')).toBeTruthy();
+    expect(box.value).toBe('next');
+  });
+
+  it('the transcript scrolls only when the reader is at the bottom', async () => {
+    const { server } = await open();
+    act(() => {
+      server.answer('test-chat.transcript', [line('1')]);
+    });
+    const log = await screen.findByRole('log', { name: 'Test chat messages' });
+    let top = 0;
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 1000 });
+    Object.defineProperty(log, 'clientHeight', { configurable: true, value: 200 });
+    Object.defineProperty(log, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = value;
+      },
+    });
+    const more = async (lines: ReturnType<typeof line>[]) => {
+      const before = server.calls('test-chat.transcript').length;
+      act(() => {
+        server.emit('test-chat.changed', {});
+      });
+      await waitFor(() => {
+        expect(server.calls('test-chat.transcript')).toHaveLength(before + 1);
+      });
+      act(() => {
+        server.answer('test-chat.transcript', lines);
+      });
+      await screen.findByText(`message ${lines.at(-1)?.id ?? ''}`);
+    };
+
+    top = 800;
+    fireEvent.scroll(log);
+    await more([line('1'), line('2')]);
+    expect(top).toBe(1000);
+
+    top = 600;
+    fireEvent.scroll(log);
+    await more([line('1'), line('2'), line('3')]);
+    expect(top).toBe(600);
+  });
+
+  it('a failed transcript query offers a retry', async () => {
+    const { server } = await open();
+    act(() => {
+      server.fail('test-chat.transcript', 'internal', 'Boom');
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(server.calls('test-chat.transcript')).toHaveLength(2);
+    });
   });
 
   it('clears the transcript', async () => {

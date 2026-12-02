@@ -13,4 +13,8 @@ export const api = createPluginClient(testChatContract, {
     'test-chat.say': { invalidates: [] },
     'test-chat.clear': { invalidates: [] },
   },
+  failures: {
+    'viewer-timed-out': (failure) =>
+      failure.message ?? `Timed out for ${String(failure.error.secondsLeft)} more s`,
+  },
 });

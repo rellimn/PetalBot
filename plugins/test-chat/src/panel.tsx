@@ -2,9 +2,20 @@
  * The Test chat page: type as a test viewer on the dev-only connection and see what the bot
  * answers there.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { MessageSquareDashed } from 'lucide-react';
-import { Button, Card, EmptyState, Input, Spinner, definePanel } from '@petalbot/ui-sdk';
+import {
+  Button,
+  Checkbox,
+  EmptyState,
+  Field,
+  Input,
+  LoadFailed,
+  PageActions,
+  Spinner,
+  Toggletip,
+  definePanel,
+} from '@petalbot/ui-sdk';
 import { api } from './client.ts';
 import { testChatContract, type Line } from './contract.ts';
 import styles from './panel.module.css';
@@ -30,7 +41,7 @@ const time = (at: number) =>
 function LineView({ line }: { readonly line: Line }) {
   if (line.from === 'note') {
     return (
-      <li className={styles.note}>
+      <li className={styles.noteLine}>
         <span className={styles.time}>{time(line.at)}</span> {line.text}
       </li>
     );
@@ -52,35 +63,60 @@ function LineView({ line }: { readonly line: Line }) {
   );
 }
 
+const LOGIN = /^[a-zA-Z0-9_]{1,25}$/;
+/** Within this many pixels of the end counts as reading the newest line. */
+const BOTTOM_SLACK = 24;
+
 function TestChatPage() {
   const transcript = api['test-chat'].transcript.useQuery();
   const say = api['test-chat'].say.useMutation({ error: 'Could not send' });
   const clear = api['test-chat'].clear.useMutation({ error: 'Could not clear' });
   const [login, setLogin] = useState('testviewer');
+  const [loginTouched, setLoginTouched] = useState(false);
   const [badges, setBadges] = useState<Partial<Record<Badge, true>>>({});
   const [text, setText] = useState('');
   const box = useRef<HTMLInputElement>(null);
-  const end = useRef<HTMLLIElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  /** Whether the reader was at the newest line before the next one arrived. */
+  const atBottom = useRef(true);
+  const badgesLabel = useId();
   const lines = transcript.data ?? [];
+  const lastId = lines.at(-1)?.id;
   useEffect(() => {
-    end.current?.scrollIntoView({ block: 'nearest' });
-  }, [lines.length]);
+    const element = log.current;
+    // Only the transcript box scrolls, never the page; a reader scrolled up stays put.
+    if (element !== null && atBottom.current) element.scrollTop = element.scrollHeight;
+  }, [lastId]);
 
+  const typed = login.trim();
+  const loginValid = LOGIN.test(typed);
+  const loginError =
+    loginTouched && typed !== '' && !loginValid ? 'Use 1-25 letters, digits or _' : undefined;
   const message = text.trim();
-  const canSend = message !== '' && /^[a-zA-Z0-9_]{1,25}$/.test(login.trim());
+  const canSend = message !== '' && loginValid;
   const send = () => {
     if (!canSend) return;
-    say.mutate({ login: login.trim(), badges, text: message });
+    // The box clears at once for fast typing; a failed send puts the text back if it is empty.
+    const restore = () => {
+      setText((current) => (current === '' ? message : current));
+    };
+    say.mutate(
+      { login: typed, displayName: typed, badges, text: message },
+      {
+        onSuccess: (result) => {
+          if (!result.ok) restore();
+        },
+        onError: restore,
+      },
+    );
     setText('');
     box.current?.focus();
   };
 
   return (
-    <Card
-      title="Test chat"
-      actions={
+    <div className={styles.page}>
+      <PageActions>
         <Button
-          size="sm"
           variant="ghost"
           onClick={() => {
             clear.mutate();
@@ -88,82 +124,108 @@ function TestChatPage() {
         >
           Clear
         </Button>
-      }
-    >
-      <div className={styles.page}>
-        <p className={styles.muted}>
-          Commands, flows and currency see these messages like Twitch chat, and replies to them stay
-          here. Actions that target Twitch (a flow sending to Twitch, a broadcast) still go to
-          Twitch. Never live, so nothing is earned while watching.
-        </p>
-        {transcript.isPending ? (
-          <Spinner label="Loading the test chat" />
-        ) : lines.length === 0 ? (
-          <EmptyState title="No messages yet" />
+      </PageActions>
+      <p className={styles.note}>
+        Messages here reach commands, flows and currency like Twitch chat.
+        <Toggletip label="About the test chat">
+          Replies stay here. Actions that target Twitch (a flow sending to Twitch, a broadcast)
+          still go to Twitch. The test chat is never live, so nothing is earned while watching.
+        </Toggletip>
+      </p>
+      {transcript.data === undefined ? (
+        transcript.isError ? (
+          <LoadFailed
+            what="the test chat"
+            onRetry={() => {
+              void transcript.refetch();
+            }}
+          />
         ) : (
-          <ul className={styles.lines} aria-label="Test chat messages">
+          <Spinner label="Loading the test chat" />
+        )
+      ) : lines.length === 0 ? (
+        <EmptyState title="No messages yet" />
+      ) : (
+        <div
+          ref={log}
+          role="log"
+          aria-live="polite"
+          aria-label="Test chat messages"
+          className={styles.log}
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            atBottom.current =
+              element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_SLACK;
+          }}
+        >
+          <ul className={styles.lines}>
             {lines.map((line) => (
               <LineView key={line.id} line={line} />
             ))}
-            <li ref={end} aria-hidden className={styles.end} />
           </ul>
-        )}
-        <form
-          className={styles.form}
-          onSubmit={(event) => {
-            event.preventDefault();
-            send();
-          }}
-        >
-          <Input
-            aria-label="As"
-            className={styles.as}
-            value={login}
-            maxLength={25}
-            onChange={(event) => {
-              setLogin(event.target.value);
-            }}
-          />
-          <div className={styles.badges} role="group" aria-label="Badges">
+        </div>
+      )}
+      <form
+        className={styles.form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          send();
+        }}
+      >
+        <div className={styles.as}>
+          <Field label="As" {...(loginError === undefined ? {} : { error: loginError })}>
+            <Input
+              value={login}
+              maxLength={25}
+              onChange={(event) => {
+                setLogin(event.target.value);
+                setLoginTouched(true);
+              }}
+            />
+          </Field>
+        </div>
+        <div className={styles.badges} role="group" aria-labelledby={badgesLabel}>
+          <span id={badgesLabel} className={styles.groupLabel}>
+            Badges
+          </span>
+          <div className={styles.badgeBoxes}>
             {BADGES.map(([badge, label]) => (
-              <Button
+              <Checkbox
                 key={badge}
-                size="sm"
-                variant={badges[badge] === true ? 'primary' : 'ghost'}
-                aria-pressed={badges[badge] === true}
-                onClick={() => {
+                label={label}
+                checked={badges[badge] === true}
+                onCheckedChange={(on) => {
                   setBadges(
                     Object.fromEntries(
                       BADGES.flatMap(([other]) => {
-                        const on =
-                          other === badge ? badges[other] !== true : badges[other] === true;
-                        return on ? [[other, true]] : [];
+                        const set = other === badge ? on : badges[other] === true;
+                        return set ? [[other, true]] : [];
                       }),
                     ),
                   );
                 }}
-              >
-                {label}
-              </Button>
+              />
             ))}
           </div>
-          <Input
-            ref={box}
-            aria-label="Message"
-            placeholder="Message, e.g. !points"
-            className={styles.message}
-            value={text}
-            maxLength={500}
-            onChange={(event) => {
-              setText(event.target.value);
-            }}
-          />
-          <Button type="submit" variant="primary" disabled={!canSend}>
-            Send
-          </Button>
-        </form>
-      </div>
-    </Card>
+        </div>
+        <div className={styles.message}>
+          <Field label="Message">
+            <Input
+              ref={box}
+              placeholder="e.g. !points"
+              value={text}
+              maxLength={500}
+              onChange={(event) => {
+                setText(event.target.value);
+              }}
+            />
+          </Field>
+        </div>
+        <Button type="submit" variant="primary" disabled={!canSend}>
+          Send
+        </Button>
+      </form>
+    </div>
   );
 }
 
