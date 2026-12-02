@@ -1,5 +1,6 @@
 import { useLocation, useNavigate, useParams, useRouter } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
+import type { Role } from '@petalbot/sdk';
 import {
   EmptyState,
   LoadFailed,
@@ -44,13 +45,21 @@ function locate(panel: PanelDefinition | undefined, path: string): Located | und
   return undefined;
 }
 
-/** Where `redirects` send an old page path: an absolute panel path, or undefined. */
+/**
+ * Where `redirects` send an old page path, and where the plugin's root (`/p/<plugin>`) goes: its
+ * first page the user's role may open. An absolute panel path, or undefined.
+ */
 function redirectOf(
   panel: PanelDefinition | undefined,
   pluginId: string,
   path: string,
+  role: Role,
 ): string | undefined {
   if (!panel || locate(panel, path)) return undefined;
+  if (path === '') {
+    const first = panel.pages.find((page) => hasRole(role, page.minRole ?? 'owner'));
+    return first === undefined ? undefined : pageKey(pluginId, first.path);
+  }
   const target = Object.hasOwn(panel.redirects, path) ? panel.redirects[path] : undefined;
   if (target === undefined) return undefined;
   return target.startsWith('/') ? target : pageKey(pluginId, target);
@@ -60,7 +69,8 @@ function redirectOf(
 export function PluginPage() {
   const params = useParams({ from: '/p/$pluginId/$' });
   const pluginId = params.pluginId;
-  const path = params._splat ?? '';
+  // `/p/<plugin>/` and `/p/<plugin>` both mean the plugin's root.
+  const path = (params._splat ?? '').replace(/\/$/, '');
   const info = usePlugin(pluginId);
   const state = usePanel(pluginId);
   const user = useUser();
@@ -72,7 +82,7 @@ export function PluginPage() {
   const router = useRouter();
   const preferences = usePreferences();
   const { searchStr, hash } = useLocation();
-  const redirect = redirectOf(known.get(pluginId), pluginId, path);
+  const redirect = redirectOf(known.get(pluginId), pluginId, path, user.role);
   useEffect(() => {
     if (redirect === undefined) return;
     // The old URL's query and fragment go along, unless the target brings its own.
@@ -125,25 +135,25 @@ export function PluginPage() {
   );
   if (info.state !== 'running') return placeholder(<NotRunning info={info} />);
   if (!info.panel) {
-    return <EmptyState title="No pages">{pluginId} has no panel pages.</EmptyState>;
+    return <EmptyState title="No pages">{info.name} has no panel pages.</EmptyState>;
   }
   if (!state || state.status === 'loading') {
     return placeholder(
       <div className={styles.center}>
-        <Spinner label={`Loading ${pluginId}`} />
+        <Spinner label={`Loading ${info.name}`} />
       </div>,
     );
   }
   if (state.status === 'error') {
     return placeholder(
-      <EmptyState title={`${pluginId} could not be loaded`}>{state.message}</EmptyState>,
+      <EmptyState title={`${info.name} could not be loaded`}>{state.message}</EmptyState>,
     );
   }
   const located = locate(state.panel, path);
   if (!located) {
     return (
       <EmptyState title="Page not found">
-        {pluginId} has no page "{path}".
+        {info.name} has no page "{path}".
       </EmptyState>
     );
   }

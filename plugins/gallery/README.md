@@ -1,4 +1,4 @@
-# Component gallery (dev only)
+# Gallery (dev only)
 
 A panel page (Developer > Gallery) that shows every `@petalbot/ui-sdk` component
 in its states: buttons, status and tags, inputs, lists, disclosure, dialogs and popovers, feedback.

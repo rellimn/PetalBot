@@ -1,6 +1,6 @@
 {
   "name": "@petalbot-plugin/gallery",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
   },
   "petalbot": {
     "id": "gallery",
-    "name": "Component gallery",
+    "name": "Gallery",
     "apiVersion": 3,
     "devOnly": true
   },
@@ -18,8 +18,7 @@
     "@petalbot/sdk": "workspace:*",
     "@petalbot/ui-sdk": "workspace:*",
     "lucide-react": "^1.55.0",
-    "react": "^19.3.0",
-    "zod": "^4.6.5"
+    "react": "^19.3.0"
   },
   "devDependencies": {
     "@petalbot/testing": "workspace:*",

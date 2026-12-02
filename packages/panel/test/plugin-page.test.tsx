@@ -169,6 +169,42 @@ describe('plugin pages', () => {
     expect(await screen.findByText(/bundle 404/)).toBeTruthy();
   });
 
+  it('/p/<plugin> without a page opens the first page', async () => {
+    const harness = await renderApp({
+      path: '/p/quotes',
+      plugins: [pluginInfo('quotes')],
+      panels: { quotes: panel },
+    });
+    expect(await screen.findByText('quote list')).toBeTruthy();
+    expect(harness.history.location.pathname).toBe('/p/quotes/list');
+  });
+
+  it('a mod opening /p/<plugin> lands on the first page a mod may open', async () => {
+    const ownerFirst = definePanel(quotes, {
+      pages: [
+        { path: 'admin', title: 'Quote admin', component: () => <p>owner things</p> },
+        { path: 'list', title: 'Quotes', minRole: 'mod', component: () => <p>quote list</p> },
+      ],
+    });
+    const harness = await renderApp({
+      path: '/p/quotes/',
+      user: modUser,
+      plugins: [pluginInfo('quotes')],
+      panels: { quotes: ownerFirst },
+    });
+    expect(await screen.findByText('quote list')).toBeTruthy();
+    expect(harness.history.location.pathname).toBe('/p/quotes/list');
+  });
+
+  it('an unknown page names the plugin by its display name', async () => {
+    await renderApp({
+      path: '/p/quotes/nope',
+      plugins: [pluginInfo('quotes', { name: 'Quote book' })],
+      panels: { quotes: panel },
+    });
+    expect(await screen.findByText('Quote book has no page "nope".')).toBeTruthy();
+  });
+
   it('answers unknown plugins and pages', async () => {
     await renderApp({
       path: '/p/nope/x',
