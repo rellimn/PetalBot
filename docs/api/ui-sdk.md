@@ -196,9 +196,10 @@ worth noticing. Only the Rose and Light color schemes remain.
 Pass one to any `icon` prop (`<Button icon={icons.Add}>`) or render it (`<icons.Add aria-hidden />`,
 `size` to change it). Each is an `IconComponent`; the SVG is decorative (`aria-hidden` when given,
 `focusable="false"`), so icon-only buttons keep their own accessible name. Developer > Gallery's
-Icons section lists them all. Adding one is a line in `src/icons/manifest.ts` (our name -> the
-Material file name) plus `pnpm icons`, which regenerates `src/icons/icons.generated.ts` (a test
-fails while it is stale).
+Icons section lists them all. Plugins can't add icons; in the PetalBot repository, an icon is
+added with a line in `packages/ui-sdk/src/icons/manifest.ts` (our name -> the Material file name)
+plus `pnpm icons`, which regenerates `packages/ui-sdk/src/icons/icons.generated.ts` (a test fails
+while it is stale).
 
 ### Unsaved changes
 

@@ -40,6 +40,12 @@ describe('icons', () => {
     await expect(renderIcons(dir, { Add: 'add' })).rejects.toThrow('add.svg: expected one <path');
   });
 
+  it('rejects a name that is not an identifier in PascalCase', async () => {
+    await expect(renderIcons(dir, { 'Arrow-Back': 'arrow_back' })).rejects.toThrow(
+      'Arrow-Back: icon names are PascalCase identifiers',
+    );
+  });
+
   it('names a missing file', async () => {
     await expect(renderIcons(dir, { Nope: 'nope' })).rejects.toThrow('nope.svg not found');
   });

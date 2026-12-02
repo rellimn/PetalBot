@@ -44,7 +44,7 @@ export function SortHeader<K extends string>({
         {label}
         {/* The arrow's space is kept on every column, so sorting never shifts the headers. */}
         <span className={styles.arrow} aria-hidden>
-          {active && <Arrow size={14} aria-hidden />}
+          {active && <Arrow size={16} aria-hidden />}
         </span>
       </button>
     </th>

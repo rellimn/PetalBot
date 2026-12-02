@@ -42,6 +42,9 @@ export const renderIcons = async (
     '',
   ];
   for (const [name, file] of Object.entries(manifest)) {
+    if (!/^[A-Z][A-Za-z0-9]*$/.test(name)) {
+      throw new Error(`${name}: icon names are PascalCase identifiers`);
+    }
     const d = pathOf(file, await readSvg(svgDir, file));
     lines.push(`export const ${name} = makeIcon('${name}', '${d}');`);
   }
