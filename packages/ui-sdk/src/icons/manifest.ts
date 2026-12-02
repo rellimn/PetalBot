@@ -35,7 +35,6 @@ export const ICONS: Readonly<Record<string, IconSource>> = {
   Paused: 'pause_circle',
   Play: 'play_arrow',
   Puzzle: 'extension',
-  Quote: 'format_quote',
   Refresh: 'refresh',
   Save: 'save',
   Science: 'science',

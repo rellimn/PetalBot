@@ -319,7 +319,7 @@ import { definePanel, icons, type WidgetProps } from '@petalbot/ui-sdk';
 function LatestQuote({ config }: WidgetProps<typeof quotesContract, 'latest'>) { ... }
 
 export default definePanel(quotesContract, {
-  pages: [{ path: 'list', title: 'Quotes', icon: icons.Quote, minRole: 'mod', component: QuotesPage }],
+  pages: [{ path: 'list', title: 'Quotes', icon: icons.Chat, minRole: 'mod', component: QuotesPage }],
   // One entry per widget the contract declares (`widgets` in the contract), keyed by its id.
   widgets: {
     latest: { title: 'Latest quote', minRole: 'mod', component: LatestQuote },

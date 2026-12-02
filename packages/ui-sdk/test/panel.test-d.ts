@@ -47,7 +47,7 @@ describe('definePanel', () => {
   it('takes one entry per contract widget, typed props and a typed settings form', () => {
     definePanel(quotes, {
       pages: [
-        { path: 'list', title: 'Quotes', icon: icons.Quote, minRole: 'mod', component: () => null },
+        { path: 'list', title: 'Quotes', icon: icons.Chat, minRole: 'mod', component: () => null },
       ],
       widgets: {
         latest: { title: 'Latest quote', component: Latest },
