@@ -1,4 +1,4 @@
-import { Info } from 'lucide-react';
+import { Info } from '../icons/icons.generated.ts';
 import type { ReactNode } from 'react';
 import { IconButton } from './IconButton.tsx';
 import { Popover } from './Popover.tsx';

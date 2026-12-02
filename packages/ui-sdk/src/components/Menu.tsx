@@ -1,4 +1,4 @@
-import { MoreHorizontal } from 'lucide-react';
+import { More } from '../icons/icons.generated.ts';
 import { DropdownMenu } from 'radix-ui';
 import { useId, type ReactElement } from 'react';
 import { IconButton } from './IconButton.tsx';
@@ -28,7 +28,7 @@ export function Menu({ label, items, trigger }: MenuProps) {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        {trigger ?? <IconButton label={label} icon={MoreHorizontal} />}
+        {trigger ?? <IconButton label={label} icon={More} />}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className={styles.content} align="end" sideOffset={4}>

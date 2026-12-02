@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Close } from '../icons/icons.generated.ts';
 import { useRef, useState } from 'react';
 import { Button } from './Button.tsx';
 import { addEntries } from './entries.ts';
@@ -58,7 +58,7 @@ export function ListEditor({
               <span className={styles.rowText}>{value}</span>
               <IconButton
                 label={`Remove ${value}`}
-                icon={X}
+                icon={Close}
                 size="sm"
                 onClick={() => {
                   onChange(values.filter((_, at) => at !== index));

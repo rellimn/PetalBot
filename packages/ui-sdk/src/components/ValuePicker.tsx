@@ -1,4 +1,4 @@
-import { ArrowLeft, Wand } from 'lucide-react';
+import { ArrowBack, Wand } from '../icons/icons.generated.ts';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
   FORMAT_ARITY,
@@ -317,7 +317,7 @@ function FormatStep({
   return (
     <div className={styles.picker}>
       <div className={styles.formatHead}>
-        <IconButton label="Back" icon={ArrowLeft} size="sm" variant="ghost" onClick={onBack} />
+        <IconButton label="Back" icon={ArrowBack} size="sm" variant="ghost" onClick={onBack} />
         <h4 ref={heading} tabIndex={-1}>
           Format {shown}
         </h4>
@@ -527,7 +527,7 @@ function InputStep({
       }}
     >
       <div className={styles.formatHead}>
-        <IconButton label="Back" icon={ArrowLeft} size="sm" variant="ghost" onClick={onBack} />
+        <IconButton label="Back" icon={ArrowBack} size="sm" variant="ghost" onClick={onBack} />
         <h4 ref={heading} tabIndex={-1}>
           {node.label ?? display(node.expr)}
         </h4>

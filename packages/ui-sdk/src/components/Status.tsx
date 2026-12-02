@@ -1,15 +1,15 @@
-import { CircleAlert, CircleCheck, CirclePause, Radio, TriangleAlert } from 'lucide-react';
+import { Alert, Live, Paused, Success, Warning } from '../icons/icons.generated.ts';
 import type { ReactNode } from 'react';
 import styles from './Status.module.css';
 
 export type StatusTone = 'danger' | 'warning' | 'live' | 'ok' | 'off';
 
 const ICONS = {
-  danger: CircleAlert,
-  warning: TriangleAlert,
-  live: Radio,
-  ok: CircleCheck,
-  off: CirclePause,
+  danger: Alert,
+  warning: Warning,
+  live: Live,
+  ok: Success,
+  off: Paused,
 };
 
 /**

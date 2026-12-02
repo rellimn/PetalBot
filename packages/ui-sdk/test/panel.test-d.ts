@@ -1,4 +1,3 @@
-import { Quote } from 'lucide-react';
 import { describe, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
 import { Choices, choice, defineContract, type NoMembers } from '@petalbot/sdk';
@@ -9,6 +8,7 @@ import {
   type WidgetProps,
 } from '../src/panel.ts';
 import type { OverlayConfigureProps } from '../src/overlay.ts';
+import { icons } from '../src/index.ts';
 
 const quotes = defineContract({
   id: 'quotes',
@@ -47,7 +47,7 @@ describe('definePanel', () => {
   it('takes one entry per contract widget, typed props and a typed settings form', () => {
     definePanel(quotes, {
       pages: [
-        { path: 'list', title: 'Quotes', icon: Quote, minRole: 'mod', component: () => null },
+        { path: 'list', title: 'Quotes', icon: icons.Quote, minRole: 'mod', component: () => null },
       ],
       widgets: {
         latest: { title: 'Latest quote', component: Latest },

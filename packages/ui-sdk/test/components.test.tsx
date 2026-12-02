@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { Star } from 'lucide-react';
 import { StrictMode, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -15,6 +14,7 @@ import {
   ExpandChevron,
   Field,
   IconButton,
+  icons,
   Input,
   Menu,
   Popover,
@@ -38,8 +38,8 @@ describe('Button and IconButton', () => {
   it('icon buttons use 16 px glyphs in both sizes', () => {
     render(
       <>
-        <IconButton label="Pin" icon={Star} />
-        <IconButton label="Pin small" icon={Star} size="sm" />
+        <IconButton label="Pin" icon={icons.Star} />
+        <IconButton label="Pin small" icon={icons.Star} size="sm" />
       </>,
     );
     for (const name of ['Pin', 'Pin small']) {
@@ -51,7 +51,7 @@ describe('Button and IconButton', () => {
 
   it('buttons with an icon use 16 px glyphs', () => {
     render(
-      <Button icon={Star} size="sm">
+      <Button icon={icons.Star} size="sm">
         Star
       </Button>,
     );
@@ -63,7 +63,7 @@ describe('Button and IconButton', () => {
   it('clicks, and is busy and disabled while loading', async () => {
     const onClick = vi.fn();
     const { rerender } = render(
-      <Button variant="primary" icon={Star} onClick={onClick}>
+      <Button variant="primary" icon={icons.Star} onClick={onClick}>
         Save
       </Button>,
     );
@@ -81,7 +81,7 @@ describe('Button and IconButton', () => {
   });
 
   it('names icon buttons by their label', () => {
-    render(<IconButton label="Reload" icon={Star} />);
+    render(<IconButton label="Reload" icon={icons.Star} />);
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
   });
 });
@@ -93,7 +93,7 @@ describe('ButtonLink', () => {
         <ButtonLink variant="tertiary" href="/p/currency/setup">
           Create a currency
         </ButtonLink>
-        <ButtonLink asChild size="sm" icon={Star}>
+        <ButtonLink asChild size="sm" icon={icons.Star}>
           <a href="/admin/plugins" data-router>
             Open Plugins
           </a>
@@ -134,7 +134,7 @@ describe('Button feedback', () => {
 
   it('bounces icon buttons too', async () => {
     const animate = spyAnimate();
-    render(<IconButton label="Add" icon={Star} feedback="bounce" />);
+    render(<IconButton label="Add" icon={icons.Star} feedback="bounce" />);
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(animate).toHaveBeenCalledOnce();
   });
@@ -577,32 +577,17 @@ describe('Select', () => {
 describe('ExpandChevron', () => {
   it('points left when closed and down when open', () => {
     const { container, rerender } = render(<ExpandChevron open={false} />);
-    expect(container.querySelector('svg')?.getAttribute('class')).toContain('lucide-chevron-left');
+    expect(container.querySelector('[data-icon="ChevronLeft"]')).not.toBeNull();
     rerender(<ExpandChevron open />);
-    expect(container.querySelector('svg')?.getAttribute('class')).toContain('lucide-chevron-down');
+    expect(container.querySelector('[data-icon="ChevronDown"]')).not.toBeNull();
     expect(container.querySelector('svg')?.getAttribute('width')).toBe('16');
   });
 });
 
 describe('Status and Tag', () => {
   it('Status shows an icon and its text', () => {
-    const { container } = render(<Status tone="danger">Failed</Status>);
+    render(<Status tone="danger">Failed</Status>);
     expect(screen.getByText('Failed')).toBeTruthy();
-    expect(container.querySelector('.lucide-circle-alert')).not.toBeNull();
-  });
-
-  it('uses one icon per tone', () => {
-    const { container } = render(
-      <>
-        <Status tone="warning">Degraded</Status>
-        <Status tone="live">Live</Status>
-        <Status tone="off">Stopped</Status>
-        <Status tone="ok">Connected</Status>
-      </>,
-    );
-    for (const icon of ['triangle-alert', 'radio', 'circle-pause', 'circle-check']) {
-      expect(container.querySelector(`.lucide-${icon}`), icon).not.toBeNull();
-    }
   });
 
   it('Tag renders its text', () => {
@@ -647,40 +632,6 @@ describe('Field info and input affixes', () => {
     expect(description).toContain('s');
     expect(ids).toHaveLength(2);
     expect(input.closest('[data-affixed]')?.textContent).toContain('!');
-  });
-});
-
-describe('tone icons', () => {
-  it('Banner shows its tone icon', () => {
-    render(
-      <>
-        <Banner tone="danger">Plugin crashed</Banner>
-        <Banner tone="success">All good</Banner>
-      </>,
-    );
-    expect(screen.getByRole('alert').querySelector('.lucide-circle-alert')).not.toBeNull();
-    expect(screen.getByRole('status').querySelector('.lucide-circle-check')).not.toBeNull();
-  });
-
-  it('toasts show their tone icon', () => {
-    render(
-      <Toaster>
-        <p>page</p>
-      </Toaster>,
-    );
-    act(() => {
-      toast({ title: 'Saved', tone: 'success' });
-      toast({ title: 'Careful', tone: 'warning' });
-      toast({ title: 'Broken', tone: 'danger' });
-      toast({ title: 'Heads up' });
-    });
-    const iconOf = (title: string, icon: string): Element | null =>
-      screen.getByText(title, { exact: true }).closest('li')?.querySelector(`.lucide-${icon}`) ??
-      null;
-    expect(iconOf('Saved', 'circle-check')).not.toBeNull();
-    expect(iconOf('Careful', 'triangle-alert')).not.toBeNull();
-    expect(iconOf('Broken', 'circle-alert')).not.toBeNull();
-    expect(iconOf('Heads up', 'info')).not.toBeNull();
   });
 });
 

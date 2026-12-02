@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Add } from '../icons/icons.generated.ts';
 import { useEffect, useRef, useState } from 'react';
 import { appendFormat, assignable, type FlowType } from '@petalbot/flows';
 import { useApi } from '../client/context.tsx';
@@ -128,7 +128,7 @@ export function TemplateField({
               onChange(`${value.slice(0, at)}{${inserted}}${value.slice(at)}`);
             }}
             trigger={
-              <Button size="sm" variant="ghost" icon={Plus}>
+              <Button size="sm" variant="ghost" icon={Add}>
                 Insert value
               </Button>
             }

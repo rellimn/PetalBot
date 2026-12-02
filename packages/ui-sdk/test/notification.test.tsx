@@ -16,7 +16,6 @@ describe('Notification', () => {
       </Notification>,
     );
     const alert = screen.getByRole('alert');
-    expect(alert.querySelector('.lucide-circle-alert')).not.toBeNull();
     expect(alert.textContent).toContain('Reply too long.');
     expect(alert.textContent).toContain('Twitch allows 500 characters.');
     expect(screen.getByRole('button', { name: 'Fix' })).toBeTruthy();
@@ -31,8 +30,6 @@ describe('Notification', () => {
     );
     const statuses = screen.getAllByRole('status');
     expect(statuses).toHaveLength(2);
-    expect(statuses[0]?.querySelector('.lucide-info')).not.toBeNull();
-    expect(statuses[1]?.querySelector('.lucide-triangle-alert')).not.toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

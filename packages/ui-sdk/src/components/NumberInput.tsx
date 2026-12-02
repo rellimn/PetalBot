@@ -4,7 +4,7 @@
  * No stepper arrows; ArrowUp and ArrowDown step by 1.
  */
 import { useState } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { Add, Minus } from '../icons/icons.generated.ts';
 import { IconButton } from './IconButton.tsx';
 import { Input, type InputProps } from './Input.tsx';
 import styles from './NumberInput.module.css';
@@ -84,7 +84,7 @@ export function NumberInput({
     return (
       <IconButton
         variant="ghost"
-        icon={step < 0 ? Minus : Plus}
+        icon={step < 0 ? Minus : Add}
         label={step < 0 ? 'Subtract 1' : 'Add 1'}
         disabled={rest.disabled === true || next === undefined}
         onClick={() => {

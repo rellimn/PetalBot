@@ -7,7 +7,7 @@
  * the request: no prop or callback ever receives it.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy } from 'lucide-react';
+import { Copy } from '../icons/icons.generated.ts';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import type { z } from 'zod';
 import type { ContractShape, SecretsOf, SettingsOf } from '@petalbot/sdk';

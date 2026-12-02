@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp } from '../icons/icons.generated.ts';
 import type { SortState } from '../sort.ts';
 import { cx } from './icon.ts';
 import styles from './SortHeader.module.css';

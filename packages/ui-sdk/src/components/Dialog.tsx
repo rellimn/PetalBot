@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Close } from '../icons/icons.generated.ts';
 import { Dialog as RadixDialog } from 'radix-ui';
 import { useState, type ReactNode } from 'react';
 import { Button } from './Button.tsx';
@@ -43,7 +43,7 @@ export function Dialog({
           <header className={styles.header}>
             <RadixDialog.Title className={styles.title}>{title}</RadixDialog.Title>
             <RadixDialog.Close asChild>
-              <IconButton label="Close" icon={X} size="md" />
+              <IconButton label="Close" icon={Close} size="md" />
             </RadixDialog.Close>
           </header>
           {description !== undefined ? (

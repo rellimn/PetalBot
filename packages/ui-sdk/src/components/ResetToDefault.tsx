@@ -1,4 +1,4 @@
-import { RotateCcw } from 'lucide-react';
+import { Undo } from '../icons/icons.generated.ts';
 import styles from './Field.module.css';
 import { IconButton } from './IconButton.tsx';
 import { Tag } from './Tag.tsx';
@@ -20,7 +20,7 @@ export function ResetToDefault({ changed, onReset }: ResetToDefaultProps) {
     <span className={styles.reset}>
       <Tag>Custom</Tag>
       {onReset === undefined ? null : (
-        <IconButton label="Reset to default" icon={RotateCcw} size="sm" onClick={onReset} />
+        <IconButton label="Reset to default" icon={Undo} size="sm" onClick={onReset} />
       )}
     </span>
   );

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft } from 'lucide-react';
+import { ChevronDown, ChevronLeft } from '../icons/icons.generated.ts';
 import styles from './ExpandChevron.module.css';
 
 /** The expansion indicator for anything that folds open: left when closed, down when open. */

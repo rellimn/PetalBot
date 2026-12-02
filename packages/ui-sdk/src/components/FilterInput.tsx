@@ -1,4 +1,4 @@
-import { Search, X } from 'lucide-react';
+import { Close, Search } from '../icons/icons.generated.ts';
 import { IconButton } from './IconButton.tsx';
 import { Input } from './Input.tsx';
 import styles from './FilterInput.module.css';
@@ -30,7 +30,7 @@ export function FilterInput({ label, value, onChange }: FilterInputProps) {
       {value === '' ? null : (
         <IconButton
           label="Clear filter"
-          icon={X}
+          icon={Close}
           size="sm"
           variant="ghost"
           className={styles.clear}

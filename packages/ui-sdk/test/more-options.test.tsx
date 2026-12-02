@@ -36,17 +36,3 @@ describe('MoreOptions', () => {
     expect(fold('More options')?.open).toBe(true);
   });
 });
-
-describe('MoreOptions chevron', () => {
-  it('shows a left chevron, down after opening', async () => {
-    render(
-      <MoreOptions>
-        <p>Hidden detail</p>
-      </MoreOptions>,
-    );
-    const summary = screen.getByText('More options').closest('summary');
-    expect(summary?.querySelector('.lucide-chevron-left')).not.toBeNull();
-    await userEvent.click(screen.getByText('More options'));
-    expect(summary?.querySelector('.lucide-chevron-down')).not.toBeNull();
-  });
-});

@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Close } from '../icons/icons.generated.ts';
 import { useRef, useState } from 'react';
 import { addEntries } from './entries.ts';
 import styles from './Entries.module.css';
@@ -77,7 +77,7 @@ export function TagInput({
           </span>
           <IconButton
             label={`Remove ${prefix ?? ''}${value}`}
-            icon={X}
+            icon={Close}
             size="sm"
             className={styles.chipRemove}
             onClick={() => {

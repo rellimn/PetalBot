@@ -1,4 +1,4 @@
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft } from '../icons/icons.generated.ts';
 import { useEffect, useRef, type ReactNode } from 'react';
 import styles from './ListDetail.module.css';
 

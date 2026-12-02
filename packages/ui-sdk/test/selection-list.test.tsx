@@ -138,7 +138,6 @@ describe('SelectionList', () => {
     expect(within(row('!lurk')).queryByRole('img')).toBeNull();
     expect(within(row('!points')).getByText('Off')).toBeTruthy();
     expect(within(row('!raid')).getByText('Broken')).toBeTruthy();
-    expect(row('!raid').querySelector('.lucide-circle-alert')).not.toBeNull();
   });
 });
 

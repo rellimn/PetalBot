@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Close } from '../icons/icons.generated.ts';
 import { Toast } from 'radix-ui';
 import { useEffect, type ReactNode } from 'react';
 import { createStore, useStore } from '../store.ts';
@@ -83,7 +83,7 @@ export function Toaster({ children }: { readonly children: ReactNode }) {
               ) : null}
             </div>
             <Toast.Close className={styles.close} aria-label="Dismiss">
-              <X size={16} aria-hidden />
+              <Close size={16} aria-hidden />
             </Toast.Close>
           </Toast.Root>
         );
