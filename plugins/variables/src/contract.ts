@@ -74,7 +74,7 @@ export const DisplayConfig = z.object({
 });
 export type DisplayConfig = z.output<typeof DisplayConfig>;
 
-const OverlayRef = { instance: choice('variables.overlayOptions').describe('Which overlay') };
+const OverlayRef = { instance: choice('variables.overlayOptions').meta({ title: 'Overlay' }) };
 /** `mode`: the mode the overlay is in now. */
 const OverlayStepResult = Result(z.object({ mode: z.string() }), [overlayNotFound]);
 const RefInput = z.object({ ref: ComponentRef });
@@ -82,7 +82,7 @@ const RefInput = z.object({ ref: ComponentRef });
 export const variablesContract = defineContract({
   id: 'variables',
   // Must equal the package.json version.
-  version: '3.1.3',
+  version: '3.2.0',
 
   events: {
     /** A flow or a widget showed, hid or held a mode of an overlay; `mode` is the held mode. */
@@ -160,30 +160,39 @@ export const variablesContract = defineContract({
       input: z.object(OverlayRef),
       output: OverlayStepResult,
       expose: { panel: 'mod' },
-      flow: { label: 'Show overlay', description: 'Shows a Variable display overlay' },
+      flow: {
+        label: 'Show overlay',
+        group: 'stream',
+        description: 'Shows a Variable display overlay',
+      },
     },
     hideOverlay: {
       input: z.object(OverlayRef),
       output: OverlayStepResult,
       expose: { panel: 'mod' },
-      flow: { label: 'Hide overlay', description: 'Hides a Variable display overlay' },
+      flow: {
+        label: 'Hide overlay',
+        group: 'stream',
+        description: 'Hides a Variable display overlay',
+      },
     },
     switchMode: {
       input: z.object({
         ...OverlayRef,
-        mode: z.string().trim().min(1).max(30).describe('Mode name, or "automatic"'),
-        seconds: z
-          .number()
-          .int()
-          .min(1)
-          .max(3600)
-          .optional()
-          .describe('For this many seconds, then automatic (optional)'),
+        mode: z.string().trim().min(1).max(30).meta({
+          title: 'Mode',
+          description: 'A mode of the display, or "automatic" to let its conditions decide again.',
+        }),
+        seconds: z.number().int().min(1).max(3600).optional().meta({
+          title: 'Seconds',
+          description: 'Holds the mode this long, then its conditions decide again.',
+        }),
       }),
       output: OverlayStepResult,
       expose: { panel: 'mod' },
       flow: {
         label: 'Switch overlay mode',
+        group: 'stream',
         description: 'Holds a mode of a Variable display, or lets its conditions decide again',
       },
     },

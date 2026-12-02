@@ -260,10 +260,14 @@ const ReplyTarget = z.object({ id: z.string().min(1), source: Source, user: Chat
 
 export const chatContract = defineContract({
   id: 'chat',
-  version: '4.3.1',
+  version: '4.4.0',
 
   events: {
-    message: { schema: ChatMessage, expose: ['panel'], flow: { label: 'Chat message' } },
+    message: {
+      schema: ChatMessage,
+      expose: ['panel'],
+      flow: { label: 'Chat message', group: 'chat', description: 'A viewer wrote in chat.' },
+    },
     messageDeleted: {
       schema: z.object({ source: Source, messageId: z.string() }),
       expose: ['panel'],
@@ -293,7 +297,12 @@ export const chatContract = defineContract({
       input: z.object({ target: Target, text: Text }),
       output: SendResult,
       expose: { panel: 'mod' },
-      flow: { label: 'Send chat message' },
+      flow: {
+        label: 'Send chat message',
+        group: 'chat',
+        description: 'Sends a message to a chat.',
+        summary: 'text',
+      },
       // A send may wait up to 10 s in the platform's rate limiter.
       timeoutMs: 15_000,
     },
@@ -303,7 +312,12 @@ export const chatContract = defineContract({
       output: ReplyResult,
       timeoutMs: 15_000,
       expose: { panel: 'mod' },
-      flow: { label: 'Reply in chat' },
+      flow: {
+        label: 'Reply in chat',
+        group: 'chat',
+        description: 'Replies to a chat message.',
+        summary: 'text',
+      },
     },
     /** One result per connection; no filter means every connection. */
     broadcast: {
@@ -319,7 +333,11 @@ export const chatContract = defineContract({
       input: z.object({ target: Target, messageId: z.string().min(1) }),
       output: DeleteResult,
       expose: { panel: 'mod' },
-      flow: { label: 'Delete chat message' },
+      flow: {
+        label: 'Delete chat message',
+        group: 'chat',
+        description: 'Deletes a chat message.',
+      },
     },
     timeout: {
       /** On the viewer's own connection. */
@@ -329,15 +347,32 @@ export const chatContract = defineContract({
         reason: z.string().max(500).optional(),
       }),
       output: TimeoutResult,
-      flow: { label: 'Time out viewer' },
+      flow: {
+        label: 'Time out viewer',
+        group: 'chat',
+        description: 'Times a viewer out of chat for some seconds.',
+      },
     },
     /** A viewer by name on a connection's platform, also one who never chatted (`@` optional). */
     findViewer: {
       kind: 'query',
-      input: z.object({ connection: ConnectionId, name: z.string().trim().min(1).max(60) }),
+      input: z.object({
+        connection: ConnectionId,
+        name: z
+          .string()
+          .trim()
+          .min(1)
+          .max(60)
+          .meta({ title: 'Name', description: 'With or without @.' }),
+      }),
       output: FindViewerResult,
       expose: { panel: 'mod' },
-      flow: { label: 'Find viewer' },
+      flow: {
+        label: 'Find viewer',
+        group: 'viewers',
+        step: true,
+        description: 'Looks up a viewer by name, also one who never chatted.',
+      },
     },
     /** Everyone connected to a connection's chat right now (platforms with a viewer list). */
     presentViewers: {

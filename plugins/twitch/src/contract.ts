@@ -67,7 +67,7 @@ export type TwitchStatus = z.output<typeof TwitchStatus>;
 
 export const twitchContract = defineContract({
   id: 'twitch',
-  version: '1.6.1',
+  version: '1.7.0',
 
   permissions: {
     connectAccounts: {
@@ -103,7 +103,7 @@ export const twitchContract = defineContract({
         message: z.string(),
       }),
       expose: ['panel'],
-      flow: { label: 'Twitch cheer', description: 'Someone cheered bits' },
+      flow: { label: 'Twitch cheer', group: 'stream', description: 'Someone cheered bits' },
     },
   },
 

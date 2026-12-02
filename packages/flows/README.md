@@ -43,6 +43,12 @@ A choice argument is typed by its label and stored by its value, like step and v
 for the lists `choiceRpcs(catalog, flows?)` names; with flows, only the lists of values they name) and reports a label that matches no option. Renaming
 the option changes nothing stored; editors show the current label.
 
+Formats have types (`FORMAT_TYPES`): `number`, `duration` and `plural` take a number; `upper` and
+`lower` take text or a viewer; `date`, `datetime` and `relative` take a time. Each gives text, so
+`{score | number | upper}` fits and `{score | upper}` doesn't; `plural` gives only the word
+(`hugs`), not the number. `chainType(type, formats)` walks a chain and names the first format
+that doesn't fit; the checker reports it on the block.
+
 `formatsFor(type)` lists the formats that fit a value's type (what the value picker offers), and
 `appendFormat(expr, name, args)` adds one to an expression with its arguments quoted.
 

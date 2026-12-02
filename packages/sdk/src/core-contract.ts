@@ -88,7 +88,7 @@ const VariableRef = z.object({ variable: z.string() });
  */
 export const coreContract = defineContract({
   id: 'core',
-  version: '2.1.0',
+  version: '2.2.0',
   permissions: {
     editFlows: {
       label: 'Edit flows',
@@ -217,10 +217,11 @@ export const coreContract = defineContract({
     },
     /** Makes a stream theme active for every overlay that follows the active theme. */
     switchTheme: {
-      input: z.object({ theme: choice('core.themeOptions').describe('Which theme') }),
+      input: z.object({ theme: choice('core.themeOptions').meta({ title: 'Theme' }) }),
       output: Result(z.object({}), [themeNotFound]),
       flow: {
         label: 'Switch stream theme',
+        group: 'stream',
         description: 'Makes a stream theme active for every overlay that follows it',
       },
     },

@@ -123,7 +123,7 @@ const expose = ['panel'] as const;
 
 export const streamContract = defineContract({
   id: 'stream',
-  version: '2.2.1',
+  version: '2.3.0',
 
   settings: z.object({
     graceMinutes: z.number().int().min(0).max(120).default(10).meta({
@@ -134,26 +134,70 @@ export const streamContract = defineContract({
   }),
 
   events: {
-    online: { schema: Online, expose, flow: { label: 'Stream started' } },
-    offline: { schema: Offline, expose, flow: { label: 'Stream ended' } },
-    follow: { schema: Follow, expose, flow: { label: 'New follower' } },
-    subscription: { schema: Subscription, expose, flow: { label: 'New subscription' } },
+    online: {
+      schema: Online,
+      expose,
+      flow: { label: 'Stream started', group: 'stream', description: 'The stream went live.' },
+    },
+    offline: {
+      schema: Offline,
+      expose,
+      flow: { label: 'Stream ended', group: 'stream', description: 'The stream ended.' },
+    },
+    follow: {
+      schema: Follow,
+      expose,
+      flow: {
+        label: 'New follower',
+        group: 'stream',
+        description: 'Someone followed the channel.',
+      },
+    },
+    subscription: {
+      schema: Subscription,
+      expose,
+      flow: { label: 'New subscription', group: 'stream', description: 'Someone subscribed.' },
+    },
     giftSubscription: {
       schema: GiftSubscription,
       expose,
-      flow: { label: 'Gifted subscriptions' },
+      flow: {
+        label: 'Gifted subscriptions',
+        group: 'stream',
+        description: 'Someone gifted subscriptions.',
+      },
     },
-    raid: { schema: Raid, expose, flow: { label: 'Raid' } },
-    support: { schema: Support, expose, flow: { label: 'Support (bits, donations)' } },
+    raid: {
+      schema: Raid,
+      expose,
+      flow: {
+        label: 'Raid',
+        group: 'stream',
+        description: 'Another channel raided the stream.',
+      },
+    },
+    support: {
+      schema: Support,
+      expose,
+      flow: {
+        label: 'Support (bits, donations)',
+        group: 'stream',
+        description: 'Someone supported the stream with bits or a donation.',
+      },
+    },
     showStarted: {
       schema: z.object({ id: z.string(), startedAt: time() }),
       expose,
-      flow: { label: 'Show started' },
+      flow: {
+        label: 'Show started',
+        group: 'stream',
+        description: "A stream session began (short drops don't count).",
+      },
     },
     showEnded: {
       schema: z.object({ id: z.string(), startedAt: time(), endedAt: time() }),
       expose,
-      flow: { label: 'Show ended' },
+      flow: { label: 'Show ended', group: 'stream', description: 'A stream session ended.' },
     },
     /** A connection was registered, replaced or went away. */
     connectionsChanged: { schema: z.object({}), expose },
@@ -176,7 +220,11 @@ export const streamContract = defineContract({
       input: z.object({ connection: ConnectionId }),
       output: z.boolean(),
       expose: { panel: 'mod' },
-      flow: { label: 'Stream is live' },
+      flow: {
+        label: 'Stream is live',
+        group: 'stream',
+        description: 'Whether the stream is live right now.',
+      },
     },
   },
 

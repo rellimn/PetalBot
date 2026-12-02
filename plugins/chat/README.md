@@ -122,6 +122,6 @@ Chat is contract/package `3.0.0`, targeting `petalbot.apiVersion: 3`.
 | Reply in chat (`chat.reply`)        | step    | `to` defaults to the trigger's message.                                                                                        |
 | Delete chat message (`chat.delete`) | step    | Bind `messageId` to `message.id`.                                                                                              |
 | Time out viewer (`chat.timeout`)    | step    | `viewer` defaults to the trigger's `user`.                                                                                     |
-| Find viewer (`chat.findViewer`)     | value   | A viewer by name, e.g. for a shoutout by name.                                                                                 |
+| Find viewer (`chat.findViewer`)     | step    | Looks up a viewer by name; later steps use its Viewer.                                                                         |
 
 `broadcast`, `connections` and `recent` are not flow blocks (their outputs don't fit flows).

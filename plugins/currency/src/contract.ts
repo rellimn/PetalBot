@@ -112,7 +112,7 @@ const CurrencyRef = choice('currency.currencyChoices').describe('Currency');
 /** Values read the default currency when none is chosen. */
 const DefaultRef = choice('currency.currencyChoices')
   .optional()
-  .describe('Currency (default if empty)');
+  .meta({ title: 'Currency', description: 'Empty uses the default currency.' });
 const Step = {
   currency: CurrencyRef,
   reason: z.string().trim().max(200).optional().describe('Reason'),
@@ -127,7 +127,7 @@ const BalanceResult = Result(z.object({ balance: Amount }), [
 export const currencyContract = defineContract({
   id: 'currency',
   // Must equal the package.json version. A breaking change to this contract is a major bump.
-  version: '1.4.3',
+  version: '1.5.0',
 
   permissions: {
     createCurrencies: {
@@ -163,7 +163,12 @@ export const currencyContract = defineContract({
         actor: Actor,
       }),
       expose: ['panel'],
-      flow: { label: 'Balance changed', filter: ['currency'] },
+      flow: {
+        label: 'Balance changed',
+        group: 'viewers',
+        description: "A viewer's balance of a currency (points) changed.",
+        filter: ['currency'],
+      },
     },
   },
 
@@ -204,7 +209,11 @@ export const currencyContract = defineContract({
     add: {
       input: z.object({ ...Step, viewer: Viewer.describe('Viewer'), amount: StepAmount }),
       output: BalanceResult,
-      flow: { label: 'Add to balance' },
+      flow: {
+        label: 'Add to balance',
+        group: 'viewers',
+        description: "Adds points of a currency to a viewer's balance.",
+      },
     },
     spend: {
       input: z.object({ ...Step, viewer: Viewer.describe('Viewer'), amount: StepAmount }),
@@ -214,7 +223,11 @@ export const currencyContract = defineContract({
         tooLarge,
         notEnough,
       ]),
-      flow: { label: 'Spend from balance' },
+      flow: {
+        label: 'Spend from balance',
+        group: 'viewers',
+        description: "Takes points from a viewer's balance; fails when they don't have enough.",
+      },
     },
     set: {
       input: z.object({
@@ -223,7 +236,11 @@ export const currencyContract = defineContract({
         amount: Amount.describe('Amount'),
       }),
       output: BalanceResult,
-      flow: { label: 'Set balance' },
+      flow: {
+        label: 'Set balance',
+        group: 'viewers',
+        description: "Sets a viewer's balance of a currency to an amount.",
+      },
     },
     transfer: {
       input: z.object({
@@ -239,7 +256,11 @@ export const currencyContract = defineContract({
         notEnough,
         sameViewer,
       ]),
-      flow: { label: 'Transfer balance' },
+      flow: {
+        label: 'Transfer balance',
+        group: 'viewers',
+        description: 'Moves points of a currency from one viewer to another.',
+      },
     },
     /**
      * A panel user's change: needs adjust rights for the currency. Remove stops at 0. Set to with
@@ -279,7 +300,11 @@ export const currencyContract = defineContract({
       input: z.object({ currency: DefaultRef, viewer: Viewer.describe('Viewer') }),
       output: Result(z.object({ balance: Amount }), [currencyNotFound]),
       expose: { panel: 'mod' },
-      flow: { label: 'Balance' },
+      flow: {
+        label: 'Balance',
+        group: 'viewers',
+        description: "A viewer's balance of a currency (points).",
+      },
     },
     /** The viewers with the most, highest first. */
     top: {
@@ -290,7 +315,11 @@ export const currencyContract = defineContract({
       }),
       output: Result(z.object({ entries: z.array(TopEntry) }), [currencyNotFound]),
       expose: { panel: 'mod' },
-      flow: { label: 'Top list' },
+      flow: {
+        label: 'Top list',
+        group: 'viewers',
+        description: 'The viewers with the highest balances of a currency.',
+      },
     },
     /** A viewer's history in one currency, newest first; `before` pages to older entries. */
     history: {

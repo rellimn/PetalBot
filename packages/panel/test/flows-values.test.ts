@@ -131,7 +131,6 @@ describe('value tree', () => {
       'Shortcuts',
       'Trigger: Chat message',
       'Steps',
-      'Chat',
       'Stream',
       'Counter',
       'Time',

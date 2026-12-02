@@ -936,11 +936,14 @@ new primitive: a step is an RPC you already wrote and tested.
 // plugins/currency/src/contract.ts, shortened
 events: {
   // A trigger. `filter` names top-level payload fields a flow can pin ("only this currency").
-  balanceChanged: { schema: BalanceChanged, flow: { label: 'Balance changed', filter: ['currency'] } },
+  balanceChanged: {
+    schema: BalanceChanged,
+    flow: { label: 'Balance changed', group: 'viewers', filter: ['currency'] },
+  },
 },
 rpc: {
   // A mutation is a step; its success fields are what later steps can use.
-  add: { input: AddInput, output: BalanceResult, flow: { label: 'Add to balance' } },
+  add: { input: AddInput, output: BalanceResult, flow: { label: 'Add to balance', group: 'viewers' } },
   // A query is a value, used inline in templates, checks and settings.
   balance: { kind: 'query', input: BalanceRef, output: Result(...), flow: { label: 'Balance' } },
 },
@@ -949,8 +952,21 @@ rpc: {
 - **Mark only what a flow should do.** Plumbing (`chat.ingest`) and dangerous admin actions
   (disconnecting an account, deleting data) get no `flow`. `flow` is the grant: the engine calls
   a marked RPC regardless of `expose`, which is for browsers.
-- **Labels.** `flow.label` names the block. Field labels come from `.describe()` on the schema,
-  else from the key (`newBalance` -> "New balance").
+- **Labels.** `flow.label` names the block and `flow.description` says what it does. A field
+  with `.meta({ title, description })` gets the title as its label and the description as its
+  (i) text (`name: z.string().meta({ title: 'Name', description: 'With or without @.' })`); a
+  field with only `.describe()` uses that as its label; else the key is the label
+  (`newBalance` -> "New balance"). Same convention as the settings forms.
+- **Groups.** `flow.group` (`stream`, `chat`, `viewers`, `automation` or `system`, the sidebar's
+  groups) is where the editor's pickers list the block. Without one it lands under
+  Miscellaneous.
+- **Summaries.** `flow.summary` names the input or output a run's result line shows for a step
+  (`summary: 'text'` on `chat.send`, whose only output is an id). Without one, the first
+  readable output is shown. A key that is neither an input nor an output is ignored.
+- **Lookups as steps.** A query whose input nobody can default (a name to look up) is better as a
+  step than as a value: `step: true` on its `flow` lists it with the steps, and later steps use
+  its outputs. Find viewer (`chat.findViewer`) is one; its output is `steps.<name>.viewer`. A
+  failure fails the step like a mutation's.
 - **People are Viewers.** An input that acts on a person takes the SDK's `Viewer` (a platform user
   plus `platform` and `connection`); flows bind it to the trigger's `user` by default
   (`chat.timeout({ viewer, seconds })`). In an event payload with a `source`, every user-shaped

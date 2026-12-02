@@ -62,7 +62,7 @@ const ProviderKey = z.string().regex(/^[a-z][a-z0-9-]*:[a-z0-9_]+$/);
 
 export const commandsContract = defineContract({
   id: 'commands',
-  version: '2.4.3',
+  version: '2.5.0',
 
   permissions: {
     editCommands: {
@@ -107,6 +107,8 @@ export const commandsContract = defineContract({
       expose: ['panel'],
       flow: {
         label: 'Command used',
+        group: 'chat',
+        description: 'Someone used a chat command.',
         filter: ['commandId'],
         fields: {
           by: 'commandId',
@@ -212,7 +214,11 @@ export const commandsContract = defineContract({
       }),
       output: Result(z.object({}), [commandNotFound, notAllowed]),
       expose: { panel: 'mod', permission: 'editCommands' },
-      flow: { label: 'Turn command on/off' },
+      flow: {
+        label: 'Turn command on/off',
+        group: 'chat',
+        description: 'Turns a chat command on or off.',
+      },
     },
     /** "+ New command..." in the flow editor: a command handled by flows. */
     createForFlows: {
