@@ -58,10 +58,12 @@ function LineView({ line }: { readonly line: Line }) {
       <span className={styles.name}>{line.user?.displayName ?? ''}</span>
       {marks.map((mark) => (
         <span key={mark} className={styles.mark}>
+          {' '}
           {mark}
         </span>
-      ))}
-      <span className={styles.text}>{line.text}</span>
+      ))}{' '}
+      <span className={line.deleted === true ? styles.deletedText : styles.text}>{line.text}</span>
+      {line.deleted === true ? <span className={styles.deletedMark}> (deleted)</span> : null}
     </li>
   );
 }
@@ -95,11 +97,18 @@ function TestChatPage() {
 
   const typed = login.trim();
   const loginValid = LOGIN.test(typed);
+  const [sendTried, setSendTried] = useState(false);
   const loginError =
-    loginTouched && typed !== '' && !loginValid ? 'Use 1-25 letters, digits or _' : undefined;
+    (loginTouched || sendTried) && !loginValid
+      ? typed === ''
+        ? 'Enter a login'
+        : 'Use 1-25 letters, digits or _'
+      : undefined;
   const message = text.trim();
   const canSend = message !== '' && loginValid;
   const send = () => {
+    // An invalid login says why by the field instead of leaving Send silently disabled.
+    setSendTried(true);
     if (!canSend) return;
     // The box clears at once for fast typing; a failed send puts the text back if it is empty.
     const restore = () => {
@@ -225,7 +234,7 @@ function TestChatPage() {
             />
           </Field>
         </div>
-        <Button type="submit" variant="primary" disabled={!canSend}>
+        <Button type="submit" variant="primary" disabled={message === ''}>
           Send
         </Button>
       </form>

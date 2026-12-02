@@ -13,7 +13,8 @@
 }
 
 .log {
-  max-height: 50vh;
+  /* A fixed height, so the form below doesn't move while lines arrive. */
+  height: min(50vh, 32rem);
   overflow-y: auto;
   border: 1px solid var(--pb-border);
   border-radius: var(--pb-radius-md);
@@ -55,13 +56,12 @@
 }
 
 .mark {
-  margin-left: var(--pb-space-1);
   color: var(--pb-text-muted);
   font-size: var(--pb-font-size-sm);
 }
 
 .text {
-  margin-left: var(--pb-space-2);
+  margin-left: var(--pb-space-1);
 }
 
 .form {
@@ -97,4 +97,22 @@
 .message {
   flex: 1 1 16rem;
   min-width: 0;
+}
+
+.deletedText {
+  margin-left: var(--pb-space-1);
+  color: var(--pb-text-muted);
+  text-decoration: line-through;
+}
+
+.deletedMark {
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+@media (max-width: 720px) {
+  /* Leaves room for the form on a phone, also with the keyboard open. */
+  .log {
+    height: 40dvh;
+  }
 }

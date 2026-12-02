@@ -67,7 +67,20 @@ describe('Test chat page', () => {
     await userEvent.type(as, 'a b');
     await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'hi');
     expect(as.getAttribute('aria-invalid')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Send' })).toHaveProperty('disabled', true);
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(server.calls('test-chat.say')).toHaveLength(0);
+  });
+
+  it('an empty login marks the field invalid instead of silently disabling Send', async () => {
+    const { server } = await open();
+    act(() => {
+      server.answer('test-chat.transcript', []);
+    });
+    const as = screen.getByRole('textbox', { name: 'As' });
+    await userEvent.clear(as);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'hi{Enter}');
+    expect(as.getAttribute('aria-invalid')).toBe('true');
+    expect(server.calls('test-chat.say')).toHaveLength(0);
   });
 
   it('a failed send puts the text back when the box is empty', async () => {

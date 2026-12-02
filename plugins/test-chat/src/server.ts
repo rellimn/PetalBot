@@ -41,6 +41,13 @@ interface TestViewer {
   readonly at?: number;
 }
 
+/** "45 seconds", "1 second", "10 min", "2 h": how long a timeout lasts, as people say it. */
+function duration(seconds: number): string {
+  if (seconds >= 3600 && seconds % 3600 === 0) return `${String(seconds / 3600)} h`;
+  if (seconds >= 60 && seconds % 60 === 0) return `${String(seconds / 60)} min`;
+  return seconds === 1 ? '1 second' : `${String(seconds)} seconds`;
+}
+
 const viewerOf = (login: string, displayName = login): TestViewer => ({
   id: `test-${login}`,
   login,
@@ -103,6 +110,9 @@ export default definePlugin(testChatContract, {
             );
           }
           provided.push('messageDeleted', { messageId });
+          lines = lines.map((candidate) =>
+            candidate === line ? { ...candidate, deleted: true } : candidate,
+          );
           record({
             from: 'note',
             user: null,
@@ -119,7 +129,7 @@ export default definePlugin(testChatContract, {
           record({
             from: 'note',
             user: null,
-            text: `TestBot timed out ${viewer.displayName} for ${String(seconds)} s.`,
+            text: `TestBot timed out ${viewer.displayName} for ${duration(seconds)}.`,
           });
           return Promise.resolve(ok({}));
         },
@@ -211,7 +221,7 @@ export default definePlugin(testChatContract, {
               return fail(
                 viewerTimedOut,
                 { secondsLeft },
-                `${name} is timed out for ${String(secondsLeft)} more s`,
+                `${name} is timed out for another ${duration(secondsLeft)}`,
               );
             }
             timedOutUntil.delete(login);

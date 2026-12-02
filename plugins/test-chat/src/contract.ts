@@ -20,6 +20,8 @@ export const Line = z.object({
   from: z.enum(['viewer', 'bot', 'note']),
   user: z.object({ login: z.string(), displayName: z.string(), badges: Badges }).nullable(),
   text: z.string(),
+  /** Deleted through the chat provider (viewer and bot lines); the line stays, marked. */
+  deleted: z.boolean().optional(),
 });
 export type Line = z.output<typeof Line>;
 

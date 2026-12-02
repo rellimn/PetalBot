@@ -204,6 +204,7 @@ describe('test chat', () => {
       from: 'note',
       text: "TestBot deleted Kim's message: oops",
     });
+    expect(lines.find((line) => line.id === messageId)).toMatchObject({ deleted: true });
     await harness.stop();
   });
 
@@ -243,7 +244,7 @@ describe('test chat', () => {
       handle(harness).call('timeout', { userId: 'test-kim', seconds: 60 }),
     ).resolves.toEqual({ ok: true });
     const lines = await harness.call('test-chat.transcript');
-    expect(lines.at(-1)).toMatchObject({ from: 'note', text: 'TestBot timed out Kim for 60 s.' });
+    expect(lines.at(-1)).toMatchObject({ from: 'note', text: 'TestBot timed out Kim for 1 min.' });
     await harness.stop();
   });
 
@@ -256,7 +257,7 @@ describe('test chat', () => {
     expect(said).toMatchObject({
       ok: false,
       error: { code: 'viewer-timed-out', secondsLeft: 45 },
-      message: 'testviewer is timed out for 45 more s',
+      message: 'testviewer is timed out for another 45 seconds',
     });
     expect(await pushed(harness)).toEqual([]);
     await harness.stop();
