@@ -16,9 +16,10 @@ import { useKnownPanel, usePanel } from '../plugins/registry.ts';
 import { useChoices } from '@petalbot/ui-sdk/host';
 import styles from './dashboard.module.css';
 
-function Placeholder({ text }: { readonly text: string }) {
+/** A widget that can't show: titled like the others, with why underneath. */
+function Placeholder({ title, text }: { readonly title: string; readonly text: string }) {
   return (
-    <Card className={styles.placeholder}>
+    <Card title={title} className={styles.placeholder}>
       <p>{text}</p>
     </Card>
   );
@@ -70,8 +71,8 @@ export function WidgetFrame({ instance, onConfigure }: WidgetFrameProps) {
     );
   }
   // A removed plugin leaves its placed widgets behind; say so, the user may remove them.
-  if (info === undefined) return <Placeholder text={`${title} - plugin not installed`} />;
-  if (info.state !== 'running') return <Placeholder text={`${title} - plugin not running`} />;
+  if (info === undefined) return <Placeholder title={title} text="Plugin not installed." />;
+  if (info.state !== 'running') return <Placeholder title={title} text="Plugin not running." />;
   if (!state || state.status === 'loading') {
     return (
       <Card title={title}>
@@ -79,11 +80,11 @@ export function WidgetFrame({ instance, onConfigure }: WidgetFrameProps) {
       </Card>
     );
   }
-  if (state.status === 'error') return <Placeholder text={`${title} - could not be loaded`} />;
+  if (state.status === 'error') return <Placeholder title={title} text="Could not be loaded." />;
   const current = state.panel.widgets.find((candidate) => candidate.id === instance.widget);
-  if (!current) return <Placeholder text={`${title} - this widget no longer exists`} />;
+  if (!current) return <Placeholder title={title} text="This widget no longer exists." />;
   if (!hasRole(user.role, current.minRole ?? 'owner')) {
-    return <Placeholder text={`${title} - not available to you`} />;
+    return <Placeholder title={title} text="Not available to you." />;
   }
   // The component only ever gets a config that parses (with defaults applied).
   const parsed = current.config?.safeParse(instance.config ?? {});

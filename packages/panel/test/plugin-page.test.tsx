@@ -210,6 +210,16 @@ describe('plugin pages', () => {
     expect(screen.queryByText(/has no page/)).toBeNull();
   });
 
+  it('/p/<plugin> of a plugin without pages says it has none', async () => {
+    const widgetsOnly = definePanel(quotes, { pages: [] });
+    await renderApp({
+      path: '/p/quotes',
+      plugins: [pluginInfo('quotes', { name: 'Quote book' })],
+      panels: { quotes: widgetsOnly },
+    });
+    expect(await screen.findByText('Quote book has no panel pages.')).toBeTruthy();
+  });
+
   it('an unknown page names the plugin by its display name', async () => {
     await renderApp({
       path: '/p/quotes/nope',

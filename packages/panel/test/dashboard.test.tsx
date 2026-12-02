@@ -117,7 +117,8 @@ describe('dashboard', () => {
       panels,
       routes: { 'GET /api/me/presets': () => ({ presets: [gone] }) },
     });
-    expect(await screen.findByText('counter / value - plugin not installed')).toBeTruthy();
+    const tile = await screen.findByRole('region', { name: 'counter / value' });
+    expect(within(tile).getByText('Plugin not installed.')).toBeTruthy();
   });
 
   it('shows placeholders for widgets of stopped plugins and brings them back', async () => {
@@ -130,7 +131,8 @@ describe('dashboard', () => {
     });
     await screen.findByText('queue widget');
     harness.setPlugin(pluginInfo('queue', { state: 'disabled', enabled: false, panel: undefined }));
-    expect(await screen.findByText('Queue - plugin not running')).toBeTruthy();
+    const tile = await screen.findByRole('region', { name: 'Queue' });
+    expect(within(tile).getByText('Plugin not running.')).toBeTruthy();
     expect(screen.getByText('12:30')).toBeTruthy();
     harness.setPlugin(pluginInfo('queue'));
     expect(await screen.findByText('queue widget')).toBeTruthy();
