@@ -1,8 +1,9 @@
 /**
  * The files of a new plugin, one function each. Deliberately small: the scaffold is a tiny
- * working plugin (one setting, a read and a write RPC, one event, a live widget); the counter
- * (plugins/counter) shows the full set of patterns. The gate test (test/gate.test.ts)
- * typechecks, lints, tests and builds the output, so these can't fall behind the API.
+ * working plugin (one setting, a read and a write RPC, one event, a page and a live widget) and
+ * the plugin guide's example; its "Where to look" table points at real plugins for the rest
+ * (docs/plugin-guide.md). The gate test (test/gate.test.ts) typechecks, lints, tests and builds
+ * the output, so these can't fall behind the API.
  */
 import type { ScaffoldOptions } from './args.ts';
 import { member, type PluginNames } from './names.ts';
@@ -294,7 +295,7 @@ export function panel(p: TemplateParams): string {
   const next =
     p.overlays[0] === undefined ? 'test/server.test.ts' : `src/overlays/${p.overlays[0]}.tsx`;
   return `/**
- * The ${p.id} panel: one page and one dashboard widget.
+ * The ${p.id} panel: one page and one dashboard widget, following docs/design-guide.md.
  *
  * Runs in the browser, loaded by the PetalBot panel. It may import the contract, the client and
  * @petalbot/ui-sdk, never server code. Style with ui-sdk components and this file's CSS module
@@ -302,12 +303,12 @@ export function panel(p: TemplateParams): string {
  *
  * Guide: ${GUIDE}#6-the-panel. Read next: ${next}.
  */
-import { Button, Card, Numeric, Spinner, definePanel } from '@petalbot/ui-sdk';
+import { Button, LoadFailed, Numeric, PageActions, Spinner, definePanel } from '@petalbot/ui-sdk';
 import { api } from './client.ts';
 import { ${p.camel}Contract } from './contract.ts';
 import styles from './panel.module.css';
 
-/** The total with a Press button, for the page and the widget. */
+/** The widget: the total with a Press button (the dashboard frames it as a card). */
 function Presses() {
   const status = ${api}.status.useQuery();
   // A failed press shows this toast; success needs none, the total changes.
@@ -331,11 +332,45 @@ function Presses() {
   );
 }
 
+/**
+ * The page: no save scope, so no surface or card. The main action sits in the page header
+ * (PageActions); the value is shown plainly with its label.
+ */
 function OverviewPage() {
+  const status = ${api}.status.useQuery();
+  const press = ${api}.press.useMutation({ error: 'Could not press' });
   return (
-    <Card title="${p.title}">
-      <Presses />
-    </Card>
+    <div className={styles.page}>
+      <PageActions>
+        <Button
+          variant="primary"
+          loading={press.isPending}
+          onClick={() => {
+            press.mutate();
+          }}
+        >
+          Press
+        </Button>
+      </PageActions>
+      {status.data !== undefined ? (
+        <div className={styles.stat}>
+          <span className={styles.label}>Presses</span>
+          <span className={styles.value}>
+            <Numeric>{status.data.presses}</Numeric>
+          </span>
+        </div>
+      ) : status.isError ? (
+        // Only without data: a failed refresh keeps showing the last total.
+        <LoadFailed
+          what="the presses"
+          onRetry={() => {
+            void status.refetch();
+          }}
+        />
+      ) : (
+        <Spinner label="Loading" />
+      )}
+    </div>
   );
 }
 
@@ -354,7 +389,23 @@ export default definePanel(${p.camel}Contract, {
 `;
 }
 
-export const panelCss = (): string => `.presses {
+export const panelCss = (): string => `.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-3);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
+}
+
+.label {
+  color: var(--pb-text-muted);
+}
+
+.presses {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -483,35 +534,47 @@ describe('${p.id}', () => {
 
 export const panelTest = (p: TemplateParams): string => `// @vitest-environment happy-dom
 /**
- * Panel test: renderPluginUi (@petalbot/testing/ui) renders the widget against a fake server.
- * \`server.answer\` plays the server's side of an RPC, \`server.emit\` sends an event.
+ * Panel test: renderPluginUi (@petalbot/testing/ui) renders the page against a fake server.
+ * \`server.answer\` plays the server's side of an RPC, \`server.fail\` makes it fail. Test what
+ * the page does (calls, retries), not how it looks.
  *
  * Guide: ${GUIDE}#8-testing.
  */
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { renderPluginUi } from '@petalbot/testing/ui';
 import panel from '../src/panel.tsx';
 
-const Widget = panel.widgets.find((widget) => widget.id === 'presses')?.component ?? (() => null);
+const Page = panel.pages.find((page) => page.path === 'overview')?.component ?? (() => null);
 
-describe('presses widget', () => {
-  it('shows the total, presses, and follows presses from elsewhere', async () => {
-    const { server } = renderPluginUi(<Widget config={{}} instanceId="w1" />);
+describe('overview page', () => {
+  it('Press calls the press RPC', async () => {
+    const { server } = renderPluginUi(<Page />);
     await waitFor(() => {
       expect(server.calls('${p.id}.status')).toHaveLength(1);
     });
     act(() => {
       server.answer('${p.id}.status', { presses: 3 });
     });
-    expect(await screen.findByText('3')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Press' }));
+    // renderPluginUi renders PageActions into the banner "Page actions".
+    const header = within(screen.getByRole('banner', { name: 'Page actions' }));
+    await userEvent.click(header.getByRole('button', { name: 'Press' }));
     expect(server.calls('${p.id}.press')).toHaveLength(1);
-    act(() => {
-      server.emit('${p.id}.pressed', { presses: 4, by: 'Tester' });
+  });
+
+  it('a failed status query shows Try again and retries', async () => {
+    const { server } = renderPluginUi(<Page />);
+    await waitFor(() => {
+      expect(server.calls('${p.id}.status')).toHaveLength(1);
     });
-    expect(await screen.findByText('4')).toBeTruthy();
+    act(() => {
+      server.fail('${p.id}.status', 'internal', 'Down');
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(server.calls('${p.id}.status')).toHaveLength(2);
+    });
   });
 });
 `;
