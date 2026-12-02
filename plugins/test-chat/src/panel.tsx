@@ -69,6 +69,42 @@ function LineView({ line }: { readonly line: Line }) {
 }
 
 const LOGIN = /^[a-zA-Z0-9_]{1,25}$/;
+
+/** Who the page chats as: remembered in this browser from the last send. */
+interface Identity {
+  readonly login: string;
+  readonly badges: Partial<Record<Badge, true>>;
+}
+
+const STORAGE_KEY = 'petalbot.test-chat.identity';
+const DEFAULT_IDENTITY: Identity = { login: 'testviewer', badges: {} };
+
+function loadIdentity(): Identity {
+  try {
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as {
+      login?: unknown;
+      badges?: unknown;
+    } | null;
+    if (typeof stored?.login !== 'string' || !LOGIN.test(stored.login)) return DEFAULT_IDENTITY;
+    const saved = (stored.badges ?? {}) as Partial<Record<string, unknown>>;
+    return {
+      login: stored.login,
+      badges: Object.fromEntries(
+        BADGES.flatMap(([badge]) => (saved[badge] === true ? [[badge, true]] : [])),
+      ),
+    };
+  } catch {
+    return DEFAULT_IDENTITY;
+  }
+}
+
+function saveIdentity(identity: Identity): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
+  } catch {
+    // Storage blocked (private mode): the identity is just not remembered.
+  }
+}
 /** Within this many pixels of the end counts as reading the newest line. */
 const BOTTOM_SLACK = 24;
 
@@ -76,9 +112,10 @@ function TestChatPage() {
   const transcript = api['test-chat'].transcript.useQuery();
   const say = api['test-chat'].say.useMutation({ error: 'Could not send' });
   const clear = api['test-chat'].clear.useMutation({ error: 'Could not clear' });
-  const [login, setLogin] = useState('testviewer');
+  const [identity] = useState(loadIdentity);
+  const [login, setLogin] = useState(identity.login);
   const [loginTouched, setLoginTouched] = useState(false);
-  const [badges, setBadges] = useState<Partial<Record<Badge, true>>>({});
+  const [badges, setBadges] = useState<Partial<Record<Badge, true>>>(identity.badges);
   const [text, setText] = useState('');
   const box = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -110,6 +147,7 @@ function TestChatPage() {
     // An invalid login says why by the field instead of leaving Send silently disabled.
     setSendTried(true);
     if (!canSend) return;
+    saveIdentity({ login: typed, badges });
     // The box clears at once for fast typing; a failed send puts the text back if it is empty.
     const restore = () => {
       setText((current) => (current === '' ? message : current));

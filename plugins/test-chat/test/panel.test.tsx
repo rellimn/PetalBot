@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { renderPluginUi } from '@petalbot/testing/ui';
 import panel from '../src/panel.tsx';
 
@@ -33,6 +33,11 @@ const timedOut = {
 };
 
 describe('Test chat page', () => {
+  beforeEach(() => {
+    // The page remembers who it chats as.
+    localStorage.clear();
+  });
+
   it('send passes the typed login as displayName and the ticked badges', async () => {
     const { server } = await open();
     act(() => {
@@ -55,6 +60,27 @@ describe('Test chat page', () => {
     });
     expect((box as HTMLInputElement).value).toBe('');
     expect(document.activeElement).toBe(box);
+  });
+
+  it('a new visit starts as the login and badges last sent as', async () => {
+    const first = await open();
+    act(() => {
+      first.server.answer('test-chat.transcript', []);
+    });
+    const as = screen.getByRole('textbox', { name: 'As' });
+    await userEvent.clear(as);
+    await userEvent.type(as, 'testmod');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Mod' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'hi{Enter}');
+    first.unmount();
+
+    const second = await open();
+    act(() => {
+      second.server.answer('test-chat.transcript', []);
+    });
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'As' }).value).toBe('testmod');
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Mod' }).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'VIP' }).checked).toBe(false);
   });
 
   it('an invalid login marks the field invalid', async () => {
