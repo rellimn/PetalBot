@@ -5,7 +5,7 @@
  * Runs everywhere, so it imports only zod, @petalbot/sdk and other contracts.
  */
 import { z } from 'zod';
-import { defineContract, time } from '@petalbot/sdk';
+import { defineContract, defineFailure, Result, time } from '@petalbot/sdk';
 import { ChatUser } from '@petalbot-plugin/chat/contract';
 
 export const CONNECTION = 'test:chat';
@@ -23,9 +23,16 @@ export const Line = z.object({
 });
 export type Line = z.output<typeof Line>;
 
+/** The test viewer is timed out (Twitch drops their messages until it ends). */
+export const viewerTimedOut = defineFailure({
+  code: 'viewer-timed-out',
+  reason: 'forbidden',
+  details: z.object({ secondsLeft: z.number().int() }),
+});
+
 export const testChatContract = defineContract({
   id: 'test-chat',
-  version: '1.0.0',
+  version: '1.1.0',
 
   events: {
     /** The transcript changed: refetch. */
@@ -33,7 +40,10 @@ export const testChatContract = defineContract({
   },
 
   rpc: {
-    /** Sends a message as a test viewer (id `test-<login>`). */
+    /**
+     * Sends a message as a test viewer (id `test-<login>`). The login is matched lowercase; send
+     * the typed text as `displayName` to keep its case.
+     */
     say: {
       input: z.object({
         login: z
@@ -45,7 +55,7 @@ export const testChatContract = defineContract({
         badges: Badges.partial().default({}),
         text: z.string().trim().min(1).max(500),
       }),
-      output: z.object({ id: z.string() }),
+      output: Result(z.object({ id: z.string() }), [viewerTimedOut]),
       expose: { panel: 'mod' },
     },
     /** The last 200 lines, oldest first. */

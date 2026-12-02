@@ -177,15 +177,127 @@ describe('test chat', () => {
     await harness.stop();
   });
 
-  it('notes deletes and timeouts', async () => {
+  it('say keeps the typed case as the display name', async () => {
     const harness = await start();
-    await handle(harness).call('timeout', { userId: 'test-kim', seconds: 60 });
-    await handle(harness).call('delete', { messageId: 'm1' });
+    await harness.call('test-chat.say', {
+      login: 'TestViewer',
+      displayName: 'TestViewer',
+      text: 'hi',
+    });
+    const [first] = await pushed(harness);
+    expect(first?.payload).toMatchObject({
+      user: { login: 'testviewer', displayName: 'TestViewer' },
+    });
+    await harness.stop();
+  });
+
+  it('delete of a viewer line pushes messageDeleted and notes it', async () => {
+    const harness = await start();
+    await harness.call('test-chat.say', { login: 'kim', displayName: 'Kim', text: 'oops' });
+    const [said] = await pushed(harness);
+    const messageId = (said?.payload as { id: string }).id;
+    await expect(handle(harness).call('delete', { messageId })).resolves.toEqual({ ok: true });
+    const pushes = await pushed(harness);
+    expect(pushes.at(-1)).toMatchObject({ name: 'messageDeleted', payload: { messageId } });
     const lines = await harness.call('test-chat.transcript');
-    expect(lines.map((line) => [line.from, line.text])).toEqual([
-      ['note', 'TestBot timed out test-kim for 60 s.'],
-      ['note', 'TestBot deleted a message.'],
-    ]);
+    expect(lines.at(-1)).toMatchObject({
+      from: 'note',
+      text: "TestBot deleted Kim's message: oops",
+    });
+    await harness.stop();
+  });
+
+  it('delete of a bot line works', async () => {
+    const harness = await start();
+    const sent = await handle(harness).call('send', { text: 'Hello' });
+    if (!sent.ok) throw new Error('send failed');
+    await expect(handle(harness).call('delete', { messageId: sent.messageId })).resolves.toEqual({
+      ok: true,
+    });
+    const lines = await harness.call('test-chat.transcript');
+    expect(lines.at(-1)?.text).toBe("TestBot deleted TestBot's message: Hello");
+    await harness.stop();
+  });
+
+  it('delete of an unknown id fails with message-not-found', async () => {
+    const harness = await start();
+    await expect(handle(harness).call('delete', { messageId: 'm1' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'message-not-found' },
+    });
+    await harness.stop();
+  });
+
+  it('timeout of an unknown user fails with user-not-found', async () => {
+    const harness = await start();
+    await expect(
+      handle(harness).call('timeout', { userId: 'test-nobody', seconds: 60 }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'user-not-found' } });
+    await harness.stop();
+  });
+
+  it('timeout notes the display name, not the id', async () => {
+    const harness = await start();
+    await harness.call('test-chat.say', { login: 'kim', displayName: 'Kim', text: 'hi' });
+    await expect(
+      handle(harness).call('timeout', { userId: 'test-kim', seconds: 60 }),
+    ).resolves.toEqual({ ok: true });
+    const lines = await harness.call('test-chat.transcript');
+    expect(lines.at(-1)).toMatchObject({ from: 'note', text: 'TestBot timed out Kim for 60 s.' });
+    await harness.stop();
+  });
+
+  it("a timed-out viewer's say fails with viewer-timed-out and pushes nothing", async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) });
+    const harness = await start();
+    await handle(harness).call('timeout', { userId: 'test-testviewer', seconds: 60 });
+    vi.setSystemTime(Date.now() + 15_000);
+    const said = await harness.call('test-chat.say', { login: 'testviewer', text: 'hi' });
+    expect(said).toMatchObject({
+      ok: false,
+      error: { code: 'viewer-timed-out', secondsLeft: 45 },
+      message: 'testviewer is timed out for 45 more s',
+    });
+    expect(await pushed(harness)).toEqual([]);
+    await harness.stop();
+  });
+
+  it('after the timeout ends the viewer can chat again', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) });
+    const harness = await start();
+    await handle(harness).call('timeout', { userId: 'test-testviewer', seconds: 60 });
+    vi.setSystemTime(Date.now() + 60_000);
+    const said = await harness.call('test-chat.say', { login: 'testviewer', text: 'hi' });
+    expect(said).toMatchObject({ ok: true });
+    expect(await pushed(harness)).toHaveLength(1);
+    await harness.stop();
+  });
+
+  it('the reply echo carries replyTo', async () => {
+    const harness = await start();
+    await harness.call('test-chat.say', { login: 'kim', displayName: 'Kim', text: '!points' });
+    const [said] = await pushed(harness);
+    const id = (said?.payload as { id: string }).id;
+    await handle(harness).call('reply', {
+      to: {
+        id,
+        user: {
+          id: 'test-kim',
+          login: 'kim',
+          displayName: 'Kim',
+          badges: { broadcaster: false, moderator: false, vip: false, subscriber: false },
+        },
+      },
+      text: 'You have 0 petals.',
+    });
+    const echo = (await pushed(harness)).at(-1);
+    expect(echo?.payload).toMatchObject({
+      replyTo: {
+        id,
+        text: '!points',
+        user: { id: 'test-kim', login: 'kim', displayName: 'Kim' },
+      },
+    });
     await harness.stop();
   });
 });

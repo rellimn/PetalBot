@@ -14,5 +14,8 @@ loads only when the core runs with `dev: true` (`devOnly` in the manifest).
   Sub) and see the transcript, including what the bot answered on this connection. Test viewers
   get the id `test-<login>`; `testviewer`, `testmod` and `testsub` exist before anyone typed, so
   `!give @testmod 5` finds someone.
-- The bot (`TestBot`) echoes its own messages back with `fromBot`, like real platforms; deletes and
-  timeouts are noted in the transcript. Everything is kept in memory (last 200 lines).
+- The bot (`TestBot`) echoes its own messages back with `fromBot` (replies with `replyTo`), like
+  real platforms. Deletes push `messageDeleted` and fail for unknown messages; timeouts fail for
+  unknown test viewers, and a timed-out test viewer's messages are refused until it ends. Both are
+  noted in the transcript. The typed login keeps its case as the display name. Everything is kept
+  in memory (last 200 lines).

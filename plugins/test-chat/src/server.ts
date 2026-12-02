@@ -5,8 +5,15 @@
  */
 import { randomUUID } from 'node:crypto';
 import { definePlugin, fail, ok } from '@petalbot/sdk';
-import { chatContract, messageRejected, type ChatUser } from '@petalbot-plugin/chat/contract';
-import { BOT, CONNECTION, testChatContract, type Line } from './contract.ts';
+import {
+  chatContract,
+  messageNotFound,
+  messageRejected,
+  userNotFound,
+  type ChatMessage,
+  type ChatUser,
+} from '@petalbot-plugin/chat/contract';
+import { BOT, CONNECTION, testChatContract, viewerTimedOut, type Line } from './contract.ts';
 
 const MAX_LINES = 200;
 /** What Twitch refuses, so a test here fails where it would fail there. */
@@ -23,6 +30,8 @@ const NO_BADGES: ChatUser['badges'] = {
   vip: false,
   subscriber: false,
 };
+
+type ChatMessageReply = NonNullable<ChatMessage['replyTo']>;
 
 interface TestViewer {
   readonly id: string;
@@ -47,10 +56,16 @@ export default definePlugin(testChatContract, {
       ROSTER.map((login) => [login, viewerOf(login)] as const),
     );
 
-    const record = (line: Omit<Line, 'id' | 'at'>) => {
-      lines = [...lines, { id: randomUUID(), at: Date.now(), ...line }].slice(-MAX_LINES);
+    /** Until when a test viewer (by login) is timed out. */
+    const timedOutUntil = new Map<string, number>();
+
+    /** Viewer and bot lines use the chat message id as theirs, so deletes find them. */
+    const record = (line: Omit<Line, 'id' | 'at'>, id: string = randomUUID()) => {
+      lines = [...lines, { id, at: Date.now(), ...line }].slice(-MAX_LINES);
       ctx.emit('test-chat.changed', {});
     };
+    const viewerById = (userId: string): TestViewer | undefined =>
+      [...viewers.values()].find((viewer) => viewer.id === userId);
 
     const provided = ctx.provide('chat.platform', CONNECTION, {
       info: {
@@ -66,19 +81,45 @@ export default definePlugin(testChatContract, {
           const refused = dropped(text);
           return Promise.resolve(refused ?? ok({ messageId: botSays(text) }));
         },
-        reply: ({ text }) => {
+        reply: ({ to, text }) => {
           const refused = dropped(text);
-          return Promise.resolve(refused ?? ok({ messageId: botSays(text), delivery: 'native' }));
+          if (refused !== undefined) return Promise.resolve(refused);
+          // The original may have scrolled out of the transcript; Twitch still names it.
+          const original = lines.find((line) => line.id === to.id);
+          const replyTo = {
+            id: to.id,
+            text: original?.text ?? '',
+            user: { id: to.user.id, login: to.user.login, displayName: to.user.displayName },
+          };
+          return Promise.resolve(ok({ messageId: botSays(text, replyTo), delivery: 'native' }));
         },
-        delete: () => {
-          record({ from: 'note', user: null, text: 'TestBot deleted a message.' });
-          return Promise.resolve(ok({}));
-        },
-        timeout: ({ userId, seconds }) => {
+        delete: ({ messageId }) => {
+          const line = lines.find(
+            (candidate) => candidate.id === messageId && candidate.from !== 'note',
+          );
+          if (line === undefined) {
+            return Promise.resolve(
+              fail(messageNotFound, { messageId }, 'No such message in the test chat'),
+            );
+          }
+          provided.push('messageDeleted', { messageId });
           record({
             from: 'note',
             user: null,
-            text: `TestBot timed out ${userId} for ${String(seconds)} s.`,
+            text: `TestBot deleted ${line.user?.displayName ?? 'someone'}'s message: ${line.text}`,
+          });
+          return Promise.resolve(ok({}));
+        },
+        timeout: ({ userId, seconds }) => {
+          const viewer = viewerById(userId);
+          if (viewer === undefined) {
+            return Promise.resolve(fail(userNotFound, { userId }, 'No such test viewer'));
+          }
+          timedOutUntil.set(viewer.login, Date.now() + seconds * 1000);
+          record({
+            from: 'note',
+            user: null,
+            text: `TestBot timed out ${viewer.displayName} for ${String(seconds)} s.`,
           });
           return Promise.resolve(ok({}));
         },
@@ -136,18 +177,22 @@ export default definePlugin(testChatContract, {
     }
 
     /** Records what the bot sent and echoes it back as the bot's own message. */
-    function botSays(text: string): string {
+    function botSays(text: string, replyTo?: ChatMessageReply): string {
       last = { text, at: Date.now() };
       const id = randomUUID();
-      record({
-        from: 'bot',
-        user: { login: BOT.login, displayName: BOT.displayName, badges: NO_BADGES },
-        text,
-      });
+      record(
+        {
+          from: 'bot',
+          user: { login: BOT.login, displayName: BOT.displayName, badges: NO_BADGES },
+          text,
+        },
+        id,
+      );
       provided.push('message', {
         id,
         user: { ...BOT, badges: NO_BADGES },
         text,
+        ...(replyTo === undefined ? {} : { replyTo }),
         timestamp: Date.now(),
         fromBot: true,
       });
@@ -157,6 +202,20 @@ export default definePlugin(testChatContract, {
     return {
       rpc: {
         say: ({ login, displayName, badges, text }) => {
+          const until = timedOutUntil.get(login);
+          if (until !== undefined) {
+            const left = until - Date.now();
+            if (left > 0) {
+              const secondsLeft = Math.ceil(left / 1000);
+              const name = displayName ?? viewers.get(login)?.displayName ?? login;
+              return fail(
+                viewerTimedOut,
+                { secondsLeft },
+                `${name} is timed out for ${String(secondsLeft)} more s`,
+              );
+            }
+            timedOutUntil.delete(login);
+          }
           const viewer = { ...viewerOf(login, displayName ?? login), at: Date.now() };
           viewers.set(login, viewer);
           const user = {
@@ -181,12 +240,15 @@ export default definePlugin(testChatContract, {
             timestamp: viewer.at,
             fromBot: false,
           });
-          record({
-            from: 'viewer',
-            user: { login, displayName: user.displayName, badges: user.badges },
-            text,
-          });
-          return { id };
+          record(
+            {
+              from: 'viewer',
+              user: { login, displayName: user.displayName, badges: user.badges },
+              text,
+            },
+            id,
+          );
+          return ok({ id });
         },
         transcript: () => lines,
         clear: () => {
