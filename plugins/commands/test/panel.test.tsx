@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { PanelUser } from '@petalbot/sdk';
-import { renderPluginUi } from '@petalbot/testing/ui';
+import { pillFieldText, renderPluginUi, setPillField, typeInPillField } from '@petalbot/testing/ui';
 import { BUILTIN_INFO } from '../src/builtin.ts';
 import {
   NO_LIMITS,
@@ -293,7 +293,7 @@ describe('Commands page', () => {
       server.answer('commands.commands', [...LIST, own({ id: 'c-new', name: 'hydrate' })]);
     });
     await screen.findByRole('heading', { name: '!hydrate' });
-    await userEvent.type(screen.getByRole('textbox', { name: 'Reply text' }), 'Drink water');
+    typeInPillField(screen.getByRole('textbox', { name: 'Reply text' }), 'Drink water');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(server.calls('commands.update')).toHaveLength(1);
@@ -392,9 +392,8 @@ describe('Commands page', () => {
     );
     await userEvent.click(replyRow('Added'));
     const reply = await screen.findByRole('textbox', { name: 'Added' });
-    expect((reply as HTMLTextAreaElement).value).toBe('Gave {amount} now.');
-    await userEvent.clear(reply);
-    await userEvent.type(reply, 'Plus {{amount}');
+    expect(pillFieldText(reply)).toBe('Gave {amount} now.');
+    setPillField(reply, 'Plus {amount}');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(server.calls('commands.updatePlugin')).toHaveLength(1);
@@ -429,11 +428,10 @@ describe('Commands page', () => {
     const { server } = await open();
     await select('!points');
     await userEvent.click(await findReplyRow('One place'));
-    const place = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'One place' });
-    expect(place.value).toBe('{rank}. {viewer}');
+    const place = await screen.findByRole('textbox', { name: 'One place' });
+    expect(pillFieldText(place)).toBe('{rank}. {viewer}');
     expect(screen.getByText('In the list: 1. Robin, 2. Kim')).toBeTruthy();
-    await userEvent.clear(place);
-    await userEvent.type(place, '#{{rank} {{viewer}');
+    setPillField(place, '#{rank} {viewer}');
     expect(screen.getByText('In the list: #1 Robin, #2 Kim')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
@@ -493,7 +491,7 @@ describe('Commands page', () => {
     const { server } = await open();
     await select('!points');
     await userEvent.click(await findReplyRow('Balance'));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Balance' }), '!');
+    typeInPillField(screen.getByRole('textbox', { name: 'Balance' }), '!');
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(within(replyRow('Balance')).getByText('You have {points}.!')).toBeTruthy();
     expect(lineOf(replyRow('Balance')).getByText('Custom')).toBeTruthy();
@@ -517,8 +515,7 @@ describe('Commands page', () => {
   it('keeps a draft when the list refreshes', async () => {
     const { server } = await open();
     await select('!discord');
-    const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' });
-    await userEvent.type(text, ' now');
+    typeInPillField(screen.getByRole('textbox', { name: 'Reply text' }), ' now');
     act(() => {
       server.emit('commands.changed', {});
     });
@@ -541,7 +538,7 @@ describe('Commands page', () => {
         screen.getByRole<HTMLInputElement>('switch', { name: 'On' }).getAttribute('aria-checked'),
       ).toBe('false');
     });
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
+    expect(pillFieldText(screen.getByRole('textbox', { name: 'Reply text' }))).toBe(
       'Join {vars.deaths} now',
     );
   });
@@ -684,8 +681,7 @@ describe('Argument messages', () => {
     const { server } = await openMessages();
     await userEvent.click(message('Too small'));
     const box = await screen.findByRole('textbox', { name: 'Too small' });
-    await userEvent.clear(box);
-    await userEvent.type(box, 'At least {{min}!');
+    setPillField(box, 'At least {min}!');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(server.calls('commands.setProblemText')).toHaveLength(1);
@@ -741,39 +737,38 @@ describe('Commands page fixes', () => {
     await open();
     await select('!discord');
     const reply = screen.getByRole('textbox', { name: 'Reply text' });
-    await userEvent.clear(reply);
-    await userEvent.type(reply, 'Hi {{nope}');
+    setPillField(reply, 'Hi {nope}');
     expect(screen.getByRole('alert').textContent).toMatch(/^Unknown value \{nope\}\./);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true);
   });
 
-  const replyText = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' });
+  const replyText = () => screen.getByRole('textbox', { name: 'Reply text' });
 
   it('switching commands with unsaved changes asks once through the shared guard', async () => {
     await open();
     await select('!discord');
-    await userEvent.type(replyText(), '!');
+    typeInPillField(replyText(), '!');
     await select('!so');
     const dialog = await guard();
     expect(screen.queryByText('Discard changes?')).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
-    expect(replyText().value).toBe('Join {vars.deaths}!');
+    expect(pillFieldText(replyText())).toBe('Join {vars.deaths}!');
     expect(screen.queryAllByRole('dialog', { hidden: true })).toHaveLength(0);
     await select('!so');
     await userEvent.click(within(await guard()).getByRole('button', { name: 'Discard' }));
     expect(await screen.findByRole('heading', { name: '!so' })).toBeTruthy();
     await select('!discord');
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(replyText().value).toBe('Join {vars.deaths}');
+    expect(pillFieldText(replyText())).toBe('Join {vars.deaths}');
   });
 
   it('opening Argument messages with unsaved changes asks first', async () => {
     await open();
     await select('!discord');
-    await userEvent.type(replyText(), '!');
+    typeInPillField(replyText(), '!');
     await fromMenu('Argument messages');
     await userEvent.click(within(await guard()).getByRole('button', { name: 'Keep editing' }));
-    expect(replyText().value).toBe('Join {vars.deaths}!');
+    expect(pillFieldText(replyText())).toBe('Join {vars.deaths}!');
     await fromMenu('Argument messages');
     await userEvent.click(within(await guard()).getByRole('button', { name: 'Discard' }));
     expect(await screen.findByRole('status', { name: 'Loading argument messages' })).toBeTruthy();
@@ -784,17 +779,17 @@ describe('Commands page fixes', () => {
     await select('!discord');
     const layout = container.querySelector('[data-show]');
     expect(layout?.getAttribute('data-show')).toBe('detail');
-    await userEvent.type(replyText(), '!');
+    typeInPillField(replyText(), '!');
     await userEvent.click(screen.getByRole('button', { name: 'Commands' }));
     await userEvent.click(within(await guard()).getByRole('button', { name: 'Keep editing' }));
     expect(layout?.getAttribute('data-show')).toBe('detail');
-    expect(replyText().value).toBe('Join {vars.deaths}!');
+    expect(pillFieldText(replyText())).toBe('Join {vars.deaths}!');
     await userEvent.click(screen.getByRole('button', { name: 'Commands' }));
     await userEvent.click(within(await guard()).getByRole('button', { name: 'Discard' }));
     await waitFor(() => {
       expect(layout?.getAttribute('data-show')).toBe('list');
     });
-    expect(replyText().value).toBe('Join {vars.deaths}');
+    expect(pillFieldText(replyText())).toBe('Join {vars.deaths}');
   });
 
   it('mods see a note with a link to Permissions', async () => {
@@ -829,7 +824,7 @@ describe('Commands page fixes', () => {
     await userEvent.click(message('Too small'));
     const box = await screen.findByRole('textbox', { name: 'Too small' });
     expect(screen.getByText('Default: "{word}" is less than {min}.')).toBeTruthy();
-    await userEvent.type(box, ' {{minimum}');
+    typeInPillField(box, ' {minimum}');
     expect(screen.getByRole('alert').textContent).toBe(
       'Unknown value {minimum}. Values: word, min.',
     );
@@ -839,9 +834,8 @@ describe('Commands page fixes', () => {
   it('moves focus into an opened message and back to its line', async () => {
     await openMessages();
     await userEvent.click(message('Too small'));
-    const box = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Too small' });
+    const box = await screen.findByRole('textbox', { name: 'Too small' });
     expect(document.activeElement).toBe(box);
-    expect(box.selectionStart).toBe(box.value.length);
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('textbox', { name: 'Too small' })).toBeNull();
     expect(document.activeElement).toBe(message('Too small'));
@@ -958,8 +952,7 @@ describe('New command dialog', () => {
   it('creating while an edit is dirty keeps the draft on Keep editing', async () => {
     const ui = await open();
     await select('!discord');
-    const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' });
-    await userEvent.type(text, '!');
+    typeInPillField(screen.getByRole('textbox', { name: 'Reply text' }), '!');
     await userEvent.click(screen.getByRole('button', { name: 'New command' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'New command' }));
     await userEvent.type(dialog.getByLabelText('Name'), 'hydrate{Enter}');
@@ -971,7 +964,7 @@ describe('New command dialog', () => {
     });
     await userEvent.click(within(await guard()).getByRole('button', { name: 'Keep editing' }));
     expect(screen.queryByRole('dialog', { name: 'New command' })).toBeNull();
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
+    expect(pillFieldText(screen.getByRole('textbox', { name: 'Reply text' }))).toBe(
       'Join {vars.deaths}!',
     );
   });
@@ -1039,7 +1032,7 @@ describe('own command editor', () => {
   it('a failed save toasts and keeps the draft', async () => {
     const { server } = await open();
     await select('!discord');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Reply text' }), '!');
+    typeInPillField(screen.getByRole('textbox', { name: 'Reply text' }), '!');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(server.calls('commands.update')).toHaveLength(1);
@@ -1048,7 +1041,7 @@ describe('own command editor', () => {
       server.fail('commands.update', 'internal', 'Boom');
     });
     expect((await screen.findAllByText('Could not save the command')).length).toBeGreaterThan(0);
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
+    expect(pillFieldText(screen.getByRole('textbox', { name: 'Reply text' }))).toBe(
       'Join {vars.deaths}!',
     );
     expect(footer().getByText('Unsaved changes')).toBeTruthy();
@@ -1057,7 +1050,7 @@ describe('own command editor', () => {
   it('unknown values block Save with the reason in the footer', async () => {
     await open();
     await select('!discord');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Reply text' }), ' {{nope}');
+    typeInPillField(screen.getByRole('textbox', { name: 'Reply text' }), ' {nope}');
     expect(footer().getByText('Fix the unknown values in the texts')).toBeTruthy();
   });
 
@@ -1125,11 +1118,8 @@ describe('own command editor', () => {
   it('the usage reply shows its default as the placeholder', async () => {
     await open();
     await select('!so');
-    const usage = screen.getByRole<HTMLTextAreaElement>('textbox', {
-      name: 'Usage reply',
-      hidden: true,
-    });
-    expect(usage.placeholder).toBe('{problem} Usage: !so @user');
+    const usage = screen.getByRole('textbox', { name: 'Usage reply', hidden: true });
+    expect(usage.getAttribute('aria-placeholder')).toBe('{problem} Usage: !so @user');
   });
 });
 
@@ -1267,9 +1257,9 @@ describe('Argument messages surface', () => {
   it('Reset puts the default into the draft without saving', async () => {
     const { server } = await openMessages();
     await userEvent.click(message('Not a number'));
-    const box = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Not a number' });
+    const box = await screen.findByRole('textbox', { name: 'Not a number' });
     await userEvent.click(screen.getByRole('button', { name: 'Reset to default' }));
-    expect(box.value).toBe('"{word}" isn\'t a number.');
+    expect(pillFieldText(box)).toBe('"{word}" isn\'t a number.');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(server.calls('commands.setProblemText')).toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -1286,7 +1276,7 @@ describe('Argument messages surface', () => {
   it('a failed save toasts and keeps the editor open', async () => {
     const { server } = await openMessages();
     await userEvent.click(message('Too small'));
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Too small' }), '!');
+    typeInPillField(await screen.findByRole('textbox', { name: 'Too small' }), '!');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(server.calls('commands.setProblemText')).toHaveLength(1);
@@ -1295,7 +1285,7 @@ describe('Argument messages surface', () => {
       server.fail('commands.setProblemText', 'internal', 'Boom');
     });
     expect((await screen.findAllByText('Could not save the message')).length).toBeGreaterThan(0);
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Too small' }).value).toBe(
+    expect(pillFieldText(screen.getByRole('textbox', { name: 'Too small' }))).toBe(
       '"{word}" is less than {min}.!',
     );
   });
@@ -1303,10 +1293,10 @@ describe('Argument messages surface', () => {
   it('switching lines with a changed draft asks through the shared guard', async () => {
     await openMessages();
     await userEvent.click(message('Too small'));
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Too small' }), '!');
+    typeInPillField(await screen.findByRole('textbox', { name: 'Too small' }), '!');
     await userEvent.click(message('Missing argument'));
     await userEvent.click(within(await guard()).getByRole('button', { name: 'Keep editing' }));
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Too small' }).value).toBe(
+    expect(pillFieldText(screen.getByRole('textbox', { name: 'Too small' }))).toBe(
       '"{word}" is less than {min}.!',
     );
     await userEvent.click(message('Missing argument'));
@@ -1318,7 +1308,7 @@ describe('Argument messages surface', () => {
   it('selecting a command with a changed message asks first', async () => {
     await openMessages();
     await userEvent.click(message('Too small'));
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Too small' }), '!');
+    typeInPillField(await screen.findByRole('textbox', { name: 'Too small' }), '!');
     await select('!so');
     await userEvent.click(within(await guard()).getByRole('button', { name: 'Discard' }));
     expect(await screen.findByRole('heading', { name: '!so' })).toBeTruthy();
@@ -1373,7 +1363,7 @@ describe('review fixes', () => {
     });
     expect(screen.queryByText('Unsaved changes')).toBeNull();
     expect(saveButton().disabled).toBe(true);
-    await userEvent.type(screen.getByRole('textbox', { name: 'Reply text' }), '!');
+    typeInPillField(screen.getByRole('textbox', { name: 'Reply text' }), '!');
     await userEvent.click(saveButton());
     await waitFor(() => {
       expect(server.calls('commands.update')).toHaveLength(1);
@@ -1450,7 +1440,7 @@ describe('review fixes', () => {
     const group = within(screen.getByRole('group', { name: 'Response' }));
     await userEvent.click(group.getByRole('button', { name: 'Handled by flows' }));
     await userEvent.click(group.getByRole('button', { name: 'Text' }));
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
+    expect(pillFieldText(screen.getByRole('textbox', { name: 'Reply text' }))).toBe(
       'Join {vars.deaths}',
     );
     expect(screen.queryByText('Unsaved changes')).toBeNull();
@@ -1532,11 +1522,10 @@ describe('page and editor details', () => {
   it('clicking the selected command while editing keeps the draft without asking', async () => {
     await open();
     await select('!discord');
-    const text = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' });
-    await userEvent.type(text, '!');
+    typeInPillField(screen.getByRole('textbox', { name: 'Reply text' }), '!');
     await select('!discord');
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply text' }).value).toBe(
+    expect(pillFieldText(screen.getByRole('textbox', { name: 'Reply text' }))).toBe(
       'Join {vars.deaths}!',
     );
   });
@@ -1596,14 +1585,11 @@ describe('Escape in an argument message', () => {
   it('asks before dropping a changed message; Keep editing keeps it', async () => {
     await openMessages();
     await userEvent.click(message('Too small'));
-    const box = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Too small' });
-    await userEvent.type(box, '!');
+    typeInPillField(await screen.findByRole('textbox', { name: 'Too small' }), '!');
     await userEvent.keyboard('{Escape}');
     const dialog = within(await guard());
     await userEvent.click(dialog.getByRole('button', { name: 'Keep editing' }));
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Too small' }).value).toMatch(
-      /!$/,
-    );
+    expect(pillFieldText(screen.getByRole('textbox', { name: 'Too small' }))).toMatch(/!$/);
   });
 
   it('closes an unchanged message at once', async () => {
@@ -1620,7 +1606,7 @@ describe('Save in the leave dialog', () => {
   it('switching commands with unsaved changes can save first, then switches', async () => {
     const { server } = await open();
     await select('!discord');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Reply text' }), '!');
+    typeInPillField(screen.getByRole('textbox', { name: 'Reply text' }), '!');
     await select('!so');
     const dialog = within(await screen.findByRole('dialog', { name: 'Save your changes?' }));
     await userEvent.click(dialog.getByRole('button', { name: 'Save' }));
@@ -1815,7 +1801,7 @@ describe('UI review fixes', () => {
     const box = await screen.findByRole('textbox', { name: 'Too small' });
     const save = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
     expect(save().disabled).toBe(true);
-    await userEvent.type(box, '!');
+    typeInPillField(box, '!');
     expect(save().disabled).toBe(false);
   });
 

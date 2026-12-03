@@ -420,6 +420,9 @@ importers:
 
   packages/testing:
     dependencies:
+      '@codemirror/view':
+        specifier: ^6.44.2
+        version: 6.44.2
       '@petalbot/core':
         specifier: workspace:*
         version: link:../core

@@ -14,7 +14,7 @@ import {
   SurfaceSection,
   Switch,
   Tag,
-  TemplateField,
+  PillField,
   toast,
   unknownValues,
 } from '@petalbot/ui-sdk';
@@ -284,7 +284,7 @@ export function OwnCommandEditor({
         <MoreOptions>
           {canEdit ? (
             <Field label="Usage reply">
-              <TemplateField
+              <PillField
                 value={draft.usage ?? ''}
                 placeholder={defaultUsage(usage)}
                 onChange={(text) => {
@@ -333,7 +333,7 @@ export function OwnCommandEditor({
           {draft.response.kind === 'text' ? (
             canEdit ? (
               <Field label="Reply text">
-                <TemplateField
+                <PillField
                   value={draft.response.template}
                   onChange={(template) => {
                     setDraft({ ...draft, response: { kind: 'text', template } });

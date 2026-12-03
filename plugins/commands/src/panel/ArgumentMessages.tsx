@@ -18,7 +18,7 @@ import {
   Surface,
   SurfaceSection,
   Switch,
-  TemplateField,
+  PillField,
   toast,
   unknownValues,
   useUnsavedChanges,
@@ -332,12 +332,6 @@ function MessageEditor({
   readonly onEscape: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const text = box.current?.querySelector('textarea');
-    text?.focus();
-    // Typing continues the text instead of starting before it.
-    text?.setSelectionRange(text.value.length, text.value.length);
-  }, []);
   const samples = Object.fromEntries(
     message.values.map((value) => [value, SAMPLES[value] ?? value]),
   );
@@ -361,13 +355,14 @@ function MessageEditor({
           },
         }}
       >
-        <TemplateField
+        <PillField
           value={draft}
           onChange={onDraft}
           groups={groupsOf(message)}
           samples={samples}
           rows={1}
           strict
+          autoFocus
         />
       </Field>
       <p className={styles.muted}>Default: {message.template}</p>

@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@codemirror/view": "^6.44.2",
     "@petalbot/core": "workspace:*",
     "@petalbot/sdk": "workspace:*",
     "@petalbot/ui-sdk": "workspace:*",

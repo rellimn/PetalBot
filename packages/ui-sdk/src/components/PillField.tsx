@@ -75,6 +75,8 @@ export interface PillFieldProps {
   readonly stop?: { readonly value: boolean; readonly onChange: (stop: boolean) => void };
   /** Where the value picker and popover open on desktop (the flow editor: 'left'). */
   readonly side?: 'bottom' | 'left';
+  /** Focus the text when it appears, the caret at its end (an editor just opened). */
+  readonly autoFocus?: boolean;
 }
 
 const asIs = (expr: string) => expr;
@@ -110,6 +112,7 @@ export function PillField({
   readOnly = false,
   stop,
   side,
+  autoFocus = false,
 }: PillFieldProps) {
   const api = useApi();
   const control = useFieldControl();
@@ -199,6 +202,10 @@ export function PillField({
       }),
     });
     view.current = editor;
+    if (autoFocus) {
+      editor.dispatch({ selection: { anchor: editor.state.doc.length } });
+      editor.focus();
+    }
     return () => {
       editor.destroy();
       view.current = null;

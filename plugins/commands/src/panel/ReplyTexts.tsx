@@ -5,14 +5,7 @@
 import { useEffect, useRef } from 'react';
 import type { FlowType } from '@petalbot/flows';
 import type { ValueGroup } from '@petalbot/ui-sdk';
-import {
-  Button,
-  Field,
-  ResetToDefault,
-  Status,
-  TemplateField,
-  unknownValues,
-} from '@petalbot/ui-sdk';
+import { Button, Field, ResetToDefault, Status, PillField, unknownValues } from '@petalbot/ui-sdk';
 import type { ReplyText } from '../model.ts';
 import styles from '../panel.module.css';
 
@@ -152,12 +145,6 @@ function ReplyEditor({
   readonly onClose: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const text = box.current?.querySelector('textarea');
-    text?.focus();
-    // Typing continues the text instead of starting before it.
-    text?.setSelectionRange(text.value.length, text.value.length);
-  }, []);
   return (
     <div
       ref={box}
@@ -178,7 +165,7 @@ function ReplyEditor({
           },
         }}
       >
-        <TemplateField
+        <PillField
           value={value}
           onChange={onChange}
           groups={edit.groups}
@@ -186,6 +173,7 @@ function ReplyEditor({
           types={edit.types}
           rows={1}
           strict
+          autoFocus
         />
       </Field>
       {list === undefined ? null : <p className={styles.muted}>In the list: {list}</p>}

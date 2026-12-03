@@ -163,3 +163,4 @@ export function renderPluginUi(
 }
 
 export { deferSelectionEvents } from './selection-events.ts';
+export { pillFieldText, setPillField, typeInPillField } from './pill-field.ts';

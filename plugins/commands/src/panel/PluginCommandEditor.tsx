@@ -13,7 +13,7 @@ import {
   SurfaceSection,
   Switch,
   Table,
-  TemplateField,
+  PillField,
   toast,
   unknownValues,
 } from '@petalbot/ui-sdk';
@@ -304,7 +304,7 @@ export function PluginCommandEditor({
                   changeEntry(sub, (current) => omit(current, 'usage'));
                 })}
               >
-                <TemplateField
+                <PillField
                   value={changes.usage ?? ''}
                   placeholder={defaultUsage(usage)}
                   onChange={(text) => {
