@@ -62,7 +62,7 @@ const ProviderKey = z.string().regex(/^[a-z][a-z0-9-]*:[a-z0-9_]+$/);
 
 export const commandsContract = defineContract({
   id: 'commands',
-  version: '2.5.0',
+  version: '2.5.1',
 
   permissions: {
     editCommands: {

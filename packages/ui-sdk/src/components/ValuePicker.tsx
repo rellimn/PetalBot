@@ -259,8 +259,10 @@ function PickButton({
           </span>{' '}
         </>
       ) : null}
-      <span className={styles.muted}>{node.typeName ?? typeLabel(node.type, node.optional)}</span>
-      {node.note === undefined ? null : <span className={styles.pickNote}> {node.note}</span>}
+      <span className={styles.muted}>
+        {node.typeName ??
+          `${node.typeNote === undefined ? '' : `${node.typeNote}, `}${typeLabel(node.type, node.optional)}`}
+      </span>
     </button>
   );
 }

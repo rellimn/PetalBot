@@ -1,6 +1,7 @@
 import {
   defaultExpr,
   fieldsOfType,
+  humanize,
   parseExpr,
   parseTemplate,
   paramType,
@@ -25,7 +26,7 @@ import {
   type Variable,
 } from '@petalbot/flows';
 import type { ValueGroup, ValueInput, ValueNode } from '@petalbot/ui-sdk';
-import { pluginLabel } from '../shell/navigation.ts';
+import { GROUP_LABELS, GROUP_ORDER, pluginLabel } from '../shell/navigation.ts';
 import type { FlowList } from './api.ts';
 import { enclosingLoops, findBlock, stepsBefore } from './blocks.ts';
 
@@ -96,12 +97,17 @@ export function contextOf(
   };
 }
 
+type NodeExtra = Pick<
+  ValueNode,
+  'typeName' | 'typeNote' | 'inputs' | 'label' | 'shortcutFor' | 'description'
+>;
+
 function nodeOf(
   expr: string,
   key: string,
   type: FlowType,
   optional: boolean,
-  extra: Pick<ValueNode, 'typeName' | 'note' | 'inputs' | 'label' | 'shortcutFor'> = {},
+  extra: NodeExtra = {},
 ): ValueNode {
   // Lists are leaves: For each takes the whole list.
   const fields = type.kind === 'list' ? {} : fieldsOfType(type);
@@ -110,19 +116,23 @@ function nodeOf(
     key,
     type,
     optional,
+    label: extra.label ?? humanize(key),
     // Fields of a value with inputs need the same inputs (`currency.balance.balance viewer=...`).
     children: Object.entries(fields).map(([name, field]) =>
-      nodeOf(
-        `${expr}.${name}`,
-        name,
-        field.type,
-        field.optional,
-        extra.inputs === undefined ? {} : { inputs: extra.inputs },
-      ),
+      nodeOf(`${expr}.${name}`, name, field.type, field.optional, {
+        ...fieldExtra(field),
+        ...(extra.inputs === undefined ? {} : { inputs: extra.inputs }),
+      }),
     ),
     ...extra,
   };
 }
+
+/** A field's label and description, as a node shows them. */
+const fieldExtra = (field: FlowField): NodeExtra => ({
+  label: field.label,
+  ...(field.description === undefined ? {} : { description: field.description }),
+});
 
 /** The paths the shortcuts `user` and `connection` stand for in this flow (one trigger only). */
 function shortcutTargets(flow: Flow, context: FlowContext): Map<string, string> {
@@ -223,21 +233,47 @@ export function settingType(
 }
 
 function findNode(groups: readonly ValueGroup[], expr: string): ValueNode | undefined {
-  const walk = (nodes: readonly ValueNode[]): ValueNode | undefined => {
+  // Every node is visited: a shortcut sits inside a parent whose path it doesn't start with
+  // (`connection` under `message.source`).
+  const walk = (nodes: readonly ValueNode[], wanted: string): ValueNode | undefined => {
     for (const node of nodes) {
-      if (node.expr === expr) return node;
-      if (expr.startsWith(`${node.expr}.`)) {
-        const inner = walk(node.children);
-        if (inner) return inner;
-      }
+      if (node.expr === wanted) return node;
+      const inner = walk(node.children, wanted);
+      if (inner) return inner;
     }
     return undefined;
   };
-  for (const group of groups) {
-    const found = walk(group.nodes);
-    if (found) return found;
+  const search = (wanted: string): ValueNode | undefined => {
+    for (const group of groups) {
+      const found = walk(group.nodes, wanted);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const found = search(expr);
+  if (found) return found;
+  // A shortcut and the path it stands for name the same value (`user.login`, `message.user.login`).
+  const swap = (from: string, to: string): string | undefined =>
+    expr === from || expr.startsWith(`${from}.`) ? to + expr.slice(from.length) : undefined;
+  for (const node of shortcutNodes(groups)) {
+    const target = node.shortcutFor;
+    if (target === undefined) continue;
+    const other = swap(node.expr, target) ?? swap(target, node.expr);
+    const inner = other === undefined ? undefined : search(other);
+    if (inner) return inner;
   }
   return undefined;
+}
+
+/** The nodes that stand for another path (`user` for `message.user`). */
+function shortcutNodes(groups: readonly ValueGroup[]): ValueNode[] {
+  const found: ValueNode[] = [];
+  const visit = (node: ValueNode): void => {
+    if (node.shortcutFor !== undefined) found.push(node);
+    for (const child of node.children) visit(child);
+  };
+  for (const group of groups) for (const node of group.nodes) visit(node);
+  return found;
 }
 
 /** Reading order of every block, for sorting. */
@@ -248,8 +284,9 @@ function orderOf(blocks: readonly Block[]): Map<string, number> {
 }
 
 /**
- * What a field of block `blockId` can use, grouped: Shortcuts, the trigger (Inputs in subflows,
- * Change for variable triggers), earlier steps, plugin values, variables.
+ * What a field of block `blockId` can use, grouped by task: the trigger (Inputs in subflows; Any
+ * Trigger and one group per trigger with several), earlier steps, variables, plugin values by
+ * sidebar group, time.
  */
 export function valueTree(
   flow: Flow,
@@ -258,52 +295,50 @@ export function valueTree(
 ): ValueGroup[] {
   const roots = rootsOf(flow, context);
   const groups: ValueGroup[] = [];
-  const targets = shortcutTargets(flow, context);
-
-  if (targets.size > 0) {
-    groups.push({
-      label: 'Shortcuts',
-      nodes: [...targets].map(([shortcut, target]) =>
-        nodeOf(shortcut, shortcut, roots.types.get(shortcut) ?? { kind: 'viewer' }, false, {
-          note: `shortcut for ${target}`,
-          shortcutFor: target,
-        }),
-      ),
-    });
-  } else if (flow.kind === 'flow' && flow.triggers.length > 1) {
-    const shortcuts = SHORTCUTS.flatMap((name) => {
-      const type = roots.types.get(name);
-      return type === undefined
-        ? []
-        : [
-            nodeOf(name, name, type, roots.optional.has(name), {
-              note: 'from the trigger that fired',
-            }),
-          ];
-    });
-    if (shortcuts.length > 0) groups.push({ label: 'Shortcuts', nodes: shortcuts });
-  }
 
   if (flow.kind === 'subflow') {
     if (flow.inputs.length > 0) {
       groups.push({
         label: 'Inputs',
+        crumb: 'Inputs',
         nodes: flow.inputs.map((param) =>
-          nodeOf(param.name, param.name, paramType(param.type), false),
+          nodeOf(param.name, param.name, paramType(param.type), false, {
+            label: param.label ?? humanize(param.name),
+          }),
         ),
       });
     }
-  } else {
+  } else if (flow.triggers.length === 1) {
+    const [trigger] = flow.triggers;
+    const group = trigger && triggerGroup(trigger, context, roots, 'one');
+    if (group) groups.push(group);
+  } else if (flow.triggers.length > 1) {
+    const shared = SHORTCUTS.flatMap((name) => {
+      const type = roots.types.get(name);
+      return type === undefined ? [] : [nodeOf(name, name, type, roots.optional.has(name))];
+    });
+    const which = roots.types.get(TRIGGER_ROOT);
+    const event = which === undefined ? undefined : fieldsOfType(which).event;
+    groups.push({
+      label: 'Any Trigger',
+      crumb: 'Trigger',
+      nodes: [
+        ...shared,
+        ...(event === undefined
+          ? []
+          : [
+              nodeOf(`${TRIGGER_ROOT}.event`, 'event', event.type, false, {
+                label: 'Which trigger',
+              }),
+            ]),
+      ],
+    });
     const seen = new Set<string>();
     for (const trigger of flow.triggers) {
-      const group = triggerGroup(trigger, context, roots, flow.triggers.length === 1);
+      const group = triggerGroup(trigger, context, roots, 'several');
       if (group === undefined || seen.has(group.label)) continue;
       seen.add(group.label);
       groups.push(group);
-    }
-    const which = roots.types.get(TRIGGER_ROOT);
-    if (flow.triggers.length > 1 && which !== undefined) {
-      groups.push({ label: 'Trigger', nodes: [nodeOf(TRIGGER_ROOT, TRIGGER_ROOT, which, false)] });
     }
   }
 
@@ -321,9 +356,13 @@ export function valueTree(
             : {}
           : outputsOf(block, context);
       if (Object.keys(fields).length === 0) return [];
-      return [nodeOf(`steps.#${block.id}`, block.name, { kind: 'object', fields }, false)];
+      return [
+        nodeOf(`steps.#${block.id}`, block.name, { kind: 'object', fields }, false, {
+          label: block.name,
+        }),
+      ];
     });
-    if (nodes.length > 0) groups.push({ label: 'Steps', nodes });
+    if (nodes.length > 0) groups.push({ label: 'Earlier Steps', nodes });
   }
 
   /** An input as the picker's input step asks for it, starting on its default. */
@@ -338,24 +377,6 @@ export function valueTree(
     };
   };
 
-  const byPlugin = new Map<string, ValueNode[]>();
-  for (const value of context.catalog.values) {
-    const inputs = Object.entries(value.inputs).map(([name, field]) => inputOf(name, field));
-    const node = nodeOf(
-      `${value.plugin}.${value.member}`,
-      value.member,
-      value.output,
-      value.mayBeMissing,
-      inputs.length === 0 ? { label: value.label } : { inputs, label: value.label },
-    );
-    byPlugin.set(value.plugin, [...(byPlugin.get(value.plugin) ?? []), node]);
-  }
-  for (const [plugin, nodes] of byPlugin) {
-    groups.push({ label: pluginName(context.catalog, plugin), nodes });
-  }
-
-  groups.push({ label: 'Time', nodes: [nodeOf('now', 'now', { kind: 'time' }, false)] });
-
   const variables = context.variables;
   if (variables.length > 0) {
     const viewer = inputOf('viewer', {
@@ -365,58 +386,121 @@ export function valueTree(
     });
     groups.push({
       label: 'Variables',
+      crumb: 'Variables',
       nodes: variables.map((variable) =>
-        nodeOf(
-          `vars.#${variable.id}`,
-          variable.name,
-          variableType(variable.type),
-          false,
-          variable.scope === 'viewer' ? { inputs: [viewer] } : {},
-        ),
+        nodeOf(`vars.#${variable.id}`, variable.name, variableType(variable.type), false, {
+          label: variable.name,
+          ...(variable.scope === 'viewer' ? { inputs: [viewer], typeNote: 'per viewer' } : {}),
+        }),
       ),
     });
   }
+
+  const byGroup = new Map<string, ValueNode[]>();
+  for (const value of context.catalog.values) {
+    const inputs = Object.entries(value.inputs).map(([name, field]) => inputOf(name, field));
+    const node = nodeOf(
+      `${value.plugin}.${value.member}`,
+      value.member,
+      value.output,
+      value.mayBeMissing,
+      {
+        label: value.label,
+        ...(value.description === undefined ? {} : { description: value.description }),
+        ...(inputs.length === 0 ? {} : { inputs }),
+      },
+    );
+    byGroup.set(value.group, [...(byGroup.get(value.group) ?? []), node]);
+  }
+  for (const id of GROUP_ORDER) {
+    const nodes = byGroup.get(id);
+    if (nodes === undefined) continue;
+    const label = GROUP_LABELS[id];
+    groups.push({ label, crumb: label, nodes });
+  }
+
+  groups.push({
+    label: 'Time',
+    nodes: [nodeOf('now', 'now', { kind: 'time' }, false, { label: 'Now' })],
+  });
   return groups;
 }
 
 const SHORTCUTS = ['user', 'connection'] as const;
 
 /**
- * The group of one trigger's own values: `Trigger: <label>` with its root (optional unless every
- * trigger gives it), or `Change` for variable triggers.
+ * The rows of an event trigger's payload: its fields, where `user` and `source.connection` are
+ * the shortcuts `user` and `connection` when `shortcuts` (picking them stores the shortcut).
+ */
+function payloadNodes(
+  root: string,
+  type: FlowType,
+  optional: boolean,
+  shortcuts: ReadonlySet<string>,
+): ValueNode[] {
+  return Object.entries(fieldsOfType(type)).map(([name, field]) => {
+    const path = `${root}.${name}`;
+    const extra = fieldExtra(field);
+    if (name === 'user' && shortcuts.has('user') && field.type.kind === 'viewer') {
+      return nodeOf('user', 'user', field.type, false, { ...extra, shortcutFor: path });
+    }
+    const node = nodeOf(path, name, field.type, optional || field.optional, extra);
+    if (name !== 'source' || !shortcuts.has('connection')) return node;
+    return {
+      ...node,
+      children: node.children.map((child) => {
+        if (child.key !== 'connection') return child;
+        return nodeOf('connection', 'connection', child.type, false, {
+          ...pickExtra(child),
+          shortcutFor: child.expr,
+        });
+      }),
+    };
+  });
+}
+
+/** The extra fields of a node, to rebuild it under another expression. */
+const pickExtra = (node: ValueNode): NodeExtra => ({
+  ...(node.label === undefined ? {} : { label: node.label }),
+  ...(node.description === undefined ? {} : { description: node.description }),
+});
+
+/**
+ * The group of one trigger's own values, headed by its label. `one`: the flow's only trigger
+ * (its user and connection are the shortcuts); `several`: one of a flow's triggers (values marked
+ * optional unless every trigger gives them; user and connection sit in Any Trigger); `only-when`:
+ * as the trigger gives them, for its "Only when".
  */
 function triggerGroup(
   trigger: Trigger,
   context: FlowContext,
   roots: Roots,
-  only: boolean,
+  mode: 'one' | 'several' | 'only-when',
 ): ValueGroup | undefined {
   const own = rootsOfTrigger(trigger, context);
+  const label = triggerLabel(trigger, context.catalog, context.variables);
+  const head = { label, crumb: label, hint: 'trigger' };
+  const merged = mode === 'only-when' ? own : roots;
   if (trigger.type === 'event' && own.payload) {
     const { root } = own.payload;
-    const label = context.catalog.triggers.find((t) => t.id === trigger.event)?.label;
-    return {
-      label: `Trigger: ${label ?? trigger.event}`,
-      nodes: [
-        nodeOf(root, root, roots.types.get(root) ?? own.payload.type, roots.optional.has(root), {
-          ...(label === undefined ? {} : { typeName: label }),
-        }),
-      ],
-    };
+    const type = merged.types.get(root) ?? own.payload.type;
+    const shortcuts = new Set(
+      mode === 'several' ? [] : SHORTCUTS.filter((name) => own.types.has(name)),
+    );
+    const nodes = payloadNodes(root, type, merged.optional.has(root), shortcuts);
+    return nodes.length === 0 ? undefined : { ...head, nodes };
   }
   if (trigger.type === 'variable') {
-    const names = [...own.types.keys()].filter((name) => only || name === 'change');
-    return {
-      label: 'Change',
-      nodes: names.map((name) =>
-        nodeOf(
-          name,
-          name,
-          roots.types.get(name) ?? { kind: 'unsupported', why: '' },
-          roots.optional.has(name),
-        ),
+    const names = [...own.types.keys()].filter((name) => mode !== 'several' || name === 'change');
+    const nodes = names.map((name) =>
+      nodeOf(
+        name,
+        name,
+        merged.types.get(name) ?? { kind: 'unsupported', why: '' },
+        merged.optional.has(name),
       ),
-    };
+    );
+    return nodes.length === 0 ? undefined : { ...head, nodes };
   }
   return undefined;
 }
@@ -430,21 +514,19 @@ export function triggerValueTree(flow: Flow, context: FlowContext, index: number
   if (trigger === undefined) return [];
   const own = rootsOfTrigger(trigger, context);
   const groups: ValueGroup[] = [];
-  const label =
-    trigger.type === 'event'
-      ? `Trigger: ${context.catalog.triggers.find((t) => t.id === trigger.event)?.label ?? trigger.event}`
-      : 'Change';
-  const nodes = [...own.types].map(([name, type]) => nodeOf(name, name, type, false));
-  if (nodes.length > 0) groups.push({ label, nodes });
+  const group = triggerGroup(trigger, context, own, 'only-when');
+  if (group) groups.push(group);
   const variables = context.variables.filter(
     (variable) => variable.scope === 'global' || own.types.has('user'),
   );
   if (variables.length > 0) {
     groups.push({
       label: 'Variables',
+      crumb: 'Variables',
       nodes: variables.map((variable) =>
         nodeOf(`vars.#${variable.id}`, variable.name, variableType(variable.type), false, {
-          ...(variable.scope === 'viewer' ? { note: 'per viewer: for user' } : {}),
+          label: variable.name,
+          ...(variable.scope === 'viewer' ? { typeNote: 'per viewer' } : {}),
         }),
       ),
     });

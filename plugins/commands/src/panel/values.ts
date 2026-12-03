@@ -2,7 +2,7 @@
  * What the template fields of the Commands page offer and preview with: `user`, `command`
  * (with its typed arguments), extra values (`problem`, a plugin's reply values) and variables.
  */
-import { fieldsOfType, toFlowField, variableType, type FlowType } from '@petalbot/flows';
+import { fieldsOfType, humanize, toFlowField, variableType, type FlowType } from '@petalbot/flows';
 import type { CoreVariableInfo, TriggerFields } from '@petalbot/sdk';
 import type { ValueGroup, ValueNode } from '@petalbot/ui-sdk';
 import { renderTypes } from '../templates.ts';
@@ -17,14 +17,23 @@ const SAMPLE_VIEWER = {
   connection: 'twitch:test',
 };
 
-function nodeOf(expr: string, key: string, type: FlowType, optional: boolean): ValueNode {
+function nodeOf(
+  expr: string,
+  key: string,
+  type: FlowType,
+  optional: boolean,
+  label: string,
+  description?: string,
+): ValueNode {
   return {
     expr,
     key,
     type,
     optional,
+    label,
+    ...(description === undefined ? {} : { description }),
     children: Object.entries(fieldsOfType(type)).map(([name, field]) =>
-      nodeOf(`${expr}.${name}`, name, field.type, field.optional),
+      nodeOf(`${expr}.${name}`, name, field.type, field.optional, field.label, field.description),
     ),
   };
 }
@@ -41,16 +50,24 @@ export function valueGroups(
   return [
     {
       label: `!${name}`,
+      crumb: `!${name}`,
       nodes: roots.flatMap((root) => {
         const type = types[root];
-        return type === undefined ? [] : [nodeOf(root, root, type, false)];
+        return type === undefined ? [] : [nodeOf(root, root, type, false, humanize(root))];
       }),
     },
     {
       label: 'Variables',
+      crumb: 'Variables',
       nodes: variables.map((variable) => ({
-        ...nodeOf(`vars.${variable.name}`, variable.name, variableType(variable.type), false),
-        ...(variable.scope === 'viewer' ? { note: 'per viewer: for user' } : {}),
+        ...nodeOf(
+          `vars.${variable.name}`,
+          variable.name,
+          variableType(variable.type),
+          false,
+          variable.name,
+        ),
+        ...(variable.scope === 'viewer' ? { typeNote: 'per viewer' } : {}),
       })),
     },
   ];
@@ -71,7 +88,7 @@ export function itemValueGroups(
   if (command === undefined) return rest;
   const own = new Set(Object.keys(extra));
   return [
-    { label, nodes: command.nodes.filter((node) => own.has(node.key)) },
+    { label, crumb: label, nodes: command.nodes.filter((node) => own.has(node.key)) },
     { ...command, nodes: command.nodes.filter((node) => !own.has(node.key)) },
     ...rest,
   ];

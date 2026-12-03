@@ -86,7 +86,7 @@ export const GROUP_LABELS: Readonly<Record<NavGroupId | 'pinned', string>> = {
 };
 
 /** Groups in sidebar order: Developer second to last, System last. */
-const GROUP_ORDER: readonly NavGroupId[] = [
+export const GROUP_ORDER: readonly NavGroupId[] = [
   ...PAGE_GROUPS.filter((id) => id !== 'system'),
   'developer',
   'system',

@@ -203,7 +203,6 @@ describe('Adding and editing blocks', () => {
     const check = within(side()).getByRole('group', { name: 'Check 1' });
     await userEvent.click(within(check).getByRole('button', { name: 'Check 1: choose a value' }));
     let picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
     await userEvent.click(within(picker).getByRole('button', { name: /^text text/ }));
     await userEvent.selectOptions(
       within(check).getByRole('combobox', { name: 'Operator' }),
@@ -226,7 +225,6 @@ describe('Adding and editing blocks', () => {
     });
     await userEvent.click(within(check).getByRole('button', { name: 'Check 1: choose a value' }));
     picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
     await userEvent.click(within(picker).getByRole('button', { name: /^timestamp whole number/ }));
     const operators = within(check).getByRole<HTMLSelectElement>('combobox', { name: 'Operator' });
     expect([...operators.options].map((o) => o.textContent)).toContain('is at least');
@@ -377,8 +375,7 @@ describe('Adding and editing blocks', () => {
     await userEvent.click(within(check).getByRole('button', { name: 'Check 1: choose a value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
     expect(within(picker).queryByRole('region', { name: 'stream' })).toBeNull();
-    expect(within(picker).queryByRole('region', { name: 'Steps' })).toBeNull();
-    await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
+    expect(within(picker).queryByRole('region', { name: 'Earlier Steps' })).toBeNull();
     await userEvent.click(within(picker).getByRole('button', { name: /^text text/ }));
     await userEvent.selectOptions(
       within(check).getByRole('combobox', { name: 'Operator' }),

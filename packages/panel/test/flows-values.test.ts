@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chatContract } from '../../../plugins/chat/src/contract.ts';
 import { currencyContract } from '../../../plugins/currency/src/contract.ts';
+import { counterContract } from '../../flows/test/counter-contract.ts';
 import { streamContract } from '../../../plugins/stream/src/contract.ts';
 import {
   buildCatalog,
@@ -15,13 +16,20 @@ import {
   editableTemplate,
   foldsAway,
   isFolded,
+  settingType,
   shortcutFor,
   templateParts,
   triggerValueTree,
   triggersLabel,
   valueTree,
 } from '../src/flows/values.ts';
-import { filterTree, typeLabel, type ValueGroup, type ValueNode } from '@petalbot/ui-sdk';
+import {
+  breadcrumb,
+  filterTree,
+  typeLabel,
+  type ValueGroup,
+  type ValueNode,
+} from '@petalbot/ui-sdk';
 import { initialSetting } from '../src/flows/blocks.ts';
 import { catalog, fixed, flow, hugs, raids, step, subflow, text, value } from './flows-fixtures.ts';
 
@@ -64,7 +72,7 @@ const raidFlow = flow({
   triggers: [{ type: 'event', event: 'stream.raid', major: raidTrigger?.major ?? 0, filter: {} }],
 });
 const balanceIn = (groups: ValueGroup[]) =>
-  groups.find((g) => g.label === 'Currency')?.nodes.find((n) => n.expr === 'currency.balance');
+  groups.find((g) => g.label === 'Viewers')?.nodes.find((n) => n.expr === 'currency.balance');
 
 describe('value inputs', () => {
   it("lists values whose inputs the flow can't guess", () => {
@@ -94,25 +102,7 @@ describe('value inputs', () => {
     expect(hugsNode?.inputs).toEqual([
       { name: 'viewer', label: 'Viewer', type: { kind: 'viewer' }, optional: false },
     ]);
-    expect(hugsNode?.note).toBeUndefined();
-  });
-
-  it('names plugin groups by the catalog name', () => {
-    const named = buildCatalog([
-      { contract: chatContract, running: true },
-      { contract: streamContract, running: true },
-      { contract: currencyContract, running: true, name: 'Points and coins' },
-    ]);
-    const labels = valueTree(raidFlow, { ...currencyContext, catalog: named }, undefined).map(
-      (g) => g.label,
-    );
-    expect(labels).toContain('Points and coins');
-  });
-
-  it('names plugin groups by the plugin', () => {
-    const labels = valueTree(raidFlow, currencyContext, undefined).map((g) => g.label);
-    expect(labels).toContain('Currency');
-    expect(labels).not.toContain('currency');
+    expect(hugsNode?.typeNote).toBe('per viewer');
   });
 
   it('never folds a viewer input', () => {
@@ -125,28 +115,87 @@ describe('value inputs', () => {
 });
 
 describe('value tree', () => {
-  it('groups shortcuts, trigger, steps, plugins, time, variables', () => {
-    const groups = valueTree(greeter, context, 'rep1');
+  it('groups the trigger, earlier steps, variables, plugin values by group, time', () => {
+    const chatAndCurrency = buildCatalog([
+      { contract: chatContract, running: true },
+      { contract: counterContract, running: true },
+      { contract: currencyContract, running: true },
+    ]);
+    const groups = valueTree(
+      greeter,
+      { catalog: chatAndCurrency, flows: [], variables: [hugs, raids] },
+      'rep1',
+    );
     expect(groups.map((g) => g.label)).toEqual([
-      'Shortcuts',
-      'Trigger: Chat message',
-      'Steps',
-      'Stream',
-      'Counter',
-      'Time',
+      'Chat message',
+      'Earlier Steps',
       'Variables',
+      'Viewers',
+      'Miscellaneous',
+      'Time',
     ]);
-    expect(find(groups, 'now')?.type).toEqual({ kind: 'time' });
-    expect(groups[0]?.nodes.map((n) => [n.expr, n.note])).toEqual([
-      ['user', 'shortcut for message.user'],
-      ['connection', 'shortcut for message.source.connection'],
+    expect(groups[0]?.hint).toBe('trigger');
+    expect(find(groups, 'now')?.label).toBe('Now');
+  });
+
+  it("offers the trigger's fields, its user as the shortcut", () => {
+    const groups = valueTree(greeter, context, 'rep1');
+    const trigger = groups[0];
+    expect(trigger?.crumb).toBe('Chat message');
+    expect(find(groups, 'message')).toBeUndefined();
+    const user = trigger?.nodes.find((n) => n.expr === 'user');
+    expect(user?.shortcutFor).toBe('message.user');
+    expect(user?.label).toBe('User');
+    expect(user?.children.find((n) => n.expr === 'user.login')?.label).toBe('Login');
+    const connection = find(groups, 'connection');
+    expect(connection?.shortcutFor).toBe('message.source.connection');
+    expect(find(groups, 'message.text')).toBeDefined();
+  });
+
+  it('resolves stored shortcuts and the paths they stand for', () => {
+    expect(settingType(value('user'), greeter, context, 'rep1')).toEqual(
+      expect.objectContaining({ kind: 'viewer' }),
+    );
+    expect(settingType(value('message.user.login'), greeter, context, 'rep1')).toEqual({
+      kind: 'text',
+    });
+    expect(settingType(value('user.login'), greeter, context, 'rep1')).toEqual({ kind: 'text' });
+    expect(settingType(value('message.source.connection'), greeter, context, 'rep1')).toEqual({
+      kind: 'connection',
+    });
+  });
+
+  it('groups plugin values in sidebar order, Miscellaneous before System', () => {
+    const regrouped: FlowContext = {
+      ...context,
+      catalog: {
+        ...catalog,
+        values: catalog.values.map((v) =>
+          v.id === 'stream.isLive' ? { ...v, group: 'system' as const } : v,
+        ),
+      },
+    };
+    const labels = valueTree(greeter, regrouped, undefined).map((g) => g.label);
+    expect(labels.slice(labels.indexOf('Variables') + 1)).toEqual([
+      'Miscellaneous',
+      'System',
+      'Time',
     ]);
-    expect(groups[1]?.nodes.map((n) => [n.key, n.typeName])).toEqual([['message', 'Chat message']]);
-    expect(find(groups, 'stream.isLive')?.type).toEqual({ kind: 'yesno' });
-    expect(groups.find((g) => g.label === 'Variables')?.nodes.map((n) => n.expr)).toEqual([
-      `vars.#${hugs.id}`,
-      `vars.#${raids.id}`,
+    expect(find(valueTree(greeter, regrouped, undefined), 'stream.isLive')).toBeDefined();
+  });
+
+  it('reads picked values as breadcrumbs', () => {
+    const named = flow({ blocks: [{ ...increment, name: 'Count hugs' }, reply] });
+    const groups = valueTree(named, currencyContext, 'rep1');
+    expect(breadcrumb(groups, 'user.displayName')).toEqual([
+      'Chat message',
+      'User',
+      'Display name',
     ]);
+    expect(breadcrumb(groups, `vars.#${hugs.id}`)).toEqual(['Variables', 'hugs']);
+    expect(breadcrumb(groups, 'currency.balance')).toEqual(['Viewers', 'Balance']);
+    const steps = valueTree(named, context, 'rep1');
+    expect(breadcrumb(steps, 'steps.#inc1.counter')?.slice(0, 1)).toEqual(['Count hugs']);
   });
 
   it('shows only earlier steps', () => {
@@ -169,7 +218,6 @@ describe('value tree', () => {
   it('offers only fitting values', () => {
     const groups = filterTree(valueTree(greeter, context, 'rep1'), { kind: 'viewer' });
     expect(find(groups, 'user')).toBeDefined();
-    expect(find(groups, 'message.user')).toBeDefined();
     expect(find(groups, 'message.replyTo.user')).toBeDefined();
     expect(find(groups, 'message.text')).toBeUndefined();
     expect(find(groups, 'connection')).toBeUndefined();
@@ -286,6 +334,7 @@ describe('value tree', () => {
     const thank = subflow({ inputs: [{ name: 'amount', type: 'number' }], blocks: [reply] });
     const groups = valueTree(thank, context, 'rep1');
     expect(groups[0]?.label).toBe('Inputs');
+    expect(groups[0]?.crumb).toBe('Inputs');
     expect(groups[0]?.nodes.map((n) => n.expr)).toEqual(['amount']);
   });
 });
@@ -304,25 +353,41 @@ describe('several triggers', () => {
 
   it('groups the values of two triggers', () => {
     const groups = valueTree(both, context, undefined);
-    const labels = groups.map((g) => g.label);
-    expect(labels).toEqual(
-      expect.arrayContaining(['Shortcuts', 'Trigger: Chat message', 'Trigger: Raid', 'Trigger']),
-    );
-    expect(find(groups, 'message')?.optional).toBe(true);
-    expect(find(groups, 'connection')?.note).toBe('from the trigger that fired');
-    expect(find(groups, 'user')?.optional).toBe(true);
-    expect(find(groups, 'trigger.entry')).toBeTruthy();
+    expect(groups.slice(0, 3).map((g) => [g.label, g.crumb, g.hint])).toEqual([
+      ['Any Trigger', 'Trigger', undefined],
+      ['Chat message', 'Chat message', 'trigger'],
+      ['Raid', 'Raid', 'trigger'],
+    ]);
+    const any = groups[0]?.nodes ?? [];
+    expect(any.map((n) => [n.expr, n.label])).toEqual([
+      ['user', 'User'],
+      ['connection', 'Connection'],
+      ['trigger.event', 'Which trigger'],
+    ]);
+    const users = groups.flatMap((g) => g.nodes).filter((n) => n.expr === 'user');
+    expect(users).toHaveLength(1);
+    expect(groups[1]?.nodes.every((n) => n.optional)).toBe(true);
+    expect(groups[2]?.nodes.every((n) => n.optional)).toBe(true);
     expect(shortcutFor('message.user', both, context)).toBe('message.user');
   });
 
   it('hides the trigger root with one trigger', () => {
-    expect(valueTree(flow(), context, undefined).map((g) => g.label)).not.toContain('Trigger');
+    const groups = valueTree(flow(), context, undefined);
+    expect(groups.map((g) => g.label)).not.toContain('Any Trigger');
+    expect(find(groups, 'trigger.event')).toBeUndefined();
   });
 
   it("offers Only when the entry's values and variables only", () => {
     const groups = triggerValueTree(both, context, 1);
-    expect(groups.map((g) => g.label)).toEqual(['Trigger: Raid', 'Variables']);
-    expect(find(groups, 'raid')?.optional).toBe(false);
+    expect(groups.map((g) => g.label)).toEqual(['Raid', 'Variables']);
+    expect(groups[0]?.nodes.every((n) => !n.optional)).toBe(true);
+    expect(settingType(value('connection'), both, context, undefined, groups)?.kind).toBe(
+      'connection',
+    );
+    expect(
+      settingType(value('raid.source.connection'), both, context, undefined, groups)?.kind,
+    ).toBe('connection');
+    expect(settingType(value('raid.from'), both, context, undefined, groups)?.kind).toBe('viewer');
     expect(find(groups, `vars.#${hugs.id}`)).toBeUndefined();
     expect(find(groups, `vars.#${raids.id}`)).toBeTruthy();
   });

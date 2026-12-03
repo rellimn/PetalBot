@@ -59,15 +59,7 @@ describe('Flow value fields', () => {
     await openMore(side);
     await userEvent.click(within(side).getByRole('button', { name: 'Viewer: choose a value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    const shortcuts = within(picker).getByRole('region', { name: 'Shortcuts' });
-    expect(within(shortcuts).getByText('shortcut for message.user')).toBeTruthy();
-    const expand = within(picker).getByRole('button', { name: 'Expand message' });
-    await userEvent.click(expand);
-    expect(within(picker).getByRole('button', { name: 'Collapse message' })).toBeTruthy();
-    const message = within(picker).getByRole('treeitem', { name: 'message' });
-    expect(within(message).getByRole('button', { name: /^user viewer/ })).toBeTruthy();
-    expect(within(message).getByRole('button', { name: /^replyTo object, optional/ })).toBeTruthy();
-    await userEvent.click(within(message).getByRole('button', { name: 'Expand replyTo' }));
+    await userEvent.click(within(picker).getByRole('button', { name: 'Expand replyTo' }));
     const replyTo = within(picker).getByRole('treeitem', { name: 'message.replyTo' });
     await userEvent.click(within(replyTo).getByRole('button', { name: /^user viewer/ }));
     expect(screen.queryByRole('dialog', { name: 'Values' })).toBeNull();
@@ -78,7 +70,7 @@ describe('Flow value fields', () => {
     });
   });
 
-  it('inserts the shortcut for message.user', async () => {
+  it("stores the shortcut for the trigger's user", async () => {
     const stored = flow({
       blocks: [
         step('tmo1', 'chat.timeout', {
@@ -90,10 +82,8 @@ describe('Flow value fields', () => {
     const { harness, side } = await editBlock(stored, 'Time out');
     await userEvent.click(within(side).getByRole('button', { name: 'Viewer: choose a value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
-    const message = within(picker).getByRole('treeitem', { name: 'message' });
-    const user = within(message).getByRole('treeitem', { name: 'message.user' });
-    await userEvent.click(within(user).getByRole('button', { name: /^user viewer/ }));
+    const trigger = within(picker).getByRole('region', { name: 'Chat message' });
+    await userEvent.click(within(trigger).getByRole('button', { name: /^user viewer/ }));
     expect(settingsOf(await save(harness)).viewer).toMatchObject({ expr: 'user' });
   });
 
@@ -102,9 +92,8 @@ describe('Flow value fields', () => {
     await openMore(side);
     await userEvent.click(within(side).getByRole('button', { name: 'Viewer: choose a value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
     expect(within(picker).queryByRole('treeitem', { name: 'message.text' })).toBeNull();
-    expect(within(picker).getByRole('treeitem', { name: 'message.user' })).toBeTruthy();
+    expect(within(picker).getByRole('treeitem', { name: 'user' })).toBeTruthy();
     await userEvent.type(within(picker).getByRole('textbox', { name: 'Search values' }), 'reply');
     expect(
       within(picker).getByRole('button', { name: /^message.replyTo.user viewer/ }),
@@ -134,7 +123,6 @@ describe('Flow value fields', () => {
     await userEvent.keyboard('{End}');
     await userEvent.click(within(side).getByRole('button', { name: 'Insert value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
     await userEvent.click(within(picker).getByRole('button', { name: /^text text/ }));
     expect(within(side).getByRole<HTMLTextAreaElement>('textbox', { name: 'Text' }).value).toBe(
       'Hi {message.text}',

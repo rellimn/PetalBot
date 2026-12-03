@@ -16,7 +16,9 @@ export interface ValueNode {
   readonly children: readonly ValueNode[];
   /** Shown instead of the type label (a trigger's root shows the trigger). */
   readonly typeName?: string;
-  /** Shown after the type, e.g. "shortcut for message.user". */
+  /** Shown before the type, e.g. 'per viewer'. */
+  readonly typeNote?: string;
+  /** @deprecated Not shown since UI SDK 3.5.0 (use `typeNote` or `description`). */
   readonly note?: string;
   /** What the value needs (Balance: a viewer, a currency): picking it asks for these first. */
   readonly inputs?: readonly ValueInput[];
