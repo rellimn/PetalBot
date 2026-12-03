@@ -131,3 +131,20 @@ export function unknownValues(template: string, groups: readonly ValueGroup[]): 
   }
   return [...unknown];
 }
+
+/** The node whose `expr` is `expr`, depth-first through the groups. */
+export function findNode(groups: readonly ValueGroup[], expr: string): ValueNode | undefined {
+  const search = (nodes: readonly ValueNode[]): ValueNode | undefined => {
+    for (const node of nodes) {
+      if (node.expr === expr) return node;
+      const inner = search(node.children);
+      if (inner !== undefined) return inner;
+    }
+    return undefined;
+  };
+  for (const group of groups) {
+    const found = search(group.nodes);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
