@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -175,6 +175,24 @@ describe('ValuePopover', () => {
     const { onChange, popover } = renderPopover("pick 'a' 'b'");
     await userEvent.type(within(popover).getByRole('textbox', { name: 'Texts' }), 'c{Enter}');
     expect(onChange).toHaveBeenLastCalledWith("pick 'a' 'b' 'c'");
+  });
+
+  it('separates the number of a count, keeping it while the words change', async () => {
+    const { onChange, popover } = renderPopover("hugs | count 'hug' 'hugs'");
+    await userEvent.click(within(popover).getByRole('checkbox', { name: 'With separators' }));
+    expect(onChange).toHaveBeenLastCalledWith("hugs | count 'hug' 'hugs' 'separated'");
+    await userEvent.type(within(popover).getByRole('textbox', { name: 'Many' }), '!');
+    expect(onChange).toHaveBeenLastCalledWith("hugs | count 'hug' 'hugs!' 'separated'");
+    await userEvent.click(within(popover).getByRole('checkbox', { name: 'With separators' }));
+    expect(onChange).toHaveBeenLastCalledWith("hugs | count 'hug' 'hugs!'");
+  });
+
+  it('has no If missing for values that are always there (functions, now)', () => {
+    for (const source of ['random 1 6', "pick 'a'", 'now']) {
+      const { popover } = renderPopover(source);
+      expect(within(popover).queryByRole('combobox', { name: 'If missing' })).toBeNull();
+      cleanup();
+    }
   });
 
   it('moves and removes formats from their menu', async () => {

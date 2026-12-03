@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
-import { formatValue, parseExpr, type FlowType, type Format } from '@petalbot/flows';
+import { FORMAT_OPTION, formatValue, parseExpr, type FlowType, type Format } from '@petalbot/flows';
 import { Add } from '../icons/icons.generated.ts';
 import {
   FORMAT_LABELS,
@@ -24,7 +24,7 @@ import {
 import { findNode, typeLabel, type Fits, type ValueGroup } from '../values/values.ts';
 import { Button } from './Button.tsx';
 import { OutsideField } from './Field.tsx';
-import { Input, Select } from './Input.tsx';
+import { Checkbox, Input, Select } from './Input.tsx';
 import { Menu } from './Menu.tsx';
 import { NumberInput } from './NumberInput.tsx';
 import { Popover, type PopoverAnchor } from './Popover.tsx';
@@ -334,9 +334,12 @@ export function ValuePopover({
           </section>
         )}
 
-        <section className={styles.section}>
-          <IfMissing source={source} missing={missing} onChange={onChange} />
-        </section>
+        {/* Functions and `now` always have a value: nothing to choose. */}
+        {base === undefined && parseExpr(source).ok ? null : (
+          <section className={styles.section}>
+            <IfMissing source={source} missing={missing} onChange={onChange} />
+          </section>
+        )}
 
         <div className={styles.footer}>
           {onRemove === undefined ? null : (
@@ -383,13 +386,15 @@ function FormatRow({
 }) {
   const words = format.name === 'count' || format.name === 'plural';
   const word = (index: number) => String(format.args[index]?.value ?? '');
+  // Words first; anything after them (count's 'separated') stays as it is.
   const setWord = (index: number, value: string) => {
-    const args = [0, 1].map((i) => ({
-      kind: 'literal' as const,
-      value: i === index ? value : word(i),
-    }));
-    onChange({ ...format, args });
+    onChange({
+      ...format,
+      args: format.args.map((arg, i) => (i === index ? { kind: 'literal', value } : arg)),
+    });
   };
+  const option = FORMAT_OPTION[format.name];
+  const separated = option !== undefined && format.args[2]?.value === option;
   return (
     <div className={styles.formatRow} data-format-row="">
       <span className={styles.number}>{at + 1}</span>
@@ -413,6 +418,19 @@ function FormatRow({
             />
           </span>
         ) : null}
+        {option === undefined ? null : (
+          <Checkbox
+            label="With separators"
+            checked={separated}
+            onCheckedChange={(checked) => {
+              const words = format.args.slice(0, 2);
+              onChange({
+                ...format,
+                args: checked ? [...words, { kind: 'literal', value: option }] : words,
+              });
+            }}
+          />
+        )}
         {onIncludeNumber === undefined ? null : (
           <Button size="sm" variant="ghost" onClick={onIncludeNumber}>
             Include the number

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { pillLabel } from '../values/pill-label.ts';
+import { pillLabel, pillNotes } from '../values/pill-label.ts';
 import { textRanges } from '../values/pill-text.ts';
 import type { ValueGroup } from '../values/values.ts';
 import { cx } from './icon.ts';
@@ -40,8 +40,8 @@ export function PillText({ text, groups, display, className }: PillTextProps) {
               {crumb}
             </span>
           ))}
-          {label.formats === undefined ? null : (
-            <span className={styles.note}> {label.formats}</span>
+          {pillNotes(label) === undefined ? null : (
+            <span className={styles.note}> {pillNotes(label)}</span>
           )}
         </span>,
       );

@@ -83,7 +83,12 @@ export { Menu, type MenuItem, type MenuProps } from './components/Menu.tsx';
 export { ExpandChevron } from './components/ExpandChevron.tsx';
 export { MoreOptions, type MoreOptionsProps } from './components/MoreOptions.tsx';
 export { Numeric } from './components/Numeric.tsx';
-export { Popover, type PopoverAnchor, type PopoverProps } from './components/Popover.tsx';
+export {
+  Popover,
+  makeRoomBelow,
+  type PopoverAnchor,
+  type PopoverProps,
+} from './components/Popover.tsx';
 export {
   SelectionList,
   type SelectionGroup,
@@ -99,6 +104,7 @@ export {
   type TemplatePreview,
 } from './components/PillField.tsx';
 export { PillText, type PillTextProps } from './components/PillText.tsx';
+export { useChoiceLabel } from './components/choice-label.ts';
 export {
   ValuePopover,
   type MissingChoices,
@@ -142,7 +148,9 @@ export {
   FORMAT_LABELS,
   baseExpr,
   pillLabel,
+  pillNotes,
   pillPlainText,
+  type ChoiceLabel,
   typeExample,
   valueSample,
   type PillLabel,

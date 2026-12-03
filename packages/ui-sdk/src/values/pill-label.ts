@@ -6,10 +6,11 @@ import {
   type Format,
   type FormatName,
   type FlowType,
+  type PathExpr,
 } from '@petalbot/flows';
 import { breadcrumb } from './search.ts';
 import { textRanges } from './pill-text.ts';
-import type { ValueGroup } from './values.ts';
+import { findNode, type ValueGroup, type ValueInput } from './values.ts';
 
 /** The formats' names in the panel. */
 export const FORMAT_LABELS: Readonly<Record<FormatName, string>> = {
@@ -28,8 +29,9 @@ export const FORMAT_LABELS: Readonly<Record<FormatName, string>> = {
 function shortName(format: Format): string {
   switch (format.name) {
     case 'count':
-    case 'plural':
       return String(format.args[1]?.value ?? '');
+    case 'plural':
+      return `word ${String(format.args[1]?.value ?? '')}`;
     case 'number':
       return '1,234';
     case 'relative':
@@ -47,7 +49,16 @@ export interface PillLabel {
   readonly known: boolean;
   /** The expression parses. */
   readonly valid: boolean;
+  /** "of Raid > From, Dewdrops": the inputs set to something other than their start. */
+  readonly inputs?: string;
 }
+
+/** What a pill shows muted after its crumbs: its inputs, then its formats. */
+export const pillNotes = (label: PillLabel): string | undefined =>
+  [label.inputs, label.formats].filter((note) => note !== undefined).join(' ') || undefined;
+
+/** A choice input's label for a stored value (an id); undefined while unknown. */
+export type ChoiceLabel = (input: ValueInput, value: string) => string | undefined;
 
 function callLabel(expr: Extract<Expr, { kind: 'call' }>): string {
   switch (expr.fn) {
@@ -71,6 +82,7 @@ export function pillLabel(
   source: string,
   groups: readonly ValueGroup[],
   display: (expr: string) => string = (expr) => expr,
+  choiceLabel?: ChoiceLabel,
 ): PillLabel {
   const parsed = parseExpr(source);
   if (!parsed.ok) return { crumbs: [source], formats: undefined, known: false, valid: false };
@@ -80,9 +92,41 @@ export function pillLabel(
   if (expr.kind === 'call') return { crumbs: [callLabel(expr)], formats, known: true, valid: true };
   const base = expr.path.join('.');
   const crumbs = breadcrumb(groups, base);
-  return crumbs === undefined
-    ? { crumbs: [display(base)], formats, known: false, valid: true }
-    : { crumbs, formats, known: true, valid: true };
+  const inputs = inputsNote(
+    expr,
+    findNode(groups, base)?.inputs ?? [],
+    groups,
+    display,
+    choiceLabel,
+  );
+  const label =
+    crumbs === undefined
+      ? { crumbs: [display(base)], formats, known: false, valid: true }
+      : { crumbs, formats, known: true, valid: true };
+  return inputs === undefined ? label : { ...label, inputs };
+}
+
+/** "of Raid > From, Dewdrops": each input whose argument differs from where it starts. */
+function inputsNote(
+  expr: PathExpr,
+  inputs: readonly ValueInput[],
+  groups: readonly ValueGroup[],
+  display: (expr: string) => string,
+  choiceLabel: ChoiceLabel | undefined,
+): string | undefined {
+  const shown = inputs.flatMap((input) => {
+    const arg = expr.args[input.name];
+    if (arg === undefined) return [];
+    if (arg.kind === 'path') {
+      const path = arg.path.join('.');
+      if (path === input.initial) return [];
+      return [pillLabel(path, groups, display, choiceLabel).crumbs.join(' > ')];
+    }
+    const value = String(arg.value);
+    if (value === input.initial) return [];
+    return [choiceLabel?.(input, value) ?? value];
+  });
+  return shown.length === 0 ? undefined : `of ${shown.join(', ')}`;
 }
 
 /** The sample a popover shows for a value: from the field's samples, or a function's fixed one. */

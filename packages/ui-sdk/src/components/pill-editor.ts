@@ -19,7 +19,13 @@ import {
   historyKeymap,
   redo,
 } from '@codemirror/commands';
-import { baseExpr, pillLabel, type PillLabel } from '../values/pill-label.ts';
+import {
+  baseExpr,
+  pillLabel,
+  pillNotes,
+  type ChoiceLabel,
+  type PillLabel,
+} from '../values/pill-label.ts';
 import { braceTyped, selectValueFirst, textRanges, valueRanges } from '../values/pill-text.ts';
 import { findNode, type ValueGroup } from '../values/values.ts';
 import { chosenOf } from './ValueInputs.tsx';
@@ -37,6 +43,8 @@ export interface PillConfig {
   readonly display: (expr: string) => string;
   readonly strict: boolean;
   readonly classes: PillClasses;
+  /** Names stored choice inputs ("of Dewdrops"); their stored value shows otherwise. */
+  readonly choiceLabel?: ChoiceLabel;
 }
 
 const NO_CONFIG: PillConfig = {
@@ -73,6 +81,7 @@ class PillWidget extends WidgetType {
       other.selected === this.selected &&
       other.classes === this.classes &&
       other.label.formats === this.label.formats &&
+      other.label.inputs === this.label.inputs &&
       other.label.crumbs.join('\u0000') === this.label.crumbs.join('\u0000')
     );
   }
@@ -91,10 +100,11 @@ class PillWidget extends WidgetType {
       }
       pill.append(crumb);
     });
-    if (this.label.formats !== undefined) {
+    const notes = pillNotes(this.label);
+    if (notes !== undefined) {
       const note = document.createElement('span');
       note.className = this.classes.note;
-      note.textContent = ` ${this.label.formats}`;
+      note.textContent = ` ${notes}`;
       pill.append(note);
     }
     return pill;
@@ -144,7 +154,7 @@ function decorate(state: EditorState): DecorationSet {
       builder.add(range.from, range.to, Decoration.replace({ widget: new BraceWidget(char) }));
       continue;
     }
-    const label = pillLabel(range.source, config.groups, config.display);
+    const label = pillLabel(range.source, config.groups, config.display, config.choiceLabel);
     const danger =
       !label.valid || (config.strict && !label.known) || needsInput(range.source, config.groups);
     const selected = !main.empty && main.from <= range.from && main.to >= range.to;

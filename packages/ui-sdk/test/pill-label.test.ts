@@ -43,6 +43,21 @@ const groups: ValueGroup[] = [
         type: { kind: 'number', integer: true },
         optional: false,
         children: [],
+        inputs: [
+          {
+            name: 'viewer',
+            label: 'Viewer',
+            type: { kind: 'viewer' },
+            optional: false,
+            initial: 'user',
+          },
+          {
+            name: 'currency',
+            label: 'Currency',
+            type: { kind: 'text', choice: 'currencies' },
+            optional: true,
+          },
+        ],
       },
     ],
   },
@@ -65,6 +80,21 @@ describe('pillLabel', () => {
     );
     expect(label.crumbs).toEqual(['Viewers', 'Balance']);
     expect(label.formats).toBe('as hugs, uppercase');
+  });
+
+  it('tells a word-only format apart from one with the number', () => {
+    expect(pillLabel("viewers.balance | plural 'hug' 'hugs'", groups).formats).toBe('as word hugs');
+  });
+
+  it('names the inputs that differ from their start', () => {
+    expect(pillLabel('viewers.balance', groups).inputs).toBeUndefined();
+    expect(pillLabel('viewers.balance viewer=user', groups).inputs).toBeUndefined();
+    const choice = (_input: unknown, value: string) => (value === 'c2' ? 'Dewdrops' : undefined);
+    expect(
+      pillLabel("viewers.balance viewer=user.displayName currency='c2'", groups, undefined, choice)
+        .inputs,
+    ).toBe('of Command > User > Display name, Dewdrops');
+    expect(pillLabel("viewers.balance currency='gone'", groups).inputs).toBe('of gone');
   });
 
   it('names functions', () => {

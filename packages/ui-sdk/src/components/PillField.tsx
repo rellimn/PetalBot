@@ -7,7 +7,7 @@ import { assignable, formatsFor, type FlowType } from '@petalbot/flows';
 import { Add } from '../icons/icons.generated.ts';
 import { useApi } from '../client/context.tsx';
 import { includeNumber } from '../values/format-chain.ts';
-import { baseExpr } from '../values/pill-label.ts';
+import { baseExpr, type ChoiceLabel } from '../values/pill-label.ts';
 import {
   braceTyped,
   insertValue,
@@ -18,6 +18,7 @@ import {
 } from '../values/pill-text.ts';
 import { FUNCTION_VALUES, findNode, unknownValues, type ValueGroup } from '../values/values.ts';
 import { Button } from './Button.tsx';
+import { useChoiceLabel } from './choice-label.ts';
 import { OutsideField, useFieldControl } from './Field.tsx';
 import {
   outsideChange,
@@ -26,7 +27,7 @@ import {
   pillElement,
   type PillHandlers,
 } from './pill-editor.ts';
-import { leftOfPanel, type PopoverAnchor } from './Popover.tsx';
+import { leftOfPanel, makeRoomBelow, type PopoverAnchor } from './Popover.tsx';
 import { ValuePopover, type MissingChoices } from './ValuePopover.tsx';
 import { ValuePicker } from './ValuePicker.tsx';
 import styles from './PillField.module.css';
@@ -117,6 +118,7 @@ export function PillField({
 }: PillFieldProps) {
   const api = useApi();
   const control = useFieldControl();
+  const { choiceLabel, key: choicesKey } = useChoiceLabel(groups);
   const previewId = useId();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -144,6 +146,11 @@ export function PillField({
       return sideRef.current === 'left' ? leftOfPanel(pill) : pill.getBoundingClientRect();
     },
   });
+  // Opening the picker or a popover: make room below the field first where they open below it.
+  const opening = picking !== undefined || editing !== undefined;
+  useEffect(() => {
+    if (opening) makeRoomBelow(host.current, sideRef.current);
+  }, [opening]);
   const edit = (from: number, focus?: 'add-format' | 'inputs') => {
     editFrom.current = from;
     popoverAfterPick.current = focus !== undefined;
@@ -152,16 +159,19 @@ export function PillField({
   const latest = useRef<{
     onChange: (text: string) => void;
     display: (expr: string) => string;
+    choiceLabel: ChoiceLabel;
     handlers: PillHandlers;
   }>({
     onChange,
     display,
+    choiceLabel: () => undefined,
     handlers: { openPicker: () => undefined, openValue: () => undefined },
   });
   useEffect(() => {
     latest.current = {
       onChange,
       display,
+      choiceLabel,
       handlers: {
         openPicker: () => {
           setPicking('brace');
@@ -181,6 +191,7 @@ export function PillField({
       display: (expr) => latest.current.display(expr),
       strict,
       classes: pillClasses,
+      choiceLabel: (input, value) => latest.current.choiceLabel(input, value),
     }),
     pillEditor(() => latest.current.handlers, rows === 1),
     EditorState.readOnly.of(readOnly),
@@ -243,7 +254,18 @@ export function PillField({
   useEffect(() => {
     view.current?.dispatch({ effects: dynamic.current.reconfigure(dynamicExtensions()) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupsKey, strict, rows, readOnly, placeholder, label, control.id, describedBy, invalid]);
+  }, [
+    groupsKey,
+    choicesKey,
+    strict,
+    rows,
+    readOnly,
+    placeholder,
+    label,
+    control.id,
+    describedBy,
+    invalid,
+  ]);
 
   // A new value from outside (a discarded draft, a normalized flow): shown, not reported. Only the
   // part that differs is replaced, so the caret keeps its place; the undo history starts over, as
@@ -323,11 +345,6 @@ export function PillField({
           },
         }),
   };
-  const insertButton = (
-    <Button size="sm" variant="ghost" icon={Add}>
-      Insert value
-    </Button>
-  );
   const typeBrace = () => {
     const editor = view.current;
     if (editor === null) return;
@@ -356,10 +373,10 @@ export function PillField({
               type={fitsTemplate}
               display={display}
               askInputs={false}
-              // Beside the side panel it opens from the field, Insert value only opens it (as a
-              // trigger there it measured as nothing); elsewhere it opens at Insert value.
+              // It opens from the field (beside the side panel, or below or above the field, never
+              // over it); Insert value only opens it.
               {...(side === undefined ? {} : { side })}
-              {...(side === 'left' ? { anchor: host } : { trigger: insertButton })}
+              anchor={host}
               open={picking !== undefined}
               onOpenChange={(open) => {
                 setPicking(open ? 'button' : undefined);
@@ -372,7 +389,7 @@ export function PillField({
               }}
               onPick={insert}
             />
-            {side === 'left' ? (
+            {
               <Button
                 size="sm"
                 variant="ghost"
@@ -385,7 +402,7 @@ export function PillField({
               >
                 Insert value
               </Button>
-            ) : null}
+            }
           </OutsideField>
         </div>
       )}

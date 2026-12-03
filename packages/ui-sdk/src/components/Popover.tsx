@@ -61,6 +61,20 @@ export function leftOfPanel(element: Element): DOMRect {
   return new DOMRect(panel.getBoundingClientRect().left, rect.top, 0, rect.height);
 }
 
+/** Room a popover below a field needs before the field is scrolled up for it. */
+const ROOM_BELOW = 360;
+
+/**
+ * Scrolls `element` up when a popover opening below it wouldn't fit (Commands, phones), so the
+ * popover doesn't flip over the text it edits. Beside a side panel on desktop it opens to the
+ * left and nothing moves.
+ */
+export function makeRoomBelow(element: Element | null, side: 'bottom' | 'left' | undefined): void {
+  if (element === null || (side === 'left' && !isPhone())) return;
+  if (window.innerHeight - element.getBoundingClientRect().bottom >= ROOM_BELOW) return;
+  element.scrollIntoView({ block: 'start' });
+}
+
 /** Whether the page is at the panel's phone width. */
 export const usePhoneWidth = (): boolean =>
   useSyncExternalStore(subscribePhone, isPhone, () => false);

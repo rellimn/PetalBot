@@ -116,3 +116,8 @@
   font-size: var(--pb-font-size-sm);
   overflow-wrap: anywhere;
 }
+
+.box {
+  /* Clear of the page header when scrolled up for a popover. */
+  scroll-margin-top: 72px;
+}

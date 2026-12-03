@@ -17,6 +17,9 @@ import {
   NumberInput,
   PillField,
   pillLabel,
+  makeRoomBelow,
+  pillNotes,
+  useChoiceLabel,
   SegmentedControl,
   Select,
   Toggletip,
@@ -147,7 +150,10 @@ function ValueEditor({
     autoOpen ? 'picker' : undefined,
   );
   const [focusInputs, setFocusInputs] = useState(false);
-  const label = current === undefined ? undefined : pillLabel(current.expr, groups, display);
+  const { choiceLabel } = useChoiceLabel(groups);
+  const label =
+    current === undefined ? undefined : pillLabel(current.expr, groups, display, choiceLabel);
+  const notes = label === undefined ? undefined : pillNotes(label);
   const backToChip = (event: Event) => {
     event.preventDefault();
     chip.current?.focus();
@@ -159,10 +165,13 @@ function ValueEditor({
         type="button"
         className={styles.valueButton}
         aria-label={
-          label === undefined ? `${name}: choose a value` : `${name}: ${label.crumbs.join(' > ')}`
+          label === undefined
+            ? `${name}: choose a value`
+            : `${name}: ${[label.crumbs.join(' > '), notes].filter(Boolean).join(' ')}`
         }
         onClick={() => {
           setFocusInputs(false);
+          makeRoomBelow(chip.current, 'left');
           setOpen(current === undefined ? 'picker' : 'popover');
         }}
       >
@@ -179,6 +188,7 @@ function ValueEditor({
                 {crumb}
               </span>
             ))}
+            {notes === undefined ? null : <span className={styles.chipSep}> {notes}</span>}
           </span>
         )}
       </button>
