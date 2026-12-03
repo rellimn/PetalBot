@@ -1,0 +1,281 @@
+import { useQuery } from '@tanstack/react-query';
+import { Compartment, EditorState, Transaction, type Extension } from '@codemirror/state';
+import { EditorView, placeholder as placeholderText } from '@codemirror/view';
+import { history } from '@codemirror/commands';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { assignable, type FlowType } from '@petalbot/flows';
+import { Add } from '../icons/icons.generated.ts';
+import { useApi } from '../client/context.tsx';
+import { braceTyped, insertValue } from '../values/pill-text.ts';
+import { unknownValues, type ValueGroup } from '../values/values.ts';
+import { Button } from './Button.tsx';
+import { OutsideField, useFieldControl } from './Field.tsx';
+import { pillConfig, pillEditor, outsideChange, type PillHandlers } from './pill-editor.ts';
+import { ValuePicker } from './ValuePicker.tsx';
+import styles from './PillField.module.css';
+
+/** What `POST /api/flows/preview` answers. */
+export interface TemplatePreview {
+  readonly text: string;
+  readonly warnings: readonly string[];
+  readonly errors: readonly {
+    readonly message: string;
+    readonly start: number;
+    readonly end: number;
+  }[];
+}
+
+export interface PillFieldProps {
+  /**
+   * Accessible name of the text box. Inside a `Field`, the field's label names it instead
+   * (and shows as its header); outside one, it is required.
+   */
+  readonly label?: string;
+  /** The stored template (`Hi {user}`): values show as pills named by their breadcrumb. */
+  readonly value: string;
+  readonly onChange: (template: string) => void;
+  readonly groups: readonly ValueGroup[];
+  /** How a value the groups don't offer reads (ids -> names). Default: as is. */
+  readonly display?: (expr: string) => string;
+  /** What a picked expression is stored as (shortcuts). Default: as is. */
+  readonly insertAs?: (expr: string) => string;
+  /** Root values the preview renders with (and the value popover's samples). */
+  readonly samples: Readonly<Record<string, unknown>>;
+  /** Their flow types, so the preview shows times as times. */
+  readonly types?: Readonly<Record<string, FlowType>>;
+  /** Minimum height in lines; 1 = a single line (Enter types nothing). Default 2. */
+  readonly rows?: number;
+  /** Shown while the text is empty (e.g. the default a cleared text falls back to). */
+  readonly placeholder?: string;
+  /**
+   * Names values the groups don't offer as an error (`Unknown value {minimum}.`) and shows their
+   * pills in the danger style. For fields whose values are all in `groups`; check
+   * `unknownValues` before saving.
+   */
+  readonly strict?: boolean;
+  /** Read only (a role without the edit permission): no "Insert value", pills open nothing. */
+  readonly readOnly?: boolean;
+  /** The flow editor's "Stop the flow" choice (a text that is one value); omit where unused. */
+  readonly stop?: { readonly value: boolean; readonly onChange: (stop: boolean) => void };
+  /** Where the value picker and popover open on desktop (the flow editor: 'left'). */
+  readonly side?: 'bottom' | 'left';
+}
+
+const asIs = (expr: string) => expr;
+
+/** What a template can show: anything text takes, and times. */
+const fitsTemplate = (type: FlowType) => type.kind === 'time' || assignable(type, { kind: 'text' });
+
+/** The query key every template preview lives under: invalidate it when values may have changed. */
+export const TEMPLATE_PREVIEWS = ['templates', 'preview'] as const;
+
+const pillClasses = {
+  pill: styles.pill ?? 'pill',
+  sep: styles.sep ?? 'sep',
+  note: styles.note ?? 'note',
+};
+
+/**
+ * A text box whose values read as pills ("Command > User"), with "Insert value" and a live
+ * preview from the server. Typing `{` opens the value picker (`{` again types a brace).
+ */
+export function PillField({
+  label,
+  value,
+  onChange,
+  groups,
+  display = asIs,
+  insertAs = asIs,
+  samples,
+  types,
+  rows = 2,
+  placeholder,
+  strict = false,
+  readOnly = false,
+  side,
+}: PillFieldProps) {
+  const api = useApi();
+  const control = useFieldControl();
+  const previewId = useId();
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  const dynamic = useRef(new Compartment());
+  // A box never focused has its caret at 0: insert at the end then.
+  const focused = useRef(false);
+  const [picking, setPicking] = useState<'button' | 'brace' | undefined>(undefined);
+  const latest = useRef<{ onChange: (text: string) => void; handlers: PillHandlers }>({
+    onChange,
+    handlers: { openPicker: () => undefined, openValue: () => undefined },
+  });
+  useEffect(() => {
+    latest.current = {
+      onChange,
+      handlers: {
+        openPicker: () => {
+          setPicking('brace');
+        },
+        openValue: () => undefined,
+      },
+    };
+  });
+
+  const describedBy = [control['aria-describedby'], previewId].filter(Boolean).join(' ');
+  const dynamicExtensions = (): Extension => [
+    pillConfig.of({ groups, display, strict, classes: pillClasses }),
+    pillEditor(() => latest.current.handlers, rows === 1),
+    EditorState.readOnly.of(readOnly),
+    EditorView.editable.of(!readOnly),
+    EditorView.contentAttributes.of({
+      ...(control.id === undefined
+        ? label === undefined
+          ? {}
+          : { 'aria-label': label }
+        : { id: control.id, 'aria-labelledby': `${control.id}-label` }),
+      'aria-describedby': describedBy,
+      'aria-multiline': rows === 1 ? 'false' : 'true',
+      ...(control['aria-invalid'] ? { 'aria-invalid': 'true' } : {}),
+      ...(placeholder === undefined ? {} : { 'aria-placeholder': placeholder }),
+    }),
+    placeholder === undefined ? [] : placeholderText(placeholder),
+  ];
+
+  // The editor lives as long as the field; React renders only its host.
+  useEffect(() => {
+    const parent = host.current;
+    if (parent === null) return undefined;
+    const editor = new EditorView({
+      parent,
+      state: EditorState.create({
+        doc: value,
+        extensions: [
+          history(),
+          EditorView.lineWrapping,
+          dynamic.current.of(dynamicExtensions()),
+          EditorView.updateListener.of((update) => {
+            if (update.focusChanged && update.view.hasFocus) focused.current = true;
+            if (!update.docChanged) return;
+            if (update.transactions.every((t) => t.annotation(outsideChange) === true)) return;
+            latest.current.onChange(update.state.doc.toString());
+          }),
+        ],
+      }),
+    });
+    view.current = editor;
+    return () => {
+      editor.destroy();
+      view.current = null;
+    };
+    // Created once; later props arrive through the effects below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Props the pills, keys and attributes depend on.
+  useEffect(() => {
+    view.current?.dispatch({ effects: dynamic.current.reconfigure(dynamicExtensions()) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, display, strict, rows, readOnly, placeholder, label, control.id, describedBy]);
+
+  // A new value from outside (a discarded draft): shown, not reported, not undoable.
+  useEffect(() => {
+    const editor = view.current;
+    if (editor === null || editor.state.doc.toString() === value) return;
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: value },
+      annotations: [outsideChange.of(true), Transaction.addToHistory.of(false)],
+    });
+  }, [value]);
+
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebounced(value);
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [value]);
+  const preview = useQuery({
+    queryKey: [...TEMPLATE_PREVIEWS, debounced, samples, types],
+    queryFn: async () =>
+      (await api.post('/api/flows/preview', {
+        template: debounced,
+        samples,
+        ...(types === undefined ? {} : { types }),
+      })) as TemplatePreview,
+    enabled: debounced.includes('{'),
+  });
+
+  const insert = (expr: string) => {
+    const editor = view.current;
+    if (editor === null) return;
+    if (!focused.current) editor.dispatch({ selection: { anchor: editor.state.doc.length } });
+    editor.dispatch({ ...insertValue(editor.state, insertAs(expr)), userEvent: 'input' });
+  };
+  const typeBrace = () => {
+    const editor = view.current;
+    if (editor === null) return;
+    const { from, to } = editor.state.selection.main;
+    const typed = braceTyped('{', true, from, to);
+    if (!typed.openPicker) editor.dispatch({ ...typed.spec, userEvent: 'input.type' });
+  };
+
+  const unknown = strict ? unknownValues(value, groups) : [];
+  const roots = (groups[0]?.nodes ?? []).map((node) => display(node.expr)).join(', ');
+  return (
+    <div className={styles.pillField}>
+      <div
+        ref={host}
+        className={styles.box}
+        style={{ '--pill-rows': rows } as CSSProperties}
+        data-invalid={control['aria-invalid'] ?? (unknown.length > 0 || undefined)}
+        data-readonly={readOnly || undefined}
+      />
+      {readOnly ? null : (
+        <div className={styles.inline}>
+          {/* Only the text box is the Field's control: the picker's inputs have their own names. */}
+          <OutsideField>
+            <ValuePicker
+              groups={groups}
+              type={fitsTemplate}
+              display={display}
+              askInputs={false}
+              {...(side === undefined ? {} : { side })}
+              open={picking !== undefined}
+              onOpenChange={(open) => {
+                setPicking(open ? 'button' : undefined);
+              }}
+              {...(picking === 'brace' ? { onBrace: typeBrace } : {})}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                view.current?.focus();
+              }}
+              onPick={insert}
+              trigger={
+                <Button size="sm" variant="ghost" icon={Add}>
+                  Insert value
+                </Button>
+              }
+            />
+          </OutsideField>
+        </div>
+      )}
+      {unknown.length > 0 ? (
+        <p role="alert" className={styles.error}>
+          {`Unknown value ${unknown.map((expr) => `{${expr}}`).join(', ')}. Values: ${roots}.`}
+        </p>
+      ) : null}
+      {unknown.length === 0 && debounced.includes('{') && preview.data ? (
+        <p id={previewId} className={styles.preview}>
+          {preview.data.errors.length > 0
+            ? preview.data.errors.map((error) => error.message).join('; ')
+            : `Preview: ${preview.data.text}`}
+        </p>
+      ) : null}
+      {(unknown.length === 0 ? (preview.data?.warnings ?? []) : []).map((warning) => (
+        <p key={warning} className={styles.muted}>
+          {warning}
+        </p>
+      ))}
+    </div>
+  );
+}

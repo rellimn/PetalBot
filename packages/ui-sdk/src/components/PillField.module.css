@@ -1,0 +1,114 @@
+/* A text box whose values are pills: CodeMirror draws the text, these rules give it the look. */
+.pillField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
+}
+
+/* The box looks like an Input: page tone, square, the focus ring of controls. */
+.box :global(.cm-editor) {
+  border: 1px solid var(--pb-border);
+  border-radius: var(--pb-radius-md);
+  background: var(--pb-bg);
+  color: var(--pb-text);
+}
+
+.box :global(.cm-editor.cm-focused) {
+  border-color: var(--pb-focus-ring);
+  outline: 1px solid var(--pb-focus-ring);
+}
+
+.box[data-invalid] :global(.cm-editor) {
+  border-color: var(--pb-danger);
+}
+
+.box[data-readonly] :global(.cm-editor) {
+  opacity: 0.6;
+}
+
+.box :global(.cm-scroller) {
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.box :global(.cm-content) {
+  min-height: calc(var(--pill-rows, 2) * 1.5em);
+  padding: calc(var(--pb-space-2) - 2px) 0;
+  caret-color: var(--pb-text);
+}
+
+.box :global(.cm-line) {
+  padding: 0 var(--pb-space-2);
+}
+
+.box :global(.cm-placeholder) {
+  color: var(--pb-text-muted);
+}
+
+.box :global(.cm-cursor) {
+  border-left-color: var(--pb-text);
+}
+
+.box :global(.cm-selectionBackground),
+.box :global(.cm-focused .cm-selectionBackground),
+.box :global(.cm-content ::selection) {
+  background: color-mix(in srgb, var(--pb-accent) 30%, transparent);
+}
+
+/* A value: its breadcrumb in accent on the raised tone; it wraps as a unit. */
+.pill {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 6px;
+  background: var(--pb-raised);
+  color: var(--pb-accent-text);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.box[data-readonly] .pill {
+  cursor: default;
+}
+
+.sep,
+.note {
+  color: var(--pb-text-muted);
+  font-weight: 400;
+}
+
+.pill[data-selected] {
+  outline: 2px solid var(--pb-accent);
+  outline-offset: -1px;
+}
+
+.pill[data-danger] {
+  color: var(--pb-danger);
+}
+
+.preview {
+  margin: 0;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--pb-space-2);
+}
+
+.muted {
+  margin: 0;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.error {
+  margin: 0;
+  color: var(--pb-danger);
+  font-size: var(--pb-font-size-sm);
+  overflow-wrap: anywhere;
+}

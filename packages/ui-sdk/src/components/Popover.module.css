@@ -13,3 +13,8 @@
   background: var(--pb-surface-2);
   color: var(--pb-text);
 }
+
+/* Phones: below the field, the full width of the screen. */
+.content[data-wide] {
+  width: calc(100vw - 32px);
+}

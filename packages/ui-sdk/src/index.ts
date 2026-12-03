@@ -83,7 +83,7 @@ export { Menu, type MenuItem, type MenuProps } from './components/Menu.tsx';
 export { ExpandChevron } from './components/ExpandChevron.tsx';
 export { MoreOptions, type MoreOptionsProps } from './components/MoreOptions.tsx';
 export { Numeric } from './components/Numeric.tsx';
-export { Popover, type PopoverProps } from './components/Popover.tsx';
+export { Popover, type PopoverAnchor, type PopoverProps } from './components/Popover.tsx';
 export {
   SelectionList,
   type SelectionGroup,
@@ -98,6 +98,7 @@ export {
   type TemplateFieldProps,
   type TemplatePreview,
 } from './components/TemplateField.tsx';
+export { PillField, type PillFieldProps } from './components/PillField.tsx';
 export {
   SearchMenu,
   type SearchMenuEntry,
@@ -111,6 +112,7 @@ export {
 } from './components/ValuePicker.tsx';
 export {
   filterTree,
+  findNode,
   fitsType,
   nodeLabel,
   typeLabel,
@@ -129,6 +131,16 @@ export {
   type PickerRow,
   type PlacedNode,
 } from './values/search.ts';
+export { onlyValue, textRanges, valueRanges, type TextRange } from './values/pill-text.ts';
+export {
+  FORMAT_LABELS,
+  baseExpr,
+  pillLabel,
+  typeExample,
+  valueSample,
+  type PillLabel,
+} from './values/pill-label.ts';
+export { includeNumber } from './values/format-chain.ts';
 export { StatusDot, type StatusDotProps } from './components/StatusDot.tsx';
 export { Status, type StatusTone } from './components/Status.tsx';
 export { Tag } from './components/Tag.tsx';

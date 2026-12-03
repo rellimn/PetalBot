@@ -56,12 +56,12 @@ export function Field({ label, help, error, info, reset, children }: FieldProps)
   return (
     <div className={styles.field}>
       {info === undefined && reset?.changed !== true ? (
-        <label className={styles.label} htmlFor={id}>
+        <label id={`${id}-label`} className={styles.label} htmlFor={id}>
           {label}
         </label>
       ) : (
         <div className={styles.labelRow}>
-          <label className={styles.label} htmlFor={id}>
+          <label id={`${id}-label`} className={styles.label} htmlFor={id}>
             {label}
           </label>
           {info === undefined ? null : (

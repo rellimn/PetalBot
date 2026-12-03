@@ -1,0 +1,252 @@
+// @vitest-environment jsdom
+import { screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { EditorView } from '@codemirror/view';
+import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  Field,
+  PillField,
+  type Api,
+  type PillFieldProps,
+  type TemplatePreview,
+  type ValueGroup,
+} from '../src/index.ts';
+import { renderWithPetal } from './render.tsx';
+import { ownerUser } from './fake-socket.ts';
+
+const groups: ValueGroup[] = [
+  {
+    label: 'Trigger',
+    crumb: 'Command',
+    nodes: [
+      {
+        expr: 'message.user',
+        key: 'user',
+        label: 'User',
+        type: { kind: 'viewer' },
+        optional: false,
+        children: [],
+      },
+      {
+        expr: 'name',
+        key: 'name',
+        label: 'Name',
+        type: { kind: 'text' },
+        optional: false,
+        children: [],
+      },
+    ],
+  },
+];
+
+function apiReturning(preview: TemplatePreview) {
+  const posts: { path: string; body: unknown }[] = [];
+  const reject = () => Promise.reject(new Error('not in this test'));
+  const api: Api = {
+    get: reject,
+    put: reject,
+    patch: reject,
+    delete: reject,
+    post: (path, body) => {
+      posts.push({ path, body });
+      return Promise.resolve(preview);
+    },
+  };
+  return { api, posts };
+}
+
+const ok: TemplatePreview = { text: 'Hi TestViewer!', warnings: [], errors: [] };
+
+type Extra = Partial<Omit<PillFieldProps, 'value' | 'onChange'>>;
+
+function Harness({
+  initial,
+  onChange,
+  extra,
+}: {
+  initial: string;
+  onChange: (text: string) => void;
+  extra: Extra;
+}) {
+  const [value, setValue] = useState(initial);
+  return (
+    <>
+      <PillField
+        label="Reply"
+        value={value}
+        onChange={(text) => {
+          setValue(text);
+          onChange(text);
+        }}
+        groups={groups}
+        samples={{ message: { user: { displayName: 'TestViewer' } } }}
+        {...extra}
+      />
+      <button
+        type="button"
+        onClick={() => {
+          setValue('Discarded');
+        }}
+      >
+        Discard
+      </button>
+    </>
+  );
+}
+
+function renderField(initial: string, extra: Extra = {}, preview: TemplatePreview = ok) {
+  const onChange = vi.fn();
+  const { api, posts } = apiReturning(preview);
+  renderWithPetal(
+    <Harness initial={initial} onChange={onChange} extra={extra} />,
+    ownerUser,
+    {},
+    api,
+  );
+  const box = screen.getByRole('textbox', { name: 'Reply' });
+  const view = EditorView.findFromDOM(box);
+  if (view === null) throw new Error('no editor');
+  return { onChange, posts, box, view };
+}
+
+const pick = async (name: string) => {
+  await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
+  const picker = await screen.findByRole('dialog', { name: 'Values' });
+  await userEvent.click(within(picker).getByRole('option', { name }));
+};
+
+describe('PillField', () => {
+  it('shows the stored text, and an outside change, without reporting either', async () => {
+    const { onChange, view } = renderField('Hi {message.user}!');
+    expect(view.state.doc.toString()).toBe('Hi {message.user}!');
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(view.state.doc.toString()).toBe('Discarded');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps an outside change out of the undo history', async () => {
+    const { view } = renderField('Hi');
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    const { undo } = await import('@codemirror/commands');
+    expect(undo(view)).toBe(false);
+    expect(view.state.doc.toString()).toBe('Discarded');
+  });
+
+  it('names a value by its breadcrumb', () => {
+    const { box } = renderField('Hi {message.user}!');
+    expect(box.textContent).toBe('Hi Command > User!');
+  });
+
+  it('inside a Field, the field names it and its help describes it', () => {
+    renderWithPetal(
+      <Field label="Usage reply" help="Sent when the arguments don't fit.">
+        <PillField value="" onChange={() => undefined} groups={groups} samples={{}} />
+      </Field>,
+      ownerUser,
+      {},
+      apiReturning(ok).api,
+    );
+    const box = screen.getByRole('textbox', { name: 'Usage reply' });
+    const help = screen.getByText("Sent when the arguments don't fit.");
+    expect(box.getAttribute('aria-describedby')?.split(' ')).toContain(help.id);
+  });
+
+  it('inserts a picked value at the selection', async () => {
+    const { onChange, view } = renderField('Hi you!');
+    view.focus();
+    view.dispatch({ selection: { anchor: 3, head: 6 } });
+    await pick('Name');
+    expect(onChange).toHaveBeenLastCalledWith('Hi {name}!');
+  });
+
+  it('inserts at the end when the box was never focused', async () => {
+    const { onChange } = renderField('Hi ');
+    await pick('Name');
+    expect(onChange).toHaveBeenLastCalledWith('Hi {name}');
+  });
+
+  it('stores a picked value as insertAs says', async () => {
+    const { onChange } = renderField('', {
+      insertAs: (expr) => (expr === 'name' ? 'trigger.name' : expr),
+    });
+    await pick('Name');
+    expect(onChange).toHaveBeenLastCalledWith('{trigger.name}');
+  });
+
+  it('undoes an inserted value in one step', async () => {
+    const { view } = renderField('Hi ');
+    await pick('Name');
+    const { undo } = await import('@codemirror/commands');
+    undo(view);
+    expect(view.state.doc.toString()).toBe('Hi ');
+  });
+
+  it('has no Insert value when read only, and takes no edits', () => {
+    const { view } = renderField('Hi {message.user}', { readOnly: true });
+    expect(screen.queryByRole('button', { name: 'Insert value' })).toBeNull();
+    expect(view.state.readOnly).toBe(true);
+  });
+
+  it('previews the template', async () => {
+    const { posts } = renderField('Hi {message.user}!');
+    expect(await screen.findByText('Preview: Hi TestViewer!', {}, { timeout: 2000 })).toBeTruthy();
+    expect(posts[0]).toEqual({
+      path: '/api/flows/preview',
+      body: {
+        template: 'Hi {message.user}!',
+        samples: { message: { user: { displayName: 'TestViewer' } } },
+      },
+    });
+  });
+
+  it('sends the value types with the preview', async () => {
+    const { posts } = renderField('At {t}', { samples: { t: 1 }, types: { t: { kind: 'time' } } });
+    await waitFor(
+      () => {
+        expect(posts[0]?.body).toEqual({
+          template: 'At {t}',
+          samples: { t: 1 },
+          types: { t: { kind: 'time' } },
+        });
+      },
+      { timeout: 2000 },
+    );
+  });
+
+  it('shows template errors instead of the preview', async () => {
+    renderField(
+      '{oops',
+      {},
+      {
+        text: '',
+        warnings: [],
+        errors: [{ message: 'Unclosed {', start: 0, end: 1 }],
+      },
+    );
+    expect(await screen.findByText('Unclosed {', {}, { timeout: 2000 })).toBeTruthy();
+    expect(screen.queryByText(/^Preview:/)).toBeNull();
+  });
+});
+
+describe('strict pill fields', () => {
+  it('names an unknown value and the values there are, and marks its pill', () => {
+    const { box } = renderField('{nope} hi {name}', { strict: true });
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Unknown value {nope}. Values: message.user, name.',
+    );
+    const danger = [...box.querySelectorAll('[data-danger]')].map((pill) => pill.textContent);
+    expect(danger).toEqual(['nope']);
+  });
+
+  it('shows only the unknown value, not the preview saying it is missing', async () => {
+    renderField(
+      '{nope}',
+      { strict: true },
+      { text: '', warnings: ['nope is missing'], errors: [] },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.queryByText('nope is missing')).toBeNull();
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
+});

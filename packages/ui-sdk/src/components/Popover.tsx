@@ -1,14 +1,24 @@
 import { Popover as RadixPopover } from 'radix-ui';
-import type { ReactElement, ReactNode } from 'react';
+import { useSyncExternalStore, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { cx } from './icon.ts';
 import styles from './Popover.module.css';
 
+/** Something a popover can open next to without being its trigger (a value pill in a text). */
+export type PopoverAnchor = RefObject<{ getBoundingClientRect(): DOMRect } | null>;
+
 export interface PopoverProps {
-  /** The element that opens the popover (must accept a ref, like Button). */
-  readonly trigger: ReactElement;
+  /** The element that opens the popover (must accept a ref, like Button). Optional with `anchor`. */
+  readonly trigger?: ReactElement;
+  /** Where it opens instead of the trigger, measured when it opens. */
+  readonly anchor?: PopoverAnchor;
   /** Accessible name of the popover content. */
   readonly label?: string;
   readonly align?: 'start' | 'center' | 'end';
+  /**
+   * The side it opens on (default below). With a side set, it opens below at full width on
+   * phones (the panel's 720 px breakpoint).
+   */
+  readonly side?: 'bottom' | 'left';
   /** Controls the popover when given (with `onOpenChange`); it opens on its own otherwise. */
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
@@ -21,10 +31,29 @@ export interface PopoverProps {
   readonly children: ReactNode;
 }
 
+const PHONE = '(max-width: 720px)';
+
+const subscribePhone = (onChange: () => void) => {
+  if (typeof window.matchMedia !== 'function') return () => undefined;
+  const media = window.matchMedia(PHONE);
+  media.addEventListener('change', onChange);
+  return () => {
+    media.removeEventListener('change', onChange);
+  };
+};
+
+const isPhone = () => typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches;
+
+/** Whether the page is at the panel's phone width. */
+export const usePhoneWidth = (): boolean =>
+  useSyncExternalStore(subscribePhone, isPhone, () => false);
+
 export function Popover({
   trigger,
+  anchor,
   label,
   align = 'end',
+  side,
   open,
   onOpenChange,
   onOpenAutoFocus,
@@ -32,19 +61,26 @@ export function Popover({
   className,
   children,
 }: PopoverProps) {
+  const phone = usePhoneWidth();
+  const wide = side !== undefined && phone;
   return (
     <RadixPopover.Root
       {...(open === undefined ? {} : { open })}
       {...(onOpenChange === undefined ? {} : { onOpenChange })}
     >
-      <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
+      {trigger === undefined ? null : (
+        <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
+      )}
+      {anchor === undefined ? null : <RadixPopover.Anchor virtualRef={anchor} />}
       <RadixPopover.Portal>
         <RadixPopover.Content
           className={cx(styles.content, className)}
-          align={align}
+          align={wide ? 'center' : align}
+          side={wide ? 'bottom' : (side ?? 'bottom')}
           sideOffset={6}
           // Flips and shifts at the window edge; the content scrolls when taller than the room.
-          collisionPadding={8}
+          collisionPadding={wide ? 16 : 8}
+          data-wide={wide || undefined}
           {...(onOpenAutoFocus === undefined ? {} : { onOpenAutoFocus })}
           {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
           {...(label === undefined ? {} : { 'aria-label': label })}

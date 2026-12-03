@@ -25,7 +25,7 @@ import { keepSearchFocus } from './search-focus.ts';
 import { Button } from './Button.tsx';
 import { IconButton } from './IconButton.tsx';
 import { Input, Select } from './Input.tsx';
-import { Popover } from './Popover.tsx';
+import { Popover, type PopoverAnchor } from './Popover.tsx';
 import { keepOpeningHeight } from './keep-height.ts';
 import styles from './ValuePicker.module.css';
 
@@ -41,7 +41,25 @@ export interface ValuePickerProps {
   readonly type: Fits;
   /** The picked stored expression, and the format chosen in the format step (if any). */
   readonly onPick: (expr: string, format?: PickedFormat) => void;
-  readonly trigger: ReactElement;
+  /** The button that opens it. Optional with `anchor` (then it opens only through `open`). */
+  readonly trigger?: ReactElement;
+  /** Where it opens instead of the trigger (a value's place in a text). */
+  readonly anchor?: PopoverAnchor;
+  /** The side it opens on; with a side set, it opens below at full width on phones. */
+  readonly side?: 'bottom' | 'left';
+  /** Controls it when given (with `onOpenChange`). */
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
+  /**
+   * Ask for a value's inputs before picking it (default). When false, a value with inputs is
+   * picked at once with the inputs it starts with (set them in the value popover).
+   */
+  readonly askInputs?: boolean;
+  /**
+   * Typing `{` into the still empty search: the field opened it with `{` and now types a literal
+   * brace. It closes first.
+   */
+  readonly onBrace?: () => void;
   /** How an expression reads (step and variable names instead of ids). */
   readonly display: (expr: string) => string;
   /** Opens right away (after "Use a value" with nothing to bind). */
@@ -85,6 +103,12 @@ export function ValuePicker({
   type,
   onPick,
   trigger,
+  anchor,
+  side,
+  open: controlled,
+  onOpenChange,
+  askInputs = true,
+  onBrace,
   display,
   defaultOpen = false,
   formats = false,
@@ -92,7 +116,8 @@ export function ValuePicker({
   searchLabel = 'Search values',
   onCloseAutoFocus,
 }: ValuePickerProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [uncontrolled, setOpen] = useState(defaultOpen);
+  const open = controlled ?? uncontrolled;
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   // The highlighted row's id; the first row when unset or no longer shown.
@@ -110,13 +135,23 @@ export function ValuePicker({
     opener.current?.focus();
   }, [formatting, asking]);
   const fitting = filterTree(groups, type);
-  const close = () => {
-    setOpen(false);
+  const reset = () => {
     setSearch('');
     setExpanded(new Set());
     setHighlight(undefined);
     setFormatting(undefined);
     setAsking(undefined);
+  };
+  // Opened from outside (`open`): starts fresh like one opened by its trigger.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) reset();
+  }
+  const close = () => {
+    setOpen(false);
+    onOpenChange?.(false);
+    reset();
   };
   const pick = (expr: string, format?: PickedFormat) => {
     close();
@@ -162,6 +197,10 @@ export function ValuePicker({
       return;
     }
     const node = row.placed.node;
+    if ((node.inputs ?? []).length > 0 && !askInputs) {
+      pick(withInputs(node, startingInputs(node)));
+      return;
+    }
     if ((node.inputs ?? []).length > 0) {
       setHighlight(row.id);
       if (searchBox.current) onInputs(node, searchBox.current);
@@ -174,6 +213,12 @@ export function ValuePicker({
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     const at = current;
+    if (event.key === '{' && search === '' && onBrace !== undefined) {
+      event.preventDefault();
+      close();
+      onBrace();
+      return;
+    }
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowUp':
@@ -237,15 +282,19 @@ export function ValuePicker({
   const detail = current?.placed.node;
   return (
     <Popover
-      trigger={trigger}
+      {...(trigger === undefined ? {} : { trigger })}
+      {...(anchor === undefined ? {} : { anchor })}
+      {...(side === undefined ? {} : { side })}
       label={label}
       className={styles.popover}
       {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
       align="start"
       open={open}
       onOpenChange={(next) => {
-        if (next) setOpen(true);
-        else close();
+        if (next) {
+          setOpen(true);
+          onOpenChange?.(true);
+        } else close();
       }}
     >
       {formatting === undefined ? null : (
@@ -563,6 +612,10 @@ function withInputs(node: ValueNode, chosen: Chosen): string {
   return printExpr({ ...parsed.expr, args });
 }
 
+/** The inputs as a value starts with them (`initial`, else none). */
+const startingInputs = (node: ValueNode): Chosen =>
+  Object.fromEntries((node.inputs ?? []).map((input) => [input.name, input.initial ?? '']));
+
 const isChoice = (input: ValueInput): boolean =>
   input.type.kind === 'text' && input.type.choice !== undefined;
 
@@ -586,9 +639,7 @@ function InputStep({
   readonly onFormat: ((expr: string) => void) | undefined;
 }) {
   const inputs = node.inputs ?? [];
-  const [chosen, setChosen] = useState<Chosen>(() =>
-    Object.fromEntries(inputs.map((input) => [input.name, input.initial ?? ''])),
-  );
+  const [chosen, setChosen] = useState<Chosen>(() => startingInputs(node));
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!hidden) heading.current?.focus();
