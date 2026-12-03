@@ -64,30 +64,45 @@ const draftBlocks = (id = FLOW_ID) => readDraft(id)?.flow.blocks ?? [];
 
 async function addFrom(lane: string, label: string) {
   await userEvent.click(within(canvas()).getByRole('button', { name: `Add to ${lane}` }));
-  const menu = await screen.findByRole('dialog', { name: 'Add' });
-  await userEvent.click(within(menu).getByRole('button', { name: label }));
+  const menu = await screen.findByRole('dialog', { name: 'Add step' });
+  await userEvent.click(within(menu).getByRole('option', { name: label }));
+}
+
+/** Picks a trigger from the trigger menu a button opens. */
+async function pickTrigger(button: HTMLElement, menuName: string, label: string) {
+  await userEvent.click(button);
+  const menu = await screen.findByRole('dialog', { name: menuName });
+  await userEvent.click(within(menu).getByRole('option', { name: label }));
 }
 
 describe('Adding and editing blocks', () => {
-  it('groups the add menu', async () => {
+  it('offers control flow, and Set output only in subflows', async () => {
     await edit(flow());
     await userEvent.click(within(canvas()).getByRole('button', { name: 'Add to the flow' }));
-    const menu = await screen.findByRole('dialog', { name: 'Add' });
-    expect(within(menu).getByRole('heading', { name: 'Actions' })).toBeTruthy();
-    expect(within(menu).getByRole('heading', { name: 'Chat' })).toBeTruthy();
-    expect(within(menu).getByRole('heading', { name: 'Control flow' })).toBeTruthy();
-    expect(within(menu).getByRole('button', { name: 'If' })).toBeTruthy();
-    expect(within(menu).queryByRole('button', { name: 'Set output' })).toBeNull();
-    await userEvent.type(within(menu).getByRole('textbox', { name: 'Search blocks' }), 'reply');
-    expect(within(menu).getByRole('button', { name: 'Reply in chat' })).toBeTruthy();
-    expect(within(menu).queryByRole('button', { name: 'If' })).toBeNull();
+    const menu = await screen.findByRole('dialog', { name: 'Add step' });
+    expect(within(menu).getByRole('option', { name: 'If' })).toBeTruthy();
+    expect(within(menu).queryByRole('option', { name: 'Set output' })).toBeNull();
+  });
+
+  it('adds the step a search leaves with Enter', async () => {
+    await edit(flow());
+    await userEvent.click(within(canvas()).getByRole('button', { name: 'Add to the flow' }));
+    const menu = await screen.findByRole('dialog', { name: 'Add step' });
+    await userEvent.type(
+      within(menu).getByRole('combobox', { name: 'Search steps' }),
+      'reply in{Enter}',
+    );
+    expect(draftBlocks()[0]).toMatchObject({
+      type: 'step',
+      call: { plugin: 'chat', member: 'reply' },
+    });
   });
 
   it('offers Set output in subflows', async () => {
     await edit(subflow({ outputs: [{ name: 'said', type: 'text' }] }));
     await userEvent.click(within(canvas()).getByRole('button', { name: 'Add to the flow' }));
-    const menu = await screen.findByRole('dialog', { name: 'Add' });
-    expect(within(menu).getByRole('button', { name: 'Set output' })).toBeTruthy();
+    const menu = await screen.findByRole('dialog', { name: 'Add step' });
+    expect(within(menu).getByRole('option', { name: 'Set output' })).toBeTruthy();
   });
 
   it('adds a step into the Then lane and selects it', async () => {
@@ -302,9 +317,10 @@ describe('Adding and editing blocks', () => {
   it('changes the trigger and reports what no longer fits', async () => {
     await edit(flow({ blocks: [step('rep1', 'chat.reply', { text: text('hi') })] }));
     await userEvent.click(within(canvas()).getByRole('button', { name: /^Chat message/ }));
-    await userEvent.selectOptions(
-      within(side()).getByRole('combobox', { name: 'Starts when' }),
-      'event:stream.raid',
+    await pickTrigger(
+      within(side()).getByRole('button', { name: 'Starts when' }),
+      'Starts when',
+      'Raid',
     );
     expect(readDraft(FLOW_ID)?.flow.triggers[0]).toEqual({
       type: 'event',
@@ -319,9 +335,10 @@ describe('Adding and editing blocks', () => {
   it('adds and removes a trigger', async () => {
     await edit(flow());
     await userEvent.click(within(canvas()).getByRole('button', { name: /^Chat message/ }));
-    await userEvent.selectOptions(
-      within(side()).getByRole('combobox', { name: 'Add trigger' }),
-      'event:stream.raid',
+    await pickTrigger(
+      within(side()).getByRole('button', { name: 'Add trigger' }),
+      'Add trigger',
+      'Raid',
     );
     expect(within(canvas()).getByRole('button', { name: /^Chat message, or Raid/ })).toBeTruthy();
     expect(readDraft(FLOW_ID)?.flow.triggers).toHaveLength(2);

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { rootsOf, type Block, type Flow, type FlowContext } from '@petalbot/flows';
-import { icons, Input, Popover } from '@petalbot/ui-sdk';
+import { icons, SearchMenu, type SearchMenuGroup } from '@petalbot/ui-sdk';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
+import { GROUP_ICONS, GROUP_LABELS, GROUP_ORDER } from '../shell/navigation.ts';
 import { CONTROL_LABELS, newControl, newStep, type ControlType, type LaneRef } from './blocks.ts';
-import { pluginName } from './values.ts';
 import styles from './flows.module.css';
 
 const LANE_NAMES: Readonly<Record<LaneRef['lane'], string>> = {
@@ -21,7 +21,10 @@ interface Entry {
   readonly creates?: ControlType;
 }
 
-/** "+ Add" at the end of a lane: actions by plugin, control flow, variables. */
+/**
+ * "+ Add" at the end of a lane: a searchable menu of steps by sidebar group, then Variables and
+ * Control Flow.
+ */
 export function AddMenu({
   at,
   flow,
@@ -33,17 +36,7 @@ export function AddMenu({
   readonly context: FlowContext;
   readonly onAdd: (block: Block) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
   const [creating, setCreating] = useState<ControlType | null>(null);
-  const query = search.trim().toLowerCase();
-  const matches = (entry: Entry) => query === '' || entry.label.toLowerCase().includes(query);
-
-  const plugins = new Map<string, Entry[]>();
-  for (const step of context.catalog.steps.toSorted((a, b) => a.label.localeCompare(b.label))) {
-    const entry = { label: step.label, make: () => newStep(step) };
-    plugins.set(step.plugin, [...(plugins.get(step.plugin) ?? []), entry]);
-  }
   const subflows = context.flows.filter((f) => f.kind === 'subflow' && f.id !== flow.id);
   const control: ControlType[] = [
     'if',
@@ -58,51 +51,50 @@ export function AddMenu({
   const variables: ControlType[] = ['setVariable', 'addVariable', 'resetVariable'];
   const outputs = flow.outputs;
   const roots = rootsOf(flow, context);
-  const entryOf = (type: ControlType): Entry => ({
-    label: CONTROL_LABELS[type],
-    make: () => newControl(type, { ...context, flows: subflows }, outputs, roots),
-    // Without variables, a variable step starts with creating one.
-    ...(variables.includes(type) && context.variables.length === 0 ? { creates: type } : {}),
-  });
 
-  const pick = (entry: Entry) => {
-    setOpen(false);
-    setSearch('');
-    if (entry.creates !== undefined) setCreating(entry.creates);
-    else onAdd(entry.make());
+  // What each entry adds, by its id.
+  const entries = new Map<string, Entry>();
+  const entryOf = (type: ControlType) => {
+    entries.set(type, {
+      label: CONTROL_LABELS[type],
+      make: () => newControl(type, { ...context, flows: subflows }, outputs, roots),
+      // Without variables, a variable step starts with creating one.
+      ...(variables.includes(type) && context.variables.length === 0 ? { creates: type } : {}),
+    });
+    return { id: type, label: CONTROL_LABELS[type] };
   };
-  const list = (entries: readonly Entry[]) => (
-    <ul className={styles.addList}>
-      {entries.map((entry) => (
-        <li key={entry.label}>
-          <button
-            type="button"
-            className={styles.pick}
-            onClick={() => {
-              pick(entry);
-            }}
-          >
-            {entry.label}
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-  const actionGroups = [...plugins]
-    .map(([plugin, entries]) => [plugin, entries.filter(matches)] as const)
-    .filter(([, entries]) => entries.length > 0);
-  const controls = control.map(entryOf).filter(matches);
-  const variableEntries = variables.map(entryOf).filter(matches);
+  const steps = context.catalog.steps.toSorted((a, b) => a.label.localeCompare(b.label));
+  const groups: SearchMenuGroup[] = [
+    ...GROUP_ORDER.map((id) => ({
+      id,
+      label: GROUP_LABELS[id],
+      icon: GROUP_ICONS[id],
+      entries: steps
+        .filter((step) => step.group === id)
+        .map((step) => {
+          entries.set(step.id, { label: step.label, make: () => newStep(step) });
+          return {
+            id: step.id,
+            label: step.label,
+            ...(step.description === undefined ? {} : { description: step.description }),
+          };
+        }),
+    })),
+    { id: 'variables', label: 'Variables', entries: variables.map(entryOf) },
+    { id: 'control', label: 'Control Flow', entries: control.map(entryOf) },
+  ];
 
   return (
     <div className={styles.addSlot}>
-      <Popover
-        label="Add"
-        align="start"
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setSearch('');
+      <SearchMenu
+        label="Add step"
+        searchLabel="Search steps"
+        groups={groups}
+        onPick={(picked) => {
+          const entry = entries.get(picked.id);
+          if (entry === undefined) return;
+          if (entry.creates !== undefined) setCreating(entry.creates);
+          else onAdd(entry.make());
         }}
         trigger={
           <button
@@ -113,44 +105,7 @@ export function AddMenu({
             <icons.Add size={16} aria-hidden /> Add
           </button>
         }
-      >
-        <div className={styles.picker}>
-          <Input
-            aria-label="Search blocks"
-            placeholder="Search"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-            }}
-          />
-          {actionGroups.length > 0 ? (
-            <section className={styles.pickerGroup}>
-              <h4>Actions</h4>
-              {actionGroups.map(([plugin, entries]) => (
-                <div key={plugin} className={styles.addPlugin}>
-                  <h5>{pluginName(context.catalog, plugin)}</h5>
-                  {list(entries)}
-                </div>
-              ))}
-            </section>
-          ) : null}
-          {controls.length > 0 ? (
-            <section className={styles.pickerGroup}>
-              <h4>Control flow</h4>
-              {list(controls)}
-            </section>
-          ) : null}
-          {variableEntries.length > 0 ? (
-            <section className={styles.pickerGroup}>
-              <h4>Variables</h4>
-              {list(variableEntries)}
-            </section>
-          ) : null}
-          {actionGroups.length + controls.length + variableEntries.length === 0 ? (
-            <p className={styles.muted}>Nothing matches.</p>
-          ) : null}
-        </div>
-      </Popover>
+      />
       {creating === null ? null : (
         <VariableDialog
           defaultScope={roots.types.has('user') ? 'viewer' : 'global'}

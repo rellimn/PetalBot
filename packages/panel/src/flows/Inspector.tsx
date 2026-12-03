@@ -42,7 +42,8 @@ import {
 import { numberCheck, useNumberField } from './numbers.ts';
 import { CheckLine, ConditionLines, FixedValue, Problems, SettingValue } from './Canvas.tsx';
 import { ConditionEditor } from './ConditionEditor.tsx';
-import { triggerChoice, triggerOf, triggerOptions } from './NewFlowDialog.tsx';
+import { triggerChoice, triggerOf } from './NewFlowDialog.tsx';
+import { TriggerMenu, TriggerSelect } from './TriggerMenu.tsx';
 import { errorText } from '../plugins/actions.tsx';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
 import { SettingField } from './SettingField.tsx';
@@ -587,16 +588,19 @@ function TriggerInspector({
       )}
       {general.length > 0 ? <Problems problems={general} /> : null}
       {onChange && flow.triggers.length < MAX_TRIGGERS ? (
-        <Field label="Add trigger">
-          <Select
-            options={[{ value: '', label: 'Add trigger...' }, ...triggerOptions(context.catalog)]}
-            value=""
-            onChange={(event) => {
-              const next = triggerOf(event.target.value, context.catalog, context.variables[0]?.id);
-              if (next) onChange({ ...flow, triggers: [...flow.triggers, next] });
-            }}
-          />
-        </Field>
+        <TriggerMenu
+          catalog={context.catalog}
+          label="Add trigger"
+          onPick={(choice) => {
+            const next = triggerOf(choice, context.catalog, context.variables[0]?.id);
+            if (next) onChange({ ...flow, triggers: [...flow.triggers, next] });
+          }}
+          trigger={
+            <Button variant="ghost" icon={icons.Add} className={styles.addTrigger}>
+              Add trigger
+            </Button>
+          }
+        />
       ) : null}
       {onChange ? (
         <Checkbox
@@ -703,11 +707,11 @@ function EntryPanel({
       ) : null}
       {onChange ? (
         <Field label="Starts when">
-          <Select
-            options={triggerOptions(context.catalog)}
-            value={triggerChoice(trigger)}
-            onChange={(event) => {
-              const next = triggerOf(event.target.value, context.catalog, context.variables[0]?.id);
+          <TriggerSelect
+            catalog={context.catalog}
+            choice={triggerChoice(trigger)}
+            onPick={(choice) => {
+              const next = triggerOf(choice, context.catalog, context.variables[0]?.id);
               if (next) setTrigger(next);
             }}
           />

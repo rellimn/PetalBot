@@ -2,34 +2,12 @@ import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import type { Catalog, Trigger, Variable } from '@petalbot/flows';
-import {
-  Button,
-  Dialog,
-  Field,
-  Input,
-  Select,
-  useApi,
-  useToast,
-  type SelectOption,
-} from '@petalbot/ui-sdk';
+import { Button, Dialog, Field, Input, Select, useApi, useToast } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import { createFlow, flowsKeys } from './api.ts';
 import { writeDraft } from './draft.ts';
+import { TriggerSelect, triggerGroups } from './TriggerMenu.tsx';
 import styles from './flows.module.css';
-
-const BUILT_IN = 'Built-in';
-
-/** Triggers grouped by plugin, then the built-in ones. Values: `event:<id>`, `schedule`, ... */
-export function triggerOptions(catalog: Catalog): SelectOption[] {
-  return [
-    ...catalog.triggers
-      .toSorted((a, b) => a.plugin.localeCompare(b.plugin) || a.label.localeCompare(b.label))
-      .map((t) => ({ value: `event:${t.id}`, label: t.label, group: t.plugin })),
-    { value: 'schedule', label: 'On a schedule', group: BUILT_IN },
-    { value: 'manual', label: 'Manually', group: BUILT_IN },
-    { value: 'variable', label: 'Variable changed', group: BUILT_IN },
-  ];
-}
 
 export function triggerChoice(trigger: Trigger | undefined): string {
   if (trigger === undefined) return '';
@@ -69,9 +47,12 @@ export function NewFlowDialog({
   const toast = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const options = triggerOptions(catalog);
   const [name, setName] = useState('');
-  const [choice, setChoice] = useState(options[0]?.value ?? 'manual');
+  // The first trigger the menu lists (by sidebar group), else Manually.
+  const [choice, setChoice] = useState(
+    () =>
+      triggerGroups(catalog).find((group) => group.entries.length > 0)?.entries[0]?.id ?? 'manual',
+  );
   const [variableId, setVariableId] = useState(variables[0]?.id);
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -162,12 +143,12 @@ export function NewFlowDialog({
         </Field>
         {kind === 'flow' ? (
           <Field label="Starts when">
-            <Select
-              options={options}
-              value={choice}
+            <TriggerSelect
+              catalog={catalog}
+              choice={choice}
               disabled={busy}
-              onChange={(event) => {
-                setChoice(event.target.value);
+              onPick={(next) => {
+                setChoice(next);
                 setError(undefined);
               }}
             />

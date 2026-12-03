@@ -536,39 +536,6 @@
   font-size: var(--pb-font-size-sm);
 }
 
-.picker {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pb-space-2);
-  width: min(360px, calc(100vw - 64px));
-  max-height: min(420px, 60vh);
-  overflow-y: auto;
-}
-
-.pickerGroup h4 {
-  margin: 0 0 var(--pb-space-1);
-  color: var(--pb-text-muted);
-  font-size: var(--pb-font-size-sm);
-  font-weight: var(--pb-font-weight-bold);
-}
-
-.pick {
-  flex: 1;
-  padding: 2px var(--pb-space-2);
-  border: none;
-  border-radius: var(--pb-radius-sm);
-  background: none;
-  color: var(--pb-text);
-  font: inherit;
-  font-size: var(--pb-font-size-sm);
-  text-align: left;
-  cursor: pointer;
-}
-
-.pick:hover {
-  background: var(--pb-surface-3);
-}
-
 /* Edit mode. */
 .addSlot {
   position: relative;
@@ -594,19 +561,15 @@
   color: var(--pb-accent-text);
 }
 
-.addList {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* Add trigger: a ghost button at the start of its row. */
+.addTrigger {
+  align-self: flex-start;
 }
 
-.addPlugin h5 {
-  margin: var(--pb-space-1) 0 0;
-  color: var(--pb-text-muted);
-  font-size: var(--pb-font-size-sm);
-  font-weight: var(--pb-font-weight-medium);
+/* "Starts when": a full-width button showing the chosen trigger. */
+.triggerSelect {
+  justify-content: space-between;
+  width: 100%;
 }
 
 .condition,

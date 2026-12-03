@@ -2,6 +2,7 @@ import { Search } from '../icons/icons.generated.ts';
 import { useId, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { matchesQuery, moveHighlight } from '../values/search.ts';
 import type { IconComponent } from './icon.ts';
+import { OutsideField } from './Field.tsx';
 import { Input } from './Input.tsx';
 import { Popover } from './Popover.tsx';
 import styles from './SearchMenu.module.css';
@@ -126,56 +127,59 @@ export function SearchMenu({
         else close();
       }}
     >
-      <div className={styles.menu}>
-        <div className={styles.search}>
-          <Search size={16} aria-hidden className={styles.searchIcon} />
-          <Input
-            role="combobox"
-            aria-label={searchLabel}
-            aria-expanded="true"
-            aria-controls={listId}
-            aria-autocomplete="list"
-            {...(current === undefined ? {} : { 'aria-activedescendant': optionId(current.key) })}
-            placeholder="Search"
-            className={styles.searchInput}
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setHighlight(undefined);
-            }}
-            onKeyDown={onKeyDown}
-          />
-        </div>
-        <div role="listbox" id={listId} aria-label={label} className={styles.list}>
-          {searching
-            ? rows.map(option)
-            : shown.map(({ group, rows: inGroup }) => {
-                const headingId = `${baseId}-g-${group.id}`;
-                const Icon = group.icon;
-                return (
-                  <div
-                    key={group.id}
-                    role="group"
-                    aria-labelledby={headingId}
-                    className={styles.group}
-                  >
-                    <div role="presentation" className={styles.heading}>
-                      {Icon === undefined ? (
-                        <span className={styles.noIcon} aria-hidden />
-                      ) : (
-                        <span className={styles.icon}>
-                          <Icon size={16} aria-hidden />
-                        </span>
-                      )}
-                      <span id={headingId}>{group.label}</span>
+      {/* Inside a Field, the search box isn't the field's control. */}
+      <OutsideField>
+        <div className={styles.menu}>
+          <div className={styles.search}>
+            <Search size={16} aria-hidden className={styles.searchIcon} />
+            <Input
+              role="combobox"
+              aria-label={searchLabel}
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-autocomplete="list"
+              {...(current === undefined ? {} : { 'aria-activedescendant': optionId(current.key) })}
+              placeholder="Search"
+              className={styles.searchInput}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setHighlight(undefined);
+              }}
+              onKeyDown={onKeyDown}
+            />
+          </div>
+          <div role="listbox" id={listId} aria-label={label} className={styles.list}>
+            {searching
+              ? rows.map(option)
+              : shown.map(({ group, rows: inGroup }) => {
+                  const headingId = `${baseId}-g-${group.id}`;
+                  const Icon = group.icon;
+                  return (
+                    <div
+                      key={group.id}
+                      role="group"
+                      aria-labelledby={headingId}
+                      className={styles.group}
+                    >
+                      <div role="presentation" className={styles.heading}>
+                        {Icon === undefined ? (
+                          <span className={styles.noIcon} aria-hidden />
+                        ) : (
+                          <span className={styles.icon}>
+                            <Icon size={16} aria-hidden />
+                          </span>
+                        )}
+                        <span id={headingId}>{group.label}</span>
+                      </div>
+                      {inGroup.map(option)}
                     </div>
-                    {inGroup.map(option)}
-                  </div>
-                );
-              })}
+                  );
+                })}
+          </div>
+          {rows.length === 0 ? <p className={styles.empty}>Nothing matches.</p> : null}
         </div>
-        {rows.length === 0 ? <p className={styles.empty}>Nothing matches.</p> : null}
-      </div>
+      </OutsideField>
     </Popover>
   );
 }

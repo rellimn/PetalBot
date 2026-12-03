@@ -1,30 +1,11 @@
 import { Link, useLocation } from '@tanstack/react-router';
 import { useId, useState, type ReactNode } from 'react';
-import {
-  icons,
-  ExpandChevron,
-  IconButton,
-  Input,
-  usePlugins,
-  useUser,
-  type IconComponent,
-} from '@petalbot/ui-sdk';
+import { icons, ExpandChevron, IconButton, Input, usePlugins, useUser } from '@petalbot/ui-sdk';
 import { usePreferences, useSavePreferences } from '../app/preferences.ts';
 import { useKnownPanels } from '../plugins/registry.ts';
-import { buildNav, type NavPage, type NavSection } from './navigation.ts';
+import { buildNav, GROUP_ICONS, type NavPage, type NavSection } from './navigation.ts';
 import { useNarrow } from './narrow.ts';
 import styles from './Sidebar.module.css';
-
-const SECTION_ICONS: Readonly<Record<NavSection['id'], IconComponent>> = {
-  pinned: icons.Star,
-  stream: icons.Tv,
-  chat: icons.Chat,
-  viewers: icons.Group,
-  automation: icons.Bolt,
-  misc: icons.More,
-  developer: icons.Science,
-  system: icons.Server,
-};
 
 /** The label with the first match of the filter marked; one element, so a flex gap can't split it. */
 function Highlighted({ text, query }: { readonly text: string; readonly query: string }) {
@@ -101,7 +82,7 @@ function Section({
   readonly onNavigate: () => void;
 }) {
   const listId = useId();
-  const Icon = SECTION_ICONS[section.id];
+  const Icon = GROUP_ICONS[section.id];
   return (
     <div className={styles.section}>
       <button

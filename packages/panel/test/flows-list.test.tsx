@@ -147,13 +147,13 @@ describe('Flows list', () => {
     if (newFlow === undefined) throw new Error('no New flow button');
     await userEvent.click(newFlow);
     const dialog = await screen.findByRole('dialog', { name: 'New flow' });
-    const select = within(dialog).getByLabelText<HTMLSelectElement>('Starts when');
-    const stream = [...select.querySelectorAll('optgroup')].find((g) => g.label === 'stream');
-    expect([...(stream?.querySelectorAll('option') ?? [])].map((o) => o.textContent)).toContain(
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Raid thanks');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Starts when' }));
+    const menu = await screen.findByRole('dialog', { name: 'Starts when' });
+    await userEvent.click(within(menu).getByRole('option', { name: 'Raid' }));
+    expect(within(dialog).getByRole('button', { name: 'Starts when' }).textContent).toContain(
       'Raid',
     );
-    await userEvent.type(within(dialog).getByLabelText('Name'), 'Raid thanks');
-    await userEvent.selectOptions(select, 'event:stream.raid');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
     await waitFor(() => {
       expect(harness.history.location.pathname).toBe('/flows/01JNEW0000000000000000000A');

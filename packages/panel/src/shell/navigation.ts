@@ -1,6 +1,8 @@
 import type { Role } from '@petalbot/sdk';
 import {
+  icons,
   PAGE_GROUPS,
+  type IconComponent,
   type PageGroup,
   type PanelDefinition,
   type PluginInfo,
@@ -83,6 +85,18 @@ export const GROUP_LABELS: Readonly<Record<NavGroupId | 'pinned', string>> = {
   misc: 'Miscellaneous',
   developer: 'Developer',
   system: 'System',
+};
+
+/** The icons of the sidebar's groups (also on the flow editor's step and trigger menus). */
+export const GROUP_ICONS: Readonly<Record<NavGroupId | 'pinned', IconComponent>> = {
+  pinned: icons.Star,
+  stream: icons.Tv,
+  chat: icons.Chat,
+  viewers: icons.Group,
+  automation: icons.Bolt,
+  misc: icons.More,
+  developer: icons.Science,
+  system: icons.Server,
 };
 
 /** Groups in sidebar order: Developer second to last, System last. */
