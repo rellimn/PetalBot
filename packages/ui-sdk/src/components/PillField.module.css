@@ -62,7 +62,7 @@
   padding: 0 6px;
   background: var(--pb-raised);
   color: var(--pb-accent-text);
-  font-weight: 600;
+  font-weight: var(--pb-font-weight-medium);
   line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;

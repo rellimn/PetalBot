@@ -60,6 +60,8 @@ export interface SelectOption {
   readonly label: string;
   /** Options naming the same group are shown together under its label, where the first one is. */
   readonly group?: string;
+  /** Shown but not choosable; say why in its label. */
+  readonly disabled?: boolean;
 }
 
 export interface SelectProps extends Omit<ComponentProps<'select'>, 'children'> {
@@ -67,7 +69,7 @@ export interface SelectProps extends Omit<ComponentProps<'select'>, 'children'> 
 }
 
 const optionOf = (option: SelectOption) => (
-  <option key={option.value} value={option.value}>
+  <option key={option.value} value={option.value} disabled={option.disabled}>
     {option.label}
   </option>
 );

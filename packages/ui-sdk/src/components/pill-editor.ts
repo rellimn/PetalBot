@@ -19,9 +19,10 @@ import {
   historyKeymap,
   redo,
 } from '@codemirror/commands';
-import { pillLabel, type PillLabel } from '../values/pill-label.ts';
+import { baseExpr, pillLabel, type PillLabel } from '../values/pill-label.ts';
 import { braceTyped, selectValueFirst, textRanges, valueRanges } from '../values/pill-text.ts';
-import type { ValueGroup } from '../values/values.ts';
+import { findNode, type ValueGroup } from '../values/values.ts';
+import { chosenOf } from './ValueInputs.tsx';
 
 /** The class names pills are drawn with (CSS Modules of the field). */
 export interface PillClasses {
@@ -124,6 +125,15 @@ class BraceWidget extends WidgetType {
   }
 }
 
+/** A value with a required input that is not set (and has no start). */
+function needsInput(source: string, groups: readonly ValueGroup[]): boolean {
+  const base = baseExpr(source);
+  const node = base === undefined ? undefined : findNode(groups, base);
+  if (node === undefined) return false;
+  const chosen = chosenOf(node, source);
+  return (node.inputs ?? []).some((input) => !input.optional && chosen[input.name] === '');
+}
+
 function decorate(state: EditorState): DecorationSet {
   const config = state.facet(pillConfig);
   const builder = new RangeSetBuilder<Decoration>();
@@ -135,7 +145,8 @@ function decorate(state: EditorState): DecorationSet {
       continue;
     }
     const label = pillLabel(range.source, config.groups, config.display);
-    const danger = !label.valid || (config.strict && !label.known);
+    const danger =
+      !label.valid || (config.strict && !label.known) || needsInput(range.source, config.groups);
     const selected = !main.empty && main.from <= range.from && main.to >= range.to;
     builder.add(
       range.from,

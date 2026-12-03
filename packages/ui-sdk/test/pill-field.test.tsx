@@ -250,3 +250,49 @@ describe('strict pill fields', () => {
     expect(screen.getByRole('alert')).toBeTruthy();
   });
 });
+
+describe('pill popover', () => {
+  it('opens by itself after inserting a value with formats, Add format focused', async () => {
+    renderField('Hi ');
+    await pick('Name');
+    const popover = await screen.findByRole('dialog', { name: 'Command > Name' });
+    expect(document.activeElement).toBe(
+      within(popover).getByRole('button', { name: 'Add format' }),
+    );
+  });
+
+  it('edits the value in place', async () => {
+    const { onChange, view } = renderField('Hi {name}!');
+    view.focus();
+    view.dispatch({ selection: { anchor: 3, head: 9 } });
+    await userEvent.keyboard('{Enter}');
+    const popover = await screen.findByRole('dialog', { name: 'Command > Name' });
+    await userEvent.click(within(popover).getByRole('button', { name: 'Add format' }));
+    const menu = await screen.findByRole('dialog', { name: 'Formats' });
+    await userEvent.click(within(menu).getByRole('option', { name: 'Uppercase' }));
+    expect(onChange).toHaveBeenLastCalledWith('Hi {name | upper}!');
+  });
+
+  it('removes the value', async () => {
+    const { onChange, box } = renderField('Hi {name}!');
+    const pill = [...box.querySelectorAll('span')].find(
+      (span) => span.textContent === 'Command > Name',
+    );
+    if (pill === undefined) throw new Error('no pill');
+    await userEvent.click(pill);
+    const popover = await screen.findByRole('dialog', { name: 'Command > Name' });
+    await userEvent.click(within(popover).getByRole('button', { name: 'Remove' }));
+    expect(onChange).toHaveBeenLastCalledWith('Hi !');
+    expect(screen.queryByRole('dialog', { name: 'Command > Name' })).toBeNull();
+  });
+
+  it('opens no popover when read only', async () => {
+    const { box } = renderField('Hi {name}!', { readOnly: true });
+    const pill = [...box.querySelectorAll('span')].find(
+      (span) => span.textContent === 'Command > Name',
+    );
+    if (pill === undefined) throw new Error('no pill');
+    await userEvent.click(pill);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

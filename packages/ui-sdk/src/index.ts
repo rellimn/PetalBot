@@ -100,6 +100,11 @@ export {
 } from './components/TemplateField.tsx';
 export { PillField, type PillFieldProps } from './components/PillField.tsx';
 export {
+  ValuePopover,
+  type MissingChoices,
+  type ValuePopoverProps,
+} from './components/ValuePopover.tsx';
+export {
   SearchMenu,
   type SearchMenuEntry,
   type SearchMenuGroup,

@@ -14,6 +14,8 @@ export interface SearchMenuEntry {
   readonly label: string;
   /** Searched too; not shown. */
   readonly description?: string;
+  /** Shown muted at the row's end (a format's result for the value). */
+  readonly hint?: string;
 }
 
 export interface SearchMenuGroup {
@@ -118,6 +120,9 @@ export function SearchMenu({
       }}
     >
       <span className={styles.label}>{row.entry.label}</span>
+      {row.entry.hint === undefined ? null : (
+        <span className={styles.groupName}>{row.entry.hint}</span>
+      )}
       {searching ? <span className={styles.groupName}>{row.group.label}</span> : null}
     </div>
   );

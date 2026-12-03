@@ -1,22 +1,11 @@
 import { ArrowBack, Search, Wand } from '../icons/icons.generated.ts';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
-import {
-  FORMAT_ARITY,
-  formatsFor,
-  parseExpr,
-  printExpr,
-  type FormatName,
-  type Literal,
-  type PathExpr,
-} from '@petalbot/flows';
-import { useChoices } from '../host.ts';
+import { FORMAT_ARITY, formatsFor, type FormatName } from '@petalbot/flows';
 import {
   filterTree,
-  fitsType,
   typeLabel,
   type Fits,
   type ValueGroup,
-  type ValueInput,
   type ValueNode,
 } from '../values/values.ts';
 import { moveHighlight, visibleRows, type PickerRow } from '../values/search.ts';
@@ -24,7 +13,15 @@ import { ExpandChevron } from './ExpandChevron.tsx';
 import { keepSearchFocus } from './search-focus.ts';
 import { Button } from './Button.tsx';
 import { IconButton } from './IconButton.tsx';
-import { Input, Select } from './Input.tsx';
+import { Input } from './Input.tsx';
+import {
+  ChoiceInputRow,
+  ValueInputRow,
+  isChoice,
+  startingInputs,
+  withInputs,
+  type Chosen,
+} from './ValueInputs.tsx';
 import { Popover, type PopoverAnchor } from './Popover.tsx';
 import { keepOpeningHeight } from './keep-height.ts';
 import styles from './ValuePicker.module.css';
@@ -392,18 +389,6 @@ export function ValuePicker({
   );
 }
 
-function flatten(groups: readonly ValueGroup[]): ValueNode[] {
-  const all: ValueNode[] = [];
-  const walk = (nodes: readonly ValueNode[]) => {
-    for (const node of nodes) {
-      all.push(node);
-      walk(node.children);
-    }
-  };
-  for (const group of groups) walk(group.nodes);
-  return all;
-}
-
 /** One value row: its label and type, guide lines for its depth, Format and the chevron. */
 function OptionRow({
   id,
@@ -588,37 +573,6 @@ function FormatStep({
   );
 }
 
-/** The value an input row holds: an expression, a choice's label, or '' (none, the default). */
-type Chosen = Readonly<Record<string, string>>;
-
-/** The node's expression with the chosen inputs that differ from their start as arguments. */
-function withInputs(node: ValueNode, chosen: Chosen): string {
-  const parsed = parseExpr(node.expr);
-  if (!parsed.ok || parsed.expr.kind !== 'path') return node.expr;
-  const args: Record<string, PathExpr | Literal> = { ...parsed.expr.args };
-  for (const input of node.inputs ?? []) {
-    const value = chosen[input.name] ?? '';
-    if (value === '' || value === (input.initial ?? '')) continue;
-    if (isChoice(input)) {
-      args[input.name] = { kind: 'literal', value };
-      continue;
-    }
-    // The candidate is an expression of its own: parsed, never split by hand.
-    const picked = parseExpr(value);
-    if (picked.ok && picked.expr.kind === 'path') {
-      args[input.name] = { kind: 'path', path: picked.expr.path, args: {}, formats: [] };
-    }
-  }
-  return printExpr({ ...parsed.expr, args });
-}
-
-/** The inputs as a value starts with them (`initial`, else none). */
-const startingInputs = (node: ValueNode): Chosen =>
-  Object.fromEntries((node.inputs ?? []).map((input) => [input.name, input.initial ?? '']));
-
-const isChoice = (input: ValueInput): boolean =>
-  input.type.kind === 'text' && input.type.choice !== undefined;
-
 /** Asks for a value's inputs, one row each, before inserting it. */
 function InputStep({
   hidden,
@@ -667,7 +621,7 @@ function InputStep({
       </div>
       {inputs.map((input) =>
         isChoice(input) ? (
-          <ChoiceRow
+          <ChoiceInputRow
             key={input.name}
             input={input}
             value={chosen[input.name] ?? ''}
@@ -676,7 +630,7 @@ function InputStep({
             }}
           />
         ) : (
-          <ValueRow
+          <ValueInputRow
             key={input.name}
             input={input}
             groups={groups}
@@ -705,101 +659,5 @@ function InputStep({
         </Button>
       </div>
     </form>
-  );
-}
-
-/** One input filled with a value of the flow (viewers, connections, ...). */
-function ValueRow({
-  input,
-  groups,
-  display,
-  value,
-  onChange,
-}: {
-  readonly input: ValueInput;
-  readonly groups: readonly ValueGroup[];
-  readonly display: (expr: string) => string;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-}) {
-  // By group (the select shows their labels); a path a shortcut stands for shows once, as the
-  // shortcut.
-  const all = groups.flatMap((group) =>
-    flatten([group]).map((node) => ({ node, group: group.label })),
-  );
-  const shortened = new Set(all.flatMap(({ node }) => node.shortcutFor ?? []));
-  const fitting = all.filter(
-    ({ node }) =>
-      node.inputs === undefined && fitsType(node.type, input.type) && !shortened.has(node.expr),
-  );
-  const candidates = fitting.map(({ node }) => node.expr);
-  const options = fitting.map(({ node, group }) => ({
-    value: node.expr,
-    label: display(node.expr),
-    group,
-  }));
-  if (input.initial !== undefined && !candidates.includes(input.initial)) {
-    candidates.unshift(input.initial);
-    options.unshift({ value: input.initial, label: display(input.initial), group: '' });
-  }
-  const empty = input.optional ? 'None' : `Pick a ${typeLabel(input.type)}`;
-  if (candidates.length === 0 && !input.optional) {
-    return (
-      <div className={styles.inputRow}>
-        <span>{input.label}</span>
-        <span
-          className={styles.muted}
-        >{`This flow has no ${typeLabel(input.type)} to use here.`}</span>
-      </div>
-    );
-  }
-  return (
-    <label className={styles.inputRow}>
-      <span>{input.label}</span>
-      <Select
-        aria-label={input.label}
-        value={value}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-        options={[
-          { value: '', label: empty },
-          ...options.map((option) =>
-            option.group === '' ? { value: option.value, label: option.label } : option,
-          ),
-        ]}
-      />
-    </label>
-  );
-}
-
-/** One input filled from a plugin's choices (currencies, counters): written by its label. */
-function ChoiceRow({
-  input,
-  value,
-  onChange,
-}: {
-  readonly input: ValueInput;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-}) {
-  const choices = useChoices(input.type.kind === 'text' ? input.type.choice : undefined);
-  // Hidden options (an archived currency) are only for showing stored values.
-  const labels = (choices.data ?? [])
-    .filter((choice) => choice.hidden !== true)
-    .map((choice) => choice.label);
-  const empty = input.optional ? 'Default' : `Pick a ${input.label.toLowerCase()}`;
-  return (
-    <label className={styles.inputRow}>
-      <span>{input.label}</span>
-      <Select
-        aria-label={input.label}
-        value={value}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-        options={[{ value: '', label: empty }, ...labels.map((label) => ({ value: label, label }))]}
-      />
-    </label>
   );
 }

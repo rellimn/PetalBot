@@ -3,14 +3,30 @@ import { Compartment, EditorState, Transaction, type Extension } from '@codemirr
 import { EditorView, placeholder as placeholderText } from '@codemirror/view';
 import { history } from '@codemirror/commands';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { assignable, type FlowType } from '@petalbot/flows';
+import { assignable, formatsFor, type FlowType } from '@petalbot/flows';
 import { Add } from '../icons/icons.generated.ts';
 import { useApi } from '../client/context.tsx';
-import { braceTyped, insertValue } from '../values/pill-text.ts';
-import { unknownValues, type ValueGroup } from '../values/values.ts';
+import { includeNumber } from '../values/format-chain.ts';
+import { baseExpr } from '../values/pill-label.ts';
+import {
+  braceTyped,
+  insertValue,
+  onlyValue,
+  replaceValue,
+  valueRanges,
+} from '../values/pill-text.ts';
+import { findNode, unknownValues, type ValueGroup } from '../values/values.ts';
 import { Button } from './Button.tsx';
 import { OutsideField, useFieldControl } from './Field.tsx';
-import { pillConfig, pillEditor, outsideChange, type PillHandlers } from './pill-editor.ts';
+import {
+  outsideChange,
+  pillConfig,
+  pillEditor,
+  pillElement,
+  type PillHandlers,
+} from './pill-editor.ts';
+import type { PopoverAnchor } from './Popover.tsx';
+import { ValuePopover, type MissingChoices } from './ValuePopover.tsx';
 import { ValuePicker } from './ValuePicker.tsx';
 import styles from './PillField.module.css';
 
@@ -92,6 +108,7 @@ export function PillField({
   placeholder,
   strict = false,
   readOnly = false,
+  stop,
   side,
 }: PillFieldProps) {
   const api = useApi();
@@ -103,6 +120,25 @@ export function PillField({
   // A box never focused has its caret at 0: insert at the end then.
   const focused = useRef(false);
   const [picking, setPicking] = useState<'button' | 'brace' | undefined>(undefined);
+  // The value whose popover is open, by where it starts in the text.
+  const [editing, setEditing] = useState<
+    { readonly from: number; readonly focus?: 'add-format' | 'inputs' } | undefined
+  >(undefined);
+  const editFrom = useRef(0);
+  // A pick that opens the value popover: focus goes there, not back to the box.
+  const popoverAfterPick = useRef(false);
+  const anchor: PopoverAnchor = useRef({
+    getBoundingClientRect: (): DOMRect => {
+      const editor = view.current;
+      if (editor === null) return new DOMRect();
+      return (pillElement(editor, editFrom.current) ?? editor.contentDOM).getBoundingClientRect();
+    },
+  });
+  const edit = (from: number, focus?: 'add-format' | 'inputs') => {
+    editFrom.current = from;
+    popoverAfterPick.current = focus !== undefined;
+    setEditing(focus === undefined ? { from } : { from, focus });
+  };
   const latest = useRef<{ onChange: (text: string) => void; handlers: PillHandlers }>({
     onChange,
     handlers: { openPicker: () => undefined, openValue: () => undefined },
@@ -114,7 +150,9 @@ export function PillField({
         openPicker: () => {
           setPicking('brace');
         },
-        openValue: () => undefined,
+        openValue: (from) => {
+          edit(from);
+        },
       },
     };
   });
@@ -209,7 +247,33 @@ export function PillField({
     const editor = view.current;
     if (editor === null) return;
     if (!focused.current) editor.dispatch({ selection: { anchor: editor.state.doc.length } });
+    const { from } = editor.state.selection.main;
     editor.dispatch({ ...insertValue(editor.state, insertAs(expr)), userEvent: 'input' });
+    // The popover opens by itself once where there is something to set: inputs or formats.
+    const node = findNode(groups, baseExpr(expr) ?? expr);
+    if (node === undefined) return;
+    if ((node.inputs ?? []).length > 0) edit(from, 'inputs');
+    else if (formatsFor(node.type).length > 0) edit(from, 'add-format');
+  };
+  const changeValue = (source: string | undefined) => {
+    const editor = view.current;
+    if (editor === null) return;
+    const spec = replaceValue(editor.state, editFrom.current, source);
+    if (spec !== undefined) editor.dispatch({ ...spec, userEvent: 'input' });
+  };
+  const editedSource = valueRanges(value).find((range) => range.from === editing?.from)?.source;
+  const include = editing === undefined ? undefined : includeNumber(value, editing.from);
+  const missing: MissingChoices = {
+    kind: 'text',
+    ...(stop === undefined
+      ? {}
+      : {
+          stop: {
+            value: stop.value,
+            allowed: onlyValue(value) !== undefined,
+            onChange: stop.onChange,
+          },
+        }),
   };
   const typeBrace = () => {
     const editor = view.current;
@@ -247,7 +311,8 @@ export function PillField({
               {...(picking === 'brace' ? { onBrace: typeBrace } : {})}
               onCloseAutoFocus={(event) => {
                 event.preventDefault();
-                view.current?.focus();
+                if (popoverAfterPick.current) popoverAfterPick.current = false;
+                else view.current?.focus();
               }}
               onPick={insert}
               trigger={
@@ -258,6 +323,48 @@ export function PillField({
             />
           </OutsideField>
         </div>
+      )}
+      {editing === undefined || editedSource === undefined || readOnly ? null : (
+        <OutsideField>
+          <ValuePopover
+            source={editedSource}
+            onChange={changeValue}
+            onRemove={() => {
+              changeValue(undefined);
+              setEditing(undefined);
+            }}
+            groups={groups}
+            display={display}
+            samples={samples}
+            type={fitsTemplate}
+            missing={missing}
+            open
+            onOpenChange={(open) => {
+              if (!open) setEditing(undefined);
+            }}
+            anchor={anchor}
+            {...(side === undefined ? {} : { side })}
+            {...(editing.focus === undefined ? {} : { initialFocus: editing.focus })}
+            {...(include === undefined
+              ? {}
+              : {
+                  onIncludeNumber: () => {
+                    view.current?.dispatch({ changes: include, userEvent: 'input' });
+                    edit(include.from);
+                  },
+                })}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              const editor = view.current;
+              if (editor === null) return;
+              const range = valueRanges(editor.state.doc.toString()).find(
+                (candidate) => candidate.from === editFrom.current,
+              );
+              if (range !== undefined) editor.dispatch({ selection: { anchor: range.to } });
+              editor.focus();
+            }}
+          />
+        </OutsideField>
       )}
       {unknown.length > 0 ? (
         <p role="alert" className={styles.error}>
