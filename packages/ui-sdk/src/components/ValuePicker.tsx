@@ -84,6 +84,13 @@ const EXAMPLES: Readonly<Record<FormatName, string>> = {
   relative: 'in 25m',
 };
 
+/**
+ * The room the picker needs below its field: its list at its tallest (as `.values` caps it), or
+ * at least a list of about ten rows (it scrolls), plus the popover's padding, border, offset and
+ * the window margin.
+ */
+const pickerHeight = (): number => Math.min(460, window.innerHeight * 0.7, 330) + 32;
+
 type ValueRow = Extract<PickerRow, { kind: 'value' }>;
 
 /** How a row's type reads: the named type, else "per viewer, number". */
@@ -282,6 +289,7 @@ export function ValuePicker({
       {...(trigger === undefined ? {} : { trigger })}
       {...(anchor === undefined ? {} : { anchor })}
       {...(side === undefined ? {} : { side })}
+      belowIfFits={pickerHeight}
       label={label}
       className={styles.popover}
       {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}

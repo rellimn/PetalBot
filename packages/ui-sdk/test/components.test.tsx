@@ -549,6 +549,29 @@ describe('Popover', () => {
     );
     expect(screen.getByText('Inside')).toBeTruthy();
   });
+
+  it('opens below its anchor instead of on the left when it fits there whole', async () => {
+    const sideFor = async (anchorBottom: number) => {
+      const anchor = {
+        current: { getBoundingClientRect: () => new DOMRect(500, anchorBottom - 30, 300, 30) },
+      };
+      const view = render(
+        <Popover anchor={anchor} side="left" belowIfFits={() => 300} label="Values" open>
+          <p>Inside</p>
+        </Popover>,
+      );
+      const content = await screen.findByRole('dialog', { name: 'Values' });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      const side = content.getAttribute('data-side');
+      view.unmount();
+      return side;
+    };
+    // Without layout the library may flip below to above: what counts is not beside the anchor.
+    expect(await sideFor(window.innerHeight - 400)).not.toBe('left');
+    expect(await sideFor(window.innerHeight - 100)).toBe('left');
+  });
 });
 
 describe('Select', () => {

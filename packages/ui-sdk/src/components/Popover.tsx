@@ -1,6 +1,8 @@
 import { Popover as RadixPopover } from 'radix-ui';
 import {
+  useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactElement,
   type ReactNode,
@@ -25,6 +27,11 @@ export interface PopoverProps {
    * phones (the panel's 720 px breakpoint).
    */
   readonly side?: 'bottom' | 'left';
+  /**
+   * With `side="left"`: open below the anchor instead when this much room (px, asked when it
+   * opens) is free under it, so it covers neither the anchor nor what is beside it.
+   */
+  readonly belowIfFits?: () => number;
   /** Controls the popover when given (with `onOpenChange`); it opens on its own otherwise. */
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
@@ -85,6 +92,7 @@ export function Popover({
   label,
   align = 'end',
   side,
+  belowIfFits,
   open,
   onOpenChange,
   onOpenAutoFocus,
@@ -103,7 +111,15 @@ export function Popover({
       return base instanceof Element ? leftOfPanel(base) : base.getBoundingClientRect();
     },
   });
-  const onLeft = side === 'left' && !wide;
+  // Decided when it opens: below the anchor if it fits there whole, else beside the panel.
+  const [below, setBelow] = useState(false);
+  useLayoutEffect(() => {
+    if (open !== true || side !== 'left' || belowIfFits === undefined) return;
+    const base = anchor?.current ?? triggerElement.current;
+    if (base === null) return;
+    setBelow(window.innerHeight - base.getBoundingClientRect().bottom >= belowIfFits());
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onLeft = side === 'left' && !wide && !below;
   return (
     <RadixPopover.Root
       {...(open === undefined ? {} : { open })}
@@ -123,7 +139,7 @@ export function Popover({
         <RadixPopover.Content
           className={cx(styles.content, className)}
           align={wide ? 'center' : align}
-          side={wide ? 'bottom' : (side ?? 'bottom')}
+          side={wide || below ? 'bottom' : (side ?? 'bottom')}
           sideOffset={6}
           // Flips and shifts at the window edge; the content scrolls when taller than the room.
           collisionPadding={wide ? 16 : 8}
