@@ -110,7 +110,7 @@ function nodeOf(
   extra: NodeExtra = {},
 ): ValueNode {
   // Lists are leaves: For each takes the whole list.
-  const fields = type.kind === 'list' ? {} : fieldsOfType(type);
+  const fields = type.kind === 'list' ? {} : usableFields(type);
   return {
     expr,
     key,
@@ -126,6 +126,13 @@ function nodeOf(
     ),
     ...extra,
   };
+}
+
+/** The fields of a type flows can use (a result's `ok: true` can't be used). */
+function usableFields(type: FlowType): Record<string, FlowField> {
+  return Object.fromEntries(
+    Object.entries(fieldsOfType(type)).filter(([, field]) => field.type.kind !== 'unsupported'),
+  );
 }
 
 /** A field's label and description, as a node shows them. */
@@ -321,19 +328,23 @@ export function valueTree(
     const fields = which === undefined ? {} : fieldsOfType(which);
     // Which trigger fired: its kind, and its place in the list (two schedules share a kind).
     const about = [
-      ['event', 'Which trigger'],
-      ['entry', 'Trigger number'],
+      ['event', 'Which trigger', 'The kind of trigger that started the run.'],
+      [
+        'entry',
+        'Trigger number',
+        "Which of this flow's triggers started the run: 1 for the first, 2 for the second, ...",
+      ],
     ] as const;
     const any: ValueGroup = {
       label: 'Any Trigger',
       crumb: 'Trigger',
       nodes: [
         ...shared,
-        ...about.flatMap(([name, label]) => {
+        ...about.flatMap(([name, label, description]) => {
           const field = fields[name];
           return field === undefined
             ? []
-            : [nodeOf(`${TRIGGER_ROOT}.${name}`, name, field.type, false, { label })];
+            : [nodeOf(`${TRIGGER_ROOT}.${name}`, name, field.type, false, { label, description })];
         }),
       ],
     };
@@ -408,11 +419,16 @@ export function valueTree(
   const byGroup = new Map<string, ValueNode[]>();
   for (const value of context.catalog.values) {
     const inputs = Object.entries(value.inputs).map(([name, field]) => inputOf(name, field));
+    // A result with one field (Balance: `{ balance }`) is offered as that field, in one row.
+    const only = Object.entries(usableFields(value.output));
+    const [single] = only.length === 1 ? only : [];
     const node = nodeOf(
-      `${value.plugin}.${value.member}`,
-      value.member,
-      value.output,
-      value.mayBeMissing,
+      single === undefined
+        ? `${value.plugin}.${value.member}`
+        : `${value.plugin}.${value.member}.${single[0]}`,
+      single === undefined ? value.member : single[0],
+      single === undefined ? value.output : single[1].type,
+      value.mayBeMissing || (single?.[1].optional ?? false),
       {
         label: value.label,
         ...(value.description === undefined ? {} : { description: value.description }),
@@ -446,28 +462,39 @@ function payloadNodes(
   type: FlowType,
   optional: boolean,
   shortcuts: ReadonlySet<string>,
+  shared: ReadonlySet<string>,
 ): ValueNode[] {
-  return Object.entries(fieldsOfType(type)).map(([name, field]) => {
+  return Object.entries(usableFields(type)).flatMap(([name, field]) => {
     const path = `${root}.${name}`;
     const extra = fieldExtra(field);
-    if (name === 'user' && shortcuts.has('user') && field.type.kind === 'viewer') {
-      return nodeOf('user', 'user', field.type, false, { ...extra, shortcutFor: path });
+    if (name === 'user' && field.type.kind === 'viewer') {
+      // Offered once, in Any Trigger.
+      if (shared.has('user')) return [];
+      if (shortcuts.has('user')) {
+        return [nodeOf('user', 'user', field.type, false, { ...extra, shortcutFor: path })];
+      }
     }
     const node = markOptional(
       nodeOf(path, name, field.type, optional || field.optional, extra),
       optional,
     );
-    if (name !== 'source' || !shortcuts.has('connection')) return node;
-    return {
-      ...node,
-      children: node.children.map((child) => {
-        if (child.key !== 'connection') return child;
-        return nodeOf('connection', 'connection', child.type, false, {
-          ...pickExtra(child),
-          shortcutFor: child.expr,
-        });
-      }),
-    };
+    if (name !== 'source') return [node];
+    if (shared.has('connection')) {
+      return [{ ...node, children: node.children.filter((child) => child.key !== 'connection') }];
+    }
+    if (!shortcuts.has('connection')) return [node];
+    return [
+      {
+        ...node,
+        children: node.children.map((child) => {
+          if (child.key !== 'connection') return child;
+          return nodeOf('connection', 'connection', child.type, false, {
+            ...pickExtra(child),
+            shortcutFor: child.expr,
+          });
+        }),
+      },
+    ];
   });
 }
 
@@ -509,8 +536,22 @@ function triggerGroup(
     const shortcuts = new Set(
       mode === 'several' ? [] : SHORTCUTS.filter((name) => own.types.has(name)),
     );
-    const nodes = payloadNodes(root, type, merged.optional.has(root), shortcuts);
-    return nodes.length === 0 ? undefined : { ...head, nodes };
+    // In Any Trigger already: the shared user and connection.
+    const shared = new Set(
+      mode === 'several' ? SHORTCUTS.filter((name) => roots.types.has(name)) : [],
+    );
+    const optional = merged.optional.has(root);
+    // The whole payload, for settings that take it (Reply's To); only shown where it fits.
+    const whole: ValueNode = {
+      expr: root,
+      key: root,
+      type,
+      optional,
+      label: humanize(root),
+      children: [],
+    };
+    const nodes = payloadNodes(root, type, optional, shortcuts, shared);
+    return nodes.length === 0 ? undefined : { ...head, nodes: [whole, ...nodes] };
   }
   if (trigger.type === 'variable') {
     const names = [...own.types.keys()].filter((name) => mode !== 'several' || name === 'change');

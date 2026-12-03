@@ -96,10 +96,13 @@ export const commandsContract = defineContract({
           createLabel: 'command',
         }).describe('Command'),
         /** As typed, without `!`. */
-        name: z.string(),
+        name: z.string().meta({
+          title: 'Typed name',
+          description: 'The command as typed, without "!": an alias when one was used.',
+        }),
         /** Typed per command: see `argTypes`. */
-        args: z.record(z.string(), z.unknown()),
-        id: z.string(),
+        args: z.record(z.string(), z.unknown()).meta({ title: 'Arguments' }),
+        id: z.string().meta({ title: 'Message id' }),
         source: Source,
         user: ChatUser,
         text: z.string(),

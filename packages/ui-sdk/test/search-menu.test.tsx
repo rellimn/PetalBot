@@ -22,7 +22,7 @@ const groups: SearchMenuGroup[] = [
   { id: 'empty', label: 'Empty', entries: [] },
 ];
 
-async function open() {
+async function open(current?: string) {
   const onPick = vi.fn();
   render(
     <SearchMenu
@@ -31,6 +31,7 @@ async function open() {
       searchLabel="Search steps"
       groups={groups}
       onPick={onPick}
+      {...(current === undefined ? {} : { current })}
     />,
   );
   await userEvent.click(screen.getByRole('button', { name: 'Add step' }));
@@ -50,6 +51,12 @@ describe('SearchMenu', () => {
     await userEvent.click(within(menu).getByRole('option', { name: 'Send chat message' }));
     expect(onPick).toHaveBeenCalledWith(groups[0]?.entries[1], groups[0]);
     expect(screen.queryByRole('dialog', { name: 'Add step' })).toBeNull();
+  });
+
+  it('opens on the current entry', async () => {
+    const { onPick, menu } = await open('add');
+    await userEvent.type(search(menu), '{Enter}');
+    expect(onPick).toHaveBeenCalledWith(groups[1]?.entries[0], groups[1]);
   });
 
   it('picks the only match with Enter', async () => {

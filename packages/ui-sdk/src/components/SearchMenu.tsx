@@ -6,6 +6,7 @@ import { OutsideField } from './Field.tsx';
 import { keepSearchFocus } from './search-focus.ts';
 import { Input } from './Input.tsx';
 import { Popover } from './Popover.tsx';
+import { keepOpeningHeight } from './keep-height.ts';
 import styles from './SearchMenu.module.css';
 
 export interface SearchMenuEntry {
@@ -32,6 +33,8 @@ export interface SearchMenuProps {
   readonly groups: readonly SearchMenuGroup[];
   readonly onPick: (entry: SearchMenuEntry, group: SearchMenuGroup) => void;
   readonly align?: 'start' | 'center' | 'end';
+  /** The id of the entry chosen now: the menu opens on it (a select-like picker). */
+  readonly current?: string;
 }
 
 interface Row {
@@ -52,6 +55,7 @@ export function SearchMenu({
   groups,
   onPick,
   align = 'start',
+  current: chosen,
 }: SearchMenuProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -125,13 +129,23 @@ export function SearchMenu({
       className={styles.popover}
       open={open}
       onOpenChange={(next) => {
-        if (next) setOpen(true);
-        else close();
+        if (!next) {
+          close();
+          return;
+        }
+        setOpen(true);
+        // Start on the chosen entry and bring it into view.
+        const at = rows.find((row) => row.entry.id === chosen);
+        if (at === undefined) return;
+        setHighlight(at.key);
+        requestAnimationFrame(() => {
+          document.getElementById(optionId(at.key))?.scrollIntoView({ block: 'nearest' });
+        });
       }}
     >
       {/* Inside a Field, the search box isn't the field's control. */}
       <OutsideField>
-        <div className={styles.menu}>
+        <div ref={keepOpeningHeight} className={styles.menu}>
           <div className={styles.search}>
             <Search size={16} aria-hidden className={styles.searchIcon} />
             <Input

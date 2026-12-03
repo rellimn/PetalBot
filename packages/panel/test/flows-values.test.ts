@@ -72,7 +72,9 @@ const raidFlow = flow({
   triggers: [{ type: 'event', event: 'stream.raid', major: raidTrigger?.major ?? 0, filter: {} }],
 });
 const balanceIn = (groups: ValueGroup[]) =>
-  groups.find((g) => g.label === 'Viewers')?.nodes.find((n) => n.expr === 'currency.balance');
+  groups
+    .find((g) => g.label === 'Viewers')
+    ?.nodes.find((n) => n.expr === 'currency.balance.balance');
 
 describe('value inputs', () => {
   it("lists values whose inputs the flow can't guess", () => {
@@ -83,10 +85,29 @@ describe('value inputs', () => {
     ]);
   });
 
-  it('fields of a value with inputs ask for the same inputs', () => {
-    const balance = balanceIn(valueTree(raidFlow, currencyContext, undefined));
-    const field = balance?.children.find((child) => child.expr === 'currency.balance.balance');
-    expect(field?.inputs?.map((input) => input.name)).toEqual(['currency', 'viewer']);
+  it('offers a value whose result has one field as that field, in one row', () => {
+    const groups = valueTree(raidFlow, currencyContext, undefined);
+    const balance = balanceIn(groups);
+    expect(balance).toMatchObject({ label: 'Balance', children: [] });
+    expect(balance?.inputs?.map((input) => input.name)).toEqual(['currency', 'viewer']);
+    expect(breadcrumb(groups, 'currency.balance.balance')).toEqual(['Viewers', 'Balance']);
+    const top = groups
+      .find((g) => g.label === 'Viewers')
+      ?.nodes.find((n) => n.label === 'Top list');
+    expect(top?.expr).toBe('currency.top.entries');
+  });
+
+  it('offers no values flows cannot use', () => {
+    const groups = valueTree(raidFlow, currencyContext, undefined);
+    const all: ValueNode[] = [];
+    const walk = (nodes: readonly ValueNode[]) => {
+      for (const node of nodes) {
+        all.push(node);
+        walk(node.children);
+      }
+    };
+    for (const group of groups) walk(group.nodes);
+    expect(all.filter((node) => node.type.kind === 'unsupported')).toEqual([]);
   });
 
   it("starts inputs on the flow's defaults", () => {
@@ -142,7 +163,8 @@ describe('value tree', () => {
     const groups = valueTree(greeter, context, 'rep1');
     const trigger = groups[0];
     expect(trigger?.crumb).toBe('Chat message');
-    expect(find(groups, 'message')).toBeUndefined();
+    // The whole payload is a leaf, offered only where a setting takes it.
+    expect(find(groups, 'message')?.children).toEqual([]);
     const user = trigger?.nodes.find((n) => n.expr === 'user');
     expect(user?.shortcutFor).toBe('message.user');
     expect(user?.label).toBe('User');
@@ -193,7 +215,7 @@ describe('value tree', () => {
       'Display name',
     ]);
     expect(breadcrumb(groups, `vars.#${hugs.id}`)).toEqual(['Variables', 'hugs']);
-    expect(breadcrumb(groups, 'currency.balance')).toEqual(['Viewers', 'Balance']);
+    expect(breadcrumb(groups, 'currency.balance.balance')).toEqual(['Viewers', 'Balance']);
     const steps = valueTree(named, context, 'rep1');
     expect(breadcrumb(steps, 'steps.#inc1.counter')?.slice(0, 1)).toEqual(['Count hugs']);
   });
@@ -301,7 +323,8 @@ describe('value tree', () => {
     const groups = valueTree(withList, context, 'snd1');
     const item = find(groups, 'steps.#each1.item');
     const index = find(groups, 'steps.#each1.index');
-    expect(item).toBeDefined();
+    // The list isn't one: its item has no type and isn't offered; the index is.
+    expect(item).toBeUndefined();
     expect(index && typeLabel(index.type)).toBe('whole number');
     expect(find(groups, 'steps.#rep2.index')).toBeDefined();
     expect(displayExpr('steps.#each1.item', withList, context)).toBe('steps.Each word.item');
@@ -372,6 +395,20 @@ describe('several triggers', () => {
     expect(shortcutFor('message.user', both, context)).toBe('message.user');
   });
 
+  it("offers each trigger's whole payload where a setting takes it", () => {
+    const to = inputOf('chat.reply', 'to');
+    const fitting = filterTree(valueTree(both, context, undefined), to.type);
+    expect(find(fitting, 'message')?.optional).toBe(true);
+    const single = filterTree(valueTree(flow(), context, undefined), to.type);
+    expect(find(single, 'message')).toBeTruthy();
+  });
+
+  it('offers no second user or connection beside the shared ones', () => {
+    const groups = valueTree(both, context, undefined);
+    expect(find(groups, 'message.user')).toBeUndefined();
+    expect(find(groups, 'message.source.connection')).toBeUndefined();
+  });
+
   it('offers which entry of the trigger list started the run', () => {
     const groups = valueTree(both, context, undefined);
     const entry = find(groups, 'trigger.entry');
@@ -383,7 +420,7 @@ describe('several triggers', () => {
 
   it("marks the fields of one trigger's values optional too", () => {
     const groups = valueTree(both, context, undefined);
-    expect(find(groups, 'message.user.login')?.optional).toBe(true);
+    expect(find(groups, 'message.replyTo.user.login')?.optional).toBe(true);
   });
 
   it('offers a value two variable triggers both give once', () => {

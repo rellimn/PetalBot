@@ -596,7 +596,7 @@ function TriggerInspector({
             if (next) onChange({ ...flow, triggers: [...flow.triggers, next] });
           }}
           trigger={
-            <Button variant="ghost" icon={icons.Add} className={styles.addTrigger}>
+            <Button size="sm" variant="ghost" icon={icons.Add} className={styles.addTrigger}>
               Add trigger
             </Button>
           }

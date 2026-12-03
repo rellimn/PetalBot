@@ -86,7 +86,8 @@
   align-items: center;
   gap: var(--pb-space-2);
   min-height: 28px;
-  padding: 0 var(--pb-space-2) 0 var(--pb-space-3);
+  /* Rows that wrap (long names while searching) keep apart. */
+  padding: 2px var(--pb-space-2) 2px var(--pb-space-3);
   cursor: pointer;
 }
 

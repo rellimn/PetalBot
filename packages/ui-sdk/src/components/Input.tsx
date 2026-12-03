@@ -1,4 +1,5 @@
 import { useId, type ComponentProps, type ReactNode } from 'react';
+import { ExpandChevron } from './ExpandChevron.tsx';
 import { useFieldControl } from './Field.tsx';
 import { cx } from './icon.ts';
 import styles from './Input.module.css';
@@ -93,6 +94,25 @@ function groupsOf(
     entries.push({ group: option.group, options: created });
   }
   return entries;
+}
+
+/**
+ * A button that looks like a `Select`, for choices picked from a menu of their own (a searchable,
+ * grouped list). Its children show the current choice.
+ */
+export function SelectButton({ className, children, ...rest }: ComponentProps<'button'>) {
+  const control = useFieldControl();
+  return (
+    <button
+      type="button"
+      {...control}
+      {...rest}
+      className={cx(styles.control, styles.select, styles.selectButton, className)}
+    >
+      <span className={styles.selectValue}>{children}</span>
+      <ExpandChevron open />
+    </button>
+  );
 }
 
 export function Select({ options, className, ...rest }: SelectProps) {

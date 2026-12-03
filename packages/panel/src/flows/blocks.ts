@@ -270,7 +270,7 @@ export const CONTROL_LABELS: Readonly<Record<ControlType, string>> = {
   forEach: 'For each',
   repeat: 'Repeat',
   wait: 'Wait',
-  stop: 'Stop',
+  stop: 'Stop the flow',
   fail: 'Fail with reason',
   runSubflow: 'Run subflow',
   setOutput: 'Set output',

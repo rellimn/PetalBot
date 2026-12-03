@@ -566,12 +566,6 @@
   align-self: flex-start;
 }
 
-/* "Starts when": a full-width button showing the chosen trigger. */
-.triggerSelect {
-  justify-content: space-between;
-  width: 100%;
-}
-
 .condition,
 .group,
 .check,

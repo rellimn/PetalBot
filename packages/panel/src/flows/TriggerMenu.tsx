@@ -1,14 +1,7 @@
 import type { ReactElement } from 'react';
 import type { Catalog } from '@petalbot/flows';
-import {
-  Button,
-  ExpandChevron,
-  SearchMenu,
-  useFieldControl,
-  type SearchMenuGroup,
-} from '@petalbot/ui-sdk';
+import { SearchMenu, SelectButton, type SearchMenuGroup } from '@petalbot/ui-sdk';
 import { GROUP_ICONS, GROUP_LABELS, GROUP_ORDER } from '../shell/navigation.ts';
-import styles from './flows.module.css';
 
 /**
  * Triggers by sidebar group (with its icon), sorted by label, then the built-in ones. Entry ids
@@ -56,17 +49,21 @@ export function TriggerMenu({
   catalog,
   label,
   trigger,
+  current,
   onPick,
 }: {
   readonly catalog: Catalog;
   /** The menu's accessible name ("Starts when", "Add trigger"). */
   readonly label: string;
   readonly trigger: ReactElement;
+  /** The chosen trigger: the menu opens on it. */
+  readonly current?: string;
   readonly onPick: (choice: string) => void;
 }) {
   return (
     <SearchMenu
       trigger={trigger}
+      {...(current === undefined ? {} : { current })}
       label={label}
       searchLabel="Search triggers"
       groups={triggerGroups(catalog)}
@@ -89,23 +86,20 @@ export function TriggerSelect({
   readonly disabled?: boolean;
   readonly onPick: (choice: string) => void;
 }) {
-  const control = useFieldControl();
   return (
     <TriggerMenu
       catalog={catalog}
       label="Starts when"
+      current={choice}
       onPick={onPick}
       trigger={
-        <Button
-          {...control}
+        <SelectButton
           // The field's label alone wouldn't say which trigger is chosen.
           aria-label={`Starts when: ${choiceLabel(catalog, choice)}`}
-          className={styles.triggerSelect}
           disabled={disabled}
         >
-          <span>{choiceLabel(catalog, choice)}</span>
-          <ExpandChevron open />
-        </Button>
+          {choiceLabel(catalog, choice)}
+        </SelectButton>
       }
     />
   );

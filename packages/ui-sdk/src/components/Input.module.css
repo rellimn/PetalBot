@@ -90,6 +90,20 @@
   cursor: pointer;
 }
 
+.selectButton {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pb-space-2);
+  text-align: left;
+}
+
+.selectValue {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .checkbox {
   display: inline-flex;
   align-items: center;

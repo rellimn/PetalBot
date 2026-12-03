@@ -26,6 +26,7 @@ import { Button } from './Button.tsx';
 import { IconButton } from './IconButton.tsx';
 import { Input, Select } from './Input.tsx';
 import { Popover } from './Popover.tsx';
+import { keepOpeningHeight } from './keep-height.ts';
 import styles from './ValuePicker.module.css';
 
 /** A format chosen in the picker's format step, with its arguments. */
@@ -275,7 +276,11 @@ export function ValuePicker({
           }
         />
       )}
-      <div className={styles.values} hidden={formatting !== undefined || asking !== undefined}>
+      <div
+        ref={keepOpeningHeight}
+        className={styles.values}
+        hidden={formatting !== undefined || asking !== undefined}
+      >
         <div className={styles.search}>
           <Search size={16} aria-hidden className={styles.searchIcon} />
           <Input
@@ -396,7 +401,9 @@ function OptionRow({
       {Array.from({ length: row.depth }, (_, level) => (
         <span key={level} className={styles.guide} aria-hidden />
       ))}
-      <span className={styles.label}>{searching ? name : (trail.at(-1) ?? node.key)}</span>
+      <span className={styles.label}>
+        {searching ? trail.join(' > ') : (trail.at(-1) ?? node.key)}
+      </span>
       <span className={styles.type}>{rowType(node)}</span>
       <span className={styles.end}>
         {searching ? <span className={styles.groupName}>{group.label}</span> : null}

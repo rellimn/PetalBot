@@ -53,6 +53,8 @@ import {
   ValueEditPopover,
   ValuePicker,
   SearchMenu,
+  SelectButton,
+  type SearchMenuEntry,
   type SearchMenuGroup,
   type ValueGroup,
 } from '@petalbot/ui-sdk';
@@ -564,6 +566,7 @@ const MENU_GROUPS: SearchMenuGroup[] = [
 
 function PickersExample() {
   const [picked, setPicked] = useState('nothing yet');
+  const [chosen, setChosen] = useState<SearchMenuEntry>({ id: 'reply', label: 'Reply in chat' });
   return (
     <Section title="Pickers">
       <Row label="Value picker">
@@ -603,6 +606,20 @@ function PickersExample() {
             <Button variant="ghost" icon={icons.Add}>
               Add step
             </Button>
+          }
+        />
+      </Row>
+      <Row label="Select button">
+        <SearchMenu
+          label="Starts when"
+          searchLabel="Search steps"
+          groups={MENU_GROUPS}
+          current={chosen.id}
+          onPick={(entry) => {
+            setChosen(entry);
+          }}
+          trigger={
+            <SelectButton aria-label={`Starts when: ${chosen.label}`}>{chosen.label}</SelectButton>
           }
         />
       </Row>
