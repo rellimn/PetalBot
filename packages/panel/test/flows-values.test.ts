@@ -13,12 +13,13 @@ import {
 } from '@petalbot/flows';
 import {
   displayExpr,
-  editableTemplate,
   foldsAway,
   isFolded,
   settingType,
   shortcutFor,
   templateParts,
+  textOfSetting,
+  textSetting,
   triggerValueTree,
   triggersLabel,
   valueTree,
@@ -296,9 +297,6 @@ describe('value tree', () => {
       { expr: 'steps.#inc1.counter.value', shown: 'steps.Charge redeemer.counter.value' },
       { text: '!' },
     ]);
-    expect(editableTemplate('Now {steps.#inc1.counter.value}!', named, context)).toBe(
-      'Now {steps.Charge redeemer.counter.value}!',
-    );
   });
 
   it('offers loop items inside the body', () => {
@@ -478,5 +476,43 @@ describe('initialSetting', () => {
         rootsOf(flow({ triggers: [{ type: 'manual' }] }), context),
       ),
     ).toEqual(text(''));
+  });
+});
+
+describe('text settings with pills', () => {
+  it('stores one pill with Stop as a value', () => {
+    expect(textSetting('{user | upper}', true)).toEqual({
+      kind: 'value',
+      expr: 'user | upper',
+      ifMissing: 'stop',
+    });
+  });
+
+  it('stores everything else as a template', () => {
+    expect(textSetting('{user}', false)).toEqual({ kind: 'text', template: '{user}' });
+    expect(textSetting('Hi {user}', true)).toEqual({ kind: 'text', template: 'Hi {user}' });
+    expect(textSetting('', true)).toEqual({ kind: 'text', template: '' });
+  });
+
+  it('loads a value setting as its pill, a template as is', () => {
+    expect(textOfSetting({ kind: 'value', expr: 'user', ifMissing: 'stop' })).toEqual({
+      template: '{user}',
+      stop: true,
+    });
+    expect(textOfSetting({ kind: 'value', expr: 'user', ifMissing: 'empty' })).toEqual({
+      template: '{user}',
+      stop: false,
+    });
+    expect(textOfSetting({ kind: 'text', template: 'a {{b}}' })).toEqual({
+      template: 'a {{b}}',
+      stop: false,
+    });
+    expect(textOfSetting(undefined)).toEqual({ template: '', stop: false });
+  });
+
+  it('round-trips a stored value setting unchanged', () => {
+    const stored = { kind: 'value', expr: "user.login ?? 'x'", ifMissing: 'stop' } as const;
+    const { template, stop } = textOfSetting(stored);
+    expect(textSetting(template, stop)).toEqual(stored);
   });
 });

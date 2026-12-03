@@ -495,9 +495,9 @@ describe('Adding and editing blocks', () => {
     await userEvent.click(within(canvas()).getByRole('button', { name: /^If/ }));
     await userEvent.click(within(side()).getByRole('button', { name: 'Remove check 1' }));
     const remaining = within(side()).getByRole('group', { name: 'Check 1' });
-    expect(
-      within(remaining).getByRole<HTMLTextAreaElement>('textbox', { name: 'compare with' }).value,
-    ).toBe('!hug');
+    expect(within(remaining).getByRole('textbox', { name: 'compare with' }).textContent).toBe(
+      '!hug',
+    );
   });
 });
 

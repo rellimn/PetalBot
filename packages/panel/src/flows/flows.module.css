@@ -529,13 +529,6 @@
   cursor: pointer;
 }
 
-.ifMissing {
-  display: flex;
-  align-items: center;
-  gap: var(--pb-space-2);
-  font-size: var(--pb-font-size-sm);
-}
-
 /* Edit mode. */
 .addSlot {
   position: relative;
@@ -881,4 +874,21 @@
   align-items: center;
   gap: var(--pb-space-3);
   margin-left: auto;
+}
+
+/* A value chip: the value's breadcrumb as a pill in an input-like box. */
+.chipPill {
+  padding: 0 6px;
+  background: var(--pb-raised);
+  color: var(--pb-accent-text);
+  font-weight: var(--pb-font-weight-medium);
+}
+
+.chipPill[data-danger] {
+  color: var(--pb-danger);
+}
+
+.chipSep {
+  color: var(--pb-text-muted);
+  font-weight: var(--pb-font-weight-regular);
 }

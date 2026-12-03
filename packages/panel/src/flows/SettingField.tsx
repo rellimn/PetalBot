@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   defaultExpr,
   rootsOf,
@@ -11,25 +11,29 @@ import {
   parseTimeInput,
 } from '@petalbot/flows';
 import {
-  icons,
-  IconButton,
+  baseExpr,
+  findNode,
   Input,
   NumberInput,
+  PillField,
+  pillLabel,
+  SegmentedControl,
   Select,
-  TemplateField,
   Toggletip,
   typeLabel,
   ValuePicker,
+  ValuePopover,
   type Fits,
   type ValueGroup,
 } from '@petalbot/ui-sdk';
 import { offeredChoices, useChoices } from '@petalbot/ui-sdk/host';
 import {
   displayExpr,
-  editableTemplate,
   sampleOf,
   samplesFor,
   shortcutFor,
+  textOfSetting,
+  textSetting,
   valueTree,
 } from './values.ts';
 import { useTimeZone } from '../app/instance-settings.ts';
@@ -72,26 +76,25 @@ function fixedDefault(type: FlowType, name: string): unknown {
 export function SettingField(props: SettingFieldProps) {
   const { name, field, setting, onChange, flow, context } = props;
   const editor = editorOf(field.type);
-  // "Use a value" before one is picked: nothing is stored yet, the picker shows.
+  // Value chosen before one is picked: nothing is stored yet, the picker shows.
   const [picking, setPicking] = useState(false);
   const asValue =
-    setting?.kind === 'value' || (setting === undefined && (editor === 'value' || picking));
+    editor === 'value' ||
+    setting?.kind === 'value' ||
+    (setting === undefined && editor === 'fixed' && picking);
   const toggle =
-    editor === 'value' ? null : (
-      <IconButton
-        size="sm"
-        variant="ghost"
-        icon={icons.Braces}
-        label={asValue ? 'Type it in' : 'Use a value'}
-        aria-pressed={asValue}
-        onClick={() => {
-          if (asValue) {
+    editor !== 'fixed' ? null : (
+      <SegmentedControl
+        label={`${name}: fixed or value`}
+        options={[
+          { value: 'fixed', label: 'Fixed' },
+          { value: 'value', label: 'Value' },
+        ]}
+        value={asValue ? 'value' : 'fixed'}
+        onChange={(mode) => {
+          if (mode === 'fixed') {
             setPicking(false);
-            onChange(
-              editor === 'template'
-                ? { kind: 'text', template: '' }
-                : { kind: 'fixed', value: fixedDefault(field.type, name) },
-            );
+            onChange({ kind: 'fixed', value: fixedDefault(field.type, name) });
             return;
           }
           const bound = defaultExpr(field.type, rootsOf(flow, context));
@@ -112,10 +115,10 @@ export function SettingField(props: SettingFieldProps) {
         )}
         {toggle}
       </div>
-      {asValue ? (
-        <ValueEditor {...props} autoOpen={picking && setting === undefined} />
-      ) : editor === 'template' ? (
+      {editor === 'template' ? (
         <TemplateEditor {...props} />
+      ) : asValue ? (
+        <ValueEditor {...props} autoOpen={picking && setting === undefined} />
       ) : (
         <FixedEditor {...props} />
       )}
@@ -123,6 +126,7 @@ export function SettingField(props: SettingFieldProps) {
   );
 }
 
+/** A value of the flow in a non-text field: a chip that opens the picker or the value popover. */
 function ValueEditor({
   name,
   field,
@@ -138,57 +142,112 @@ function ValueEditor({
   const display = (expr: string) => displayExpr(expr, flow, context);
   const groups = tree ?? valueTree(flow, context, blockId);
   const current = setting?.kind === 'value' ? setting : undefined;
+  const chip = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState<'picker' | 'popover' | undefined>(
+    autoOpen ? 'picker' : undefined,
+  );
+  const [focusInputs, setFocusInputs] = useState(false);
+  const label = current === undefined ? undefined : pillLabel(current.expr, groups, display);
+  const backToChip = (event: Event) => {
+    event.preventDefault();
+    chip.current?.focus();
+  };
   return (
     <div className={styles.valueEditor}>
+      <button
+        ref={chip}
+        type="button"
+        className={styles.valueButton}
+        aria-label={
+          label === undefined ? `${name}: choose a value` : `${name}: ${label.crumbs.join(' > ')}`
+        }
+        onClick={() => {
+          setFocusInputs(false);
+          setOpen(current === undefined ? 'picker' : 'popover');
+        }}
+      >
+        {label === undefined ? (
+          <span className={styles.muted}>Choose a value</span>
+        ) : (
+          <span
+            className={styles.chipPill}
+            data-danger={label.valid && label.known ? undefined : ''}
+          >
+            {label.crumbs.map((crumb, at) => (
+              <span key={at}>
+                {at > 0 ? <span className={styles.chipSep}> &gt; </span> : null}
+                {crumb}
+              </span>
+            ))}
+          </span>
+        )}
+      </button>
       <ValuePicker
         groups={groups}
-        defaultOpen={autoOpen}
         type={fits ?? field.type}
         display={display}
+        askInputs={false}
+        side="left"
+        anchor={chip}
+        open={open === 'picker'}
+        onOpenChange={(next) => {
+          setOpen(next ? 'picker' : undefined);
+        }}
+        onCloseAutoFocus={(event) => {
+          if (open === 'popover') event.preventDefault();
+          else backToChip(event);
+        }}
         onPick={(expr) => {
           onChange({
             kind: 'value',
             expr: shortcutFor(expr, flow, context),
             ifMissing: current?.ifMissing ?? 'stop',
           });
+          // A value with inputs: set them in its popover right away.
+          const node = findNode(groups, baseExpr(expr) ?? expr);
+          if ((node?.inputs ?? []).length > 0) {
+            setFocusInputs(true);
+            setOpen('popover');
+          }
         }}
-        trigger={
-          <button
-            type="button"
-            className={styles.valueButton}
-            aria-label={`${name}: choose a value`}
-          >
-            {current ? (
-              <span className={styles.token}>{display(current.expr)}</span>
-            ) : (
-              <span className={styles.muted}>Choose a value</span>
-            )}
-          </button>
-        }
       />
-      {current ? (
-        <label className={styles.ifMissing}>
-          <span className={styles.muted}>If missing</span>
-          <Select
-            aria-label={`${name}: if missing`}
-            options={[
-              { value: 'stop', label: 'Stop the flow' },
-              { value: 'empty', label: 'Leave empty' },
-            ]}
-            value={current.ifMissing}
-            onChange={(event) => {
-              onChange({
-                ...current,
-                ifMissing: event.target.value === 'empty' ? 'empty' : 'stop',
-              });
-            }}
-          />
-        </label>
-      ) : null}
+      {current === undefined ? null : (
+        <ValuePopover
+          source={current.expr}
+          onChange={(expr) => {
+            onChange({ ...current, expr });
+          }}
+          onRemove={() => {
+            setOpen(undefined);
+            onChange(undefined);
+          }}
+          groups={groups}
+          display={display}
+          samples={samplesFor(flow, context, PREVIEW_CONNECTION)}
+          type={fits ?? field.type}
+          missing={{
+            kind: 'setting',
+            ifMissing: current.ifMissing,
+            optional: field.optional,
+            onChange: (ifMissing) => {
+              onChange({ ...current, ifMissing });
+            },
+          }}
+          open={open === 'popover'}
+          onOpenChange={(next) => {
+            setOpen(next ? 'popover' : undefined);
+          }}
+          anchor={chip}
+          side="left"
+          {...(focusInputs ? { initialFocus: 'inputs' as const } : {})}
+          onCloseAutoFocus={backToChip}
+        />
+      )}
     </div>
   );
 }
 
+/** Free text: a pill field. A text that is one value can stop the flow when it's missing. */
 function TemplateEditor({
   name,
   setting,
@@ -198,26 +257,35 @@ function TemplateEditor({
   blockId,
   tree,
 }: SettingFieldProps) {
-  const stored = setting?.kind === 'text' ? setting.template : '';
-  // Typed text stays as typed (the checker reformats it); a change from elsewhere replaces it.
-  const [text, setText] = useState(() => editableTemplate(stored, flow, context));
-  const [seen, setSeen] = useState(stored);
-  if (seen !== stored) {
-    setSeen(stored);
-    const outside = editableTemplate(stored, flow, context);
-    if (outside !== editableTemplate(text, flow, context)) setText(outside);
-  }
+  const { template, stop } = textOfSetting(setting);
+  // Both the text and Stop can change in one go (Stop drops a fallback): the second change
+  // must build on the first.
+  const latest = useRef({ template, stop });
+  useEffect(() => {
+    latest.current = { template, stop };
+  }, [template, stop]);
+  const store = (next: { template: string; stop: boolean }) => {
+    const stored = textSetting(next.template, next.stop);
+    latest.current = { template: next.template, stop: stored.kind === 'value' };
+    onChange(stored);
+  };
   return (
-    <TemplateField
+    <PillField
       label={name}
-      value={text}
+      value={template}
       onChange={(next) => {
-        setText(next);
-        onChange({ kind: 'text', template: next });
+        store({ template: next, stop: latest.current.stop });
       }}
+      stop={{
+        value: stop,
+        onChange: (next) => {
+          store({ template: latest.current.template, stop: next });
+        },
+      }}
+      side="left"
       groups={tree ?? valueTree(flow, context, blockId)}
       display={(expr) => displayExpr(expr, flow, context)}
-      insertAs={(expr) => displayExpr(shortcutFor(expr, flow, context), flow, context)}
+      insertAs={(expr) => shortcutFor(expr, flow, context)}
       samples={samplesFor(flow, context, PREVIEW_CONNECTION)}
       types={Object.fromEntries(rootsOf(flow, context).types)}
     />

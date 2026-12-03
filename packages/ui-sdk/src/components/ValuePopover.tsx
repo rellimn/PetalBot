@@ -115,6 +115,8 @@ export function ValuePopover({
   onCloseAutoFocus,
 }: ValuePopoverProps) {
   const [changing, setChanging] = useState(false);
+  // Switching to the picker: the popover's focus return would close the picker at once.
+  const switching = useRef(false);
   const addFormat = useRef<HTMLButtonElement>(null);
   const firstInput = useRef<HTMLDivElement>(null);
   const base = baseExpr(source);
@@ -183,7 +185,14 @@ export function ValuePopover({
         event.preventDefault();
         target.focus();
       }}
-      {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
+      onCloseAutoFocus={(event) => {
+        if (switching.current) {
+          switching.current = false;
+          event.preventDefault();
+          return;
+        }
+        onCloseAutoFocus?.(event);
+      }}
     >
       <OutsideField>
         <div className={styles.head}>
@@ -289,6 +298,7 @@ export function ValuePopover({
           <Button
             size="sm"
             onClick={() => {
+              switching.current = true;
               setChanging(true);
             }}
           >

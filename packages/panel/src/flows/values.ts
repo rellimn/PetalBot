@@ -6,7 +6,6 @@ import {
   parseTemplate,
   paramType,
   printExpr,
-  printTemplate,
   rootsOf,
   rootsOfTrigger,
   TRIGGER_ROOT,
@@ -25,7 +24,7 @@ import {
   type Trigger,
   type Variable,
 } from '@petalbot/flows';
-import type { ValueGroup, ValueInput, ValueNode } from '@petalbot/ui-sdk';
+import { onlyValue, type ValueGroup, type ValueInput, type ValueNode } from '@petalbot/ui-sdk';
 import { GROUP_LABELS, GROUP_ORDER, pluginLabel } from '../shell/navigation.ts';
 import type { FlowList } from './api.ts';
 import { enclosingLoops, findBlock, stepsBefore } from './blocks.ts';
@@ -657,15 +656,24 @@ export function templateParts(template: string, flow: Flow, context: FlowContext
   );
 }
 
-/** A stored template with names instead of ids, for the text box (the checker maps them back). */
-export function editableTemplate(template: string, flow: Flow, context: FlowContext): string {
-  const parsed = parseTemplate(template);
-  if (!parsed.ok) return template;
-  return printTemplate({
-    parts: parsed.template.parts.map((part) =>
-      typeof part === 'string' ? part : named(part, flow, context),
-    ),
-  });
+/** What a text setting stores for its pill field's text and Stop choice. */
+export function textSetting(template: string, stop: boolean): Setting {
+  const only = onlyValue(template);
+  return stop && only !== undefined
+    ? { kind: 'value', expr: only, ifMissing: 'stop' }
+    : { kind: 'text', template };
+}
+
+/** The pill field's text and Stop choice for a stored text setting. */
+export function textOfSetting(setting: Setting | undefined): {
+  readonly template: string;
+  readonly stop: boolean;
+} {
+  if (setting?.kind === 'value') {
+    return { template: `{${setting.expr}}`, stop: setting.ifMissing === 'stop' };
+  }
+  if (setting?.kind === 'text') return { template: setting.template, stop: false };
+  return { template: '', stop: false };
 }
 
 /** An input folds away while it's optional and unset, or still bound to its default. */

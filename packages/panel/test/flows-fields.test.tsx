@@ -2,7 +2,17 @@ import { act, renderHook, screen, waitFor, within } from '@testing-library/react
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Block, Flow } from '@petalbot/flows';
-import { FLOW_ID, catalog, fixed, flow, flowRoutes, server, step, text } from './flows-fixtures.ts';
+import {
+  FLOW_ID,
+  catalog,
+  fixed,
+  flow,
+  flowRoutes,
+  server,
+  step,
+  text,
+  value,
+} from './flows-fixtures.ts';
 import { sameValue } from '@petalbot/ui-sdk';
 import { readDraft } from '../src/flows/draft.ts';
 import { numberCheck, useNumberField } from '../src/flows/numbers.ts';
@@ -44,20 +54,20 @@ const openMore = async (side: HTMLElement) => {
 const timeout = step('tmo1', 'chat.timeout', { seconds: fixed(60) });
 
 describe('Flow value fields', () => {
-  it('opens the picker for Use a value when nothing is bound', async () => {
-    const { side } = await editBlock(
-      flow({ blocks: [step('snd1', 'chat.send', { text: text('hi') })] }),
-      'Send chat message',
-    );
-    const field = within(side).getByRole('group', { name: 'Text' });
-    await userEvent.click(within(field).getByRole('button', { name: 'Use a value' }));
+  it('opens the picker when Value has nothing to bind', async () => {
+    const { side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
+    const seconds = within(side).getByRole('group', { name: 'Seconds' });
+    await userEvent.click(within(seconds).getByRole('button', { name: 'Value' }));
     expect(await screen.findByRole('dialog', { name: 'Values' })).toBeTruthy();
   });
 
   it('picks a value from the tree', async () => {
     const { harness, side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
-    await openMore(side);
-    await userEvent.click(within(side).getByRole('button', { name: 'Viewer: choose a value' }));
+    await userEvent.click(
+      within(side).getByRole('button', { name: 'Viewer: Chat message > User' }),
+    );
+    const popover = await screen.findByRole('dialog', { name: 'Chat message > User' });
+    await userEvent.click(within(popover).getByRole('button', { name: 'Change value...' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
     await userEvent.click(within(picker).getByRole('option', { name: 'Reply to' }));
     await userEvent.click(within(picker).getByRole('option', { name: 'Reply to > User' }));
@@ -79,7 +89,9 @@ describe('Flow value fields', () => {
       ],
     });
     const { harness, side } = await editBlock(stored, 'Time out');
-    await userEvent.click(within(side).getByRole('button', { name: 'Viewer: choose a value' }));
+    await userEvent.click(within(side).getByRole('button', { name: /^Viewer: / }));
+    const popover = await screen.findByRole('dialog', { name: /Reply to > User$/ });
+    await userEvent.click(within(popover).getByRole('button', { name: 'Change value...' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
     const trigger = within(picker).getByRole('group', { name: 'Chat message' });
     await userEvent.click(within(trigger).getByRole('option', { name: 'User' }));
@@ -88,13 +100,29 @@ describe('Flow value fields', () => {
 
   it('offers only fitting values', async () => {
     const { side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
-    await openMore(side);
-    await userEvent.click(within(side).getByRole('button', { name: 'Viewer: choose a value' }));
+    await userEvent.click(
+      within(side).getByRole('button', { name: 'Viewer: Chat message > User' }),
+    );
+    const popover = await screen.findByRole('dialog', { name: 'Chat message > User' });
+    await userEvent.click(within(popover).getByRole('button', { name: 'Change value...' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
     expect(within(picker).queryByRole('option', { name: 'Text' })).toBeNull();
     expect(within(picker).getByRole('option', { name: 'User' })).toBeTruthy();
     await userEvent.type(within(picker).getByRole('combobox', { name: 'Search values' }), 'reply');
     expect(within(picker).getByRole('option', { name: /^Reply to > User, / })).toBeTruthy();
+  });
+
+  it('shows a viewer chip with Stop the flow, and Leave empty only when optional', async () => {
+    const { side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
+    await userEvent.click(
+      within(side).getByRole('button', { name: 'Viewer: Chat message > User' }),
+    );
+    const popover = await screen.findByRole('dialog', { name: 'Chat message > User' });
+    expect(within(popover).queryByRole('heading', { name: 'Show As' })).toBeNull();
+    const options = within(popover)
+      .getAllByRole<HTMLOptionElement>('option')
+      .map((option) => option.value);
+    expect(options).toEqual(['stop']);
   });
 
   it('switches between fixed and value', async () => {
@@ -103,31 +131,83 @@ describe('Flow value fields', () => {
     expect(within(seconds).getByRole<HTMLInputElement>('textbox', { name: 'Seconds' }).value).toBe(
       '60',
     );
-    await userEvent.click(within(seconds).getByRole('button', { name: 'Use a value' }));
+    await userEvent.click(within(seconds).getByRole('button', { name: 'Value' }));
+    await userEvent.keyboard('{Escape}');
     expect(within(seconds).getByRole('button', { name: 'Seconds: choose a value' })).toBeTruthy();
-    await userEvent.click(within(seconds).getByRole('button', { name: 'Type it in' }));
+    await userEvent.click(within(seconds).getByRole('button', { name: 'Fixed' }));
     const input = within(seconds).getByRole('textbox', { name: 'Seconds' });
     await userEvent.clear(input);
     await userEvent.type(input, '30');
     expect(settingsOf(await save(harness)).seconds).toEqual({ kind: 'fixed', value: 30 });
   });
 
+  it('binds a default value when switching to Value', async () => {
+    const send = step('snd1', 'chat.timeout', {
+      seconds: fixed(60),
+      viewer: fixed(undefined),
+    });
+    const { harness, side } = await editBlock(flow({ blocks: [send] }), 'Time out');
+    const seconds = within(side).getByRole('group', { name: 'Seconds' });
+    await userEvent.click(within(seconds).getByRole('button', { name: 'Value' }));
+    expect(settingsOf(await save(harness)).seconds).toBeUndefined();
+  });
+
   it('inserts a value into a template', async () => {
     const reply = step('rep1', 'chat.reply', { text: text('Hi ') });
     const { harness, side } = await editBlock(flow({ blocks: [reply] }), 'Reply in chat');
-    const box = within(side).getByRole('textbox', { name: 'Text' });
-    await userEvent.click(box);
-    await userEvent.keyboard('{End}');
     await userEvent.click(within(side).getByRole('button', { name: 'Insert value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
     await userEvent.click(within(picker).getByRole('option', { name: 'Text' }));
-    expect(within(side).getByRole<HTMLTextAreaElement>('textbox', { name: 'Text' }).value).toBe(
-      'Hi {message.text}',
-    );
+    await userEvent.keyboard('{Escape}');
     expect(settingsOf(await save(harness)).text).toEqual({
       kind: 'text',
       template: 'Hi {message.text}',
     });
+  });
+
+  it('keeps a one-value text that stops the flow, until it is set to leave empty', async () => {
+    const reply = step('rep1', 'chat.reply', { text: value('user.displayName') });
+    const { harness, side } = await editBlock(flow({ blocks: [reply] }), 'Reply in chat');
+    const box = within(side).getByRole('textbox', { name: 'Text' });
+    const pill = [...box.querySelectorAll('span')].find((span) =>
+      span.textContent.endsWith('Display name'),
+    );
+    if (pill === undefined) throw new Error('no pill');
+    await userEvent.click(pill);
+    const popover = await screen.findByRole('dialog', { name: /Display name$/ });
+    const ifMissing = within(popover).getByRole<HTMLSelectElement>('combobox', {
+      name: 'If missing',
+    });
+    expect(ifMissing.value).toBe('stop');
+    await userEvent.selectOptions(ifMissing, 'empty');
+    await userEvent.selectOptions(ifMissing, 'stop');
+    await userEvent.keyboard('{Escape}');
+    expect(settingsOf(await save(harness)).text).toEqual(value('user.displayName'));
+  });
+
+  it('stores a template when a one-value text is set to leave empty', async () => {
+    const reply = step('rep1', 'chat.reply', { text: value('user.displayName') });
+    const { harness, side } = await editBlock(flow({ blocks: [reply] }), 'Reply in chat');
+    const box = within(side).getByRole('textbox', { name: 'Text' });
+    const pill = [...box.querySelectorAll('span')].find((span) =>
+      span.textContent.endsWith('Display name'),
+    );
+    if (pill === undefined) throw new Error('no pill');
+    await userEvent.click(pill);
+    const popover = await screen.findByRole('dialog', { name: /Display name$/ });
+    await userEvent.selectOptions(
+      within(popover).getByRole('combobox', { name: 'If missing' }),
+      'empty',
+    );
+    await userEvent.keyboard('{Escape}');
+    expect(settingsOf(await save(harness)).text).toEqual(text('{user.displayName}'));
+  });
+
+  it('leaves a stored one-value text unchanged when nothing is edited', async () => {
+    const reply = step('rep1', 'chat.reply', { text: value("user.login ?? 'x'") });
+    const { harness } = await editBlock(flow({ blocks: [reply] }), 'Reply in chat');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Step name' }), 'x');
+    expect(settingsOf(await save(harness)).text).toEqual(value("user.login ?? 'x'"));
   });
 
   it('previews a template', async () => {
@@ -164,7 +244,7 @@ describe('Flow value fields', () => {
     expect(within(more).getByRole('group', { name: 'Target' })).toBeTruthy();
     await openMore(side);
     const target = within(more).getByRole('group', { name: 'Target' });
-    await userEvent.click(within(target).getByRole('button', { name: 'Type it in' }));
+    await userEvent.click(within(target).getByRole('button', { name: 'Fixed' }));
     await userEvent.type(within(side).getByRole('textbox', { name: 'Target' }), 'twitch:other');
     await waitFor(() => {
       expect(screen.getByRole('group', { name: 'Flow' }).textContent).toContain(

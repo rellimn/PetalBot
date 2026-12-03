@@ -13,6 +13,10 @@ import {
   type SocketLike,
 } from '@petalbot/ui-sdk';
 import { PageActionsSlot } from '@petalbot/ui-sdk/host';
+import { deferSelectionEvents } from './selection-events.ts';
+
+// Text fields built on CodeMirror need browser-like selection events.
+deferSelectionEvents();
 
 /** Stands in for the panel's page header: `PageActions` render into the banner "Page actions". */
 function PageHost({ children }: { readonly children: ReactNode }) {
@@ -157,3 +161,5 @@ export function renderPluginUi(
   );
   return { ...result, server, queryClient };
 }
+
+export { deferSelectionEvents } from './selection-events.ts';
