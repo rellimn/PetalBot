@@ -288,6 +288,21 @@ describe('formats for the picker', () => {
     expect(t(0)).toBe('0 hugs');
   });
 
+  it('counts with separators when asked', () => {
+    const args = [lit('hug'), lit('hugs'), lit('separated')];
+    expect(formatValue(702433, [{ name: 'count', args }])).toBe('702,433 hugs');
+    const parsed = parseTemplate("{x | count 'hug' 'hugs' 'separated'}");
+    expect(parsed.ok).toBe(true);
+  });
+
+  it("takes only 'separated' as count's third argument", () => {
+    const parsed = parseTemplate("{x | count 'hug' 'hugs' 'loud'}");
+    expect(parsed.ok ? [] : parsed.errors.map((e) => e.message)).toEqual([
+      "count's third argument can only be 'separated'",
+    ]);
+    expect(parseTemplate("{x | upper 'a'}").ok).toBe(false);
+  });
+
   it('reads count from a template', () => {
     const parsed = parseTemplate("{x | count 'hug' 'hugs'}");
     expect(parsed.ok && parsed.template.parts[0]).toMatchObject({

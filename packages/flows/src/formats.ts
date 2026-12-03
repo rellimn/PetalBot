@@ -27,6 +27,9 @@ export interface FormatOptions {
   readonly type?: FlowType;
 }
 
+/** Formats with an optional last argument: `count 'hug' 'hugs' 'separated'` (702,433 hugs). */
+export const FORMAT_OPTION: Readonly<Partial<Record<FormatName, string>>> = { count: 'separated' };
+
 export function isFormatName(name: string): name is FormatName {
   return Object.hasOwn(FORMAT_ARITY, name);
 }
@@ -111,8 +114,13 @@ function apply(format: Format, value: unknown, options: FormatOptions): unknown 
       return toText(value).toUpperCase();
     case 'lower':
       return toText(value).toLowerCase();
-    case 'count':
-      return `${toText(value)} ${String((value === 1 ? format.args[0] : format.args[1])?.value ?? '')}`;
+    case 'count': {
+      const number =
+        typeof value === 'number' && format.args[2]?.value === FORMAT_OPTION.count
+          ? numbers.format(value)
+          : toText(value);
+      return `${number} ${String((value === 1 ? format.args[0] : format.args[1])?.value ?? '')}`;
+    }
     case 'plural':
       return value === 1 ? format.args[0]?.value : format.args[1]?.value;
     case 'date':

@@ -31,6 +31,7 @@ Templates only produce text; inserted values are never parsed again.
 | `{reward.input ?? 'nothing'}`                      | a fallback when missing or failing                                 |
 | `{t \| duration}`                                  | formats: `duration` (seconds), `number`, `upper`, `lower`          |
 | `{hugs \| count 'hug' 'hugs'}`                     | the number with its word (`12 hugs`)                               |
+| `{hugs \| count 'hug' 'hugs' 'separated'}`         | the same with separators (`702,433 hugs`)                          |
 | `{hugs \| plural 'hug' 'hugs'}`                    | only the word for the count (`hugs`)                               |
 | `{stream.since}`, `{t \| date}`, `{t \| relative}` | times: `21:30`; `date`, `datetime`, `relative` (`in 25m`) formats  |
 | `{random 1 100}`, `{pick 'a' 'b'}`, `{now}`        | built-in functions                                                 |

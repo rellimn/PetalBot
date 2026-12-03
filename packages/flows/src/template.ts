@@ -9,6 +9,7 @@ import {
   formatValue,
   isFormatName,
   FORMAT_ARITY,
+  FORMAT_OPTION,
   type FormatName,
   type FormatOptions,
 } from './formats.ts';
@@ -202,7 +203,11 @@ class ExprParser {
         if (this.#atEnd() || this.text[this.#pos] === '|') break;
         args.push(this.#literal());
       }
-      if (args.length !== FORMAT_ARITY[name]) {
+      const option = FORMAT_OPTION[name];
+      const extra = option === undefined ? 0 : args.length - FORMAT_ARITY[name];
+      if (extra === 1 && args.at(-1)?.value !== option) {
+        this.#fail(`${name}'s third argument can only be '${String(option)}'`, start, this.#pos);
+      } else if (extra !== 1 && args.length !== FORMAT_ARITY[name]) {
         this.#fail(`${name} takes ${String(FORMAT_ARITY[name])} argument(s)`, start, this.#pos);
       }
       formats.push({ name, args });
