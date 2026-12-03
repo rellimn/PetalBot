@@ -51,6 +51,10 @@ import {
   toast,
   useSort,
   ValueEditPopover,
+  ValuePicker,
+  SearchMenu,
+  type SearchMenuGroup,
+  type ValueGroup,
 } from '@petalbot/ui-sdk';
 import { galleryContract } from './contract.ts';
 import styles from './panel.module.css';
@@ -471,6 +475,140 @@ function ValueEditPopoverExample() {
           </Button>
         </Row>
       ))}
+    </Section>
+  );
+}
+
+const text = { kind: 'text' } as const;
+const viewer = { kind: 'viewer' } as const;
+const whole = { kind: 'number', integer: true } as const;
+const leaf = (expr: string, label: string, type: ValueGroup['nodes'][number]['type']) => ({
+  expr,
+  key: expr.split('.').at(-1) ?? expr,
+  label,
+  type,
+  optional: false,
+  children: [],
+});
+
+/** A small flow-like tree: a trigger with a nested viewer, a step, a value that needs inputs. */
+const VALUE_GROUPS: ValueGroup[] = [
+  {
+    label: 'Chat message',
+    hint: 'trigger',
+    nodes: [
+      { ...leaf('message.text', 'Text', text), description: 'What the viewer wrote.' },
+      {
+        ...leaf('user', 'User', viewer),
+        children: [
+          leaf('user.displayName', 'Display name', text),
+          leaf('user.login', 'Login', text),
+        ],
+      },
+    ],
+  },
+  {
+    label: 'Earlier Steps',
+    nodes: [
+      {
+        ...leaf('steps.#a', 'Find the hugged', { kind: 'object', fields: {} }),
+        children: [
+          {
+            ...leaf('steps.#a.viewer', 'Viewer', viewer),
+            optional: true,
+            children: [leaf('steps.#a.viewer.displayName', 'Display name', text)],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    label: 'Variables',
+    nodes: [{ ...leaf('vars.hugs', 'hugs', whole), typeNote: 'per viewer' }],
+  },
+  {
+    label: 'Viewers',
+    nodes: [
+      {
+        ...leaf('currency.balance', 'Balance', whole),
+        description: "A viewer's balance.",
+        inputs: [
+          { name: 'viewer', label: 'Viewer', type: viewer, optional: false, initial: 'user' },
+        ],
+      },
+    ],
+  },
+];
+
+const MENU_GROUPS: SearchMenuGroup[] = [
+  {
+    id: 'chat',
+    label: 'Chat',
+    icon: icons.Chat,
+    entries: [
+      { id: 'reply', label: 'Reply in chat', description: 'Answers the message.' },
+      { id: 'send', label: 'Send chat message' },
+    ],
+  },
+  {
+    id: 'viewers',
+    label: 'Viewers',
+    icon: icons.Group,
+    entries: [
+      { id: 'add', label: 'Add to balance' },
+      { id: 'find', label: 'Find viewer' },
+    ],
+  },
+  { id: 'control', label: 'Control Flow', entries: [{ id: 'if', label: 'If' }] },
+];
+
+function PickersExample() {
+  const [picked, setPicked] = useState('nothing yet');
+  return (
+    <Section title="Pickers">
+      <Row label="Value picker">
+        <ValuePicker
+          groups={VALUE_GROUPS}
+          type={() => true}
+          display={(expr) => expr}
+          formats
+          onPick={(expr, format) => {
+            setPicked(format === undefined ? expr : `${expr} | ${format.name}`);
+          }}
+          trigger={
+            <Button variant="ghost" icon={icons.Add}>
+              Insert value
+            </Button>
+          }
+        />
+      </Row>
+      <Row label="Text only">
+        <ValuePicker
+          groups={VALUE_GROUPS}
+          type={text}
+          display={(expr) => expr}
+          onPick={setPicked}
+          trigger={<Button>Pick text</Button>}
+        />
+      </Row>
+      <Row label="Search menu">
+        <SearchMenu
+          label="Add step"
+          searchLabel="Search steps"
+          groups={MENU_GROUPS}
+          onPick={(entry) => {
+            setPicked(entry.label);
+          }}
+          trigger={
+            <Button variant="ghost" icon={icons.Add}>
+              Add step
+            </Button>
+          }
+        />
+      </Row>
+      <Row label="Picked">
+        <span>{picked}</span>
+      </Row>
     </Section>
   );
 }
@@ -940,6 +1078,7 @@ function GalleryPage() {
       <Overlays />
       <EditPopoverExample />
       <ValueEditPopoverExample />
+      <PickersExample />
       <CredentialRows />
       <Feedback />
       <SaveSurface />

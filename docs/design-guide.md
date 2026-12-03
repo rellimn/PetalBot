@@ -145,6 +145,13 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
   no stepper arrows (ArrowUp and ArrowDown step by 1). Never a free-text field that
   splits a list while you type. Values are checked as they are typed: the error sits by the field,
   worded as a fix, and Save waits with the reason in the footer.
+- **Pickers** with many entries (values, flow steps, triggers) are searchable menus
+  (`ValuePicker`, `SearchMenu`), grouped by task in the sidebar's order (step and trigger menus
+  carry the sidebar's group icons; value pickers have none). Search spans each entry's label,
+  description and group, and while searching the groups collapse into one list with the group at
+  each row's end. The keyboard works from the search box: ArrowUp/ArrowDown move, Enter picks,
+  Escape closes. Value pickers show labels ("Display name"), never paths; a picked value reads as
+  its breadcrumb ("Chat message > User > Display name").
 - **Read-only views** (a role without the edit permission) show the same editor with disabled
   controls and no menus, resets or Save; "Custom" tags stay, and the page says once who can
   change it, with a link to Permissions.

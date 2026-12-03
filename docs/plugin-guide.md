@@ -959,7 +959,8 @@ rpc: {
   (`newBalance` -> "New balance"). Same convention as the settings forms.
 - **Groups.** `flow.group` (`stream`, `chat`, `viewers`, `automation` or `system`, the sidebar's
   groups) is where the editor's pickers list the block. Without one it lands under
-  Miscellaneous.
+  Miscellaneous. The pickers' search finds blocks by label, description and group, so write the
+  description with the words people would search for.
 - **Summaries.** `flow.summary` names the input or output a run's result line shows for a step
   (`summary: 'text'` on `chat.send`, whose only output is an id). Without one, the first
   readable output is shown. A key that is neither an input nor an output is ignored.
@@ -1022,7 +1023,7 @@ Plugin authors declare nothing extra for the editor; it reads the contract.
   and plain: they are what people read.
 - **Types and "optional".** Every value shows its type (`text`, `whole number`, `yes/no`,
   `viewer`, `channel`, `list of ...`, `object`). Fields that are optional, defaulted or nullable
-  are marked "optional" in the picker (`replyTo  object, optional`); flows must expect them to be
+  are marked "optional" in the picker (`Reply to  object, optional`); flows must expect them to be
   missing.
 - **Folding.** An input that is optional and unset, or still bound to its default (a `Viewer` to
   `user`, a `Target` to the trigger's connection, an object to the trigger's payload), is not
