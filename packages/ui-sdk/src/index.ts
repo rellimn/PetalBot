@@ -116,6 +116,7 @@ export {
 export {
   breadcrumb,
   matchesQuery,
+  moveHighlight,
   searchValues,
   visibleRows,
   type PickerRow,

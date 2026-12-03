@@ -121,3 +121,18 @@ export function visibleRows(
   }
   return rows;
 }
+
+/**
+ * The id `delta` rows away from `current` (the first when `current` isn't among them), stopping
+ * at either end; undefined when there are no ids.
+ */
+export function moveHighlight(
+  ids: readonly string[],
+  current: string | undefined,
+  delta: number,
+): string | undefined {
+  if (ids.length === 0) return undefined;
+  const at = current === undefined ? -1 : ids.indexOf(current);
+  if (at === -1) return ids[0];
+  return ids[Math.min(ids.length - 1, Math.max(0, at + delta))];
+}

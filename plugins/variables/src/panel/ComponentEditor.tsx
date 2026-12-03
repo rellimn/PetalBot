@@ -261,6 +261,7 @@ export function ComponentEditor({
         <div className={styles.toolbar}>
           <ValuePicker
             groups={slotGroups}
+            searchLabel="Search slots"
             type={() => true}
             display={(expr) => expr}
             formats
@@ -317,6 +318,7 @@ export function ComponentEditor({
           <ValuePicker
             groups={tokenGroups}
             label="Theme tokens"
+            searchLabel="Search tokens"
             onCloseAutoFocus={(event) => {
               const caret = caretAfterInsert.current;
               const box = cssBox.current;

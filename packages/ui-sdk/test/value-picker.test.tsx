@@ -20,12 +20,55 @@ const groups: ValueGroup[] = [
       leaf('name', { kind: 'text' }),
       {
         ...leaf('who', { kind: 'viewer' }),
-        children: [leaf('who.displayName', { kind: 'text' })],
+        children: [{ ...leaf('who.displayName', { kind: 'text' }), label: 'Display name' }],
       },
       leaf('live', { kind: 'yesno' }),
     ],
   },
 ];
+
+/** A tree whose parent doesn't fit text but leads to values that do. */
+const nested: ValueGroup[] = [
+  {
+    label: 'Chat message',
+    nodes: [
+      { ...leaf('message.text', { kind: 'text' }), label: 'Text', description: 'What was written' },
+      {
+        ...leaf('message.replyTo', { kind: 'object', fields: {} }),
+        label: 'Reply to',
+        children: [
+          {
+            ...leaf('message.replyTo.user', { kind: 'object', fields: {} }),
+            label: 'User',
+            children: [
+              {
+                ...leaf('message.replyTo.user.displayName', { kind: 'text' }),
+                label: 'Display name',
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    label: 'Earlier Steps',
+    nodes: [
+      {
+        ...leaf('steps.#a', { kind: 'object', fields: {} }),
+        label: 'Find the hugged',
+        children: [{ ...leaf('steps.#a.displayName', { kind: 'text' }), label: 'Display name' }],
+      },
+    ],
+  },
+];
+
+const search = (picker: HTMLElement) =>
+  within(picker).getByRole('combobox', { name: 'Search values' });
+const highlighted = (picker: HTMLElement) => {
+  const id = search(picker).getAttribute('aria-activedescendant') ?? '';
+  return document.getElementById(id)?.getAttribute('aria-label');
+};
 
 async function open(props: Partial<ValuePickerProps> = {}) {
   const onPick = vi.fn();
@@ -46,9 +89,93 @@ async function open(props: Partial<ValuePickerProps> = {}) {
 describe('ValuePicker', () => {
   it('inserts a value with one click', async () => {
     const { onPick, picker } = await open({ formats: true });
-    await userEvent.click(within(picker).getByRole('button', { name: /^count/ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'count' }));
     expect(onPick).toHaveBeenCalledWith('count', undefined);
     expect(screen.queryByRole('dialog', { name: 'Values' })).toBeNull();
+  });
+
+  it('picks the only match with Enter', async () => {
+    const { onPick, picker } = await open({ groups: nested, type: { kind: 'text' } });
+    await userEvent.type(search(picker), 'written{Enter}');
+    expect(onPick).toHaveBeenCalledWith('message.text', undefined);
+  });
+
+  it('moves the highlight with ArrowDown and picks it with Enter', async () => {
+    const { onPick, picker } = await open();
+    expect(highlighted(picker)).toBe('count');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(highlighted(picker)).toBe('name');
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowDown}{Enter}');
+    expect(onPick).toHaveBeenCalledWith('name', undefined);
+  });
+
+  it("expands a parent that doesn't fit instead of picking it", async () => {
+    const { onPick, picker } = await open({ groups: nested, type: { kind: 'text' } });
+    expect(within(picker).queryByRole('option', { name: 'Reply to > User' })).toBeNull();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(highlighted(picker)).toBe('Reply to');
+    await userEvent.keyboard('{Enter}');
+    expect(onPick).not.toHaveBeenCalled();
+    expect(within(picker).getByRole('option', { name: 'Reply to > User' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Values' })).toBeTruthy();
+  });
+
+  it('expands with ArrowRight and collapses with ArrowLeft', async () => {
+    const { picker } = await open({ groups: nested, type: { kind: 'text' } });
+    await userEvent.keyboard('{ArrowDown}{ArrowRight}');
+    const parent = within(picker).getByRole('option', { name: 'Reply to' });
+    expect(parent.getAttribute('aria-expanded')).toBe('true');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(highlighted(picker)).toBe('Reply to > User');
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(highlighted(picker)).toBe('Reply to');
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(parent.getAttribute('aria-expanded')).toBe('false');
+    expect(within(picker).queryByRole('option', { name: 'Reply to > User' })).toBeNull();
+  });
+
+  it('toggles a parent on click', async () => {
+    const { onPick, picker } = await open({ groups: nested, type: { kind: 'text' } });
+    await userEvent.click(within(picker).getByRole('option', { name: 'Reply to' }));
+    expect(within(picker).getByRole('option', { name: 'Reply to > User' })).toBeTruthy();
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it('searches descriptions and group names, naming rows by their trail', async () => {
+    const { picker } = await open({ groups: nested, type: { kind: 'text' } });
+    await userEvent.type(search(picker), 'written');
+    expect(
+      within(picker)
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('aria-label')),
+    ).toEqual(['Text']);
+    await userEvent.clear(search(picker));
+    await userEvent.type(search(picker), 'display');
+    expect(
+      within(picker)
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('aria-label')),
+    ).toEqual(['Reply to > User > Display name', 'Find the hugged > Display name']);
+    await userEvent.clear(search(picker));
+    await userEvent.type(search(picker), 'earlier');
+    expect(
+      within(picker)
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('aria-label')),
+    ).toEqual(['Find the hugged > Display name']);
+  });
+
+  it('says when nothing matches', async () => {
+    const { picker } = await open();
+    await userEvent.type(search(picker), 'zzz');
+    expect(within(picker).queryAllByRole('option')).toEqual([]);
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('dialog', { name: 'Values' })).toBeTruthy();
+  });
+
+  it('names the search box', async () => {
+    const { picker } = await open({ searchLabel: 'Search slots' });
+    expect(within(picker).getByRole('combobox', { name: 'Search slots' })).toBeTruthy();
   });
 
   it('offers formats that fit the value', async () => {
@@ -91,7 +218,7 @@ describe('ValuePicker', () => {
     const { onPick, picker } = await open({ formats: true });
     await userEvent.click(within(picker).getByRole('button', { name: 'Format name' }));
     await userEvent.click(within(picker).getByRole('button', { name: 'Back' }));
-    expect(within(picker).getByRole('button', { name: /^count/ })).toBeTruthy();
+    expect(within(picker).getByRole('option', { name: 'count' })).toBeTruthy();
     expect(onPick).not.toHaveBeenCalled();
   });
 
@@ -168,8 +295,7 @@ describe('ValuePicker input step', () => {
 
   it('lists values with inputs and opens their input step', async () => {
     const { picker } = await openWithInputs();
-    const row = within(picker).getByRole('button', { name: /^balance\.\.\. Viewer, Currency/ });
-    await userEvent.click(row);
+    await userEvent.click(within(picker).getByRole('option', { name: 'balance' }));
     expect(within(picker).getByRole('heading', { name: 'currency.balance' })).toBeTruthy();
     expect(within(picker).getByRole('combobox', { name: 'Viewer' })).toBeTruthy();
     expect(within(picker).getByRole('combobox', { name: 'Currency' })).toBeTruthy();
@@ -177,14 +303,14 @@ describe('ValuePicker input step', () => {
 
   it('starts rows with what the picker can guess', async () => {
     const { onPick, picker } = await openWithInputs('user');
-    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'balance' }));
     await userEvent.click(within(picker).getByRole('button', { name: 'Insert' }));
     expect(onPick).toHaveBeenCalledWith('currency.balance', undefined);
   });
 
   it('inserts the chosen inputs, choices by label', async () => {
     const { onPick, picker, socket } = await openWithInputs('user');
-    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'balance' }));
     act(() => {
       socket.answer('rpc', [
         { value: 'c1', label: 'Spring Petals' },
@@ -210,7 +336,7 @@ describe('ValuePicker input step', () => {
 
   it('formats a value with its chosen inputs', async () => {
     const { onPick, picker } = await openWithInputs('user', true);
-    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'balance' }));
     await userEvent.selectOptions(
       within(picker).getByRole('combobox', { name: 'Viewer' }),
       'raid.from',
@@ -225,7 +351,7 @@ describe('ValuePicker input step', () => {
 
   it('keeps Insert disabled while a required input has no value', async () => {
     const { picker } = await openWithInputs();
-    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'balance' }));
     expect(within(picker).getByRole('button', { name: 'Insert' })).toHaveProperty('disabled', true);
   });
 
@@ -241,13 +367,13 @@ describe('ValuePicker input step', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'balance' }));
     expect(within(picker).getByText('This flow has no viewer to use here.')).toBeTruthy();
   });
 
   it('offers only values of the input type', async () => {
     const { picker } = await openWithInputs();
-    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'balance' }));
     const viewer = within(picker).getByRole('combobox', { name: 'Viewer' });
     const options = within(viewer)
       .getAllByRole('option')
@@ -255,19 +381,21 @@ describe('ValuePicker input step', () => {
     expect(options).toEqual(['Pick a viewer', 'raid.from', 'user']);
   });
 
-  it('goes back to the list with the search kept and focus on the value', async () => {
+  it('opens the input step with Enter', async () => {
+    const { onPick, picker } = await openWithInputs();
+    await userEvent.type(search(picker), 'balance{Enter}');
+    expect(onPick).not.toHaveBeenCalled();
+    expect(within(picker).getByRole('combobox', { name: 'Viewer' })).toBeTruthy();
+  });
+
+  it('goes back to the list with the search kept and the value highlighted', async () => {
     const { picker } = await openWithInputs();
-    await userEvent.type(within(picker).getByRole('textbox', { name: 'Search values' }), 'bal');
-    const row = within(picker).getByRole('button', { name: /^currency\.balance\.\.\./ });
-    await userEvent.click(row);
+    await userEvent.type(search(picker), 'bal');
+    await userEvent.click(within(picker).getByRole('option', { name: 'balance' }));
     await userEvent.click(within(picker).getByRole('button', { name: 'Back' }));
-    expect(within(picker).getByRole('textbox', { name: 'Search values' })).toHaveProperty(
-      'value',
-      'bal',
-    );
-    expect(document.activeElement).toBe(
-      within(picker).getByRole('button', { name: /^currency\.balance\.\.\./ }),
-    );
+    expect(search(picker)).toHaveProperty('value', 'bal');
+    expect(document.activeElement).toBe(search(picker));
+    expect(highlighted(picker)).toBe('balance');
   });
 
   it('ValuePicker builds input paths with parseExpr', async () => {
@@ -286,7 +414,7 @@ describe('ValuePicker input step', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'balance' }));
     await userEvent.selectOptions(
       within(picker).getByRole('combobox', { name: 'Viewer' }),
       'steps.Find viewer.viewer',
@@ -300,7 +428,7 @@ describe('ValuePicker input step', () => {
 
   it('back from Format keeps chosen inputs', async () => {
     const { picker } = await openWithInputs('user', true);
-    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'balance' }));
     await userEvent.selectOptions(
       within(picker).getByRole('combobox', { name: 'Viewer' }),
       'raid.from',
@@ -341,7 +469,7 @@ describe('ValuePicker input step', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: /^balance\.\.\./ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'Balance' }));
     expect(within(picker).getByRole('heading', { name: 'Balance' })).toBeTruthy();
     const viewer = within(picker).getByRole('combobox', { name: 'Viewer' });
     const options = within(viewer)

@@ -203,7 +203,7 @@ describe('Adding and editing blocks', () => {
     const check = within(side()).getByRole('group', { name: 'Check 1' });
     await userEvent.click(within(check).getByRole('button', { name: 'Check 1: choose a value' }));
     let picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: /^text text/ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'Text' }));
     await userEvent.selectOptions(
       within(check).getByRole('combobox', { name: 'Operator' }),
       'startsWith',
@@ -225,7 +225,7 @@ describe('Adding and editing blocks', () => {
     });
     await userEvent.click(within(check).getByRole('button', { name: 'Check 1: choose a value' }));
     picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: /^timestamp whole number/ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'Timestamp' }));
     const operators = within(check).getByRole<HTMLSelectElement>('combobox', { name: 'Operator' });
     expect([...operators.options].map((o) => o.textContent)).toContain('is at least');
   });
@@ -374,9 +374,9 @@ describe('Adding and editing blocks', () => {
     const check = within(onlyWhen).getByRole('group', { name: 'Check 1' });
     await userEvent.click(within(check).getByRole('button', { name: 'Check 1: choose a value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    expect(within(picker).queryByRole('region', { name: 'stream' })).toBeNull();
-    expect(within(picker).queryByRole('region', { name: 'Earlier Steps' })).toBeNull();
-    await userEvent.click(within(picker).getByRole('button', { name: /^text text/ }));
+    expect(within(picker).queryByRole('group', { name: 'Stream' })).toBeNull();
+    expect(within(picker).queryByRole('group', { name: 'Earlier Steps' })).toBeNull();
+    await userEvent.click(within(picker).getByRole('option', { name: 'Text' }));
     await userEvent.selectOptions(
       within(check).getByRole('combobox', { name: 'Operator' }),
       'contains',
@@ -449,8 +449,8 @@ describe('Adding and editing blocks', () => {
     await addFrom('the flow', 'Send chat message');
     await userEvent.click(within(side()).getByRole('button', { name: 'Insert value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    const inputs = within(picker).getByRole('region', { name: 'Inputs' });
-    expect(within(inputs).getByRole('button', { name: /^amount number/ })).toBeTruthy();
+    const inputs = within(picker).getByRole('group', { name: 'Inputs' });
+    expect(within(inputs).getByRole('option', { name: 'Amount' })).toBeTruthy();
   });
 
   it('keeps a draft with an unfinished name across a reload', async () => {

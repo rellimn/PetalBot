@@ -59,9 +59,8 @@ describe('Flow value fields', () => {
     await openMore(side);
     await userEvent.click(within(side).getByRole('button', { name: 'Viewer: choose a value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: 'Expand replyTo' }));
-    const replyTo = within(picker).getByRole('treeitem', { name: 'message.replyTo' });
-    await userEvent.click(within(replyTo).getByRole('button', { name: /^user viewer/ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'Reply to' }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'Reply to > User' }));
     expect(screen.queryByRole('dialog', { name: 'Values' })).toBeNull();
     expect(settingsOf(await save(harness)).viewer).toEqual({
       kind: 'value',
@@ -82,8 +81,8 @@ describe('Flow value fields', () => {
     const { harness, side } = await editBlock(stored, 'Time out');
     await userEvent.click(within(side).getByRole('button', { name: 'Viewer: choose a value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    const trigger = within(picker).getByRole('region', { name: 'Chat message' });
-    await userEvent.click(within(trigger).getByRole('button', { name: /^user viewer/ }));
+    const trigger = within(picker).getByRole('group', { name: 'Chat message' });
+    await userEvent.click(within(trigger).getByRole('option', { name: 'User' }));
     expect(settingsOf(await save(harness)).viewer).toMatchObject({ expr: 'user' });
   });
 
@@ -92,12 +91,10 @@ describe('Flow value fields', () => {
     await openMore(side);
     await userEvent.click(within(side).getByRole('button', { name: 'Viewer: choose a value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    expect(within(picker).queryByRole('treeitem', { name: 'message.text' })).toBeNull();
-    expect(within(picker).getByRole('treeitem', { name: 'user' })).toBeTruthy();
-    await userEvent.type(within(picker).getByRole('textbox', { name: 'Search values' }), 'reply');
-    expect(
-      within(picker).getByRole('button', { name: /^message.replyTo.user viewer/ }),
-    ).toBeTruthy();
+    expect(within(picker).queryByRole('option', { name: 'Text' })).toBeNull();
+    expect(within(picker).getByRole('option', { name: 'User' })).toBeTruthy();
+    await userEvent.type(within(picker).getByRole('combobox', { name: 'Search values' }), 'reply');
+    expect(within(picker).getByRole('option', { name: 'Reply to > User' })).toBeTruthy();
   });
 
   it('switches between fixed and value', async () => {
@@ -123,7 +120,7 @@ describe('Flow value fields', () => {
     await userEvent.keyboard('{End}');
     await userEvent.click(within(side).getByRole('button', { name: 'Insert value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: /^text text/ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'Text' }));
     expect(within(side).getByRole<HTMLTextAreaElement>('textbox', { name: 'Text' }).value).toBe(
       'Hi {message.text}',
     );

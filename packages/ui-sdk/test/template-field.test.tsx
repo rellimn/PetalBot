@@ -68,10 +68,10 @@ function renderField(initial: string, preview: TemplatePreview = ok) {
   };
 }
 
-const pick = async (name: RegExp) => {
+const pick = async (name: string) => {
   await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
   const picker = await screen.findByRole('dialog', { name: 'Values' });
-  await userEvent.click(within(picker).getByRole('button', { name }));
+  await userEvent.click(within(picker).getByRole('option', { name }));
 };
 
 describe('TemplateField', () => {
@@ -118,13 +118,13 @@ describe('TemplateField', () => {
     box.focus();
     box.setSelectionRange(3, 3);
     fireEvent.select(box);
-    await pick(/^name/);
+    await pick('name');
     expect(onChange).toHaveBeenLastCalledWith('Hi {name}!');
   });
 
   it('inserts at the end when the box was never focused', async () => {
     const { onChange } = renderField('Hi ');
-    await pick(/^name/);
+    await pick('name');
     expect(onChange).toHaveBeenLastCalledWith('Hi {name}');
   });
 

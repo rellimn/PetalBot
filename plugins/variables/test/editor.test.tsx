@@ -89,13 +89,13 @@ describe('component editor', () => {
     fireEvent.select(markup());
     await userEvent.click(screen.getByRole('button', { name: 'Insert slot' }));
     let picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: /^current/ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'current' }));
     expect(markup().value).toBe('<b>{current}</b>');
     unmount();
     await open({ ...stored, markup: 'x' });
     await userEvent.click(screen.getByRole('button', { name: 'Insert slot' }));
     picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: /^current/ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'current' }));
     expect(markup().value).toBe('x{current}');
   });
 
@@ -106,7 +106,7 @@ describe('component editor', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Markup' }));
     await userEvent.click(screen.getByRole('button', { name: 'Insert slot' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('button', { name: /^current/ }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'current' }));
     expect(markup().value).toBe('x{current}');
   });
 
@@ -213,7 +213,7 @@ describe('component editor', () => {
     fireEvent.select(css);
     await userEvent.click(screen.getByRole('button', { name: 'Insert token' }));
     const picker = await screen.findByRole('dialog', { name: 'Theme tokens' });
-    await userEvent.click(within(picker).getByRole('button', { name: 'accent' }));
+    await userEvent.click(within(picker).getByRole('option', { name: 'accent' }));
     expect(css.value).toBe('.a { color: var(--theme-accent); }');
     await waitFor(() => {
       expect(document.activeElement).toBe(css);
@@ -226,11 +226,12 @@ describe('component editor', () => {
     await openCss(ui);
     await userEvent.click(screen.getByRole('button', { name: 'Insert token' }));
     const picker = await screen.findByRole('dialog', { name: 'Theme tokens' });
-    const headings = within(picker)
-      .getAllByRole('heading')
-      .map((heading) => heading.textContent);
+    for (const name of ['Colors', 'Fonts', 'Sizes', 'Own Tokens']) {
+      expect(within(picker).getByRole('group', { name })).toBeTruthy();
+    }
     // Groups without tokens (Spacing, Radius here) are left out.
-    expect(headings).toEqual(['Colors', 'Fonts', 'Sizes', 'Own Tokens']);
+    expect(within(picker).queryByRole('group', { name: 'Spacing' })).toBeNull();
+    expect(within(picker).queryByRole('group', { name: 'Radius' })).toBeNull();
   });
 
   it("typing a sample keeps the preview's root element", async () => {

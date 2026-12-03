@@ -8,84 +8,141 @@
   overflow-y: auto;
 }
 
-.pickerGroup h4 {
-  margin: 0 0 var(--pb-space-1);
+/* The value list: a search box over grouped rows, a detail line for the highlighted row. */
+.values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-2);
+  width: min(380px, calc(100vw - 64px));
+  max-height: min(460px, 70vh);
+}
+
+.values[hidden] {
+  display: none;
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.searchIcon {
+  position: absolute;
+  left: var(--pb-space-2);
+  color: var(--pb-text-muted);
+  pointer-events: none;
+}
+
+.searchInput {
+  padding-left: calc(var(--pb-space-2) * 2 + 16px);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.group + .group {
+  margin-top: var(--pb-space-2);
+  border-top: 1px solid var(--pb-border);
+}
+
+.groupHeading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--pb-space-2);
+  padding: var(--pb-space-4) var(--pb-space-2) var(--pb-space-1);
   color: var(--pb-text-muted);
   font-size: var(--pb-font-size-sm);
   font-weight: var(--pb-font-weight-bold);
 }
 
-.tree {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.group:first-child .groupHeading {
+  padding-top: var(--pb-space-1);
 }
 
-.tree .tree {
-  padding-left: var(--pb-space-4);
-  border-left: 1px solid var(--pb-border);
-  margin-left: 7px;
+.groupHint {
+  font-weight: var(--pb-font-weight-regular);
 }
 
-.treeRow {
+.row {
   display: flex;
   align-items: center;
-  gap: var(--pb-space-1);
+  gap: var(--pb-space-2);
+  min-height: 28px;
+  padding: 0 var(--pb-space-1) 0 var(--pb-space-2);
+  cursor: pointer;
 }
 
-.expand,
-.expandSpace {
-  display: inline-flex;
+/* The selection style: fill, a 3 px accent bar, bold. */
+.row[data-highlighted] {
+  background: var(--pb-raised);
+  box-shadow: inset 3px 0 var(--pb-accent);
+}
+
+.row[data-highlighted] .label {
+  font-weight: var(--pb-font-weight-bold);
+}
+
+/* One guide line per nesting level, like the canvas brackets. */
+.guide {
+  flex: none;
+  align-self: stretch;
+  width: 12px;
+  margin-left: 6px;
+  margin-right: calc(var(--pb-space-2) * -1 + 2px);
+  border-left: 2px solid var(--pb-border);
+}
+
+.label {
+  min-width: 0;
+  font-weight: var(--pb-font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.type,
+.groupName {
+  flex: none;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.end {
+  display: flex;
   flex: none;
   align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
+  gap: var(--pb-space-1);
+  margin-left: auto;
 }
 
-.expand {
-  padding: 0;
-  border: none;
-  border-radius: var(--pb-radius-sm);
-  background: none;
+.chevron {
+  display: inline-flex;
   color: var(--pb-text-muted);
-  cursor: pointer;
 }
 
-.pick {
-  flex: 1;
-  padding: 2px var(--pb-space-2);
-  border: none;
-  border-radius: var(--pb-radius-sm);
-  background: none;
-  color: var(--pb-text);
-  font: inherit;
+.empty {
+  margin: 0;
+  padding: 0 var(--pb-space-2);
+  color: var(--pb-text-muted);
   font-size: var(--pb-font-size-sm);
-  text-align: left;
-  cursor: pointer;
 }
 
-.pick:hover {
-  background: var(--pb-surface-3);
-}
-
-.pick[data-parent] {
-  cursor: default;
-}
-
-.pickKey {
-  font-weight: var(--pb-font-weight-medium);
-}
-
-.pickNote {
+.detail {
+  flex: none;
+  margin: 0;
+  padding: var(--pb-space-2) var(--pb-space-2) 0;
+  border-top: 1px solid var(--pb-border);
   color: var(--pb-text-muted);
-  font-style: italic;
+  font-size: var(--pb-font-size-sm);
+  overflow-wrap: anywhere;
 }
 
-.muted {
-  color: var(--pb-text-muted);
+.path {
+  font-family: var(--pb-font-mono, monospace);
 }
 
 .formatHead {

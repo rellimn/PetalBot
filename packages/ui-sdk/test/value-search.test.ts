@@ -1,6 +1,12 @@
 import type { FlowType } from '@petalbot/flows';
 import { describe, expect, it } from 'vitest';
-import { breadcrumb, matchesQuery, searchValues, visibleRows } from '../src/values/search.ts';
+import {
+  breadcrumb,
+  matchesQuery,
+  moveHighlight,
+  searchValues,
+  visibleRows,
+} from '../src/values/search.ts';
 import type { ValueGroup, ValueNode } from '../src/values/values.ts';
 
 const text: FlowType = { kind: 'text' };
@@ -166,5 +172,19 @@ describe('visibleRows', () => {
     expect(
       visibleRows([message, steps], text, 'e', new Set()).every((row) => row.kind === 'value'),
     ).toBe(true);
+  });
+});
+
+describe('moveHighlight', () => {
+  it('moves by delta and stops at the ends', () => {
+    expect(moveHighlight(['a', 'b', 'c'], 'a', 1)).toBe('b');
+    expect(moveHighlight(['a', 'b', 'c'], 'c', 1)).toBe('c');
+    expect(moveHighlight(['a', 'b', 'c'], 'a', -1)).toBe('a');
+  });
+
+  it('starts on the first id when the current one is gone', () => {
+    expect(moveHighlight(['a', 'b'], 'x', 1)).toBe('a');
+    expect(moveHighlight(['a', 'b'], undefined, 1)).toBe('a');
+    expect(moveHighlight([], 'a', 1)).toBeUndefined();
   });
 });

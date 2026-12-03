@@ -1,5 +1,5 @@
-import { ArrowBack, Wand } from '../icons/icons.generated.ts';
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { ArrowBack, Search, Wand } from '../icons/icons.generated.ts';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
 import {
   FORMAT_ARITY,
   formatsFor,
@@ -19,6 +19,7 @@ import {
   type ValueInput,
   type ValueNode,
 } from '../values/values.ts';
+import { moveHighlight, visibleRows, type PickerRow } from '../values/search.ts';
 import { ExpandChevron } from './ExpandChevron.tsx';
 import { Button } from './Button.tsx';
 import { IconButton } from './IconButton.tsx';
@@ -47,6 +48,8 @@ export interface ValuePickerProps {
   readonly formats?: boolean;
   /** The popover's accessible name. Default "Values". */
   readonly label?: string;
+  /** The search box's accessible name. Default "Search values". */
+  readonly searchLabel?: string;
   /** When it closes and would focus the trigger again; preventDefault to focus elsewhere. */
   readonly onCloseAutoFocus?: (event: Event) => void;
 }
@@ -63,7 +66,17 @@ const EXAMPLES: Readonly<Record<FormatName, string>> = {
   relative: 'in 25m',
 };
 
-/** A searchable, typed tree of the values a field can use. */
+type ValueRow = Extract<PickerRow, { kind: 'value' }>;
+
+/** How a row's type reads: the named type, else "per viewer, number". */
+const rowType = (node: ValueNode): string =>
+  node.typeName ??
+  `${node.typeNote === undefined ? '' : `${node.typeNote}, `}${typeLabel(node.type, node.optional)}`;
+
+/**
+ * A searchable, typed tree of the values a field can use, by label and grouped by task. The search
+ * box drives it from the keyboard (a combobox over a listbox of rows).
+ */
 export function ValuePicker({
   groups,
   type,
@@ -73,10 +86,16 @@ export function ValuePicker({
   defaultOpen = false,
   formats = false,
   label = 'Values',
+  searchLabel = 'Search values',
   onCloseAutoFocus,
 }: ValuePickerProps) {
   const [open, setOpen] = useState(defaultOpen);
   const [search, setSearch] = useState('');
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // The highlighted row's id; the first row when unset or no longer shown.
+  const [highlight, setHighlight] = useState<string | undefined>(undefined);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const baseId = useId();
   const [formatting, setFormatting] = useState<ValueNode | undefined>(undefined);
   const [asking, setAsking] = useState<ValueNode | undefined>(undefined);
   // The button that opened the format or input step gets focus back on Back.
@@ -91,6 +110,8 @@ export function ValuePicker({
   const close = () => {
     setOpen(false);
     setSearch('');
+    setExpanded(new Set());
+    setHighlight(undefined);
     setFormatting(undefined);
     setAsking(undefined);
   };
@@ -118,7 +139,99 @@ export function ValuePicker({
     setFormatting(undefined);
     setAsking(undefined);
   };
-  const query = search.trim().toLowerCase();
+  const rows = visibleRows(fitting, type, search, expanded);
+  const valueRows = rows.filter((row): row is ValueRow => row.kind === 'value');
+  const ids = valueRows.map((row) => row.id);
+  const current = valueRows.find((row) => row.id === highlight) ?? valueRows[0];
+  const listId = `${baseId}-list`;
+  const detailId = `${baseId}-detail`;
+  const optionId = (id: string) => `${baseId}-o${String(ids.indexOf(id))}`;
+  const toggle = (id: string) => {
+    const next = new Set(expanded);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setExpanded(next);
+    setHighlight(id);
+  };
+  const activate = (row: ValueRow) => {
+    if (!row.fits) {
+      if (row.expandable) toggle(row.id);
+      return;
+    }
+    const node = row.placed.node;
+    if ((node.inputs ?? []).length > 0) {
+      setHighlight(row.id);
+      if (searchBox.current) onInputs(node, searchBox.current);
+    } else pick(node.expr);
+  };
+  const moveTo = (id: string | undefined) => {
+    if (id === undefined) return;
+    setHighlight(id);
+    document.getElementById(optionId(id))?.scrollIntoView({ block: 'nearest' });
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const at = current;
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+        event.preventDefault();
+        moveTo(moveHighlight(ids, at?.id, event.key === 'ArrowDown' ? 1 : -1));
+        return;
+      case 'Enter':
+        // Inside a form: never submit it.
+        event.preventDefault();
+        if (at) activate(at);
+        return;
+      case 'ArrowRight':
+        if (at?.expandable === true && !at.expanded) {
+          event.preventDefault();
+          toggle(at.id);
+        }
+        return;
+      case 'ArrowLeft': {
+        if (at === undefined || search.trim() !== '') return;
+        if (at.expanded) {
+          event.preventDefault();
+          toggle(at.id);
+          return;
+        }
+        // To the parent: the nearest row above that is one level up.
+        const index = valueRows.indexOf(at);
+        const parent = valueRows
+          .slice(0, index)
+          .findLast((row) => row.depth === at.depth - 1 && row.placed.group === at.placed.group);
+        if (parent) {
+          event.preventDefault();
+          moveTo(parent.id);
+        }
+        return;
+      }
+    }
+  };
+  const searching = search.trim() !== '';
+  const renderRow = (row: ValueRow) => (
+    <OptionRow
+      key={row.id}
+      id={optionId(row.id)}
+      row={row}
+      searching={searching}
+      highlighted={row === current}
+      detailId={detailId}
+      onActivate={activate}
+      onToggle={toggle}
+      onHover={(id) => {
+        if (id !== highlight) setHighlight(id);
+      }}
+      onFormat={onFormat}
+    />
+  );
+  // Rows under their group's heading (a `group` named by it); flat while searching.
+  const sections: { heading: Extract<PickerRow, { kind: 'heading' }>; rows: ValueRow[] }[] = [];
+  for (const row of rows) {
+    if (row.kind === 'heading') sections.push({ heading: row, rows: [] });
+    else sections.at(-1)?.rows.push(row);
+  }
+  const detail = current?.placed.node;
   return (
     <Popover
       trigger={trigger}
@@ -160,58 +273,62 @@ export function ValuePicker({
           }
         />
       )}
-      <div className={styles.picker} hidden={formatting !== undefined || asking !== undefined}>
-        <Input
-          aria-label="Search values"
-          placeholder="Search"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-          }}
-        />
+      <div className={styles.values} hidden={formatting !== undefined || asking !== undefined}>
+        <div className={styles.search}>
+          <Search size={16} aria-hidden className={styles.searchIcon} />
+          <Input
+            ref={searchBox}
+            role="combobox"
+            aria-label={searchLabel}
+            aria-expanded="true"
+            aria-controls={listId}
+            aria-autocomplete="list"
+            {...(current === undefined ? {} : { 'aria-activedescendant': optionId(current.id) })}
+            placeholder="Search"
+            className={styles.searchInput}
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setHighlight(undefined);
+            }}
+            onKeyDown={onKeyDown}
+          />
+        </div>
+        <div role="listbox" id={listId} aria-label={label} className={styles.list}>
+          {searching
+            ? valueRows.map(renderRow)
+            : sections.map(({ heading, rows: inGroup }) => {
+                const headingId = `${baseId}-g${String(sections.findIndex((s) => s.heading === heading))}`;
+                return (
+                  <div
+                    key={heading.id}
+                    role="group"
+                    aria-labelledby={headingId}
+                    className={styles.group}
+                  >
+                    <div role="presentation" className={styles.groupHeading}>
+                      <span id={headingId}>{heading.group.label}</span>
+                      {heading.group.hint === undefined ? null : (
+                        <span className={styles.groupHint}>{heading.group.hint}</span>
+                      )}
+                    </div>
+                    {inGroup.map(renderRow)}
+                  </div>
+                );
+              })}
+        </div>
         {fitting.length === 0 ? (
-          <p className={styles.muted}>
+          <p className={styles.empty}>
             Nothing here fits{typeof type === 'function' ? '' : ` (${typeLabel(type)})`}.
           </p>
+        ) : searching && valueRows.length === 0 ? (
+          <p className={styles.empty}>Nothing matches.</p>
         ) : null}
-        {query === '' ? (
-          fitting.map((group) => (
-            <section key={group.label} aria-label={group.label} className={styles.pickerGroup}>
-              <h4>{group.label}</h4>
-              <ul role="tree" aria-label={group.label} className={styles.tree}>
-                {group.nodes.map((node) => (
-                  <TreeNode
-                    key={node.expr}
-                    node={node}
-                    type={type}
-                    onPick={pick}
-                    onFormat={onFormat}
-                    onInputs={onInputs}
-                    display={display}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))
-        ) : (
-          <ul className={styles.tree} aria-label="Matching values">
-            {flatten(fitting)
-              .filter(
-                (node) =>
-                  fitsType(node.type, type) && display(node.expr).toLowerCase().includes(query),
-              )
-              .map((node) => (
-                <li key={node.expr} className={styles.treeRow}>
-                  <PickButton
-                    node={node}
-                    label={display(node.expr)}
-                    onPick={pick}
-                    onInputs={onInputs}
-                  />
-                  <FormatButton node={node} label={display(node.expr)} onFormat={onFormat} />
-                </li>
-              ))}
-          </ul>
+        {detail === undefined ? null : (
+          <p id={detailId} className={styles.detail}>
+            {detail.description === undefined ? null : <span>{detail.description} </span>}
+            <span className={styles.path}>{display(detail.expr)}</span>
+          </p>
         )}
       </div>
     </Popover>
@@ -230,40 +347,74 @@ function flatten(groups: readonly ValueGroup[]): ValueNode[] {
   return all;
 }
 
-function PickButton({
-  node,
-  label,
-  onPick,
-  onInputs,
+/** One value row: its label and type, guide lines for its depth, Format and the chevron. */
+function OptionRow({
+  id,
+  row,
+  searching,
+  highlighted,
+  detailId,
+  onActivate,
+  onToggle,
+  onHover,
+  onFormat,
 }: {
-  readonly node: ValueNode;
-  readonly label: string;
-  readonly onPick: (expr: string, format?: PickedFormat) => void;
-  readonly onInputs: (node: ValueNode, button: HTMLElement) => void;
+  readonly id: string;
+  readonly row: ValueRow;
+  readonly searching: boolean;
+  readonly highlighted: boolean;
+  readonly detailId: string;
+  readonly onActivate: (row: ValueRow) => void;
+  readonly onToggle: (id: string) => void;
+  readonly onHover: (id: string) => void;
+  readonly onFormat: ((node: ValueNode, button: HTMLElement) => void) | undefined;
 }) {
-  const inputs = node.inputs ?? [];
+  const { node, trail, group } = row.placed;
+  const name = trail.join(' > ');
+  const inputs = (node.inputs ?? []).length > 0;
   return (
-    <button
-      type="button"
-      className={styles.pick}
-      onClick={(event) => {
-        if (inputs.length > 0) onInputs(node, event.currentTarget);
-        else onPick(node.expr);
+    <div
+      role="option"
+      id={id}
+      aria-selected={highlighted}
+      aria-label={name}
+      {...(row.expandable ? { 'aria-expanded': row.expanded } : {})}
+      {...(highlighted ? { 'aria-describedby': detailId } : {})}
+      className={styles.row}
+      data-highlighted={highlighted || undefined}
+      data-parent={row.fits ? undefined : true}
+      onClick={() => {
+        onActivate(row);
+      }}
+      onMouseMove={() => {
+        onHover(row.id);
       }}
     >
-      <span className={styles.pickKey}>{inputs.length > 0 ? `${label}...` : label}</span>{' '}
-      {inputs.length > 0 ? (
-        <>
-          <span className={styles.pickNote}>
-            {inputs.map((input) => input.label).join(', ')}
-          </span>{' '}
-        </>
-      ) : null}
-      <span className={styles.muted}>
-        {node.typeName ??
-          `${node.typeNote === undefined ? '' : `${node.typeNote}, `}${typeLabel(node.type, node.optional)}`}
+      {Array.from({ length: row.depth }, (_, level) => (
+        <span key={level} className={styles.guide} aria-hidden />
+      ))}
+      <span className={styles.label}>
+        {searching ? name : (trail.at(-1) ?? node.key)}
+        {row.fits && inputs ? '...' : ''}
       </span>
-    </button>
+      <span className={styles.type}>{rowType(node)}</span>
+      <span className={styles.end}>
+        {searching ? <span className={styles.groupName}>{group.label}</span> : null}
+        {row.fits ? <FormatButton node={node} label={name} onFormat={onFormat} /> : null}
+        {row.expandable ? (
+          <span
+            className={styles.chevron}
+            aria-hidden
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggle(row.id);
+            }}
+          >
+            <ExpandChevron open={row.expanded} />
+          </span>
+        ) : null}
+      </span>
+    </div>
   );
 }
 
@@ -287,6 +438,8 @@ function FormatButton({
       size="sm"
       variant="ghost"
       onClick={(event) => {
+        // The row behind it would pick the value.
+        event.stopPropagation();
         onFormat(node, event.currentTarget);
       }}
     />
@@ -375,87 +528,6 @@ function FormatStep({
         </form>
       )}
     </div>
-  );
-}
-
-function TreeNode({
-  node,
-  type,
-  onPick,
-  onFormat,
-  onInputs,
-  display,
-}: {
-  readonly node: ValueNode;
-  readonly type: Fits;
-  readonly onPick: (expr: string, format?: PickedFormat) => void;
-  readonly onFormat: ((node: ValueNode, button: HTMLElement) => void) | undefined;
-  readonly onInputs: (node: ValueNode, button: HTMLElement) => void;
-  readonly display: (expr: string) => string;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const fits = fitsType(node.type, type);
-  const hasChildren = node.children.length > 0;
-  return (
-    <li
-      role="treeitem"
-      aria-label={display(node.expr)}
-      aria-expanded={hasChildren ? expanded : undefined}
-      aria-selected={false}
-      className={styles.treeItem}
-    >
-      <span className={styles.treeRow}>
-        {hasChildren ? (
-          <button
-            type="button"
-            className={styles.expand}
-            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${node.key}`}
-            onClick={() => {
-              setExpanded(!expanded);
-            }}
-          >
-            <ExpandChevron open={expanded} />
-          </button>
-        ) : (
-          <span className={styles.expandSpace} aria-hidden />
-        )}
-        {fits ? (
-          <>
-            <PickButton node={node} label={node.key} onPick={onPick} onInputs={onInputs} />
-            <FormatButton node={node} label={node.key} onFormat={onFormat} />
-          </>
-        ) : (
-          <button
-            type="button"
-            className={styles.pick}
-            data-parent
-            onClick={() => {
-              setExpanded(!expanded);
-            }}
-          >
-            <span className={styles.pickKey}>{node.key}</span>{' '}
-            <span className={styles.muted}>
-              {node.typeName ?? typeLabel(node.type, node.optional)}
-            </span>
-          </button>
-        )}
-      </span>
-      {expanded && hasChildren ? (
-        <ul role="group" className={styles.tree}>
-          {node.children.map((child) => (
-            <TreeNode
-              key={child.expr}
-              node={child}
-              type={type}
-              onPick={onPick}
-              onFormat={onFormat}
-              onInputs={onInputs}
-              display={display}
-            />
-          ))}
-        </ul>
-      ) : null}
-    </li>
   );
 }
 
