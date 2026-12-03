@@ -217,10 +217,14 @@ function ValueEditor({
           onChange={(expr) => {
             onChange({ ...current, expr });
           }}
-          onRemove={() => {
-            setOpen(undefined);
-            onChange(undefined);
-          }}
+          {...(field.optional || defaultExpr(field.type, rootsOf(flow, context)) === undefined
+            ? {
+                onRemove: () => {
+                  setOpen(undefined);
+                  onChange(undefined);
+                },
+              }
+            : {})}
           groups={groups}
           display={display}
           samples={samplesFor(flow, context, PREVIEW_CONNECTION)}

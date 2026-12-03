@@ -54,7 +54,8 @@ export interface ValuePopoverProps {
   /** The value's stored expression (`viewers.balance viewer=user | number`). */
   readonly source: string;
   readonly onChange: (source: string) => void;
-  readonly onRemove: () => void;
+  /** Omitted where removing can't stick (a required setting that binds its default again). */
+  readonly onRemove?: () => void;
   readonly groups: readonly ValueGroup[];
   /** How a value the groups don't offer reads (ids -> names). */
   readonly display?: (expr: string) => string;
@@ -292,9 +293,11 @@ export function ValuePopover({
         </section>
 
         <div className={styles.footer}>
-          <Button size="sm" variant="ghost" onClick={onRemove}>
-            Remove
-          </Button>
+          {onRemove === undefined ? null : (
+            <Button size="sm" variant="ghost" onClick={onRemove}>
+              Remove
+            </Button>
+          )}
           <Button
             size="sm"
             onClick={() => {

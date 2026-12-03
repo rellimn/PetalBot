@@ -123,6 +123,8 @@ describe('Flow value fields', () => {
       .getAllByRole<HTMLOptionElement>('option')
       .map((option) => option.value);
     expect(options).toEqual(['stop']);
+    // Removing would only bind the default again: no Remove.
+    expect(within(popover).queryByRole('button', { name: 'Remove' })).toBeNull();
   });
 
   it('switches between fixed and value', async () => {
