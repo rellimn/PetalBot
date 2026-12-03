@@ -21,6 +21,7 @@ import {
 } from '../values/values.ts';
 import { moveHighlight, visibleRows, type PickerRow } from '../values/search.ts';
 import { ExpandChevron } from './ExpandChevron.tsx';
+import { keepSearchFocus } from './search-focus.ts';
 import { Button } from './Button.tsx';
 import { IconButton } from './IconButton.tsx';
 import { Input, Select } from './Input.tsx';
@@ -236,6 +237,7 @@ export function ValuePicker({
     <Popover
       trigger={trigger}
       label={label}
+      className={styles.popover}
       {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
       align="start"
       open={open}
@@ -371,7 +373,6 @@ function OptionRow({
 }) {
   const { node, trail, group } = row.placed;
   const name = trail.join(' > ');
-  const inputs = (node.inputs ?? []).length > 0;
   return (
     <div
       role="option"
@@ -383,6 +384,7 @@ function OptionRow({
       className={styles.row}
       data-highlighted={highlighted || undefined}
       data-parent={row.fits ? undefined : true}
+      onMouseDown={keepSearchFocus}
       onClick={() => {
         onActivate(row);
       }}
@@ -393,10 +395,7 @@ function OptionRow({
       {Array.from({ length: row.depth }, (_, level) => (
         <span key={level} className={styles.guide} aria-hidden />
       ))}
-      <span className={styles.label}>
-        {searching ? name : (trail.at(-1) ?? node.key)}
-        {row.fits && inputs ? '...' : ''}
-      </span>
+      <span className={styles.label}>{searching ? name : (trail.at(-1) ?? node.key)}</span>
       <span className={styles.type}>{rowType(node)}</span>
       <span className={styles.end}>
         {searching ? <span className={styles.groupName}>{group.label}</span> : null}

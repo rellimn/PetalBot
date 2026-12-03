@@ -6,7 +6,7 @@ import { Button, Dialog, Field, Input, Select, useApi, useToast } from '@petalbo
 import { errorText } from '../plugins/actions.tsx';
 import { createFlow, flowsKeys } from './api.ts';
 import { writeDraft } from './draft.ts';
-import { TriggerSelect, triggerGroups } from './TriggerMenu.tsx';
+import { TriggerSelect } from './TriggerMenu.tsx';
 import styles from './flows.module.css';
 
 export function triggerChoice(trigger: Trigger | undefined): string {
@@ -48,11 +48,13 @@ export function NewFlowDialog({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
-  // The first trigger the menu lists (by sidebar group), else Manually.
-  const [choice, setChoice] = useState(
-    () =>
-      triggerGroups(catalog).find((group) => group.entries.length > 0)?.entries[0]?.id ?? 'manual',
-  );
+  // As before the menu: the first trigger by plugin, then label (chat's "Chat message").
+  const [choice, setChoice] = useState(() => {
+    const first = catalog.triggers.toSorted(
+      (x, y) => x.plugin.localeCompare(y.plugin) || x.label.localeCompare(y.label),
+    )[0];
+    return first === undefined ? 'manual' : `event:${first.id}`;
+  });
   const [variableId, setVariableId] = useState(variables[0]?.id);
   const [error, setError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);

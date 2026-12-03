@@ -3,6 +3,7 @@ import { useId, useState, type KeyboardEvent, type ReactElement } from 'react';
 import { matchesQuery, moveHighlight } from '../values/search.ts';
 import type { IconComponent } from './icon.ts';
 import { OutsideField } from './Field.tsx';
+import { keepSearchFocus } from './search-focus.ts';
 import { Input } from './Input.tsx';
 import { Popover } from './Popover.tsx';
 import styles from './SearchMenu.module.css';
@@ -104,6 +105,7 @@ export function SearchMenu({
       aria-label={row.entry.label}
       className={styles.row}
       data-highlighted={row === current || undefined}
+      onMouseDown={keepSearchFocus}
       onClick={() => {
         pick(row);
       }}

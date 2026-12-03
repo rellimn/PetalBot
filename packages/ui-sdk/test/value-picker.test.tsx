@@ -141,6 +141,14 @@ describe('ValuePicker', () => {
     expect(onPick).not.toHaveBeenCalled();
   });
 
+  it('keeps the keyboard in the search box after a click on a row', async () => {
+    const { picker } = await open({ groups: nested, type: { kind: 'text' } });
+    await userEvent.click(within(picker).getByRole('option', { name: 'Reply to' }));
+    expect(document.activeElement).toBe(search(picker));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(highlighted(picker)).toBe('Reply to > User');
+  });
+
   it('searches descriptions and group names, naming rows by their trail', async () => {
     const { picker } = await open({ groups: nested, type: { kind: 'text' } });
     await userEvent.type(search(picker), 'written');

@@ -88,10 +88,10 @@ export function renderTypes(
     command: {
       kind: 'object',
       fields: {
-        name: { ...TEXT, label: 'name' },
-        id: { ...TEXT, label: 'id' },
-        text: { ...TEXT, label: 'text' },
-        args: { type: { kind: 'object', fields: args }, optional: false, label: 'args' },
+        name: { ...TEXT, label: 'Name' },
+        id: { ...TEXT, label: 'Message id' },
+        text: { ...TEXT, label: 'Text' },
+        args: { type: { kind: 'object', fields: args }, optional: false, label: 'Arguments' },
       },
     },
     ...extra,

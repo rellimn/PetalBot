@@ -8,7 +8,12 @@
   flex-direction: column;
   gap: var(--pb-space-1);
   width: min(340px, calc(100vw - 34px));
-  max-height: min(460px, 70vh);
+  /* Only the list scrolls, also when the room by the trigger is short. */
+  max-height: min(
+    460px,
+    70vh,
+    calc(var(--radix-popover-content-available-height, 100vh) - 2 * var(--pb-space-2) - 2px)
+  );
 }
 
 .search {

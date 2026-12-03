@@ -64,6 +64,13 @@ describe('SearchMenu', () => {
     expect(onPick).toHaveBeenCalledWith(groups[0]?.entries[1], groups[0]);
   });
 
+  it('keeps the focus in the search box when a row is pressed', async () => {
+    const { menu } = await open();
+    const row = within(menu).getByRole('option', { name: 'Send chat message' });
+    await userEvent.pointer({ keys: '[MouseLeft>]', target: row });
+    expect(document.activeElement).toBe(search(menu));
+  });
+
   it('searches descriptions and group labels', async () => {
     const { menu } = await open();
     await userEvent.type(search(menu), 'answers');
