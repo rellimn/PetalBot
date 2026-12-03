@@ -8,7 +8,7 @@ import { assignable, expressionsOf, parseTemplate, type FlowType } from '@petalb
 export interface ValueNode {
   /** The stored expression (`steps.#<id>.x`, `vars.#<id>`). */
   readonly expr: string;
-  /** The last segment, as the tree shows it. */
+  /** The last segment; the row text when there is no `label`. */
   readonly key: string;
   readonly type: FlowType;
   /** This value may be missing (the field itself, not its parents). */
@@ -20,8 +20,10 @@ export interface ValueNode {
   readonly note?: string;
   /** What the value needs (Balance: a viewer, a currency): picking it asks for these first. */
   readonly inputs?: readonly ValueInput[];
-  /** A readable name ("Balance"), the input step's heading. */
+  /** The readable name the picker and pills show ("Display name"); the key when unset. */
   readonly label?: string;
+  /** One or two sentences about the value, shown with its path. */
+  readonly description?: string;
   /** This node is a shortcut for that expression (`user` for `message.user`). */
   readonly shortcutFor?: string;
 }
@@ -39,8 +41,16 @@ export interface ValueInput {
 export interface ValueGroup {
   readonly label: string;
   readonly nodes: readonly ValueNode[];
+  /** The first part of a picked value's name ("Chat message > User"); none when unset. */
+  readonly crumb?: string;
+  /** Shown muted after the heading ("trigger"). */
+  readonly hint?: string;
+  /** @deprecated Not shown since UI SDK 3.5.0. */
   readonly note?: string;
 }
+
+/** The row text of a node. */
+export const nodeLabel = (node: ValueNode): string => node.label ?? node.key;
 
 /** Whether a value of `type` fits: a type to assign to, or a test. */
 export type Fits = FlowType | ((type: FlowType) => boolean);

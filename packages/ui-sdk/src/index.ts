@@ -105,6 +105,7 @@ export {
 export {
   filterTree,
   fitsType,
+  nodeLabel,
   typeLabel,
   unknownValues,
   type Fits,
@@ -112,6 +113,14 @@ export {
   type ValueInput,
   type ValueNode,
 } from './values/values.ts';
+export {
+  breadcrumb,
+  matchesQuery,
+  searchValues,
+  visibleRows,
+  type PickerRow,
+  type PlacedNode,
+} from './values/search.ts';
 export { StatusDot, type StatusDotProps } from './components/StatusDot.tsx';
 export { Status, type StatusTone } from './components/Status.tsx';
 export { Tag } from './components/Tag.tsx';
