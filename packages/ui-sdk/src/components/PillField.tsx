@@ -12,6 +12,7 @@ import {
   braceTyped,
   insertValue,
   onlyValue,
+  outsideEdit,
   replaceValue,
   valueRanges,
 } from '../values/pill-text.ts';
@@ -120,6 +121,7 @@ export function PillField({
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const dynamic = useRef(new Compartment());
+  const undoHistory = useRef(new Compartment());
   // A box never focused has its caret at 0: insert at the end then.
   const focused = useRef(false);
   const [picking, setPicking] = useState<'button' | 'brace' | undefined>(undefined);
@@ -147,13 +149,19 @@ export function PillField({
     popoverAfterPick.current = focus !== undefined;
     setEditing(focus === undefined ? { from } : { from, focus });
   };
-  const latest = useRef<{ onChange: (text: string) => void; handlers: PillHandlers }>({
+  const latest = useRef<{
+    onChange: (text: string) => void;
+    display: (expr: string) => string;
+    handlers: PillHandlers;
+  }>({
     onChange,
+    display,
     handlers: { openPicker: () => undefined, openValue: () => undefined },
   });
   useEffect(() => {
     latest.current = {
       onChange,
+      display,
       handlers: {
         openPicker: () => {
           setPicking('brace');
@@ -167,7 +175,13 @@ export function PillField({
 
   const describedBy = [control['aria-describedby'], previewId].filter(Boolean).join(' ');
   const dynamicExtensions = (): Extension => [
-    pillConfig.of({ groups, display, strict, classes: pillClasses }),
+    // `display` through the ref: the flow editor passes a new one on every edit.
+    pillConfig.of({
+      groups,
+      display: (expr) => latest.current.display(expr),
+      strict,
+      classes: pillClasses,
+    }),
     pillEditor(() => latest.current.handlers, rows === 1),
     EditorState.readOnly.of(readOnly),
     EditorView.editable.of(!readOnly),
@@ -194,7 +208,7 @@ export function PillField({
       state: EditorState.create({
         doc: value,
         extensions: [
-          history(),
+          undoHistory.current.of(history()),
           EditorView.lineWrapping,
           dynamic.current.of(dynamicExtensions()),
           EditorView.updateListener.of((update) => {
@@ -219,19 +233,32 @@ export function PillField({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Props the pills, keys and attributes depend on.
+  // Props the pills, keys and attributes depend on. The flow editor rebuilds its groups on every
+  // edit: compared by content, so typing (and a composing keyboard) isn't interrupted by a
+  // reconfigure that changes nothing.
+  const groupsKey = JSON.stringify(groups);
+  const invalid = control['aria-invalid'] === true;
   useEffect(() => {
     view.current?.dispatch({ effects: dynamic.current.reconfigure(dynamicExtensions()) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, display, strict, rows, readOnly, placeholder, label, control.id, describedBy]);
+  }, [groupsKey, strict, rows, readOnly, placeholder, label, control.id, describedBy, invalid]);
 
-  // A new value from outside (a discarded draft): shown, not reported, not undoable.
+  // A new value from outside (a discarded draft, a normalized flow): shown, not reported. Only the
+  // part that differs is replaced, so the caret keeps its place; the undo history starts over, as
+  // older steps would replay edits onto text they were never made on.
   useEffect(() => {
     const editor = view.current;
-    if (editor === null || editor.state.doc.toString() === value) return;
+    if (editor === null) return;
+    const change = outsideEdit(editor.state.doc.toString(), value);
+    if (change === undefined) return;
     editor.dispatch({
-      changes: { from: 0, to: editor.state.doc.length, insert: value },
+      changes: change,
+      effects: undoHistory.current.reconfigure([]),
       annotations: [outsideChange.of(true), Transaction.addToHistory.of(false)],
+    });
+    editor.dispatch({
+      effects: undoHistory.current.reconfigure(history()),
+      annotations: outsideChange.of(true),
     });
   }, [value]);
 

@@ -106,3 +106,22 @@ export function replaceValue(
     changes: { from: range.from, to: range.to, insert: source === undefined ? '' : `{${source}}` },
   };
 }
+
+/** The smallest change from `current` to `next` (common start and end kept); undefined if equal. */
+export function outsideEdit(
+  current: string,
+  next: string,
+): { readonly from: number; readonly to: number; readonly insert: string } | undefined {
+  if (current === next) return undefined;
+  let start = 0;
+  const shorter = Math.min(current.length, next.length);
+  while (start < shorter && current.charAt(start) === next.charAt(start)) start += 1;
+  let end = 0;
+  while (
+    end < shorter - start &&
+    current.charAt(current.length - 1 - end) === next.charAt(next.length - 1 - end)
+  ) {
+    end += 1;
+  }
+  return { from: start, to: current.length - end, insert: next.slice(start, next.length - end) };
+}

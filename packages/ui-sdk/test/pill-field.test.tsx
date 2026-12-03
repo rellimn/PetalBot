@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   Field,
@@ -111,6 +111,31 @@ function renderField(initial: string, extra: Extra = {}, preview: TemplatePrevie
   return { onChange, posts, box, view };
 }
 
+/** A field whose value the test sets from outside, as a parent would. */
+function renderControlled(initial: string) {
+  const handle: { set: (text: string) => void } = { set: () => undefined };
+  function Controlled() {
+    const [value, setValue] = useState(initial);
+    useEffect(() => {
+      handle.set = setValue;
+    }, []);
+    return (
+      <PillField label="Reply" value={value} onChange={setValue} groups={groups} samples={{}} />
+    );
+  }
+  renderWithPetal(<Controlled />, ownerUser, {}, apiReturning(ok).api);
+  const view = EditorView.findFromDOM(screen.getByRole('textbox', { name: 'Reply' }));
+  if (view === null) throw new Error('no editor');
+  return {
+    view,
+    rerender: (text: string) => {
+      act(() => {
+        handle.set(text);
+      });
+    },
+  };
+}
+
 const pick = async (name: string) => {
   await userEvent.click(screen.getByRole('button', { name: 'Insert value' }));
   const picker = await screen.findByRole('dialog', { name: 'Values' });
@@ -132,6 +157,24 @@ describe('PillField', () => {
     const { undo } = await import('@codemirror/commands');
     expect(undo(view)).toBe(false);
     expect(view.state.doc.toString()).toBe('Discarded');
+  });
+
+  it('drops the undo history on an outside change, so undo cannot bring old text back', async () => {
+    const { onChange, view } = renderField('Hi {name}!');
+    view.dispatch({ changes: { from: 3, to: 9 }, userEvent: 'delete' });
+    onChange.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    const { undo } = await import('@codemirror/commands');
+    expect(undo(view)).toBe(false);
+    expect(view.state.doc.toString()).toBe('Discarded');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps the caret where it was when an outside change only touches other text', () => {
+    const { view, rerender } = renderControlled('Hi {name}, welcome');
+    view.dispatch({ selection: { anchor: 2 } });
+    rerender('Hi {name}, welcome back');
+    expect(view.state.selection.main.head).toBe(2);
   });
 
   it('names a value by its breadcrumb', () => {

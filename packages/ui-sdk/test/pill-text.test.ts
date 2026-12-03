@@ -3,6 +3,7 @@ import { EditorSelection, EditorState } from '@codemirror/state';
 import {
   braceTyped,
   insertValue,
+  outsideEdit,
   onlyValue,
   replaceValue,
   selectValueFirst,
@@ -81,5 +82,22 @@ describe('editing rules', () => {
     );
     expect(start.update(replaceValue(start, 3, undefined) ?? {}).state.doc.toString()).toBe('Hi !');
     expect(replaceValue(start, 0, 'x')).toBeUndefined();
+  });
+});
+
+describe('outsideEdit', () => {
+  it('replaces only what differs', () => {
+    expect(outsideEdit('Hi {name}, welcome', 'Hi {name}, welcome back')).toEqual({
+      from: 18,
+      to: 18,
+      insert: ' back',
+    });
+    expect(outsideEdit("{b currency='Gems'}", "{b currency='g1'}")).toEqual({
+      from: 13,
+      to: 17,
+      insert: 'g1',
+    });
+    expect(outsideEdit('aaa', 'aa')).toEqual({ from: 2, to: 3, insert: '' });
+    expect(outsideEdit('same', 'same')).toBeUndefined();
   });
 });
