@@ -14,6 +14,7 @@ import {
   Switch,
   Table,
   PillField,
+  pillPlainText,
   toast,
   unknownValues,
 } from '@petalbot/ui-sdk';
@@ -306,7 +307,10 @@ export function PluginCommandEditor({
               >
                 <PillField
                   value={changes.usage ?? ''}
-                  placeholder={defaultUsage(usage)}
+                  placeholder={pillPlainText(
+                    defaultUsage(usage),
+                    valueGroups(name, {}, variables, USAGE_VALUES),
+                  )}
                   onChange={(text) => {
                     changeEntry(sub, (current) =>
                       text === '' ? omit(current, 'usage') : { ...current, usage: text },
@@ -322,6 +326,7 @@ export function PluginCommandEditor({
               <ReadOnlyText
                 label="Usage reply"
                 text={changes.usage ?? defaultUsage(usage)}
+                groups={valueGroups(name, {}, variables, USAGE_VALUES)}
                 changed={differs.usage}
               />
             )}

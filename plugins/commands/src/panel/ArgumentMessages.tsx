@@ -19,6 +19,8 @@ import {
   SurfaceSection,
   Switch,
   PillField,
+  PillText,
+  pillPlainText,
   toast,
   unknownValues,
   useUnsavedChanges,
@@ -250,9 +252,12 @@ export function ArgumentMessages({
                   const line = (
                     <>
                       <span className={styles.messageLabel}>{message.label}</span>
-                      <code className={styles.messageText} title={message.current}>
-                        {message.current}
-                      </code>
+                      <span
+                        className={styles.messageText}
+                        title={pillPlainText(message.current, groupsOf(message))}
+                      >
+                        <PillText text={message.current} groups={groupsOf(message)} />
+                      </span>
                       <span className={styles.messageBadges}>
                         {broken(message, message.current) ? (
                           <Status tone="warning">Unknown value</Status>
@@ -365,7 +370,9 @@ function MessageEditor({
           autoFocus
         />
       </Field>
-      <p className={styles.muted}>Default: {message.template}</p>
+      <p className={styles.muted}>
+        Default: <PillText text={message.template} groups={groupsOf(message)} />
+      </p>
       <div className={styles.inline}>
         <Button
           variant="primary"

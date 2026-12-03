@@ -15,8 +15,11 @@ import {
   Switch,
   Tag,
   PillField,
+  PillText,
+  pillPlainText,
   toast,
   unknownValues,
+  type ValueGroup,
 } from '@petalbot/ui-sdk';
 import { argProblems } from '../argcheck.ts';
 import { usageLine } from '../args.ts';
@@ -49,10 +52,13 @@ export const defaultUsage = (usage: string): string => DEFAULT_USAGE.replace('{u
 export function ReadOnlyText({
   label,
   text,
+  groups,
   changed = false,
 }: {
   readonly label: string;
   readonly text: string;
+  /** The values the text may use: they read as pills, as in the editor. */
+  readonly groups: readonly ValueGroup[];
   readonly changed?: boolean;
 }) {
   return (
@@ -61,7 +67,9 @@ export function ReadOnlyText({
         <span className={styles.label}>{label}</span>
         {changed ? <Tag>Custom</Tag> : null}
       </span>
-      <p className={styles.code}>{text}</p>
+      <p className={styles.readOnlyText}>
+        <PillText text={text} groups={groups} />
+      </p>
     </div>
   );
 }
@@ -286,7 +294,7 @@ export function OwnCommandEditor({
             <Field label="Usage reply">
               <PillField
                 value={draft.usage ?? ''}
-                placeholder={defaultUsage(usage)}
+                placeholder={pillPlainText(defaultUsage(usage), usageGroups)}
                 onChange={(text) => {
                   setDraft(text === '' ? omit(draft, 'usage') : { ...draft, usage: text });
                 }}
@@ -297,7 +305,11 @@ export function OwnCommandEditor({
               />
             </Field>
           ) : (
-            <ReadOnlyText label="Usage reply" text={draft.usage ?? defaultUsage(usage)} />
+            <ReadOnlyText
+              label="Usage reply"
+              text={draft.usage ?? defaultUsage(usage)}
+              groups={usageGroups}
+            />
           )}
         </MoreOptions>
       </ArgumentsSection>
@@ -346,7 +358,7 @@ export function OwnCommandEditor({
                 />
               </Field>
             ) : (
-              <ReadOnlyText label="Reply text" text={draft.response.template} />
+              <ReadOnlyText label="Reply text" text={draft.response.template} groups={groups} />
             )
           ) : (
             <p className={styles.muted}>No text reply: flows react to "Command used".</p>

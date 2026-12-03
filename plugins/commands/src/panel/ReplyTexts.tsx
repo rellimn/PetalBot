@@ -5,7 +5,16 @@
 import { useEffect, useRef } from 'react';
 import type { FlowType } from '@petalbot/flows';
 import type { ValueGroup } from '@petalbot/ui-sdk';
-import { Button, Field, ResetToDefault, Status, PillField, unknownValues } from '@petalbot/ui-sdk';
+import {
+  Button,
+  Field,
+  PillField,
+  PillText,
+  ResetToDefault,
+  Status,
+  pillPlainText,
+  unknownValues,
+} from '@petalbot/ui-sdk';
 import type { ReplyText } from '../model.ts';
 import styles from '../panel.module.css';
 
@@ -62,9 +71,9 @@ export function ReplyTexts({
         const line = (
           <>
             <span className={styles.messageLabel}>{reply.label}</span>
-            <code className={styles.messageText} title={value}>
-              {value}
-            </code>
+            <span className={styles.messageText} title={pillPlainText(value, edit.groups)}>
+              <PillText text={value} groups={edit.groups} />
+            </span>
             <span className={styles.messageBadges}>
               {broken ? <Status tone="warning">Unknown value</Status> : null}
             </span>
@@ -177,7 +186,9 @@ function ReplyEditor({
         />
       </Field>
       {list === undefined ? null : <p className={styles.muted}>In the list: {list}</p>}
-      <p className={styles.muted}>Default: {defaultText}</p>
+      <p className={styles.muted}>
+        Default: <PillText text={defaultText} groups={edit.groups} />
+      </p>
       <div className={styles.inline}>
         <Button size="sm" onClick={onClose}>
           Done

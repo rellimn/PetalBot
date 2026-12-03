@@ -199,6 +199,18 @@ const card = (title: string) => {
   return within(section);
 };
 /** A reply text's one-line row (a button named by its label, then its text). */
+/** The stored text an element shows: each pill carries its source in its title. */
+const storedText = (element: Element): string =>
+  Array.from(element.childNodes)
+    .map((node) =>
+      node instanceof HTMLElement
+        ? node.title.startsWith('{')
+          ? node.title
+          : storedText(node)
+        : (node.textContent ?? ''),
+    )
+    .join('');
+
 const replyRow = (label: string, hidden = false) =>
   screen.getByRole('button', { name: new RegExp(`^${label} `), hidden });
 /** A reply text's whole line: the row and its Custom/reset marks. */
@@ -453,7 +465,7 @@ describe('Commands page', () => {
     await select('!points');
     await findReplyRow('Balance');
     expect(screen.queryByRole('textbox', { name: 'Balance' })).toBeNull();
-    expect(within(replyRow('Balance')).getByText('You have {points}.')).toBeTruthy();
+    expect(storedText(replyRow('Balance'))).toContain('You have {points}.');
     expect(within(replyRow('Balance')).queryByText('Custom')).toBeNull();
     await userEvent.click(
       card('Subcommands').getByRole('button', { name: '!points add @user <amount>' }),
@@ -493,7 +505,7 @@ describe('Commands page', () => {
     await userEvent.click(await findReplyRow('Balance'));
     typeInPillField(screen.getByRole('textbox', { name: 'Balance' }), '!');
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(within(replyRow('Balance')).getByText('You have {points}.!')).toBeTruthy();
+    expect(storedText(replyRow('Balance'))).toContain('You have {points}.!');
     expect(lineOf(replyRow('Balance')).getByText('Custom')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
@@ -813,9 +825,12 @@ describe('Commands page fixes', () => {
         "What a viewer is told when a word doesn't fit a command's argument. Each command's usage reply shows it as {problem}.",
       ),
     ).toBeTruthy();
-    expect(within(message('Not a number')).getByText('Numbers only!').getAttribute('title')).toBe(
-      'Numbers only!',
-    );
+    expect(
+      within(message('Not a number'))
+        .getByText('Numbers only!')
+        .closest('[title]')
+        ?.getAttribute('title'),
+    ).toBe('Numbers only!');
   });
 
   it('marks a stored message with an unknown value and blocks saving one', async () => {
@@ -823,7 +838,11 @@ describe('Commands page fixes', () => {
     expect(within(message('Too large')).getByText('Unknown value')).toBeTruthy();
     await userEvent.click(message('Too small'));
     const box = await screen.findByRole('textbox', { name: 'Too small' });
-    expect(screen.getByText('Default: "{word}" is less than {min}.')).toBeTruthy();
+    expect(
+      screen
+        .getAllByText(/^Default:/)
+        .some((line) => storedText(line) === 'Default: "{word}" is less than {min}.'),
+    ).toBe(true);
     typeInPillField(box, ' {minimum}');
     expect(screen.getByRole('alert').textContent).toBe(
       'Unknown value {minimum}. Values: word, min.',
@@ -1119,7 +1138,7 @@ describe('own command editor', () => {
     await open();
     await select('!so');
     const usage = screen.getByRole('textbox', { name: 'Usage reply', hidden: true });
-    expect(usage.getAttribute('aria-placeholder')).toBe('{problem} Usage: !so @user');
+    expect(usage.getAttribute('aria-placeholder')).toBe('!so > Problem Usage: !so @user');
   });
 });
 
@@ -1143,11 +1162,11 @@ describe('plugin command editor', () => {
     expect(added.getByText('Custom')).toBeTruthy();
     await userEvent.click(added.getByRole('button', { name: 'Reset to default' }));
     expect(lineOf(replyRow('Added')).queryByText('Custom')).toBeNull();
-    expect(within(replyRow('Added')).getByText('Gave {amount}.')).toBeTruthy();
+    expect(storedText(replyRow('Added'))).toContain('Gave {amount}.');
     expect(footer().getByText('Unsaved changes')).toBeTruthy();
     expect(server.calls('commands.updatePlugin')).toHaveLength(0);
     await userEvent.click(footer().getByRole('button', { name: 'Discard' }));
-    expect(within(replyRow('Added')).getByText('Gave {amount} now.')).toBeTruthy();
+    expect(storedText(replyRow('Added'))).toContain('Gave {amount} now.');
   });
 
   it('a changed name shows Custom and resets to the default', async () => {
@@ -1567,7 +1586,8 @@ describe('page and editor details', () => {
       ],
     });
     await select('!points');
-    const usage = screen.getByText('Try {usage}');
+    const usage = screen.getByTitle('{usage}');
+    expect(storedText(usage.closest('p') ?? usage)).toBe('Try {usage}');
     const block = usage.closest('div');
     if (block === null) throw new Error('no block');
     expect(within(block).getByText('Custom')).toBeTruthy();

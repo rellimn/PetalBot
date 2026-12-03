@@ -78,10 +78,8 @@
 }
 
 .usage,
-.code {
+.readOnlyText {
   margin: 0;
-  font-family: ui-monospace, monospace;
-  font-size: var(--pb-font-size-sm);
   white-space: pre-wrap;
 }
 
@@ -456,7 +454,6 @@ button.messageRow:hover {
 
 .messageText {
   overflow: hidden;
-  font-family: ui-monospace, monospace;
   font-size: var(--pb-font-size-sm);
   color: var(--pb-text-muted);
   text-overflow: ellipsis;
