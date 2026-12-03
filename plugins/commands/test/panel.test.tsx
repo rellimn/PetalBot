@@ -1138,7 +1138,7 @@ describe('own command editor', () => {
     await open();
     await select('!so');
     const usage = screen.getByRole('textbox', { name: 'Usage reply', hidden: true });
-    expect(usage.getAttribute('aria-placeholder')).toBe('!so > Problem Usage: !so @user');
+    expect(usage.getAttribute('aria-placeholder')).toBe('Command > Problem Usage: !so @user');
   });
 });
 

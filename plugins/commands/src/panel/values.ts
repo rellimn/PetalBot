@@ -50,7 +50,8 @@ export function valueGroups(
   return [
     {
       label: `!${name}`,
-      crumb: `!${name}`,
+      // "Command > User": the name would only repeat the editor it is in.
+      crumb: 'Command',
       nodes: roots.flatMap((root) => {
         const type = types[root];
         return type === undefined ? [] : [nodeOf(root, root, type, false, humanize(root))];
