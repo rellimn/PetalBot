@@ -71,6 +71,10 @@ export interface ValuePopoverProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly anchor?: PopoverAnchor;
+  /** With `side="left"`: the field it opens below when it fits there (see `Popover`). */
+  readonly belowOf?: RefObject<Element | null>;
+  /** Opens below `belowOf` (decided when opening, `fitsBelow`). */
+  readonly below?: boolean;
   readonly trigger?: ReactElement;
   readonly side?: 'bottom' | 'left';
   /** Where focus goes when it opens by itself (just inserted); 'inputs' covers a function's arguments. */
@@ -113,6 +117,8 @@ export function ValuePopover({
   open,
   onOpenChange,
   anchor,
+  belowOf,
+  below,
   trigger,
   side,
   initialFocus,
@@ -156,6 +162,8 @@ export function ValuePopover({
   };
   const positioning = {
     ...(anchor === undefined ? {} : { anchor }),
+    ...(belowOf === undefined ? {} : { belowOf }),
+    ...(below === undefined ? {} : { below }),
     ...(side === undefined ? {} : { side }),
   };
 

@@ -1,8 +1,6 @@
 import { Popover as RadixPopover } from 'radix-ui';
 import {
-  useLayoutEffect,
   useRef,
-  useState,
   useSyncExternalStore,
   type ReactElement,
   type ReactNode,
@@ -28,10 +26,12 @@ export interface PopoverProps {
    */
   readonly side?: 'bottom' | 'left';
   /**
-   * With `side="left"`: open below the anchor instead when this much room (px, asked when it
-   * opens) is free under it, so it covers neither the anchor nor what is beside it.
+   * With `side="left"`: the field it belongs to, and whether it opens below that field instead
+   * (decide it when opening with `fitsBelow(field)`). Below, it is aligned to the field's right
+   * edge, shrinks to the room and never flips over the field.
    */
-  readonly belowIfFits?: () => number;
+  readonly belowOf?: RefObject<Element | null>;
+  readonly below?: boolean;
   /** Controls the popover when given (with `onOpenChange`); it opens on its own otherwise. */
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
@@ -68,6 +68,18 @@ export function leftOfPanel(element: Element): DOMRect {
   return new DOMRect(panel.getBoundingClientRect().left, rect.top, 0, rect.height);
 }
 
+/**
+ * The room under its field a popover with `belowOf` needs to open there: a usable picker (about
+ * ten rows) or value popover; taller content scrolls inside it.
+ */
+export const MIN_ROOM_BELOW = 362;
+
+/** Whether a popover with `belowOf` opens below `field` now (call it when opening). */
+export function fitsBelow(field: Element | null): boolean {
+  if (field === null || isPhone()) return false;
+  return window.innerHeight - field.getBoundingClientRect().bottom >= MIN_ROOM_BELOW;
+}
+
 /** Room a popover below a field needs before the field is scrolled up for it. */
 const ROOM_BELOW = 360;
 
@@ -92,7 +104,8 @@ export function Popover({
   label,
   align = 'end',
   side,
-  belowIfFits,
+  belowOf,
+  below = false,
   open,
   onOpenChange,
   onOpenAutoFocus,
@@ -111,15 +124,8 @@ export function Popover({
       return base instanceof Element ? leftOfPanel(base) : base.getBoundingClientRect();
     },
   });
-  // Decided when it opens: below the anchor if it fits there whole, else beside the panel.
-  const [below, setBelow] = useState(false);
-  useLayoutEffect(() => {
-    if (open !== true || side !== 'left' || belowIfFits === undefined) return;
-    const base = anchor?.current ?? triggerElement.current;
-    if (base === null) return;
-    setBelow(window.innerHeight - base.getBoundingClientRect().bottom >= belowIfFits());
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const onLeft = side === 'left' && !wide && !below;
+  const underField = below && !wide && belowOf !== undefined;
+  const onLeft = side === 'left' && !wide && !underField;
   return (
     <RadixPopover.Root
       {...(open === undefined ? {} : { open })}
@@ -132,16 +138,20 @@ export function Popover({
       )}
       {onLeft ? (
         <RadixPopover.Anchor virtualRef={besidePanel} />
+      ) : underField ? (
+        <RadixPopover.Anchor virtualRef={belowOf} />
       ) : anchor === undefined ? null : (
         <RadixPopover.Anchor virtualRef={anchor} />
       )}
       <RadixPopover.Portal>
         <RadixPopover.Content
           className={cx(styles.content, className)}
-          align={wide ? 'center' : align}
-          side={wide || below ? 'bottom' : (side ?? 'bottom')}
+          align={wide ? 'center' : underField ? 'end' : align}
+          side={wide || underField ? 'bottom' : (side ?? 'bottom')}
           sideOffset={6}
           // Flips and shifts at the window edge; the content scrolls when taller than the room.
+          // Under its field it stays there and shrinks instead (flipping would hide the field).
+          avoidCollisions={!underField}
           collisionPadding={wide ? 16 : 8}
           data-wide={wide || undefined}
           {...(onOpenAutoFocus === undefined ? {} : { onOpenAutoFocus })}

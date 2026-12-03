@@ -17,7 +17,9 @@ import {
   icons,
   Input,
   Menu,
+  MIN_ROOM_BELOW,
   Popover,
+  fitsBelow,
   Select,
   Spinner,
   Status,
@@ -550,13 +552,25 @@ describe('Popover', () => {
     expect(screen.getByText('Inside')).toBeTruthy();
   });
 
-  it('opens below its anchor instead of on the left when it fits there whole', async () => {
-    const sideFor = async (anchorBottom: number) => {
-      const anchor = {
-        current: { getBoundingClientRect: () => new DOMRect(500, anchorBottom - 30, 300, 30) },
-      };
+  it("fits below a field only with a usable popover's room under it", () => {
+    const field = document.createElement('div');
+    const at = (bottom: number) => {
+      field.getBoundingClientRect = () => new DOMRect(500, bottom - 30, 300, 30);
+      return fitsBelow(field);
+    };
+    expect(at(window.innerHeight - MIN_ROOM_BELOW)).toBe(true);
+    expect(at(window.innerHeight - MIN_ROOM_BELOW + 1)).toBe(false);
+    expect(fitsBelow(null)).toBe(false);
+  });
+
+  it('opens below its field when told, right-aligned and never flipped', async () => {
+    const placeFor = async (below: boolean) => {
+      const field = document.createElement('div');
+      document.body.append(field);
+      field.getBoundingClientRect = () => new DOMRect(500, 100, 300, 30);
+      const anchor = { current: field };
       const view = render(
-        <Popover anchor={anchor} side="left" belowIfFits={() => 300} label="Values" open>
+        <Popover anchor={anchor} belowOf={anchor} below={below} side="left" label="Values" open>
           <p>Inside</p>
         </Popover>,
       );
@@ -564,13 +578,13 @@ describe('Popover', () => {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
-      const side = content.getAttribute('data-side');
+      const place = `${String(content.getAttribute('data-side'))} ${String(content.getAttribute('data-align'))}`;
       view.unmount();
-      return side;
+      field.remove();
+      return place;
     };
-    // Without layout the library may flip below to above: what counts is not beside the anchor.
-    expect(await sideFor(window.innerHeight - 400)).not.toBe('left');
-    expect(await sideFor(window.innerHeight - 100)).toBe('left');
+    expect(await placeFor(true)).toBe('bottom end');
+    expect(await placeFor(false)).toMatch(/^left /);
   });
 });
 

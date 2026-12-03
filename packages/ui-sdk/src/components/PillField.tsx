@@ -27,7 +27,7 @@ import {
   pillElement,
   type PillHandlers,
 } from './pill-editor.ts';
-import { leftOfPanel, makeRoomBelow, type PopoverAnchor } from './Popover.tsx';
+import { fitsBelow, leftOfPanel, makeRoomBelow, type PopoverAnchor } from './Popover.tsx';
 import { ValuePopover, type MissingChoices } from './ValuePopover.tsx';
 import { ValuePicker } from './ValuePicker.tsx';
 import styles from './PillField.module.css';
@@ -151,7 +151,14 @@ export function PillField({
   useEffect(() => {
     if (opening) makeRoomBelow(host.current, sideRef.current);
   }, [opening]);
+  // Beside the side panel: whether the picker or popover opens below the field instead, decided
+  // when it opens (there is room under the field then, or not).
+  const [below, setBelow] = useState(false);
+  const placeOpening = () => {
+    setBelow(sideRef.current === 'left' && fitsBelow(host.current));
+  };
   const edit = (from: number, focus?: 'add-format' | 'inputs') => {
+    placeOpening();
     editFrom.current = from;
     popoverAfterPick.current = focus !== undefined;
     setEditing(focus === undefined ? { from } : { from, focus });
@@ -174,6 +181,7 @@ export function PillField({
       choiceLabel,
       handlers: {
         openPicker: () => {
+          placeOpening();
           setPicking('brace');
         },
         openValue: (from) => {
@@ -377,6 +385,8 @@ export function PillField({
               // over it); Insert value only opens it.
               {...(side === undefined ? {} : { side })}
               anchor={host}
+              belowOf={host}
+              below={below}
               open={picking !== undefined}
               onOpenChange={(open) => {
                 setPicking(open ? 'button' : undefined);
@@ -397,6 +407,7 @@ export function PillField({
                 aria-expanded={picking !== undefined}
                 aria-haspopup="dialog"
                 onClick={() => {
+                  placeOpening();
                   setPicking('button');
                 }}
               >
@@ -425,6 +436,8 @@ export function PillField({
               if (!open) setEditing(undefined);
             }}
             anchor={anchor}
+            belowOf={host}
+            below={below}
             {...(side === undefined ? {} : { side })}
             {...(editing.focus === undefined ? {} : { initialFocus: editing.focus })}
             {...(include === undefined

@@ -1,5 +1,13 @@
 import { ArrowBack, Search, Wand } from '../icons/icons.generated.ts';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactElement,
+  type RefObject,
+} from 'react';
 import { FORMAT_ARITY, formatsFor, type FormatName } from '@petalbot/flows';
 import {
   filterTree,
@@ -42,6 +50,10 @@ export interface ValuePickerProps {
   readonly trigger?: ReactElement;
   /** Where it opens instead of the trigger (a value's place in a text). */
   readonly anchor?: PopoverAnchor;
+  /** With `side="left"`: the field it opens below when it fits there (see `Popover`). */
+  readonly belowOf?: RefObject<Element | null>;
+  /** Opens below `belowOf` (decided when opening, `fitsBelow`). */
+  readonly below?: boolean;
   /** The side it opens on; with a side set, it opens below at full width on phones. */
   readonly side?: 'bottom' | 'left';
   /** Controls it when given (with `onOpenChange`). */
@@ -84,13 +96,6 @@ const EXAMPLES: Readonly<Record<FormatName, string>> = {
   relative: 'in 25m',
 };
 
-/**
- * The room the picker needs below its field: its list at its tallest (as `.values` caps it), or
- * at least a list of about ten rows (it scrolls), plus the popover's padding, border, offset and
- * the window margin.
- */
-const pickerHeight = (): number => Math.min(460, window.innerHeight * 0.7, 330) + 32;
-
 type ValueRow = Extract<PickerRow, { kind: 'value' }>;
 
 /** How a row's type reads: the named type, else "per viewer, number". */
@@ -108,6 +113,8 @@ export function ValuePicker({
   onPick,
   trigger,
   anchor,
+  belowOf,
+  below,
   side,
   open: controlled,
   onOpenChange,
@@ -289,7 +296,8 @@ export function ValuePicker({
       {...(trigger === undefined ? {} : { trigger })}
       {...(anchor === undefined ? {} : { anchor })}
       {...(side === undefined ? {} : { side })}
-      belowIfFits={pickerHeight}
+      {...(belowOf === undefined ? {} : { belowOf })}
+      {...(below === undefined ? {} : { below })}
       label={label}
       className={styles.popover}
       {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
