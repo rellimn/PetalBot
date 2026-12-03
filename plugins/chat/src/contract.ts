@@ -371,7 +371,8 @@ export const chatContract = defineContract({
         label: 'Find viewer',
         group: 'viewers',
         step: true,
-        description: 'Looks up a viewer by name, also one who never chatted.',
+        description:
+          'Looks up a viewer by name, also one who never chatted. In a command, a Viewer argument does this for you.',
       },
     },
     /** Everyone connected to a connection's chat right now (platforms with a viewer list). */
