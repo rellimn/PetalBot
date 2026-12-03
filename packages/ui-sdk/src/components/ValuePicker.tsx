@@ -60,7 +60,8 @@ export interface ValuePickerProps {
 const EXAMPLES: Readonly<Record<FormatName, string>> = {
   number: '1,234',
   duration: '2m 5s',
-  plural: '1 sub / 2 subs',
+  count: '1 sub / 2 subs',
+  plural: 'sub / subs',
   upper: 'ABC',
   lower: 'abc',
   date: '25 Oct 2026',
@@ -453,7 +454,7 @@ function FormatButton({
   );
 }
 
-/** The formats that fit a value; `plural` asks for its two words first. */
+/** The formats that fit a value; `count` and `plural` ask for their two words first. */
 function FormatStep({
   node,
   shown,

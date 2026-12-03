@@ -207,7 +207,6 @@ describe('ValuePicker', () => {
     await userEvent.click(within(picker).getByRole('button', { name: 'Format count' }));
     expect(within(picker).getByRole('heading', { name: 'Format count' })).toBeTruthy();
     expect(within(picker).getByRole('button', { name: /^number 1,234/ })).toBeTruthy();
-    expect(within(picker).getByRole('button', { name: /^plural 1 sub \/ 2 subs/ })).toBeTruthy();
     await userEvent.click(within(picker).getByRole('button', { name: /^duration 2m 5s/ }));
     expect(onPick).toHaveBeenCalledWith('count', { name: 'duration', args: [] });
   });

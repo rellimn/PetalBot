@@ -272,8 +272,8 @@ function parseInner(text: string, offset: number): Expr {
   return new ExprParser(text, offset).parse();
 }
 
-/** The end of the expression opened at `open` (the index of its `}`), skipping quoted text. */
-function closingBrace(text: string, open: number): number {
+/** Where the `{` at `open` closes, skipping quoted literals; -1 if it never does. */
+export function closingBrace(text: string, open: number): number {
   let quoted = false;
   for (let i = open + 1; i < text.length; i += 1) {
     const char = text[i];

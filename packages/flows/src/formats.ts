@@ -4,12 +4,13 @@ import { formatTime, localTimeZone } from './time.ts';
 import type { FlowType } from './types.ts';
 
 export type FormatName =
-  'duration' | 'number' | 'upper' | 'lower' | 'plural' | 'date' | 'datetime' | 'relative';
+  'duration' | 'number' | 'count' | 'upper' | 'lower' | 'plural' | 'date' | 'datetime' | 'relative';
 
 /** How many literal arguments each format takes. */
 export const FORMAT_ARITY: Readonly<Record<FormatName, number>> = {
   duration: 0,
   number: 0,
+  count: 2,
   upper: 0,
   lower: 0,
   plural: 2,
@@ -32,13 +33,14 @@ export function isFormatName(name: string): name is FormatName {
 
 /**
  * What each format takes and gives, in the order the value picker offers them. `plural` gives only
- * the word ("hugs"), not the number.
+ * the word ("hugs"); `count` gives the number and the word ("12 hugs").
  */
 export const FORMAT_TYPES: Readonly<
   Record<FormatName, { readonly takes: readonly FlowType['kind'][]; readonly gives: 'text' }>
 > = {
   number: { takes: ['number'], gives: 'text' },
   duration: { takes: ['number'], gives: 'text' },
+  count: { takes: ['number'], gives: 'text' },
   plural: { takes: ['number'], gives: 'text' },
   upper: { takes: ['text', 'viewer'], gives: 'text' },
   lower: { takes: ['text', 'viewer'], gives: 'text' },
@@ -109,6 +111,8 @@ function apply(format: Format, value: unknown, options: FormatOptions): unknown 
       return toText(value).toUpperCase();
     case 'lower':
       return toText(value).toLowerCase();
+    case 'count':
+      return `${toText(value)} ${String((value === 1 ? format.args[0] : format.args[1])?.value ?? '')}`;
     case 'plural':
       return value === 1 ? format.args[0]?.value : format.args[1]?.value;
     case 'date':

@@ -30,7 +30,8 @@ Templates only produce text; inserted values are never parsed again.
 | `{vars.hugs}`                                      | a variable (per viewer: of `user` unless `viewer=` says otherwise) |
 | `{reward.input ?? 'nothing'}`                      | a fallback when missing or failing                                 |
 | `{t \| duration}`                                  | formats: `duration` (seconds), `number`, `upper`, `lower`          |
-| `{hugs \| plural 'hug' 'hugs'}`                    | pluralization                                                      |
+| `{hugs \| count 'hug' 'hugs'}`                     | the number with its word (`12 hugs`)                               |
+| `{hugs \| plural 'hug' 'hugs'}`                    | only the word for the count (`hugs`)                               |
 | `{stream.since}`, `{t \| date}`, `{t \| relative}` | times: `21:30`; `date`, `datetime`, `relative` (`in 25m`) formats  |
 | `{random 1 100}`, `{pick 'a' 'b'}`, `{now}`        | built-in functions                                                 |
 | `{{` and `}}`                                      | literal braces                                                     |
@@ -43,10 +44,10 @@ A choice argument is typed by its label and stored by its value, like step and v
 for the lists `choiceRpcs(catalog, flows?)` names; with flows, only the lists of values they name) and reports a label that matches no option. Renaming
 the option changes nothing stored; editors show the current label.
 
-Formats have types (`FORMAT_TYPES`): `number`, `duration` and `plural` take a number; `upper` and
+Formats have types (`FORMAT_TYPES`): `number`, `duration`, `count` and `plural` take a number; `upper` and
 `lower` take text or a viewer; `date`, `datetime` and `relative` take a time. Each gives text, so
 `{score | number | upper}` fits and `{score | upper}` doesn't; `plural` gives only the word
-(`hugs`), not the number. `chainType(type, formats)` walks a chain and names the first format
+(`hugs`), `count` the number and the word (`12 hugs`). `chainType(type, formats)` walks a chain and names the first format
 that doesn't fit; the checker reports it on the block.
 
 `formatsFor(type)` lists the formats that fit a value's type (what the value picker offers), and

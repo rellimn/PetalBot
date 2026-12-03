@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chainType, formatsFor } from '../src/formats.ts';
+import { chainType, formatsFor, formatValue } from '../src/formats.ts';
 import { templateWithIds, templateWithNames } from '../src/template-names.ts';
 import {
   appendFormat,
+  closingBrace,
   expressionsOf,
   parseExpr,
   parseTemplate,
@@ -19,6 +20,8 @@ function parsed(text: string): Template {
   if (!result.ok) throw new Error(result.errors.map((e) => e.message).join('; '));
   return result.template;
 }
+
+const lit = (value: string | number) => ({ kind: 'literal' as const, value });
 
 /** Renders with values looked up by the printed path (`user.displayName`). */
 function render(text: string, values: Record<string, unknown> = {}, failing: string[] = []) {
@@ -217,7 +220,12 @@ describe('renderTemplate', () => {
 
 describe('formats for the picker', () => {
   it('lists the formats that fit a type', () => {
-    expect(formatsFor({ kind: 'number', integer: true })).toEqual(['number', 'duration', 'plural']);
+    expect(formatsFor({ kind: 'number', integer: true })).toEqual([
+      'number',
+      'duration',
+      'count',
+      'plural',
+    ]);
     expect(formatsFor({ kind: 'text' })).toEqual(['upper', 'lower']);
     expect(formatsFor({ kind: 'viewer' })).toEqual(['upper', 'lower']);
     expect(formatsFor({ kind: 'yesno' })).toEqual([]);
@@ -270,6 +278,35 @@ describe('formats for the picker', () => {
     if (!result.ok) throw new Error('did not parse');
     expect(renderTemplate(result.template, () => ({ ok: true, value: 1 })).text).toBe("don't");
     expect(renderTemplate(result.template, () => ({ ok: true, value: 2 })).text).toBe('"x"');
+  });
+
+  it('counts with a word: the number, then the word', () => {
+    const t = (n: number) => formatValue(n, [{ name: 'count', args: [lit('hug'), lit('hugs')] }]);
+    expect(t(1)).toBe('1 hug');
+    expect(t(12)).toBe('12 hugs');
+    expect(t(1234)).toBe('1234 hugs');
+    expect(t(0)).toBe('0 hugs');
+  });
+
+  it('reads count from a template', () => {
+    const parsed = parseTemplate("{x | count 'hug' 'hugs'}");
+    expect(parsed.ok && parsed.template.parts[0]).toMatchObject({
+      formats: [{ name: 'count', args: [{ value: 'hug' }, { value: 'hugs' }] }],
+    });
+  });
+
+  it('offers count for numbers, after duration', () => {
+    expect(formatsFor({ kind: 'number', integer: false })).toEqual([
+      'number',
+      'duration',
+      'count',
+      'plural',
+    ]);
+  });
+
+  it('finds the closing brace past quoted ones', () => {
+    expect(closingBrace("{x ?? '}'} y", 0)).toBe(9);
+    expect(closingBrace('{x', 0)).toBe(-1);
   });
 });
 
