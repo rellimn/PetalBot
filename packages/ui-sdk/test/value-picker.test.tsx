@@ -156,21 +156,24 @@ describe('ValuePicker', () => {
       within(picker)
         .getAllByRole('option')
         .map((o) => o.getAttribute('aria-label')),
-    ).toEqual(['Text']);
+    ).toEqual(['Text, Chat message']);
     await userEvent.clear(search(picker));
     await userEvent.type(search(picker), 'display');
     expect(
       within(picker)
         .getAllByRole('option')
         .map((o) => o.getAttribute('aria-label')),
-    ).toEqual(['Reply to > User > Display name', 'Find the hugged > Display name']);
+    ).toEqual([
+      'Reply to > User > Display name, Chat message',
+      'Find the hugged > Display name, Earlier Steps',
+    ]);
     await userEvent.clear(search(picker));
     await userEvent.type(search(picker), 'earlier');
     expect(
       within(picker)
         .getAllByRole('option')
         .map((o) => o.getAttribute('aria-label')),
-    ).toEqual(['Find the hugged > Display name']);
+    ).toEqual(['Find the hugged > Display name, Earlier Steps']);
   });
 
   it('says when nothing matches', async () => {
@@ -399,11 +402,11 @@ describe('ValuePicker input step', () => {
   it('goes back to the list with the search kept and the value highlighted', async () => {
     const { picker } = await openWithInputs();
     await userEvent.type(search(picker), 'bal');
-    await userEvent.click(within(picker).getByRole('option', { name: 'balance' }));
+    await userEvent.click(within(picker).getByRole('option', { name: /^balance, / }));
     await userEvent.click(within(picker).getByRole('button', { name: 'Back' }));
     expect(search(picker)).toHaveProperty('value', 'bal');
     expect(document.activeElement).toBe(search(picker));
-    expect(highlighted(picker)).toBe('balance');
+    expect(highlighted(picker)).toMatch(/^balance, /);
   });
 
   it('ValuePicker builds input paths with parseExpr', async () => {

@@ -96,7 +96,13 @@ export function TriggerSelect({
       label="Starts when"
       onPick={onPick}
       trigger={
-        <Button {...control} className={styles.triggerSelect} disabled={disabled}>
+        <Button
+          {...control}
+          // The field's label alone wouldn't say which trigger is chosen.
+          aria-label={`Starts when: ${choiceLabel(catalog, choice)}`}
+          className={styles.triggerSelect}
+          disabled={disabled}
+        >
           <span>{choiceLabel(catalog, choice)}</span>
           <ExpandChevron open />
         </Button>

@@ -134,7 +134,9 @@ describe('breadcrumb', () => {
 describe('visibleRows', () => {
   const summary = (rows: ReturnType<typeof visibleRows>) =>
     rows.map((row) =>
-      row.kind === 'heading' ? `# ${row.group.label}` : `${String(row.depth)} ${row.id}`,
+      row.kind === 'heading'
+        ? `# ${row.group.label}`
+        : `${String(row.depth)} ${row.placed.node.expr}`,
     );
 
   it('shows the heading then the top nodes', () => {
@@ -146,7 +148,7 @@ describe('visibleRows', () => {
   });
 
   it('shows the children of an expanded node one level deeper', () => {
-    expect(summary(visibleRows([message], text, '', new Set(['message.replyTo'])))).toEqual([
+    expect(summary(visibleRows([message], text, '', new Set(['0:message.replyTo'])))).toEqual([
       '# Chat message',
       '0 message.text',
       '0 message.replyTo',
@@ -155,13 +157,13 @@ describe('visibleRows', () => {
   });
 
   it('hides the children of a collapsed node', () => {
-    const rows = visibleRows([message], text, '', new Set(['message.replyTo.user']));
+    const rows = visibleRows([message], text, '', new Set(['0:message.replyTo.user']));
     expect(summary(rows)).not.toContain('2 message.replyTo.user.displayName');
   });
 
   it('marks a parent that only leads to fitting values as not fitting', () => {
     const rows = visibleRows([message], text, '', new Set());
-    const parent = rows.find((row) => row.id === 'message.replyTo');
+    const parent = rows.find((row) => row.id === '0:message.replyTo');
     expect(parent).toMatchObject({ kind: 'value', fits: false, expandable: true, expanded: false });
   });
 
@@ -172,6 +174,28 @@ describe('visibleRows', () => {
     expect(
       visibleRows([message, steps], text, 'e', new Set()).every((row) => row.kind === 'value'),
     ).toBe(true);
+  });
+});
+
+describe('visibleRows ids', () => {
+  const twice = (label: string): ValueGroup => ({
+    label,
+    nodes: [node('change', {}, [node('change.value')])],
+  });
+  const valueIds = (rows: ReturnType<typeof visibleRows>) =>
+    rows.flatMap((row) => (row.kind === 'value' ? [row.id] : []));
+
+  it('gives the same value in two groups its own row ids', () => {
+    const ids = valueIds(visibleRows([twice('A'), twice('B')], text, '', new Set()));
+    expect(new Set(ids).size).toBe(ids.length);
+    const found = valueIds(visibleRows([twice('A'), twice('B')], text, 'change', new Set()));
+    expect(new Set(found).size).toBe(found.length);
+  });
+
+  it('opens only the row whose id is expanded', () => {
+    const [first] = valueIds(visibleRows([twice('A'), twice('B')], text, '', new Set()));
+    const rows = visibleRows([twice('A'), twice('B')], text, '', new Set([first ?? '']));
+    expect(valueIds(rows)).toHaveLength(3);
   });
 });
 

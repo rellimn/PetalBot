@@ -102,7 +102,7 @@ export function SearchMenu({
       role="option"
       id={optionId(row.key)}
       aria-selected={row === current}
-      aria-label={row.entry.label}
+      aria-label={searching ? `${row.entry.label}, ${row.group.label}` : row.entry.label}
       className={styles.row}
       data-highlighted={row === current || undefined}
       onMouseDown={keepSearchFocus}
@@ -154,8 +154,8 @@ export function SearchMenu({
           <div role="listbox" id={listId} aria-label={label} className={styles.list}>
             {searching
               ? rows.map(option)
-              : shown.map(({ group, rows: inGroup }) => {
-                  const headingId = `${baseId}-g-${group.id}`;
+              : shown.map(({ group, rows: inGroup }, index) => {
+                  const headingId = `${baseId}-g${String(index)}`;
                   const Icon = group.icon;
                   return (
                     <div

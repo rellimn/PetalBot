@@ -148,10 +148,10 @@ describe('Flows list', () => {
     await userEvent.click(newFlow);
     const dialog = await screen.findByRole('dialog', { name: 'New flow' });
     await userEvent.type(within(dialog).getByLabelText('Name'), 'Raid thanks');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Starts when' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Starts when: / }));
     const menu = await screen.findByRole('dialog', { name: 'Starts when' });
     await userEvent.click(within(menu).getByRole('option', { name: 'Raid' }));
-    expect(within(dialog).getByRole('button', { name: 'Starts when' }).textContent).toContain(
+    expect(within(dialog).getByRole('button', { name: /^Starts when: / }).textContent).toContain(
       'Raid',
     );
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));

@@ -372,7 +372,8 @@ function OptionRow({
   readonly onFormat: ((node: ValueNode, button: HTMLElement) => void) | undefined;
 }) {
   const { node, trail, group } = row.placed;
-  const name = trail.join(' > ');
+  // While searching, rows of several groups mix: the group tells two "User" rows apart.
+  const name = searching ? `${trail.join(' > ')}, ${group.label}` : trail.join(' > ');
   return (
     <div
       role="option"

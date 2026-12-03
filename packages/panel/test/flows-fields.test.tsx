@@ -94,7 +94,7 @@ describe('Flow value fields', () => {
     expect(within(picker).queryByRole('option', { name: 'Text' })).toBeNull();
     expect(within(picker).getByRole('option', { name: 'User' })).toBeTruthy();
     await userEvent.type(within(picker).getByRole('combobox', { name: 'Search values' }), 'reply');
-    expect(within(picker).getByRole('option', { name: 'Reply to > User' })).toBeTruthy();
+    expect(within(picker).getByRole('option', { name: /^Reply to > User, / })).toBeTruthy();
   });
 
   it('switches between fixed and value', async () => {

@@ -363,12 +363,45 @@ describe('several triggers', () => {
       ['user', 'User'],
       ['connection', 'Connection'],
       ['trigger.event', 'Which trigger'],
+      ['trigger.entry', 'Trigger number'],
     ]);
     const users = groups.flatMap((g) => g.nodes).filter((n) => n.expr === 'user');
     expect(users).toHaveLength(1);
     expect(groups[1]?.nodes.every((n) => n.optional)).toBe(true);
     expect(groups[2]?.nodes.every((n) => n.optional)).toBe(true);
     expect(shortcutFor('message.user', both, context)).toBe('message.user');
+  });
+
+  it('offers which entry of the trigger list started the run', () => {
+    const groups = valueTree(both, context, undefined);
+    const entry = find(groups, 'trigger.entry');
+    expect(entry?.type.kind).toBe('number');
+    expect(settingType(value('trigger.entry'), both, context, undefined, groups)?.kind).toBe(
+      'number',
+    );
+  });
+
+  it("marks the fields of one trigger's values optional too", () => {
+    const groups = valueTree(both, context, undefined);
+    expect(find(groups, 'message.user.login')?.optional).toBe(true);
+  });
+
+  it('offers a value two variable triggers both give once', () => {
+    const twoVariables = flow({
+      triggers: [
+        { type: 'variable', variable: hugs.id },
+        { type: 'variable', variable: raids.id },
+      ],
+    });
+    const exprs: string[] = [];
+    const walk = (nodes: readonly ValueNode[]) => {
+      for (const node of nodes) {
+        exprs.push(node.expr);
+        walk(node.children);
+      }
+    };
+    for (const group of valueTree(twoVariables, context, undefined)) walk(group.nodes);
+    expect(exprs.filter((expr) => expr === 'change')).toHaveLength(1);
   });
 
   it('hides the trigger root with one trigger', () => {

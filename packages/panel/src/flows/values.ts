@@ -318,27 +318,36 @@ export function valueTree(
       return type === undefined ? [] : [nodeOf(name, name, type, roots.optional.has(name))];
     });
     const which = roots.types.get(TRIGGER_ROOT);
-    const event = which === undefined ? undefined : fieldsOfType(which).event;
-    groups.push({
+    const fields = which === undefined ? {} : fieldsOfType(which);
+    // Which trigger fired: its kind, and its place in the list (two schedules share a kind).
+    const about = [
+      ['event', 'Which trigger'],
+      ['entry', 'Trigger number'],
+    ] as const;
+    const any: ValueGroup = {
       label: 'Any Trigger',
       crumb: 'Trigger',
       nodes: [
         ...shared,
-        ...(event === undefined
-          ? []
-          : [
-              nodeOf(`${TRIGGER_ROOT}.event`, 'event', event.type, false, {
-                label: 'Which trigger',
-              }),
-            ]),
+        ...about.flatMap(([name, label]) => {
+          const field = fields[name];
+          return field === undefined
+            ? []
+            : [nodeOf(`${TRIGGER_ROOT}.${name}`, name, field.type, false, { label })];
+        }),
       ],
-    });
+    };
+    groups.push(any);
+    // A value two triggers both give (`change` of two variable triggers) is offered once.
+    const offered = new Set(any.nodes.map((node) => node.expr));
     const seen = new Set<string>();
     for (const trigger of flow.triggers) {
       const group = triggerGroup(trigger, context, roots, 'several');
       if (group === undefined || seen.has(group.label)) continue;
       seen.add(group.label);
-      groups.push(group);
+      const nodes = group.nodes.filter((node) => !offered.has(node.expr));
+      for (const node of nodes) offered.add(node.expr);
+      if (nodes.length > 0) groups.push({ ...group, nodes });
     }
   }
 
@@ -444,7 +453,10 @@ function payloadNodes(
     if (name === 'user' && shortcuts.has('user') && field.type.kind === 'viewer') {
       return nodeOf('user', 'user', field.type, false, { ...extra, shortcutFor: path });
     }
-    const node = nodeOf(path, name, field.type, optional || field.optional, extra);
+    const node = markOptional(
+      nodeOf(path, name, field.type, optional || field.optional, extra),
+      optional,
+    );
     if (name !== 'source' || !shortcuts.has('connection')) return node;
     return {
       ...node,
@@ -457,6 +469,16 @@ function payloadNodes(
       }),
     };
   });
+}
+
+/** A value only some triggers give: it and every field inside it may be missing. */
+function markOptional(node: ValueNode, optional: boolean): ValueNode {
+  if (!optional) return node;
+  return {
+    ...node,
+    optional: true,
+    children: node.children.map((child) => markOptional(child, true)),
+  };
 }
 
 /** The extra fields of a node, to rebuild it under another expression. */

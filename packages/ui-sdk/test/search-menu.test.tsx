@@ -74,10 +74,10 @@ describe('SearchMenu', () => {
   it('searches descriptions and group labels', async () => {
     const { menu } = await open();
     await userEvent.type(search(menu), 'answers');
-    expect(names(menu)).toEqual(['Reply in chat']);
+    expect(names(menu)).toEqual(['Reply in chat, Chat']);
     await userEvent.clear(search(menu));
     await userEvent.type(search(menu), 'viewers');
-    expect(names(menu)).toEqual(['Add to balance']);
+    expect(names(menu)).toEqual(['Add to balance, Viewers']);
     await userEvent.clear(search(menu));
     await userEvent.type(search(menu), 'zzz');
     expect(names(menu)).toEqual([]);

@@ -318,7 +318,7 @@ describe('Adding and editing blocks', () => {
     await edit(flow({ blocks: [step('rep1', 'chat.reply', { text: text('hi') })] }));
     await userEvent.click(within(canvas()).getByRole('button', { name: /^Chat message/ }));
     await pickTrigger(
-      within(side()).getByRole('button', { name: 'Starts when' }),
+      within(side()).getByRole('button', { name: /^Starts when: / }),
       'Starts when',
       'Raid',
     );

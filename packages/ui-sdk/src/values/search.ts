@@ -55,6 +55,9 @@ export function breadcrumb(groups: readonly ValueGroup[], expr: string): string[
   return found.group.crumb === undefined ? [...found.trail] : [found.group.crumb, ...found.trail];
 }
 
+/** A row's id: its group's place and its value (two groups may offer the same value). */
+const rowId = (group: number, expr: string): string => `${String(group)}:${expr}`;
+
 /** One row of the picker's list. */
 export type PickerRow =
   | { readonly kind: 'heading'; readonly id: string; readonly group: ValueGroup }
@@ -84,7 +87,7 @@ export function visibleRows(
   if (query.trim() !== '') {
     return searchValues(groups, fits, query).map((placed) => ({
       kind: 'value',
-      id: placed.node.expr,
+      id: rowId(groups.indexOf(placed.group), placed.node.expr),
       placed,
       depth: 0,
       fits: true,
@@ -94,6 +97,7 @@ export function visibleRows(
   }
   const rows: PickerRow[] = [];
   const walk = (
+    index: number,
     group: ValueGroup,
     nodes: readonly ValueNode[],
     above: readonly string[],
@@ -102,22 +106,23 @@ export function visibleRows(
     for (const node of nodes) {
       const trail = [...above, nodeLabel(node)];
       const expandable = node.children.length > 0;
-      const open = expandable && expanded.has(node.expr);
+      const id = rowId(index, node.expr);
+      const open = expandable && expanded.has(id);
       rows.push({
         kind: 'value',
-        id: node.expr,
+        id,
         placed: { node, group, trail },
         depth,
         fits: fitsType(node.type, fits),
         expandable,
         expanded: open,
       });
-      if (open) walk(group, node.children, trail, depth + 1);
+      if (open) walk(index, group, node.children, trail, depth + 1);
     }
   };
-  for (const group of groups) {
-    rows.push({ kind: 'heading', id: `group:${group.label}`, group });
-    walk(group, group.nodes, [], 0);
+  for (const [index, group] of groups.entries()) {
+    rows.push({ kind: 'heading', id: `group:${String(index)}`, group });
+    walk(index, group, group.nodes, [], 0);
   }
   return rows;
 }
