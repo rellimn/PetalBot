@@ -16,7 +16,7 @@ import {
   replaceValue,
   valueRanges,
 } from '../values/pill-text.ts';
-import { findNode, unknownValues, type ValueGroup } from '../values/values.ts';
+import { FUNCTION_VALUES, findNode, unknownValues, type ValueGroup } from '../values/values.ts';
 import { Button } from './Button.tsx';
 import { OutsideField, useFieldControl } from './Field.tsx';
 import {
@@ -237,6 +237,8 @@ export function PillField({
   // edit: compared by content, so typing (and a composing keyboard) isn't interrupted by a
   // reconfigure that changes nothing.
   const groupsKey = JSON.stringify(groups);
+  // What the picker and popovers offer: the field's values, then functions (text only).
+  const offered = [...groups, FUNCTION_VALUES];
   const invalid = control['aria-invalid'] === true;
   useEffect(() => {
     view.current?.dispatch({ effects: dynamic.current.reconfigure(dynamicExtensions()) });
@@ -295,9 +297,10 @@ export function PillField({
     const { from } = editor.state.selection.main;
     editor.dispatch({ ...insertValue(editor.state, insertAs(expr)), userEvent: 'input' });
     // The popover opens by itself once where there is something to set: inputs or formats.
-    const node = findNode(groups, baseExpr(expr) ?? expr);
+    const node = findNode(offered, baseExpr(expr) ?? expr);
     if (node === undefined) return;
-    if ((node.inputs ?? []).length > 0) edit(from, 'inputs');
+    // A function's arguments (its range, its texts) come first, like a value's inputs.
+    if ((node.inputs ?? []).length > 0 || baseExpr(expr) === undefined) edit(from, 'inputs');
     else if (formatsFor(node.type).length > 0) edit(from, 'add-format');
   };
   const changeValue = (source: string | undefined) => {
@@ -320,6 +323,11 @@ export function PillField({
           },
         }),
   };
+  const insertButton = (
+    <Button size="sm" variant="ghost" icon={Add}>
+      Insert value
+    </Button>
+  );
   const typeBrace = () => {
     const editor = view.current;
     if (editor === null) return;
@@ -344,11 +352,14 @@ export function PillField({
           {/* Only the text box is the Field's control: the picker's inputs have their own names. */}
           <OutsideField>
             <ValuePicker
-              groups={groups}
+              groups={offered}
               type={fitsTemplate}
               display={display}
               askInputs={false}
+              // Beside the side panel it opens from the field, Insert value only opens it (as a
+              // trigger there it measured as nothing); elsewhere it opens at Insert value.
               {...(side === undefined ? {} : { side })}
+              {...(side === 'left' ? { anchor: host } : { trigger: insertButton })}
               open={picking !== undefined}
               onOpenChange={(open) => {
                 setPicking(open ? 'button' : undefined);
@@ -360,12 +371,21 @@ export function PillField({
                 else view.current?.focus();
               }}
               onPick={insert}
-              trigger={
-                <Button size="sm" variant="ghost" icon={Add}>
-                  Insert value
-                </Button>
-              }
             />
+            {side === 'left' ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={Add}
+                aria-expanded={picking !== undefined}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setPicking('button');
+                }}
+              >
+                Insert value
+              </Button>
+            ) : null}
           </OutsideField>
         </div>
       )}
@@ -378,7 +398,7 @@ export function PillField({
               changeValue(undefined);
               setEditing(undefined);
             }}
-            groups={groups}
+            groups={offered}
             display={display}
             samples={samples}
             type={fitsTemplate}

@@ -144,3 +144,28 @@ export function findNode(groups: readonly ValueGroup[], expr: string): ValueNode
   }
   return undefined;
 }
+
+/** Values made up on the spot, offered last in text fields: a random number and a random pick. */
+export const FUNCTION_VALUES: ValueGroup = {
+  label: 'Functions',
+  nodes: [
+    {
+      expr: 'random 1 10',
+      key: 'random',
+      label: 'Random number',
+      description: 'A whole number in a range, new each time the text is sent.',
+      type: { kind: 'number', integer: true },
+      optional: false,
+      children: [],
+    },
+    {
+      expr: "pick 'one' 'two' 'three'",
+      key: 'pick',
+      label: 'Pick one',
+      description: 'One of several texts, picked anew each time the text is sent.',
+      type: { kind: 'text' },
+      optional: false,
+      children: [],
+    },
+  ],
+};

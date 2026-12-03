@@ -37,6 +37,8 @@ export interface SearchMenuProps {
   readonly align?: 'start' | 'center' | 'end';
   /** The id of the entry chosen now: the menu opens on it (a select-like picker). */
   readonly current?: string;
+  /** When it closes and would focus the trigger again; preventDefault to focus elsewhere. */
+  readonly onCloseAutoFocus?: (event: Event) => void;
 }
 
 interface Row {
@@ -58,6 +60,7 @@ export function SearchMenu({
   onPick,
   align = 'start',
   current: chosen,
+  onCloseAutoFocus,
 }: SearchMenuProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -132,6 +135,7 @@ export function SearchMenu({
       label={label}
       align={align}
       className={styles.popover}
+      {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
       open={open}
       onOpenChange={(next) => {
         if (!next) {

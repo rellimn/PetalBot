@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { formatValue, parseExpr, type FlowType, type Format } from '@petalbot/flows';
 import { Add } from '../icons/icons.generated.ts';
 import {
@@ -15,7 +15,9 @@ import {
   formatsOf,
   moveFormat,
   newFormat,
+  callArgs,
   replaceBase,
+  withCallArgs,
   withFallback,
   withFormats,
 } from '../values/format-chain.ts';
@@ -24,8 +26,10 @@ import { Button } from './Button.tsx';
 import { OutsideField } from './Field.tsx';
 import { Input, Select } from './Input.tsx';
 import { Menu } from './Menu.tsx';
+import { NumberInput } from './NumberInput.tsx';
 import { Popover, type PopoverAnchor } from './Popover.tsx';
 import { SearchMenu } from './SearchMenu.tsx';
+import { TagInput } from './TagInput.tsx';
 import { Toggletip } from './Toggletip.tsx';
 import { ChoiceInputRow, ValueInputRow, chosenOf, isChoice, withInputsOn } from './ValueInputs.tsx';
 import { ValuePicker } from './ValuePicker.tsx';
@@ -69,7 +73,7 @@ export interface ValuePopoverProps {
   readonly anchor?: PopoverAnchor;
   readonly trigger?: ReactElement;
   readonly side?: 'bottom' | 'left';
-  /** Where focus goes when it opens by itself (just inserted). */
+  /** Where focus goes when it opens by itself (just inserted); 'inputs' covers a function's arguments. */
   readonly initialFocus?: 'add-format' | 'inputs';
   /** "Include the number" in a "Word for the count" row: offered when set. */
   readonly onIncludeNumber?: () => void;
@@ -120,6 +124,23 @@ export function ValuePopover({
   const switching = useRef(false);
   const addFormat = useRef<HTMLButtonElement>(null);
   const firstInput = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const chain = useRef<HTMLElement>(null);
+  // A format row whose first word gets the focus once it shows (a new or merged word format).
+  const focusWords = useRef<number | undefined>(undefined);
+  // Set while Add format closes after adding a word format: its focus return is skipped.
+  const addingWords = useRef(false);
+  useEffect(() => {
+    const at = focusWords.current;
+    if (at === undefined) return;
+    const input = chain.current
+      ?.querySelectorAll('[data-format-row]')
+      [at]?.querySelector<HTMLInputElement>('input');
+    if (input === undefined || input === null) return;
+    focusWords.current = undefined;
+    input.focus();
+    input.select();
+  });
   const base = baseExpr(source);
   const node = base === undefined ? undefined : findNode(groups, base);
   const type = node?.type ?? callType(source);
@@ -177,12 +198,15 @@ export function ValuePopover({
       open={open}
       onOpenChange={onOpenChange}
       onOpenAutoFocus={(event) => {
-        if (initialFocus === undefined) return;
+        // Default: the first control below the header, not the header's (i).
         const target =
           initialFocus === 'inputs'
-            ? firstInput.current?.querySelector<HTMLElement>('select, input, button')
-            : addFormat.current;
-        if (target === null || target === undefined) return;
+            ? (firstInput.current?.querySelector<HTMLElement>('select, input, button') ??
+              firstBelow(head.current))
+            : initialFocus === 'add-format'
+              ? addFormat.current
+              : firstBelow(head.current);
+        if (target === null) return;
         event.preventDefault();
         target.focus();
       }}
@@ -196,7 +220,7 @@ export function ValuePopover({
       }}
     >
       <OutsideField>
-        <div className={styles.head}>
+        <div className={styles.head} ref={head}>
           <span className={styles.pill} data-danger={label.valid && label.known ? undefined : ''}>
             {label.crumbs.map((crumb, at) => (
               <span key={at}>
@@ -246,8 +270,15 @@ export function ValuePopover({
           </section>
         )}
 
+        <CallArguments
+          source={source}
+          onChange={(args) => {
+            onChange(withCallArgs(source, args));
+          }}
+        />
+
         {missing.kind !== 'text' ? null : (
-          <section className={styles.section}>
+          <section className={styles.section} ref={chain}>
             <h4>Show As</h4>
             <div className={styles.chainRow}>
               <span />
@@ -272,7 +303,13 @@ export function ValuePopover({
                   setFormats(formats.filter((_, index) => index !== at));
                 }}
                 {...(format.name === 'plural' && onIncludeNumber !== undefined
-                  ? { onIncludeNumber }
+                  ? {
+                      onIncludeNumber: () => {
+                        // The merged value's chain starts with its word format.
+                        focusWords.current = 0;
+                        onIncludeNumber();
+                      },
+                    }
                   : {})}
               />
             ))}
@@ -282,7 +319,16 @@ export function ValuePopover({
               formats={formats}
               sample={sample}
               onAdd={(format) => {
+                if (format.args.length > 0) {
+                  focusWords.current = formats.length;
+                  addingWords.current = true;
+                }
                 setFormats([...formats, format]);
+              }}
+              onCloseAutoFocus={(event) => {
+                if (!addingWords.current) return;
+                addingWords.current = false;
+                event.preventDefault();
               }}
             />
           </section>
@@ -345,7 +391,7 @@ function FormatRow({
     onChange({ ...format, args });
   };
   return (
-    <div className={styles.formatRow}>
+    <div className={styles.formatRow} data-format-row="">
       <span className={styles.number}>{at + 1}</span>
       <span className={styles.formatName}>
         {FORMAT_LABELS[format.name]}
@@ -434,8 +480,10 @@ function AddFormat({
   formats,
   sample,
   onAdd,
+  onCloseAutoFocus,
 }: {
   readonly buttonRef: RefObject<HTMLButtonElement | null>;
+  readonly onCloseAutoFocus: (event: Event) => void;
   readonly type: FlowType | undefined;
   readonly formats: readonly Format[];
   readonly sample: unknown;
@@ -456,6 +504,7 @@ function AddFormat({
       <SearchMenu
         label="Formats"
         searchLabel="Search formats"
+        onCloseAutoFocus={onCloseAutoFocus}
         groups={[{ id: 'formats', label: 'Formats', entries }]}
         onPick={(entry) => {
           const name = names.find((candidate) => candidate === entry.id);
@@ -553,4 +602,90 @@ function IfMissing({
       ) : null}
     </div>
   );
+}
+
+/** The arguments of a random number (its range) or a pick (its texts); nothing for other values. */
+function CallArguments({
+  source,
+  onChange,
+}: {
+  readonly source: string;
+  readonly onChange: (args: readonly (string | number)[]) => void;
+}) {
+  const args = callArgs(source);
+  if (args === undefined) return null;
+  return (
+    <section className={styles.section}>
+      {args.fn === 'random' ? (
+        <>
+          <h4>Between</h4>
+          <RandomRange from={args.from} to={args.to} onChange={onChange} />
+        </>
+      ) : (
+        <>
+          <h4>Texts</h4>
+          <TagInput
+            aria-label="Texts"
+            values={args.texts}
+            onChange={(texts) => {
+              // pick needs a text: the last one stays until another is added.
+              if (texts.length > 0) onChange(texts);
+            }}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Two whole numbers, written only while they make a range. */
+function RandomRange({
+  from,
+  to,
+  onChange,
+}: {
+  readonly from: number;
+  readonly to: number;
+  readonly onChange: (args: readonly number[]) => void;
+}) {
+  const [low, setLow] = useState<number | undefined>(from);
+  const [high, setHigh] = useState<number | undefined>(to);
+  const write = (a: number | undefined, b: number | undefined) => {
+    if (a === undefined || b === undefined) return;
+    if (Number.isInteger(a) && Number.isInteger(b) && a <= b) onChange([a, b]);
+  };
+  return (
+    <div className={styles.range}>
+      <NumberInput
+        aria-label="From"
+        value={low}
+        onChange={(value) => {
+          setLow(value);
+          write(value, high);
+        }}
+      />
+      <span>to</span>
+      <NumberInput
+        aria-label="To"
+        value={high}
+        onChange={(value) => {
+          setHigh(value);
+          write(low, value);
+        }}
+      />
+    </div>
+  );
+}
+
+/** The first control after `element` among its siblings (below a popover's header). */
+function firstBelow(element: HTMLElement | null): HTMLElement | null {
+  let next = element?.nextElementSibling ?? null;
+  while (next !== null) {
+    const found = next.matches('input, select, button, textarea')
+      ? next
+      : next.querySelector('input, select, button, textarea');
+    if (found instanceof HTMLElement) return found;
+    next = next.nextElementSibling;
+  }
+  return null;
 }

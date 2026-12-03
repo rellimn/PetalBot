@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { findNode, type ValueGroup } from '../src/values/values.ts';
-import { baseExpr, pillLabel, typeExample, valueSample } from '../src/values/pill-label.ts';
+import {
+  baseExpr,
+  pillLabel,
+  pillPlainText,
+  typeExample,
+  valueSample,
+} from '../src/values/pill-label.ts';
 
 const groups: ValueGroup[] = [
   {
@@ -119,5 +125,13 @@ describe('findNode', () => {
     expect(findNode(groups, 'user.displayName')?.label).toBe('Display name');
     expect(findNode(groups, 'viewers.balance')?.label).toBe('Balance');
     expect(findNode(groups, 'nope')).toBeUndefined();
+  });
+});
+
+describe('pillPlainText', () => {
+  it('reads a template with its values named and braces as typed', () => {
+    expect(pillPlainText("Hi {user}, {{ok}} {viewers.balance | count 'a' 'b'}", groups)).toBe(
+      'Hi Command > User, {ok} Viewers > Balance',
+    );
   });
 });

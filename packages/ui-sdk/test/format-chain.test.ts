@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Format } from '@petalbot/flows';
 import {
   addableFormats,
+  callArgs,
   chainResults,
   fallbackOf,
   fittingFormats,
@@ -10,6 +11,7 @@ import {
   moveFormat,
   newFormat,
   replaceBase,
+  withCallArgs,
   withFallback,
   withFormats,
 } from '../src/values/format-chain.ts';
@@ -106,5 +108,20 @@ describe('includeNumber', () => {
     expect(includeNumber("{x}{x | plural 'a' 'b'}", 3)).toBeUndefined();
     expect(includeNumber("{x | number} {x | plural 'a' 'b'}", 13)).toBeUndefined();
     expect(includeNumber('{x} {x | upper}', 4)).toBeUndefined();
+  });
+});
+
+describe('function arguments', () => {
+  it('reads the arguments of random and pick', () => {
+    expect(callArgs('random 1 6 | number')).toEqual({ fn: 'random', from: 1, to: 6 });
+    expect(callArgs("pick 'a' 'b'")).toEqual({ fn: 'pick', texts: ['a', 'b'] });
+    expect(callArgs('now')).toBeUndefined();
+    expect(callArgs('user')).toBeUndefined();
+  });
+
+  it('writes new arguments and keeps the formats', () => {
+    expect(withCallArgs('random 1 6 | number', [1, 20])).toBe('random 1 20 | number');
+    expect(withCallArgs("pick 'a' | upper", ['x', "it's"])).toBe("pick 'x' 'it\\'s' | upper");
+    expect(withCallArgs('user', ['x'])).toBe('user');
   });
 });

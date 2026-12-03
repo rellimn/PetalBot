@@ -98,6 +98,7 @@ export {
   type PillFieldProps,
   type TemplatePreview,
 } from './components/PillField.tsx';
+export { PillText, type PillTextProps } from './components/PillText.tsx';
 export {
   ValuePopover,
   type MissingChoices,
@@ -115,6 +116,7 @@ export {
   type ValuePickerProps,
 } from './components/ValuePicker.tsx';
 export {
+  FUNCTION_VALUES,
   filterTree,
   findNode,
   fitsType,
@@ -140,6 +142,7 @@ export {
   FORMAT_LABELS,
   baseExpr,
   pillLabel,
+  pillPlainText,
   typeExample,
   valueSample,
   type PillLabel,

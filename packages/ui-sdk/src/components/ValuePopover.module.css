@@ -145,3 +145,13 @@
   padding: var(--pb-space-2) var(--pb-space-3);
   border-top: 1px solid var(--pb-border);
 }
+
+.range {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+}
+
+.range > :not(span) {
+  width: 6rem;
+}

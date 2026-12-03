@@ -8,6 +8,7 @@ import {
   type FlowType,
 } from '@petalbot/flows';
 import { breadcrumb } from './search.ts';
+import { textRanges } from './pill-text.ts';
 import type { ValueGroup } from './values.ts';
 
 /** The formats' names in the panel. */
@@ -124,4 +125,23 @@ export function typeExample(type: FlowType | undefined, now: number = Date.now()
     default:
       return undefined;
   }
+}
+
+/** A template as plain text, each value by its name ("Hi Command > User"): for placeholders. */
+export function pillPlainText(
+  template: string,
+  groups: readonly ValueGroup[],
+  display?: (expr: string) => string,
+): string {
+  let text = '';
+  let at = 0;
+  for (const range of textRanges(template)) {
+    text += template.slice(at, range.from);
+    text +=
+      range.kind === 'brace'
+        ? template.charAt(range.from)
+        : pillLabel(range.source, groups, display).crumbs.join(' > ');
+    at = range.to;
+  }
+  return text + template.slice(at);
 }

@@ -204,6 +204,15 @@ describe('PillField', () => {
     expect(onChange).toHaveBeenLastCalledWith('Hi {name}!');
   });
 
+  it('offers functions: a random number and a pick, opening their popover', async () => {
+    const { onChange } = renderField('Roll: ');
+    await pick('Random number');
+    expect(onChange).toHaveBeenLastCalledWith('Roll: {random 1 10}');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'From' }));
+    });
+  });
+
   it('inserts at the end when the box was never focused', async () => {
     const { onChange } = renderField('Hi ');
     await pick('Name');

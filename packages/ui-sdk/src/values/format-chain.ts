@@ -127,3 +127,28 @@ export function includeNumber(
   const merged = printExpr({ ...wordExpr.expr, formats: [{ ...plural, name: 'count' }] });
   return { from: number.from, to: word.to, insert: `{${merged}}` };
 }
+
+/** The arguments of a random number or a pick, as the value popover edits them. */
+export function callArgs(
+  source: string,
+):
+  | { readonly fn: 'random'; readonly from: number; readonly to: number }
+  | { readonly fn: 'pick'; readonly texts: readonly string[] }
+  | undefined {
+  const parsed = parseExpr(source);
+  if (!parsed.ok || parsed.expr.kind !== 'call') return undefined;
+  const values = parsed.expr.args.map((arg) => arg.value);
+  if (parsed.expr.fn === 'random') {
+    return { fn: 'random', from: Number(values[0]), to: Number(values[1]) };
+  }
+  if (parsed.expr.fn === 'pick') return { fn: 'pick', texts: values.map(String) };
+  return undefined;
+}
+
+/** A function value with new arguments, its formats kept; other sources unchanged. */
+export const withCallArgs = (source: string, args: readonly (string | number)[]): string =>
+  edit(source, (expr) =>
+    expr.kind === 'call'
+      ? { ...expr, args: args.map((value) => ({ kind: 'literal', value })) }
+      : expr,
+  );

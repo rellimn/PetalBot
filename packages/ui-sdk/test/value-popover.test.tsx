@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -162,6 +162,21 @@ describe('ValuePopover', () => {
     expect(onChange).toHaveBeenLastCalledWith("hugs | count 'hug' 'cuddles'");
   });
 
+  it('edits the range of a random number, writing only a valid one', async () => {
+    const { onChange, popover } = renderPopover('random 1 6');
+    const to = within(popover).getByRole('textbox', { name: 'To' });
+    await userEvent.clear(to);
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.type(to, '20');
+    expect(onChange).toHaveBeenLastCalledWith('random 1 20');
+  });
+
+  it('edits the texts of a pick', async () => {
+    const { onChange, popover } = renderPopover("pick 'a' 'b'");
+    await userEvent.type(within(popover).getByRole('textbox', { name: 'Texts' }), 'c{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith("pick 'a' 'b' 'c'");
+  });
+
   it('moves and removes formats from their menu', async () => {
     const { onChange, popover } = renderPopover('hugs | number | upper');
     await userEvent.click(within(popover).getByRole('button', { name: 'Format 2 options' }));
@@ -185,6 +200,25 @@ describe('ValuePopover', () => {
     expect(names).toEqual(['With separators', 'Duration', 'With a word', 'Word for the count']);
     await userEvent.click(within(menu).getByRole('option', { name: 'With a word' }));
     expect(onChange).toHaveBeenLastCalledWith("hugs | count 'item' 'items'");
+  });
+
+  it('puts the focus on the first word of a word format it adds', async () => {
+    const { popover } = renderPopover('hugs');
+    await userEvent.click(within(popover).getByRole('button', { name: 'Add format' }));
+    const menu = await screen.findByRole('dialog', { name: 'Formats' });
+    await userEvent.click(within(menu).getByRole('option', { name: 'With a word' }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(popover).getByRole('textbox', { name: 'One' }));
+    });
+  });
+
+  it('opens with the focus below its header, not on the (i)', async () => {
+    const { popover } = renderPopover('hugs');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        within(popover).getByRole('button', { name: 'Add format' }),
+      );
+    });
   });
 
   it('offers no format where none fits', () => {
