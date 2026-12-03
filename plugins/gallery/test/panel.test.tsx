@@ -50,7 +50,8 @@ describe('gallery', () => {
     const requests: string[] = [];
     renderPluginUi(<Page />, {
       http: (method, path) => {
-        requests.push(`${method} ${path}`);
+        // The value pieces' previews are reads, not saves.
+        if (path !== '/api/flows/preview') requests.push(`${method} ${path}`);
         return {};
       },
     });

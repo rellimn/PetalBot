@@ -539,6 +539,10 @@ A widget that points at something the user may delete later shows that instead o
   and CSS Modules with the `--pb-*` tokens, so the plugin follows every color scheme and density.
   Follow the [design guide](design-guide.md): one surface per save scope, status only for
   exceptions, one primary button as the next step, 16 px icons.
+- **Texts with values** (a reply your users can change) use `PillField`: values show as pills
+  named by their breadcrumb, "Insert value" and `{` open the value picker, and a live preview
+  renders the text. Pass `strict` when every value is in `groups`, and block Save while
+  `unknownValues(text, groups)` finds one.
 - **Save scopes** use `Surface` with `save`: its footer holds Save and Discard, and it asks before
   unsaved changes are discarded by leaving the page.
 - **Labels work on their own.** A setting's description (`.describe()` or `meta({ description })`)

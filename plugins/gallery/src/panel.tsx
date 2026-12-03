@@ -50,8 +50,10 @@ import {
   sortRows,
   toast,
   useSort,
+  PillField,
   ValueEditPopover,
   ValuePicker,
+  ValuePopover,
   SearchMenu,
   SelectButton,
   type SearchMenuEntry,
@@ -497,6 +499,7 @@ const leaf = (expr: string, label: string, type: ValueGroup['nodes'][number]['ty
 const VALUE_GROUPS: ValueGroup[] = [
   {
     label: 'Chat message',
+    crumb: 'Chat message',
     hint: 'trigger',
     nodes: [
       { ...leaf('message.text', 'Text', text), description: 'What the viewer wrote.' },
@@ -526,10 +529,12 @@ const VALUE_GROUPS: ValueGroup[] = [
   },
   {
     label: 'Variables',
+    crumb: 'Variables',
     nodes: [{ ...leaf('vars.hugs', 'hugs', whole), typeNote: 'per viewer' }],
   },
   {
     label: 'Viewers',
+    crumb: 'Viewers',
     nodes: [
       {
         ...leaf('currency.balance', 'Balance', whole),
@@ -1064,6 +1069,116 @@ function useRestoreLook() {
   }, []);
 }
 
+const SAMPLES = { message: { text: 'hello' }, user: { displayName: 'Robin', login: 'robin' } };
+
+function ValuePiecesExample() {
+  const [reply, setReply] = useState(
+    "Hi {user.displayName}, you have {currency.balance | count 'hug' 'hugs'}. Braces: {{ok}}",
+  );
+  const [strict, setStrict] = useState('{minimum} is less than {vars.hugs}');
+  const [functions, setFunctions] = useState("{random 1 10} {pick 'a' 'b' 'c'} {now | date}");
+  const [one, setOne] = useState('{user.displayName}');
+  const [stop, setStop] = useState(true);
+  const [source, setSource] = useState("vars.hugs | count 'hug' 'hugs' | upper");
+  const [chip, setChip] = useState('steps.#a.viewer');
+  const [ifMissing, setIfMissing] = useState<'stop' | 'empty'>('stop');
+  const [open, setOpen] = useState<'text' | 'setting' | undefined>(undefined);
+  return (
+    <Section title="Value pieces">
+      <Row label="Pill field">
+        <PillField
+          label="Reply"
+          value={reply}
+          onChange={setReply}
+          groups={VALUE_GROUPS}
+          samples={SAMPLES}
+        />
+      </Row>
+      <Row label="Strict, unknown">
+        <PillField
+          label="Strict reply"
+          value={strict}
+          onChange={setStrict}
+          groups={VALUE_GROUPS}
+          samples={SAMPLES}
+          rows={1}
+          strict
+        />
+      </Row>
+      <Row label="Functions">
+        <PillField
+          label="Functions"
+          value={functions}
+          onChange={setFunctions}
+          groups={VALUE_GROUPS}
+          samples={SAMPLES}
+          rows={1}
+        />
+      </Row>
+      <Row label="One value, stops">
+        <PillField
+          label="One value"
+          value={one}
+          onChange={setOne}
+          groups={VALUE_GROUPS}
+          samples={SAMPLES}
+          stop={{ value: stop, onChange: setStop }}
+          rows={1}
+        />
+      </Row>
+      <Row label="Read only">
+        <PillField
+          label="Read only reply"
+          value={reply}
+          onChange={setReply}
+          groups={VALUE_GROUPS}
+          samples={SAMPLES}
+          readOnly
+        />
+      </Row>
+      <Row label="Value popover">
+        <ValuePopover
+          source={source}
+          onChange={setSource}
+          onRemove={() => {
+            setOpen(undefined);
+          }}
+          groups={VALUE_GROUPS}
+          samples={SAMPLES}
+          type={() => true}
+          missing={{ kind: 'text' }}
+          open={open === 'text'}
+          onOpenChange={(next) => {
+            setOpen(next ? 'text' : undefined);
+          }}
+          trigger={<Button>In a text</Button>}
+        />
+      </Row>
+      <Row label="In a setting">
+        <ValuePopover
+          source={chip}
+          onChange={setChip}
+          onRemove={() => {
+            setOpen(undefined);
+          }}
+          groups={VALUE_GROUPS}
+          samples={SAMPLES}
+          type={viewer}
+          missing={{ kind: 'setting', ifMissing, optional: true, onChange: setIfMissing }}
+          open={open === 'setting'}
+          onOpenChange={(next) => {
+            setOpen(next ? 'setting' : undefined);
+          }}
+          trigger={<Button>In a setting</Button>}
+        />
+      </Row>
+      <Row label="Stored">
+        <code>{source}</code>
+      </Row>
+    </Section>
+  );
+}
+
 function GalleryPage() {
   useRestoreLook();
   return (
@@ -1096,6 +1211,7 @@ function GalleryPage() {
       <EditPopoverExample />
       <ValueEditPopoverExample />
       <PickersExample />
+      <ValuePiecesExample />
       <CredentialRows />
       <Feedback />
       <SaveSurface />

@@ -18,8 +18,6 @@ export interface ValueNode {
   readonly typeName?: string;
   /** Shown before the type, e.g. 'per viewer'. */
   readonly typeNote?: string;
-  /** @deprecated Not shown since UI SDK 3.5.0 (use `typeNote` or `description`). */
-  readonly note?: string;
   /** What the value needs (Balance: a viewer, a currency): picking it asks for these first. */
   readonly inputs?: readonly ValueInput[];
   /** The readable name the picker and pills show ("Display name"); the key when unset. */
@@ -47,8 +45,6 @@ export interface ValueGroup {
   readonly crumb?: string;
   /** Shown muted after the heading ("trigger"). */
   readonly hint?: string;
-  /** @deprecated Not shown since UI SDK 3.5.0. */
-  readonly note?: string;
 }
 
 /** The row text of a node. */

@@ -152,6 +152,13 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
   each row's end. The keyboard works from the search box: ArrowUp/ArrowDown move, Enter picks,
   Escape closes. Value pickers show labels ("Display name"), never paths; a picked value reads as
   its breadcrumb ("Chat message > User > Display name").
+- **Values in text are pills** (`PillField`): a value reads as its breadcrumb on the raised tone
+  inside the text box, never as `{path}`; typing `{` opens the value picker. Everything about one
+  value (its inputs, how it shows, what happens when it's missing, Change value..., Remove) is in
+  one value popover (`ValuePopover`), opened by clicking the pill; its changes apply at once.
+- **Fixed or a value:** a setting that can be typed in or come from the flow has a Fixed | Value
+  `SegmentedControl` in its head; a value shows as a chip (the pill in an input-like box) that
+  opens the same popover. Settings that can only come from the flow show the chip alone.
 - **Read-only views** (a role without the edit permission) show the same editor with disabled
   controls and no menus, resets or Save; "Custom" tags stay, and the page says once who can
   change it, with a link to Permissions.

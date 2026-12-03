@@ -93,12 +93,11 @@ export {
 } from './components/SelectionList.tsx';
 export { Spinner, type SpinnerProps } from './components/Spinner.tsx';
 export {
+  PillField,
   TEMPLATE_PREVIEWS,
-  TemplateField,
-  type TemplateFieldProps,
+  type PillFieldProps,
   type TemplatePreview,
-} from './components/TemplateField.tsx';
-export { PillField, type PillFieldProps } from './components/PillField.tsx';
+} from './components/PillField.tsx';
 export {
   ValuePopover,
   type MissingChoices,

@@ -241,12 +241,18 @@ export function PillField({
   }, [value]);
   const preview = useQuery({
     queryKey: [...TEMPLATE_PREVIEWS, debounced, samples, types],
-    queryFn: async () =>
-      (await api.post('/api/flows/preview', {
+    queryFn: async (): Promise<TemplatePreview> => {
+      const answer = (await api.post('/api/flows/preview', {
         template: debounced,
         samples,
         ...(types === undefined ? {} : { types }),
-      })) as TemplatePreview,
+      })) as Partial<TemplatePreview> | undefined;
+      return {
+        text: answer?.text ?? '',
+        warnings: answer?.warnings ?? [],
+        errors: answer?.errors ?? [],
+      };
+    },
     enabled: debounced.includes('{'),
   });
 

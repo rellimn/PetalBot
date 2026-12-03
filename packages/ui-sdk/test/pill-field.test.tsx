@@ -11,6 +11,7 @@ import {
   type PillFieldProps,
   type TemplatePreview,
   type ValueGroup,
+  unknownValues,
 } from '../src/index.ts';
 import { renderWithPetal } from './render.tsx';
 import { ownerUser } from './fake-socket.ts';
@@ -294,5 +295,43 @@ describe('pill popover', () => {
     if (pill === undefined) throw new Error('no pill');
     await userEvent.click(pill);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('unknownValues', () => {
+  const tree: ValueGroup[] = [
+    {
+      label: 'Values',
+      nodes: [
+        {
+          expr: 'user',
+          key: 'user',
+          type: { kind: 'viewer' },
+          optional: false,
+          children: [
+            {
+              expr: 'user.displayName',
+              key: 'displayName',
+              type: { kind: 'text' },
+              optional: false,
+              children: [],
+            },
+          ],
+        },
+        { expr: 'min', key: 'min', type: { kind: 'text' }, optional: false, children: [] },
+      ],
+    },
+  ];
+
+  it('lists values the groups do not offer, once each', () => {
+    expect(
+      unknownValues('{minimum} is less than {min}, {user.displayName}, {minimum|upper}', tree),
+    ).toEqual(['minimum']);
+    expect(unknownValues('{user.nope} {random 1 6}', tree)).toEqual(['user.nope']);
+    expect(unknownValues('Plain text', tree)).toEqual([]);
+  });
+
+  it('ignores text that does not parse as a template', () => {
+    expect(unknownValues('Broken {', tree)).toEqual([]);
   });
 });
