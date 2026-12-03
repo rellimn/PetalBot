@@ -318,7 +318,7 @@ describe('ValuePicker input step', () => {
     expect(onPick).toHaveBeenCalledWith('currency.balance', undefined);
   });
 
-  it('inserts the chosen inputs, choices by label', async () => {
+  it('inserts the chosen inputs, choices by value', async () => {
     const { onPick, picker, socket } = await openWithInputs('user');
     await userEvent.click(within(picker).getByRole('option', { name: 'balance' }));
     act(() => {
@@ -339,7 +339,7 @@ describe('ValuePicker input step', () => {
     );
     await userEvent.click(within(picker).getByRole('button', { name: 'Insert' }));
     expect(onPick).toHaveBeenCalledWith(
-      "currency.balance viewer=raid.from currency='Spring Petals'",
+      "currency.balance viewer=raid.from currency='c1'",
       undefined,
     );
   });

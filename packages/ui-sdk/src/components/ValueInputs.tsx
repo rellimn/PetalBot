@@ -1,6 +1,6 @@
 /** The rows a value's inputs are set with (Balance: a viewer, a currency), and how they are stored. */
 import { parseExpr, printExpr, type Literal, type PathExpr } from '@petalbot/flows';
-import { useChoices } from '../host.ts';
+import { useChoices, type ChoiceOption } from '../host.ts';
 import {
   fitsType,
   typeLabel,
@@ -8,7 +8,7 @@ import {
   type ValueInput,
   type ValueNode,
 } from '../values/values.ts';
-import { Select } from './Input.tsx';
+import { Select, type SelectOption } from './Input.tsx';
 import styles from './ValuePicker.module.css';
 
 function flatten(groups: readonly ValueGroup[]): ValueNode[] {
@@ -119,7 +119,28 @@ export function ValueInputRow({
   );
 }
 
-/** One input filled from a plugin's choices (currencies, counters): written by its label. */
+/**
+ * A choice input's select: visible choices by value, and the stored choice as chosen, whether it is
+ * stored by value or (older flows, typed text) by label. A hidden or unknown stored choice stays
+ * shown so the select never claims a different one.
+ */
+export function choiceSelect(
+  choices: readonly ChoiceOption[],
+  value: string,
+  empty: string,
+): { readonly selected: string; readonly options: readonly SelectOption[] } {
+  const stored = choices.find((choice) => choice.value === value || choice.label === value);
+  const selected = stored?.value ?? value;
+  const visible = choices.filter((choice) => choice.hidden !== true || choice === stored);
+  const options: SelectOption[] = [
+    { value: '', label: empty },
+    ...visible.map((choice) => ({ value: choice.value, label: choice.label })),
+  ];
+  if (value !== '' && stored === undefined) options.push({ value, label: value });
+  return { selected, options };
+}
+
+/** One input filled from a plugin's choices (currencies, counters): stored by the choice's value. */
 export function ChoiceInputRow({
   input,
   value,
@@ -130,21 +151,18 @@ export function ChoiceInputRow({
   readonly onChange: (value: string) => void;
 }) {
   const choices = useChoices(input.type.kind === 'text' ? input.type.choice : undefined);
-  // Hidden options (an archived currency) are only for showing stored values.
-  const labels = (choices.data ?? [])
-    .filter((choice) => choice.hidden !== true)
-    .map((choice) => choice.label);
   const empty = input.optional ? 'Default' : `Pick a ${input.label.toLowerCase()}`;
+  const { selected, options } = choiceSelect(choices.data ?? [], value, empty);
   return (
     <label className={styles.inputRow}>
       <span>{input.label}</span>
       <Select
         aria-label={input.label}
-        value={value}
+        value={selected}
         onChange={(event) => {
           onChange(event.target.value);
         }}
-        options={[{ value: '', label: empty }, ...labels.map((label) => ({ value: label, label }))]}
+        options={options}
       />
     </label>
   );
