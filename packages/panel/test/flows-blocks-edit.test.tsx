@@ -19,6 +19,7 @@ import {
 } from './flows-fixtures.ts';
 import { renderApp, type Handler } from './harness.tsx';
 import type { VariableRow } from '../src/flows/api.ts';
+import { typeInPillField } from './pill-field.ts';
 
 afterEach(() => {
   localStorage.clear();
@@ -223,7 +224,7 @@ describe('Adding and editing blocks', () => {
       within(check).getByRole('combobox', { name: 'Operator' }),
       'startsWith',
     );
-    await userEvent.type(within(check).getByRole('textbox', { name: 'compare with' }), '!so');
+    typeInPillField(within(check).getByRole('textbox', { name: 'compare with' }), '!so');
     await waitFor(() => {
       expect((draftBlocks()[0] as Extract<Block, { type: 'if' }>).condition).toEqual({
         match: 'any',
@@ -398,7 +399,7 @@ describe('Adding and editing blocks', () => {
       within(check).getByRole('combobox', { name: 'Operator' }),
       'contains',
     );
-    await userEvent.type(within(check).getByRole('textbox', { name: 'compare with' }), '!hi');
+    typeInPillField(within(check).getByRole('textbox', { name: 'compare with' }), '!hi');
     await waitFor(() => {
       const trigger = readDraft(FLOW_ID)?.flow.triggers[0];
       expect(trigger?.type === 'event' && trigger.onlyWhen).toEqual({

@@ -1,5 +1,11 @@
 import { Popover as RadixPopover } from 'radix-ui';
-import { useSyncExternalStore, type ReactElement, type ReactNode, type RefObject } from 'react';
+import {
+  useRef,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { cx } from './icon.ts';
 import styles from './Popover.module.css';
 
@@ -44,6 +50,17 @@ const subscribePhone = (onChange: () => void) => {
 
 const isPhone = () => typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches;
 
+/**
+ * Where a popover opening on the left lines up: the left edge of the side panel (`aside`) the
+ * element sits in, at the element's height; the element itself outside a side panel.
+ */
+export function leftOfPanel(element: Element): DOMRect {
+  const rect = element.getBoundingClientRect();
+  const panel = element.closest('aside');
+  if (panel === null) return rect;
+  return new DOMRect(panel.getBoundingClientRect().left, rect.top, 0, rect.height);
+}
+
 /** Whether the page is at the panel's phone width. */
 export const usePhoneWidth = (): boolean =>
   useSyncExternalStore(subscribePhone, isPhone, () => false);
@@ -63,15 +80,31 @@ export function Popover({
 }: PopoverProps) {
   const phone = usePhoneWidth();
   const wide = side !== undefined && phone;
+  const triggerElement = useRef<HTMLButtonElement>(null);
+  // On the left: next to the side panel, not over it (an element anchor or the trigger).
+  const besidePanel = useRef({
+    getBoundingClientRect: (): DOMRect => {
+      const base = anchor?.current ?? triggerElement.current;
+      if (base === null) return new DOMRect();
+      return base instanceof Element ? leftOfPanel(base) : base.getBoundingClientRect();
+    },
+  });
+  const onLeft = side === 'left' && !wide;
   return (
     <RadixPopover.Root
       {...(open === undefined ? {} : { open })}
       {...(onOpenChange === undefined ? {} : { onOpenChange })}
     >
       {trigger === undefined ? null : (
-        <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
+        <RadixPopover.Trigger ref={triggerElement} asChild>
+          {trigger}
+        </RadixPopover.Trigger>
       )}
-      {anchor === undefined ? null : <RadixPopover.Anchor virtualRef={anchor} />}
+      {onLeft ? (
+        <RadixPopover.Anchor virtualRef={besidePanel} />
+      ) : anchor === undefined ? null : (
+        <RadixPopover.Anchor virtualRef={anchor} />
+      )}
       <RadixPopover.Portal>
         <RadixPopover.Content
           className={cx(styles.content, className)}

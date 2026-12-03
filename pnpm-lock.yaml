@@ -378,6 +378,9 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@codemirror/view':
+        specifier: ^6.44.2
+        version: 6.44.2
       '@petalbot/tooling':
         specifier: workspace:*
         version: link:../tooling

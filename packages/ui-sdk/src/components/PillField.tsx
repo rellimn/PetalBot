@@ -25,7 +25,7 @@ import {
   pillElement,
   type PillHandlers,
 } from './pill-editor.ts';
-import type { PopoverAnchor } from './Popover.tsx';
+import { leftOfPanel, type PopoverAnchor } from './Popover.tsx';
 import { ValuePopover, type MissingChoices } from './ValuePopover.tsx';
 import { ValuePicker } from './ValuePicker.tsx';
 import styles from './PillField.module.css';
@@ -128,13 +128,18 @@ export function PillField({
     { readonly from: number; readonly focus?: 'add-format' | 'inputs' } | undefined
   >(undefined);
   const editFrom = useRef(0);
+  const sideRef = useRef(side);
+  useEffect(() => {
+    sideRef.current = side;
+  }, [side]);
   // A pick that opens the value popover: focus goes there, not back to the box.
   const popoverAfterPick = useRef(false);
   const anchor: PopoverAnchor = useRef({
     getBoundingClientRect: (): DOMRect => {
       const editor = view.current;
       if (editor === null) return new DOMRect();
-      return (pillElement(editor, editFrom.current) ?? editor.contentDOM).getBoundingClientRect();
+      const pill = pillElement(editor, editFrom.current) ?? editor.contentDOM;
+      return sideRef.current === 'left' ? leftOfPanel(pill) : pill.getBoundingClientRect();
     },
   });
   const edit = (from: number, focus?: 'add-format' | 'inputs') => {

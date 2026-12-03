@@ -1,6 +1,8 @@
 /* A text box whose values are pills: CodeMirror draws the text, these rules give it the look. */
 .pillField {
   display: flex;
+  width: 100%;
+  min-width: 0;
   flex-direction: column;
   gap: var(--pb-space-1);
 }
@@ -64,7 +66,9 @@
   color: var(--pb-accent-text);
   font-weight: var(--pb-font-weight-medium);
   line-height: 1.4;
-  white-space: nowrap;
+  /* A unit on the line; only a pill longer than a whole line wraps inside. */
+  max-width: 100%;
+  box-sizing: border-box;
   cursor: pointer;
 }
 
