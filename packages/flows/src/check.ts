@@ -4,7 +4,7 @@
  * number. Shared by the server (on save) and the editor (as you type), so both report the same.
  */
 import type { Catalog, CatalogStep, CatalogTrigger } from './catalog.ts';
-import { chainType, type FormatName } from './formats.ts';
+import { chainType, FORMAT_TYPES, type FormatName } from './formats.ts';
 import {
   isCheck,
   type Block,
@@ -313,17 +313,19 @@ type Typed =
   | { readonly ok: true; readonly type: FlowType; readonly mayBeMissing: boolean }
   | { readonly ok: false; readonly message: string };
 
-/** A format whose input doesn't fit: names what it got, and the format before it in a chain. */
+/**
+ * A format whose input doesn't fit: what it needs and what it gets (or which format before it in
+ * the chain already turned the value into text).
+ */
 function formatMisfit(
   misfit: { readonly at: number; readonly format: FormatName; readonly got: FlowType },
   formats: readonly { readonly name: FormatName }[],
 ): Typed {
+  const needs = FORMAT_TYPES[misfit.format].takes.map((kind) => KIND_NAMES[kind][1]).join(' or ');
   const before = misfit.at > 0 ? formats[misfit.at - 1]?.name : undefined;
-  const after = before === undefined ? '' : ` (after "${before}")`;
-  return {
-    ok: false,
-    message: `Format "${misfit.format}" doesn't fit ${KIND_NAMES[misfit.got.kind][1]}${after}`,
-  };
+  const got = KIND_NAMES[misfit.got.kind][1];
+  const why = before === undefined ? `gets ${got}` : `"${before}" already made it ${got}`;
+  return { ok: false, message: `Format "${misfit.format}" needs ${needs}, but ${why}` };
 }
 
 interface Env {

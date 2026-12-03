@@ -174,7 +174,7 @@ describe('Adding and editing blocks', () => {
     );
     await userEvent.click(within(canvas()).getByRole('button', { name: /^Item used/ }));
     await userEvent.selectOptions(
-      within(side()).getByRole('combobox', { name: 'item is' }),
+      within(side()).getByRole('combobox', { name: 'Item is' }),
       '+ New item...',
     );
     const dialog = await screen.findByRole('dialog', { name: 'New item' });

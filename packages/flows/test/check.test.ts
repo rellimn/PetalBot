@@ -140,7 +140,7 @@ describe('normalizeFlow', () => {
       blocks: [step('snd1', 'chat.send', { text: text(`{vars.#${RAIDS_ID} | upper}`) })],
     });
     expect(errors(stored)).toMatchObject([
-      { blockId: 'snd1', message: 'Format "upper" doesn\'t fit a number' },
+      { blockId: 'snd1', message: 'Format "upper" needs text or a viewer, but gets a number' },
     ]);
   });
 
@@ -158,7 +158,10 @@ describe('normalizeFlow', () => {
       ],
     });
     expect(errors(stored)).toMatchObject([
-      { blockId: 'snd1', message: 'Format "duration" doesn\'t fit text (after "number")' },
+      {
+        blockId: 'snd1',
+        message: 'Format "duration" needs a number, but "number" already made it text',
+      },
     ]);
   });
 
@@ -167,7 +170,7 @@ describe('normalizeFlow', () => {
       blocks: [step('snd1', 'chat.send', { text: text("{now | plural 'a' 'b'}") })],
     });
     expect(errors(stored)).toMatchObject([
-      { blockId: 'snd1', message: 'Format "plural" doesn\'t fit a time' },
+      { blockId: 'snd1', message: 'Format "plural" needs a number, but gets a time' },
     ]);
   });
 

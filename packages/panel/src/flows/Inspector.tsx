@@ -433,7 +433,7 @@ function EditFields({
       {fields.map(({ key, field, setting }) => (
         <SettingField
           key={`${block.id}:${key}`}
-          name={key}
+          name={field.label}
           field={field}
           setting={setting}
           flow={flow}
@@ -465,7 +465,8 @@ function ReadFields({
       {fields.map(({ key, field, setting }) => (
         <div key={key} className={styles.field}>
           <dt>
-            {key} <span className={styles.muted}>{typeLabel(field.type, field.optional)}</span>
+            {field.label}{' '}
+            <span className={styles.muted}>{typeLabel(field.type, field.optional)}</span>
           </dt>
           <dd>
             {setting === undefined ? (
@@ -746,7 +747,7 @@ function EntryPanel({
             ? Object.entries(found.filter).map(([key, field]) => (
                 <FilterField
                   key={key}
-                  name={key}
+                  name={field.label}
                   type={field.type}
                   value={trigger.filter[key]}
                   onChange={(value) => {
@@ -765,7 +766,7 @@ function EntryPanel({
             <dl className={styles.fields}>
               {Object.entries(trigger.filter).map(([key, fixed]) => (
                 <div key={key} className={styles.field}>
-                  <dt>{key}</dt>
+                  <dt>{found?.filter[key]?.label ?? key}</dt>
                   <dd>
                     <FixedValue value={fixed} type={found?.filter[key]?.type} />
                   </dd>

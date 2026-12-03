@@ -145,7 +145,7 @@ function entryLines(
     const found = context.catalog.triggers.find((t) => t.id === trigger.event);
     for (const [key, fixed] of Object.entries(trigger.filter)) {
       lines.push(
-        <Line key={`${String(index)}:${key}`} name={key}>
+        <Line key={`${String(index)}:${key}`} name={found?.filter[key]?.label ?? key}>
           <FixedValue value={fixed} type={found?.filter[key]?.type} />
         </Line>,
       );
@@ -393,7 +393,7 @@ function BlockLines({
   const show = (key: string, setting: Setting | undefined, field?: FlowField) =>
     setting === undefined ||
     (field !== undefined && foldsAway(block, field, setting, flow, context)) ? null : (
-      <Line key={key} name={key}>
+      <Line key={key} name={field?.label ?? key}>
         <SettingValue setting={setting} type={field?.type} flow={flow} context={context} />
       </Line>
     );

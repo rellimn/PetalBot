@@ -53,9 +53,9 @@ describe('Flow page, read-only', () => {
     expect(within(canvas).getByRole('button', { name: /Chat message/ })).toBeTruthy();
     const replyRow = row('Reply in chat');
     expect(within(replyRow).getByText('chat')).toBeTruthy();
-    expect(replyRow.textContent).toContain('text: "Hi {message.user.displayName}!"');
+    expect(replyRow.textContent).toContain('Text: "Hi {message.user.displayName}!"');
     expect(within(replyRow).getByText('{message.user.displayName}').className).toMatch(/token/);
-    expect(replyRow.textContent).not.toContain('to:');
+    expect(replyRow.textContent).not.toContain('To:');
   });
 
   it('shows every trigger and selects one', async () => {
@@ -152,7 +152,7 @@ describe('Flow page, read-only', () => {
   });
 
   it('never folds Run subflow inputs', async () => {
-    const thank = subflow({ inputs: [{ name: 'who', type: 'viewer' }] });
+    const thank = subflow({ inputs: [{ name: 'Who', type: 'viewer' }] });
     const caller = flow({
       blocks: [
         {
@@ -166,12 +166,12 @@ describe('Flow page, read-only', () => {
       ],
     });
     await renderFlow(caller, { state: { flows: [caller, thank] } });
-    expect(row('Thank').textContent).toContain('who:');
+    expect(row('Thank').textContent).toContain('Who:');
     await userEvent.click(screen.getByRole('button', { name: /^Thank/ }));
     const side = screen.getByRole('complementary', { name: 'Selected step' });
     expect(within(side).queryByText('More options')).toBeNull();
     expect(
-      within(within(side).getByRole('region', { name: 'Settings' })).getByText('who'),
+      within(within(side).getByRole('region', { name: 'Settings' })).getByText('Who'),
     ).toBeTruthy();
   });
 
@@ -237,20 +237,20 @@ describe('Flow page, read-only', () => {
     const side = screen.getByRole('complementary', { name: 'Selected step' });
     const more = within(side).getByText('More options').closest('details');
     expect(more?.open).toBe(false);
-    expect(within(more as HTMLElement).getByText('to')).toBeTruthy();
+    expect(within(more as HTMLElement).getByText('To')).toBeTruthy();
     expect(within(side).getByText('Stop the flow')).toBeTruthy();
   });
 
   it('shows callers instead of runs for a subflow', async () => {
     const caller = flow({ name: 'Raid thanks' });
-    const thank = subflow({ inputs: [{ name: 'amount', type: 'number' }] });
+    const thank = subflow({ inputs: [{ name: 'Amount', type: 'number' }] });
     const state = server({ flows: [caller, thank], rows: { [SUBFLOW_ID]: { usedBy: [FLOW_ID] } } });
     await renderApp({ path: `/flows/${SUBFLOW_ID}`, routes: flowRoutes(state) });
     await screen.findByRole('heading', { level: 1, name: 'Thank' });
     expect(screen.getByText('Used by')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Raid thanks' })).toBeTruthy();
     expect(screen.queryByRole('switch')).toBeNull();
-    expect(within(screen.getByRole('group', { name: 'Flow' })).getByText('amount:')).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: 'Flow' })).getByText('Amount:')).toBeTruthy();
   });
 
   it('hides edit controls from view-only mods', async () => {

@@ -49,7 +49,7 @@ describe('Flow value fields', () => {
       flow({ blocks: [step('snd1', 'chat.send', { text: text('hi') })] }),
       'Send chat message',
     );
-    const field = within(side).getByRole('group', { name: 'text' });
+    const field = within(side).getByRole('group', { name: 'Text' });
     await userEvent.click(within(field).getByRole('button', { name: 'Use a value' }));
     expect(await screen.findByRole('dialog', { name: 'Values' })).toBeTruthy();
   });
@@ -57,7 +57,7 @@ describe('Flow value fields', () => {
   it('picks a value from the tree', async () => {
     const { harness, side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
     await openMore(side);
-    await userEvent.click(within(side).getByRole('button', { name: 'viewer: choose a value' }));
+    await userEvent.click(within(side).getByRole('button', { name: 'Viewer: choose a value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
     const shortcuts = within(picker).getByRole('region', { name: 'Shortcuts' });
     expect(within(shortcuts).getByText('shortcut for message.user')).toBeTruthy();
@@ -88,7 +88,7 @@ describe('Flow value fields', () => {
       ],
     });
     const { harness, side } = await editBlock(stored, 'Time out');
-    await userEvent.click(within(side).getByRole('button', { name: 'viewer: choose a value' }));
+    await userEvent.click(within(side).getByRole('button', { name: 'Viewer: choose a value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
     await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
     const message = within(picker).getByRole('treeitem', { name: 'message' });
@@ -100,7 +100,7 @@ describe('Flow value fields', () => {
   it('offers only fitting values', async () => {
     const { side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
     await openMore(side);
-    await userEvent.click(within(side).getByRole('button', { name: 'viewer: choose a value' }));
+    await userEvent.click(within(side).getByRole('button', { name: 'Viewer: choose a value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
     await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
     expect(within(picker).queryByRole('treeitem', { name: 'message.text' })).toBeNull();
@@ -113,14 +113,14 @@ describe('Flow value fields', () => {
 
   it('switches between fixed and value', async () => {
     const { harness, side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
-    const seconds = within(side).getByRole('group', { name: 'seconds' });
-    expect(within(seconds).getByRole<HTMLInputElement>('textbox', { name: 'seconds' }).value).toBe(
+    const seconds = within(side).getByRole('group', { name: 'Seconds' });
+    expect(within(seconds).getByRole<HTMLInputElement>('textbox', { name: 'Seconds' }).value).toBe(
       '60',
     );
     await userEvent.click(within(seconds).getByRole('button', { name: 'Use a value' }));
-    expect(within(seconds).getByRole('button', { name: 'seconds: choose a value' })).toBeTruthy();
+    expect(within(seconds).getByRole('button', { name: 'Seconds: choose a value' })).toBeTruthy();
     await userEvent.click(within(seconds).getByRole('button', { name: 'Type it in' }));
-    const input = within(seconds).getByRole('textbox', { name: 'seconds' });
+    const input = within(seconds).getByRole('textbox', { name: 'Seconds' });
     await userEvent.clear(input);
     await userEvent.type(input, '30');
     expect(settingsOf(await save(harness)).seconds).toEqual({ kind: 'fixed', value: 30 });
@@ -129,14 +129,14 @@ describe('Flow value fields', () => {
   it('inserts a value into a template', async () => {
     const reply = step('rep1', 'chat.reply', { text: text('Hi ') });
     const { harness, side } = await editBlock(flow({ blocks: [reply] }), 'Reply in chat');
-    const box = within(side).getByRole('textbox', { name: 'text' });
+    const box = within(side).getByRole('textbox', { name: 'Text' });
     await userEvent.click(box);
     await userEvent.keyboard('{End}');
     await userEvent.click(within(side).getByRole('button', { name: 'Insert value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
     await userEvent.click(within(picker).getByRole('button', { name: 'Expand message' }));
     await userEvent.click(within(picker).getByRole('button', { name: /^text text/ }));
-    expect(within(side).getByRole<HTMLTextAreaElement>('textbox', { name: 'text' }).value).toBe(
+    expect(within(side).getByRole<HTMLTextAreaElement>('textbox', { name: 'Text' }).value).toBe(
       'Hi {message.text}',
     );
     expect(settingsOf(await save(harness)).text).toEqual({
@@ -176,14 +176,14 @@ describe('Flow value fields', () => {
     const { harness, side } = await editBlock(flow({ blocks: [remove] }), 'Delete chat message');
     const more = within(side).getByText('More options').closest('details') as HTMLElement;
     expect((more as HTMLDetailsElement).open).toBe(false);
-    expect(within(more).getByRole('group', { name: 'target' })).toBeTruthy();
+    expect(within(more).getByRole('group', { name: 'Target' })).toBeTruthy();
     await openMore(side);
-    const target = within(more).getByRole('group', { name: 'target' });
+    const target = within(more).getByRole('group', { name: 'Target' });
     await userEvent.click(within(target).getByRole('button', { name: 'Type it in' }));
-    await userEvent.type(within(side).getByRole('textbox', { name: 'target' }), 'twitch:other');
+    await userEvent.type(within(side).getByRole('textbox', { name: 'Target' }), 'twitch:other');
     await waitFor(() => {
       expect(screen.getByRole('group', { name: 'Flow' }).textContent).toContain(
-        'target: twitch:other',
+        'Target: twitch:other',
       );
     });
     expect(settingsOf(await save(harness)).target).toEqual({
@@ -219,7 +219,7 @@ describe('Flow value fields', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await userEvent.click(screen.getByRole('button', { name: /^Send chat message/ }));
     const side = screen.getByRole('complementary', { name: 'Selected step' });
-    const select = within(side).getByRole<HTMLSelectElement>('combobox', { name: 'loud' });
+    const select = within(side).getByRole<HTMLSelectElement>('combobox', { name: 'Loud' });
     expect(select.value).toBe('');
     await userEvent.selectOptions(select, 'no');
     expect(settingsOf(await save(harness)).loud).toEqual({ kind: 'fixed', value: false });
@@ -311,8 +311,8 @@ describe('Flow value fields', () => {
 
   it('fixed number setting with integer type rejects 1.5', async () => {
     const { side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
-    const seconds = within(side).getByRole('group', { name: 'seconds' });
-    const input = within(seconds).getByRole<HTMLInputElement>('textbox', { name: 'seconds' });
+    const seconds = within(side).getByRole('group', { name: 'Seconds' });
+    const input = within(seconds).getByRole<HTMLInputElement>('textbox', { name: 'Seconds' });
     const before = input.value;
     await userEvent.clear(input);
     await userEvent.type(input, '1.5');
