@@ -98,6 +98,12 @@ export {
   type TemplatePreview,
 } from './components/TemplateField.tsx';
 export {
+  SearchMenu,
+  type SearchMenuEntry,
+  type SearchMenuGroup,
+  type SearchMenuProps,
+} from './components/SearchMenu.tsx';
+export {
   ValuePicker,
   type PickedFormat,
   type ValuePickerProps,

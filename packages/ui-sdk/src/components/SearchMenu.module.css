@@ -1,0 +1,108 @@
+/* A searchable menu: a search box over entries grouped under headings. */
+.popover {
+  padding: var(--pb-space-2) 0;
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
+  width: min(340px, calc(100vw - 34px));
+  max-height: min(460px, 70vh);
+}
+
+.search {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin: 0 var(--pb-space-2);
+}
+
+.searchIcon {
+  position: absolute;
+  left: var(--pb-space-2);
+  color: var(--pb-text-muted);
+  pointer-events: none;
+}
+
+.searchInput {
+  padding-left: calc(var(--pb-space-2) * 2 + 16px);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.group + .group {
+  margin-top: var(--pb-space-2);
+  border-top: 1px solid var(--pb-border);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+  padding: var(--pb-space-3) var(--pb-space-3) var(--pb-space-1);
+  font-weight: var(--pb-font-weight-bold);
+}
+
+.group:first-child .heading {
+  padding-top: var(--pb-space-1);
+}
+
+.icon {
+  display: inline-flex;
+  color: var(--pb-text-muted);
+}
+
+.noIcon {
+  width: 16px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+  min-height: 32px;
+  /* Under the heading's text: the icon's width and its gap. */
+  padding: 0 var(--pb-space-3) 0 calc(var(--pb-space-3) + 16px + var(--pb-space-2));
+  cursor: pointer;
+}
+
+/* Flat while searching: no headings to indent under. */
+.list > .row {
+  padding-left: var(--pb-space-3);
+}
+
+/* The selection style: fill, a 3 px accent bar, bold. */
+.row[data-highlighted] {
+  background: var(--pb-raised);
+  box-shadow: inset 3px 0 var(--pb-accent);
+}
+
+.row[data-highlighted] .label {
+  font-weight: var(--pb-font-weight-bold);
+}
+
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.groupName {
+  flex: none;
+  margin-left: auto;
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.empty {
+  margin: 0;
+  padding: 0 var(--pb-space-3);
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
