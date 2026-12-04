@@ -10,7 +10,7 @@ import type {
   Problem,
   Setting,
 } from '@petalbot/flows';
-import { icons, PillText, type ValueGroup } from '@petalbot/ui-sdk';
+import { icons, PillText, Tag, type ValueGroup } from '@petalbot/ui-sdk';
 import { useChoices } from '@petalbot/ui-sdk/host';
 import type { TraceEntry } from './api.ts';
 import { blockLines, failureTags, kindHint, type BlockLine } from './lines.ts';
@@ -173,9 +173,9 @@ export function BlockView({
         {tags.length === 0 ? null : (
           <span className={styles.tags}>
             {tags.map((tag) => (
-              <span key={tag} className={styles.tag}>
+              <Tag key={tag} variant="outline">
                 {tag}
-              </span>
+              </Tag>
             ))}
           </span>
         )}

@@ -44,6 +44,8 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
    connection in green. Otherwise green appears only in success toasts.
 3. **States are `Status`: an icon and text**, never color alone.
 4. **Categories are `Tag`: neutral and grey** (Dev only, Default, Built-in, Test).
+   **Something that differs from its default** (a "Custom" text, a flow step's "continue on fail")
+   is an outline `Tag` (`variant="outline"`): the default shows nothing.
 5. Lists (`SelectionList`) apply this for you: an `ok` status shows nothing, `idle` shows its label
    as muted text, `warning` and `danger` show a `Status`. A note that is neither a state nor a
    category (the active stream theme) goes in the row's `hint`: muted text at the end of the row.

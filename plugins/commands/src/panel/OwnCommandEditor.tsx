@@ -65,7 +65,7 @@ export function ReadOnlyText({
     <div className={styles.form}>
       <span className={styles.readOnlyLabel}>
         <span className={styles.label}>{label}</span>
-        {changed ? <Tag>Custom</Tag> : null}
+        {changed ? <Tag variant="outline">Custom</Tag> : null}
       </span>
       <p className={styles.readOnlyText}>
         <PillText text={text} groups={groups} />

@@ -198,6 +198,10 @@ function StatusAndTags() {
         <Tag>Default</Tag>
         <Tag>Built-in (read-only)</Tag>
       </Row>
+      <Row label="Outline tags (differs from default)">
+        <Tag variant="outline">Custom</Tag>
+        <Tag variant="outline">continue on fail</Tag>
+      </Row>
       <Row label="Health dot">
         <StatusDot tone="danger" label="1 plugin needs attention" />
         <StatusDot tone="warning" label="Reconnecting..." />

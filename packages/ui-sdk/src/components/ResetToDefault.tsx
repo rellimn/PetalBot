@@ -18,7 +18,7 @@ export function ResetToDefault({ changed, onReset }: ResetToDefaultProps) {
   if (!changed) return null;
   return (
     <span className={styles.reset}>
-      <Tag>Custom</Tag>
+      <Tag variant="outline">Custom</Tag>
       {onReset === undefined ? null : (
         <IconButton label="Reset to default" icon={Undo} size="sm" onClick={onReset} />
       )}

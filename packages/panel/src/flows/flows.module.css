@@ -275,14 +275,6 @@
   gap: 2px;
 }
 
-.tag {
-  padding: 0 var(--pb-space-2);
-  border: 1px solid var(--pb-border);
-  color: var(--pb-text-muted);
-  font-size: var(--pb-font-size-sm);
-  white-space: nowrap;
-}
-
 .lines,
 .checks {
   display: flex;

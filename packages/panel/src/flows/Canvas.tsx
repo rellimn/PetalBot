@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Block, Flow, FlowContext, Problem } from '@petalbot/flows';
+import { Tag } from '@petalbot/ui-sdk';
 import type { TraceEntry } from './api.ts';
 import type { LaneRef } from './blocks.ts';
 import {
@@ -169,9 +170,9 @@ function TriggerBlock(props: CanvasProps) {
         {tags.length === 0 ? null : (
           <span className={styles.tags}>
             {tags.map((tag) => (
-              <span key={tag} className={styles.tag}>
+              <Tag key={tag} variant="outline">
                 {tag}
-              </span>
+              </Tag>
             ))}
           </span>
         )}
