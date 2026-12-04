@@ -67,7 +67,7 @@ describe('Flow page, read-only', () => {
       user: modUser,
       permissions: { 'core.editFlows': false },
     });
-    expect(screen.getByRole('button', { name: 'About editing flows' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'About editing flows' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
   });
 
