@@ -23,7 +23,6 @@ export {
   CheckLine,
   ConditionLines,
   FixedValue,
-  OPERATOR_LABELS,
   Problems,
   SettingValue,
   valueView,

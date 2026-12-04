@@ -5,7 +5,6 @@ import {
   type Condition,
   type Flow,
   type FlowContext,
-  type FlowType,
   type Operator,
   type Setting,
 } from '@petalbot/flows';
@@ -18,7 +17,7 @@ import {
   ValuePicker,
   type ValueGroup,
 } from '@petalbot/ui-sdk';
-import { OPERATOR_LABELS } from './Canvas.tsx';
+import { isCheck, needsRight, operatorLabel, rightDefault, rightType } from './conditions.ts';
 import { SettingField } from './SettingField.tsx';
 import { displayExpr, settingType, shortcutFor, valueTree } from './values.ts';
 import styles from './flows.module.css';
@@ -30,36 +29,6 @@ interface EditorProps {
   readonly blockId: string | undefined;
   /** The values offered instead of the block's (an "Only when" offers its trigger's). */
   readonly tree?: readonly ValueGroup[];
-}
-
-const isCheck = (item: Check | Condition): item is Check => 'op' in item;
-
-const TEXT: FlowType = { kind: 'text' };
-
-/** The type the right side is checked against (as the checker does). */
-function rightType(op: Operator, left: FlowType | undefined): FlowType {
-  if (op === 'contains' && left?.kind === 'list') return left.of;
-  if (op === 'contains' || op === 'startsWith' || op === 'matches') return TEXT;
-  if (left?.kind === 'number') return { kind: 'number', integer: false };
-  return left ?? TEXT;
-}
-
-const needsRight = (op: Operator) => op !== 'isSet' && op !== 'isTrue';
-
-/** Times read "is before" / "is after"; everything else as the operator says. */
-function operatorLabel(op: Operator, left: FlowType | undefined): string {
-  if (left?.kind === 'time' && op === 'lessThan') return 'is before';
-  if (left?.kind === 'time' && op === 'greaterThan') return 'is after';
-  return OPERATOR_LABELS[op];
-}
-
-function rightDefault(op: Operator, left: FlowType | undefined): Setting {
-  if (op === 'matches') return { kind: 'fixed', value: '' };
-  const type = rightType(op, left);
-  if (type.kind === 'number') return { kind: 'fixed', value: 0 };
-  if (type.kind === 'yesno') return { kind: 'fixed', value: true };
-  if (type.kind === 'time') return { kind: 'value', expr: 'now', ifMissing: 'stop' };
-  return { kind: 'text', template: '' };
 }
 
 /** The checks of an If: match all or any, checks and nested groups. */

@@ -6,30 +6,16 @@ import type {
   Flow,
   FlowContext,
   FlowType,
-  Operator,
   Problem,
   Setting,
 } from '@petalbot/flows';
 import { icons, PillText, Tag, type ValueGroup } from '@petalbot/ui-sdk';
 import { useChoices } from '@petalbot/ui-sdk/host';
 import type { TraceEntry } from './api.ts';
+import { OPERATOR_LABELS } from './conditions.ts';
 import { blockLines, failureTags, kindHint, type BlockLine } from './lines.ts';
 import { displayExpr, readableTemplate, valueTree } from './values.ts';
 import styles from './flows.module.css';
-
-export const OPERATOR_LABELS: Readonly<Record<Operator, string>> = {
-  equals: 'equals',
-  atLeast: 'is at least',
-  atMost: 'is at most',
-  greaterThan: 'is greater than',
-  lessThan: 'is less than',
-  contains: 'contains',
-  startsWith: 'starts with',
-  matches: 'matches',
-  multipleOf: 'is a multiple of',
-  isSet: 'is set',
-  isTrue: 'is true',
-};
 
 /** How values read on a block: its value tree (pill labels) and names for ids. */
 export interface ValueView {
