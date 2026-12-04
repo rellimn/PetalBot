@@ -234,7 +234,8 @@ describe('Flows list', () => {
     const name = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Flow name' });
     expect(name.value).toBe('Helper');
     expect(screen.queryByText('You have a draft of this flow.')).toBeNull();
-    expect(screen.queryByText('Not saved')).toBeNull();
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+    expect(localStorage.length).toBe(0);
     localStorage.clear();
   });
 

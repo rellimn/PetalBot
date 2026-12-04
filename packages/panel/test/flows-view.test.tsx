@@ -62,6 +62,15 @@ describe('Flow page, read-only', () => {
     expect(line.textContent).not.toContain('{message.user.displayName}');
   });
 
+  it('tells mods without the right once why they cannot edit', async () => {
+    await renderFlow(flow({ blocks: [reply] }), {
+      user: modUser,
+      permissions: { 'core.editFlows': false },
+    });
+    expect(screen.getByRole('button', { name: 'About editing flows' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+
   it('gives mods without the right plain lines', async () => {
     await renderFlow(flow({ blocks: [reply] }), {
       user: modUser,

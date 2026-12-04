@@ -184,7 +184,10 @@ describe('Flow value fields', () => {
     await userEvent.selectOptions(ifMissing, 'empty');
     await userEvent.selectOptions(ifMissing, 'stop');
     await userEvent.keyboard('{Escape}');
-    expect(settingsOf(await save(harness)).text).toEqual(value('user.displayName'));
+    // Back to the stored setting: nothing to save.
+    expect(readDraft(FLOW_ID)).toBeUndefined();
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    expect(harness.requests.some((r) => r.method === 'PUT')).toBe(false);
   });
 
   it('stores a template when a one-value text is set to leave empty', async () => {
@@ -319,9 +322,6 @@ describe('Flow value fields', () => {
     expect(readDraft(FLOW_ID)?.flow.triggers[0]).toMatchObject({ everyMinutes: 10 });
     // Discard puts the stored number back.
     await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
-    // A second click right away counts as a double click, not a confirmation.
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
     await userEvent.click(screen.getByRole('button', { name: /^Every 5 min/ }));
     expect(

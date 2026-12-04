@@ -42,28 +42,90 @@ const puts = (harness: Awaited<ReturnType<typeof renderFlow>>) =>
   harness.requests.filter((r) => r.method === 'PUT' && r.path === `/api/flows/${FLOW_ID}`);
 
 describe('Editing a flow', () => {
+  it('leaves no draft when edit mode is left without changes', async () => {
+    await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
+    await startEditing();
+    expect(localStorage.length).toBe(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await screen.findByRole('button', { name: 'Edit' });
+    expect(localStorage.length).toBe(0);
+    expect(screen.queryByText(/You have a draft/)).toBeNull();
+  });
+
+  it('stores the draft once it differs, and removes it when the change is undone', async () => {
+    await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
+    await rename('Greeter!');
+    expect(localStorage.length).toBe(1);
+    const input = screen.getByRole('textbox', { name: 'Flow name' });
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Greeter');
+    expect(localStorage.length).toBe(0);
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+  });
+
+  it('starts editing from a click on a line', async () => {
+    await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
+    await userEvent.click(screen.getByRole('button', { name: /^Text:/ }));
+    expect(await screen.findByRole('textbox', { name: 'Flow name' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /^Reply in chat/ }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('continues a stored draft from a click on a line', async () => {
+    localStorage.setItem(
+      `petalbot.flow-draft.${FLOW_ID}`,
+      JSON.stringify({ base: 1, flow: flow({ name: 'Draft name', blocks: [reply] }) }),
+    );
+    await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
+    await userEvent.click(screen.getByRole('button', { name: /^Text:/ }));
+    const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Flow name' });
+    expect(input.value).toBe('Draft name');
+  });
+
+  it('selects the trigger when a line click finds its block gone from the draft', async () => {
+    localStorage.setItem(
+      `petalbot.flow-draft.${FLOW_ID}`,
+      JSON.stringify({ base: 1, flow: flow({ name: 'Draft name' }) }),
+    );
+    await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
+    await userEvent.click(screen.getByRole('button', { name: /^Text:/ }));
+    await screen.findByRole('textbox', { name: 'Flow name' });
+    expect(screen.queryByRole('button', { name: /^Reply in chat/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Chat message/ }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+  });
+
+  it('drops a stored draft that equals the stored flow', async () => {
+    localStorage.setItem(
+      `petalbot.flow-draft.${FLOW_ID}`,
+      JSON.stringify({ base: 1, flow: flow({ blocks: [reply] }) }),
+    );
+    await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
+    expect(screen.queryByText(/You have a draft/)).toBeNull();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('Discard needs no confirm and goes back to read-only', async () => {
+    await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
+    await rename('Other');
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await screen.findByRole('button', { name: 'Edit' });
+    expect(localStorage.length).toBe(0);
+  });
+
   it('saves a draft only on Save', async () => {
     const harness = await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
     await rename('Hello there');
-    expect(screen.getByText('Not saved')).toBeTruthy();
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
     expect(puts(harness)).toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByRole('button', { name: 'Edit' });
     expect(puts(harness)).toHaveLength(1);
     expect(puts(harness)[0]?.body).toMatchObject({ id: FLOW_ID, name: 'Hello there' });
     expect(screen.getByRole('heading', { level: 1, name: 'Hello there' })).toBeTruthy();
-    expect(localStorage.length).toBe(0);
-  });
-
-  it('discards a draft', async () => {
-    const harness = await renderFlow(server({ flows: [flow()] }));
-    await rename('Other');
-    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
-    // A second click right away counts as a double click, not a confirmation.
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Greeter' })).toBeTruthy();
-    expect(puts(harness)).toHaveLength(0);
     expect(localStorage.length).toBe(0);
   });
 

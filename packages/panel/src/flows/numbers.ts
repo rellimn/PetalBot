@@ -5,7 +5,11 @@
  */
 import { createContext, use, useEffect, useId, useState, type KeyboardEvent } from 'react';
 
-/** Where number boxes report their errors (the flow page: Save waits while any box has one). */
+/**
+ * Where number boxes report what they hold that the draft doesn't have yet: an error, or `''` for
+ * a valid number not written yet (the flow page: Save waits while any box has an error, and the
+ * footer counts either as a change).
+ */
 type ReportNumberError = (id: string, error: string | undefined) => void;
 const NumberErrors = createContext<ReportNumberError | undefined>(undefined);
 export const NumberErrorsProvider = NumberErrors.Provider;
@@ -62,12 +66,14 @@ export function useNumberField(
         : check?.(value);
   const id = useId();
   const report = use(NumberErrors);
+  // Typed and valid, not written yet: '' (a change the draft doesn't have yet).
+  const state = error ?? (current === undefined ? undefined : '');
   useEffect(() => {
-    report?.(id, error);
+    report?.(id, state);
     return () => {
       report?.(id, undefined);
     };
-  }, [report, id, error]);
+  }, [report, id, state]);
   const commit = () => {
     if (current === undefined || error !== undefined) return;
     if (current.value === undefined) {

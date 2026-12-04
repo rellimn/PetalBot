@@ -349,9 +349,9 @@ describe('Adding and editing blocks', () => {
     expect(readDraft(FLOW_ID)?.flow.triggers).toHaveLength(2);
     await userEvent.click(within(canvas()).getByRole('button', { name: 'Trigger 2: Raid' }));
     await userEvent.click(within(side()).getByRole('button', { name: 'Remove trigger' }));
-    expect(readDraft(FLOW_ID)?.flow.triggers).toEqual([
-      { type: 'event', event: 'chat.message', major: 4, filter: {} },
-    ]);
+    // Back to the stored flow: the draft is no longer stored.
+    expect(readDraft(FLOW_ID)).toBeUndefined();
+    expect(within(canvas()).getByRole('button', { name: 'Chat message' })).toBeTruthy();
     expect(within(side()).queryByRole('button', { name: 'Remove trigger' })).toBeNull();
   });
 

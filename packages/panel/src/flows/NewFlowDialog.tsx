@@ -5,7 +5,6 @@ import type { Catalog, Trigger, Variable } from '@petalbot/flows';
 import { Button, Dialog, Field, Input, Select, useApi, useToast } from '@petalbot/ui-sdk';
 import { errorText } from '../plugins/actions.tsx';
 import { createFlow, flowsKeys } from './api.ts';
-import { writeDraft } from './draft.ts';
 import { TriggerSelect } from './TriggerMenu.tsx';
 import styles from './flows.module.css';
 
@@ -85,8 +84,7 @@ export function NewFlowDialog({
       );
       void queryClient.invalidateQueries({ queryKey: flowsKeys.list });
       onClose();
-      // A new flow opens straight in edit mode, on a draft of what was stored.
-      writeDraft(saved.flow.id, { base: saved.updatedAt, flow: saved.flow });
+      // A new flow opens straight in edit mode (a draft in memory until something changes).
       void navigate({
         to: '/flows/$flowId',
         params: { flowId: saved.flow.id },

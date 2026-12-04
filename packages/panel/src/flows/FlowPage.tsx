@@ -5,17 +5,17 @@ import { choiceRpcs, normalizeFlow, type Catalog, type Flow, type Problem } from
 import { useChoiceLists } from '@petalbot/ui-sdk/host';
 import {
   icons,
-  Status,
   Banner,
   Button,
-  ConfirmButton,
   ConfirmDialog,
   EmptyState,
   Input,
   Menu,
+  SaveFooter,
   Spinner,
   Switch,
   useApi,
+  usePermissionsLoaded,
   useToast,
   useUser,
   type MenuItem,
@@ -32,10 +32,10 @@ import {
   type FlowList,
 } from './api.ts';
 import { AddMenu } from './AddMenu.tsx';
-import { insertBlock, type LaneRef } from './blocks.ts';
+import { findBlock, insertBlock, type LaneRef } from './blocks.ts';
 import { useDraft } from './draft.ts';
 import { Canvas } from './Canvas.tsx';
-import { useFlowsData } from './FlowsPage.tsx';
+import { FlowsPermissionNote, useFlowsData } from './FlowsPage.tsx';
 import { InUseDialog } from './InUseDialog.tsx';
 import { Inspector } from './Inspector.tsx';
 import { NumberErrorsProvider, useNumberErrorRegistry } from './numbers.ts';
@@ -82,6 +82,7 @@ function FlowView({
   const toast = useToast();
   const queryClient = useQueryClient();
   const canEdit = useCanEditFlows();
+  const permissionsLoaded = usePermissionsLoaded();
   const [selected, setSelected] = useState('trigger');
   const search = useSearch({ from: '/flows/$flowId' });
   const [mode, setMode] = useState<'view' | 'edit'>(search.edit === true ? 'edit' : 'view');
@@ -95,7 +96,7 @@ function FlowView({
   const removingNow = useRef(false);
   const choices = useChoiceLists(choiceRpcs(catalog));
   const context = contextOf(catalog, list, choices);
-  const drafts = useDraft(detail.flow.id, detail, context);
+  const drafts = useDraft(detail.flow.id, detail, context, search.edit === true);
   const draft = drafts.draft;
   const editing = mode === 'edit' && draft !== undefined && canEdit;
   // The checker runs here too, so problems and default bindings follow the catalog.
@@ -106,7 +107,8 @@ function FlowView({
   const owner = useUser().role === 'owner';
   const modsToggle = useModsToggle(detail);
   // Number boxes in the inspector report their errors; Save waits while any shows one.
-  const [numberErrors, reportNumberError] = useNumberErrorRegistry();
+  const [numberStates, reportNumberError] = useNumberErrorRegistry();
+  const numberError = [...numberStates.values()].some((state) => state !== '');
 
   const remove = async () => {
     if (removingNow.current) return;
@@ -144,7 +146,7 @@ function FlowView({
   });
 
   const save = async (accepted: Accepted): Promise<void> => {
-    if (draft === undefined || numberErrors.size > 0) return;
+    if (draft === undefined || numberError) return;
     setSaving(true);
     try {
       const latest = await loadFlow(api, flow.id);
@@ -176,6 +178,30 @@ function FlowView({
 
   const change = (next: Flow) => {
     drafts.change(next);
+  };
+
+  /** Back to read-only; an unchanged draft leaves nothing behind, a changed one is dropped. */
+  const leave = () => {
+    drafts.discard();
+    setMode('view');
+  };
+
+  /**
+   * A click on a line starts editing (the stored draft if there is one) and selects its block,
+   * when the block is still in the draft; else the trigger.
+   */
+  const lineClicked = (target: string) => {
+    let blocks = editing ? draft.flow.blocks : detail.flow.blocks;
+    if (!editing) {
+      if (draft === undefined) drafts.start();
+      else blocks = draft.flow.blocks;
+      setMode('edit');
+    }
+    setSelected(
+      target === 'trigger' || target.startsWith('trigger:') || findBlock(blocks, target)
+        ? target
+        : 'trigger',
+    );
   };
 
   const manual = detail.flow.triggers.some((t) => t.type === 'manual');
@@ -256,35 +282,6 @@ function FlowView({
           ) : null}
         </div>
         <div className={styles.headerActions}>
-          {unsaved ? <Status tone="warning">Not saved</Status> : null}
-          {editing && numberErrors.size > 0 ? (
-            <span className={styles.muted}>Fix the number first</span>
-          ) : null}
-          {/* Discard only shows while editing: on the inner edge, so "..." keeps its place. */}
-          {editing ? (
-            unsaved ? (
-              <ConfirmButton
-                variant="ghost"
-                confirmLabel="Discard changes"
-                onConfirm={() => {
-                  drafts.discard();
-                  setMode('view');
-                }}
-              >
-                Discard
-              </ConfirmButton>
-            ) : (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  drafts.discard();
-                  setMode('view');
-                }}
-              >
-                Discard
-              </Button>
-            )
-          ) : null}
           {menuItems.length > 0 ? <Menu label="More flow actions" items={menuItems} /> : null}
           {canEdit ? (
             <Button
@@ -296,19 +293,6 @@ function FlowView({
               }}
             >
               Run
-            </Button>
-          ) : null}
-          {canEdit && editing ? (
-            <Button
-              variant="primary"
-              icon={icons.Save}
-              loading={saving}
-              disabled={numberErrors.size > 0}
-              onClick={() => {
-                void save({});
-              }}
-            >
-              Save
             </Button>
           ) : null}
           {canEdit && !editing ? (
@@ -325,10 +309,11 @@ function FlowView({
           ) : null}
         </div>
       </header>
+      {canEdit || !permissionsLoaded ? null : <FlowsPermissionNote />}
       {detail.attention === null ? null : (
         <Banner tone="warning">Needs attention: {detail.attention}</Banner>
       )}
-      {!editing && canEdit && draft !== undefined ? (
+      {!editing && canEdit && draft !== undefined && drafts.dirty ? (
         <Banner
           action={
             <span className={styles.inline}>
@@ -362,13 +347,7 @@ function FlowView({
           problems={problems}
           selected={selected}
           onSelect={setSelected}
-          {...(canEdit
-            ? {
-                onLine: (target: string) => {
-                  setSelected(target);
-                },
-              }
-            : {})}
+          {...(canEdit ? { onLine: lineClicked } : {})}
           {...(editing
             ? {
                 editing: {
@@ -401,6 +380,23 @@ function FlowView({
           </NumberErrorsProvider>
         </aside>
       </div>
+      {editing ? (
+        <SaveFooter
+          guardLeave={false}
+          save={{
+            // A number box holds typed text the draft doesn't have yet (written when left).
+            dirty: unsaved || numberStates.size > 0,
+            saving,
+            ...(numberError ? { blocked: 'Fix the number first' } : {}),
+            onSave: async () => {
+              await save({});
+              return false;
+            },
+            onDiscard: leave,
+            onDone: leave,
+          }}
+        />
+      ) : null}
       {testing ? (
         <TestRunDialog
           flow={editing ? flow : detail.flow}

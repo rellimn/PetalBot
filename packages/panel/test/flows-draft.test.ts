@@ -1,6 +1,8 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearDraft, readDraft, writeDraft } from '../src/flows/draft.ts';
-import { FLOW_ID, flow } from './flows-fixtures.ts';
+import type { Flow, FlowContext } from '@petalbot/flows';
+import { clearDraft, readDraft, useDraft, writeDraft } from '../src/flows/draft.ts';
+import { FLOW_ID, catalog, detailOf, flow, step, text } from './flows-fixtures.ts';
 
 const KEY = `petalbot.flow-draft.${FLOW_ID}`;
 
@@ -44,21 +46,58 @@ describe('flow drafts', () => {
   });
 
   it('survives a throwing localStorage', () => {
-    vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
-      throw new Error('quota');
-    });
-    vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
-      throw new Error('blocked');
-    });
+    const spies: { mockRestore: () => void }[] = [
+      vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+        throw new Error('quota');
+      }),
+    ];
+    spies.push(
+      vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
+        throw new Error('blocked');
+      }),
+    );
     expect(() => {
       writeDraft(FLOW_ID, { base: 1, flow: flow() });
     }).not.toThrow();
     expect(readDraft(FLOW_ID)).toBeUndefined();
-    vi.spyOn(localStorage, 'removeItem').mockImplementation(() => {
-      throw new Error('blocked');
-    });
+    spies.push(
+      vi.spyOn(localStorage, 'removeItem').mockImplementation(() => {
+        throw new Error('blocked');
+      }),
+    );
     expect(() => {
       clearDraft(FLOW_ID);
     }).not.toThrow();
+    // Spies on localStorage outlive restoreAllMocks: undo them here.
+    for (const spy of spies) spy.mockRestore();
+  });
+});
+
+describe('useDraft', () => {
+  const context: FlowContext = { catalog, flows: [], variables: [] };
+  const stored = flow({ blocks: [step('rep1', 'chat.reply', { text: text('Hi') })] });
+
+  it('is not dirty when only the key order differs', () => {
+    const { result } = renderHook(() => useDraft(FLOW_ID, detailOf(stored), context));
+    act(() => {
+      result.current.start();
+    });
+    const reordered = Object.fromEntries(Object.entries(stored).reverse()) as unknown as Flow;
+    act(() => {
+      result.current.change(reordered);
+    });
+    expect(result.current.dirty).toBe(false);
+    expect(localStorage.length).toBe(0);
+    act(() => {
+      result.current.change({ ...stored, name: 'Other' });
+    });
+    expect(result.current.dirty).toBe(true);
+    expect(readDraft(FLOW_ID)?.flow.name).toBe('Other');
+  });
+
+  it('starts in memory with startNow', () => {
+    const { result } = renderHook(() => useDraft(FLOW_ID, detailOf(stored), context, true));
+    expect(result.current.draft?.flow.name).toBe(stored.name);
+    expect(localStorage.length).toBe(0);
   });
 });

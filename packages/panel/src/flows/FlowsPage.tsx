@@ -158,14 +158,7 @@ export function FlowsPage() {
           </Button>
         ) : null}
       </PageHeader>
-      {canEdit || !permissionsLoaded ? null : (
-        <p className={styles.permissionNote}>
-          Mods can't edit flows.
-          <Toggletip label="About editing flows">
-            Only the owner can change this, under <a href="/admin/permissions">Permissions</a>.
-          </Toggletip>
-        </p>
-      )}
+      {canEdit || !permissionsLoaded ? null : <FlowsPermissionNote />}
       {content}
       {transfer === 'export' && list.data ? (
         <ExportDialog
@@ -561,5 +554,17 @@ function SubflowRowView({
         <FlowRowMenu row={row} list={list} canEdit={canEdit} />
       </td>
     </tr>
+  );
+}
+
+/** Why mods see flows read-only: said once, on the Flows list and on a flow's page. */
+export function FlowsPermissionNote() {
+  return (
+    <p className={styles.permissionNote}>
+      Mods can't edit flows.
+      <Toggletip label="About editing flows">
+        Only the owner can change this, under <a href="/admin/permissions">Permissions</a>.
+      </Toggletip>
+    </p>
   );
 }
