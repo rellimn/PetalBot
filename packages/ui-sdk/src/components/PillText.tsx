@@ -16,7 +16,7 @@ export interface PillTextProps {
 
 /**
  * A stored template shown read-only, its values as pills: for summaries and "Default:" lines,
- * where a `PillField` would be too much.
+ * where a `PillField` would be too much. Its pills are plain (no pointer, no path tooltip).
  */
 export function PillText({ text, groups, display, className }: PillTextProps) {
   const parts: ReactNode[] = [];
@@ -28,12 +28,7 @@ export function PillText({ text, groups, display, className }: PillTextProps) {
     } else {
       const label = pillLabel(range.source, groups, display);
       parts.push(
-        <span
-          key={range.from}
-          className={styles.pill}
-          data-danger={label.valid ? undefined : ''}
-          title={`{${range.source}}`}
-        >
+        <span key={range.from} className={styles.pill} data-danger={label.valid ? undefined : ''}>
           {label.crumbs.map((crumb, index) => (
             <span key={index}>
               {index > 0 ? <span className={styles.sep}> &gt; </span> : null}

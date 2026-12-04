@@ -178,6 +178,23 @@ function Buttons() {
             { label: 'Delete', tone: 'danger', onSelect: () => undefined },
           ]}
         />
+        <Menu
+          label="Block menu"
+          items={[
+            { label: 'Rename...', onSelect: () => undefined },
+            {
+              label: 'More settings',
+              items: [
+                { label: 'Reason', note: 'text', onSelect: () => undefined },
+                { label: 'Connection', note: 'connection', onSelect: () => undefined },
+              ],
+            },
+            { label: 'If this fails...', note: 'Stop the flow', onSelect: () => undefined },
+            { label: 'One run at a time', checked: true, onSelect: () => undefined },
+            { label: 'Only while live', checked: false, onSelect: () => undefined },
+            { label: 'Remove', onSelect: () => undefined },
+          ]}
+        />
       </Row>
     </Section>
   );

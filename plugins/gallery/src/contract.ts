@@ -7,5 +7,5 @@ import { defineContract } from '@petalbot/sdk';
 export const galleryContract = defineContract({
   id: 'gallery',
   // Must equal the package.json version.
-  version: '1.0.7',
+  version: '1.0.8',
 });

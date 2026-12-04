@@ -411,6 +411,48 @@ describe('dialogs and menus', () => {
     const described = document.getElementById(item.getAttribute('aria-describedby') ?? '');
     expect(described?.textContent).toBe('Make another currency the default first');
   });
+
+  it('opens a submenu and picks from it', async () => {
+    const pick = vi.fn();
+    render(
+      <Menu
+        label="More"
+        items={[
+          { label: 'More settings', items: [{ label: 'Reason', note: 'text', onSelect: pick }] },
+        ]}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /More settings/ }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Reason/ }));
+    expect(pick).toHaveBeenCalledOnce();
+  });
+
+  it('shows a checkable item as checked and toggles it', async () => {
+    const toggle = vi.fn();
+    render(
+      <Menu
+        label="More"
+        items={[{ label: 'One run at a time', checked: true, onSelect: toggle }]}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    const item = screen.getByRole('menuitemcheckbox', { name: 'One run at a time' });
+    expect(item.getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(item);
+    expect(toggle).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the note out of the accessible name', async () => {
+    render(
+      <Menu
+        label="More"
+        items={[{ label: 'If this fails...', note: 'Stop the flow', onSelect: vi.fn() }]}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('menuitem', { name: 'If this fails...' })).toBeTruthy();
+  });
 });
 
 describe('feedback', () => {

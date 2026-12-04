@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Button, SearchMenu, icons, type SearchMenuGroup } from '../src/index.ts';
 
@@ -106,4 +107,27 @@ describe('SearchMenu', () => {
     expect(search(again)).toHaveProperty('value', '');
     expect(names(again)).toHaveLength(3);
   });
+});
+
+it('opens at an anchor without a trigger', async () => {
+  const pick = vi.fn();
+  function Harness() {
+    const anchor = useRef<HTMLSpanElement>(null);
+    return (
+      <>
+        <span ref={anchor} />
+        <SearchMenu
+          open
+          anchor={anchor}
+          label="Add trigger"
+          searchLabel="Search triggers"
+          groups={[{ id: 'g', label: 'Chat', entries: [{ id: 'raid', label: 'Raid' }] }]}
+          onPick={pick}
+        />
+      </>
+    );
+  }
+  render(<Harness />);
+  await userEvent.click(await screen.findByRole('option', { name: 'Raid' }));
+  expect(pick).toHaveBeenCalledOnce();
 });

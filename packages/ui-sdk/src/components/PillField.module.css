@@ -76,6 +76,11 @@
   cursor: default;
 }
 
+/* Read-only pills do nothing themselves: they take the cursor of what holds them. */
+.pillText .pill {
+  cursor: inherit;
+}
+
 .sep,
 .note {
   color: var(--pb-text-muted);

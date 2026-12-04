@@ -42,3 +42,41 @@
 .item[data-tone='danger'] {
   color: var(--pb-danger);
 }
+
+.item[data-state='open'] {
+  background: var(--pb-surface-3);
+}
+
+.label {
+  flex: 1;
+}
+
+.text {
+  flex: 1;
+}
+
+/* A checkable item's mark: an empty slot keeps unchecked labels aligned with checked ones. */
+.check {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* The current choice or a type, muted at the row end. */
+.note {
+  margin-left: auto;
+  padding-left: var(--pb-space-3);
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+  white-space: nowrap;
+}
+
+.chevron {
+  margin-left: auto;
+  color: var(--pb-text-muted);
+}
+
+.note + .chevron {
+  margin-left: var(--pb-space-1);
+}

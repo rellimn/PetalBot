@@ -199,17 +199,8 @@ const card = (title: string) => {
   return within(section);
 };
 /** A reply text's one-line row (a button named by its label, then its text). */
-/** The stored text an element shows: each pill carries its source in its title. */
-const storedText = (element: Element): string =>
-  Array.from(element.childNodes)
-    .map((node) =>
-      node instanceof HTMLElement
-        ? node.title.startsWith('{')
-          ? node.title
-          : storedText(node)
-        : (node.textContent ?? ''),
-    )
-    .join('');
+/** The text an element shows, its values as their breadcrumbs. */
+const shownText = (element: Element): string => element.textContent;
 
 const replyRow = (label: string, hidden = false) =>
   screen.getByRole('button', { name: new RegExp(`^${label} `), hidden });
@@ -465,7 +456,7 @@ describe('Commands page', () => {
     await select('!points');
     await findReplyRow('Balance');
     expect(screen.queryByRole('textbox', { name: 'Balance' })).toBeNull();
-    expect(storedText(replyRow('Balance'))).toContain('You have {points}.');
+    expect(shownText(replyRow('Balance'))).toContain('You have Command > Points.');
     expect(within(replyRow('Balance')).queryByText('Custom')).toBeNull();
     await userEvent.click(
       card('Subcommands').getByRole('button', { name: '!points add @user <amount>' }),
@@ -505,7 +496,7 @@ describe('Commands page', () => {
     await userEvent.click(await findReplyRow('Balance'));
     typeInPillField(screen.getByRole('textbox', { name: 'Balance' }), '!');
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(storedText(replyRow('Balance'))).toContain('You have {points}.!');
+    expect(shownText(replyRow('Balance'))).toContain('You have Command > Points.!');
     expect(lineOf(replyRow('Balance')).getByText('Custom')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
@@ -841,7 +832,7 @@ describe('Commands page fixes', () => {
     expect(
       screen
         .getAllByText(/^Default:/)
-        .some((line) => storedText(line) === 'Default: "{word}" is less than {min}.'),
+        .some((line) => shownText(line) === 'Default: "word" is less than min.'),
     ).toBe(true);
     typeInPillField(box, ' {minimum}');
     expect(screen.getByRole('alert').textContent).toBe(
@@ -1162,11 +1153,11 @@ describe('plugin command editor', () => {
     expect(added.getByText('Custom')).toBeTruthy();
     await userEvent.click(added.getByRole('button', { name: 'Reset to default' }));
     expect(lineOf(replyRow('Added')).queryByText('Custom')).toBeNull();
-    expect(storedText(replyRow('Added'))).toContain('Gave {amount}.');
+    expect(shownText(replyRow('Added'))).toContain('Gave Command > Amount.');
     expect(footer().getByText('Unsaved changes')).toBeTruthy();
     expect(server.calls('commands.updatePlugin')).toHaveLength(0);
     await userEvent.click(footer().getByRole('button', { name: 'Discard' }));
-    expect(storedText(replyRow('Added'))).toContain('Gave {amount} now.');
+    expect(shownText(replyRow('Added'))).toContain('Gave Command > Amount now.');
   });
 
   it('a changed name shows Custom and resets to the default', async () => {
@@ -1586,8 +1577,10 @@ describe('page and editor details', () => {
       ],
     });
     await select('!points');
-    const usage = screen.getByTitle('{usage}');
-    expect(storedText(usage.closest('p') ?? usage)).toBe('Try {usage}');
+    const usage = screen.getByText(
+      (_, element) => element?.tagName === 'P' && element.textContent.startsWith('Try '),
+    );
+    expect(shownText(usage)).toBe('Try Command > Usage');
     const block = usage.closest('div');
     if (block === null) throw new Error('no block');
     expect(within(block).getByText('Custom')).toBeTruthy();

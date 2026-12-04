@@ -5,7 +5,7 @@ import type { IconComponent } from './icon.ts';
 import { OutsideField } from './Field.tsx';
 import { keepSearchFocus } from './search-focus.ts';
 import { Input } from './Input.tsx';
-import { Popover } from './Popover.tsx';
+import { Popover, type PopoverAnchor } from './Popover.tsx';
 import { keepOpeningHeight } from './keep-height.ts';
 import styles from './SearchMenu.module.css';
 
@@ -27,7 +27,13 @@ export interface SearchMenuGroup {
 }
 
 export interface SearchMenuProps {
-  readonly trigger: ReactElement;
+  /** The element that opens it; optional with `anchor` and `open`. */
+  readonly trigger?: ReactElement;
+  /** Positions the menu at this element when it has no trigger. */
+  readonly anchor?: PopoverAnchor;
+  /** Controls the menu when given (with `onOpenChange`), e.g. opened from a menu item. */
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
   /** The popover's accessible name ("Add step"). */
   readonly label: string;
   /** The search box's accessible name ("Search steps"). */
@@ -61,8 +67,16 @@ export function SearchMenu({
   align = 'start',
   current: chosen,
   onCloseAutoFocus,
+  anchor,
+  open: controlled,
+  onOpenChange,
 }: SearchMenuProps) {
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
+  const setOpen = (next: boolean) => {
+    setOwn(next);
+    onOpenChange?.(next);
+  };
   const [search, setSearch] = useState('');
   const [highlight, setHighlight] = useState<string | undefined>(undefined);
   const baseId = useId();
@@ -131,7 +145,8 @@ export function SearchMenu({
   );
   return (
     <Popover
-      trigger={trigger}
+      {...(trigger === undefined ? {} : { trigger })}
+      {...(anchor === undefined ? {} : { anchor })}
       label={label}
       align={align}
       className={styles.popover}

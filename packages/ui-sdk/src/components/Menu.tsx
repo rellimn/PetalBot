@@ -1,18 +1,25 @@
-import { More } from '../icons/icons.generated.ts';
+import { Check, ChevronRight, More } from '../icons/icons.generated.ts';
 import { DropdownMenu } from 'radix-ui';
-import { useId, type ReactElement } from 'react';
+import { useId, type ReactElement, type ReactNode } from 'react';
 import { IconButton } from './IconButton.tsx';
 import type { IconComponent } from './icon.ts';
 import styles from './Menu.module.css';
 
 export interface MenuItem {
   readonly label: string;
-  readonly onSelect: () => void;
+  /** Not called for an item with `items` (it opens its submenu). */
+  readonly onSelect?: () => void;
   readonly tone?: 'danger';
   readonly disabled?: boolean;
   readonly icon?: IconComponent;
   /** A short line under the label, e.g. why the item is disabled (also read on touch screens). */
   readonly hint?: string;
+  /** A submenu (one level). */
+  readonly items?: readonly MenuItem[];
+  /** A checkable item (menuitemcheckbox); `onSelect` toggles it. */
+  readonly checked?: boolean;
+  /** Muted text at the row end: the current choice ("Stop the flow") or a type ("yes/no"). */
+  readonly note?: string;
 }
 
 export interface MenuProps {
@@ -23,8 +30,90 @@ export interface MenuProps {
   readonly trigger?: ReactElement;
 }
 
+function Items({
+  items,
+  idBase,
+}: {
+  readonly items: readonly MenuItem[];
+  readonly idBase: string;
+}) {
+  return items.map((item, index) => {
+    const id = `${idBase}-${String(index)}`;
+    const Icon = item.icon;
+    const content: ReactNode = (
+      <>
+        {item.checked === undefined ? null : (
+          <span className={styles.check} aria-hidden>
+            {item.checked ? <Check size={16} /> : null}
+          </span>
+        )}
+        {Icon ? <Icon size={16} aria-hidden /> : null}
+        {item.hint === undefined ? (
+          <span className={styles.label}>{item.label}</span>
+        ) : (
+          <span className={styles.text}>
+            <span id={`${id}-label`}>{item.label}</span>
+            <span id={id} className={styles.hint}>
+              {item.hint}
+            </span>
+          </span>
+        )}
+        {item.note === undefined ? null : (
+          <span className={styles.note} aria-hidden>
+            {item.note}
+          </span>
+        )}
+      </>
+    );
+    // The hint describes the item; neither it nor the note is part of its name or typeahead.
+    const common = {
+      className: styles.item,
+      'data-tone': item.tone,
+      disabled: item.disabled === true,
+      textValue: item.label,
+      ...(item.hint === undefined
+        ? item.note === undefined
+          ? {}
+          : { 'aria-label': item.label }
+        : { 'aria-labelledby': `${id}-label`, 'aria-describedby': id }),
+    };
+    if (item.items !== undefined) {
+      return (
+        <DropdownMenu.Sub key={item.label}>
+          <DropdownMenu.SubTrigger {...common}>
+            {content}
+            <ChevronRight size={16} aria-hidden className={styles.chevron} />
+          </DropdownMenu.SubTrigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.SubContent className={styles.content} sideOffset={4}>
+              <Items items={item.items} idBase={id} />
+            </DropdownMenu.SubContent>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Sub>
+      );
+    }
+    const onSelect = () => {
+      item.onSelect?.();
+    };
+    return item.checked === undefined ? (
+      <DropdownMenu.Item key={item.label} {...common} onSelect={onSelect}>
+        {content}
+      </DropdownMenu.Item>
+    ) : (
+      <DropdownMenu.CheckboxItem
+        key={item.label}
+        {...common}
+        checked={item.checked}
+        onSelect={onSelect}
+      >
+        {content}
+      </DropdownMenu.CheckboxItem>
+    );
+  });
+}
+
 export function Menu({ label, items, trigger }: MenuProps) {
-  const hintId = useId();
+  const idBase = useId();
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -32,40 +121,7 @@ export function Menu({ label, items, trigger }: MenuProps) {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className={styles.content} align="end" sideOffset={4}>
-          {items.map((item, index) => {
-            const Icon = item.icon;
-            return (
-              <DropdownMenu.Item
-                key={item.label}
-                className={styles.item}
-                data-tone={item.tone}
-                disabled={item.disabled === true}
-                // The hint describes the item; it is not part of its name or its typeahead.
-                textValue={item.label}
-                {...(item.hint === undefined
-                  ? {}
-                  : {
-                      'aria-labelledby': `${hintId}-${String(index)}-label`,
-                      'aria-describedby': `${hintId}-${String(index)}`,
-                    })}
-                onSelect={() => {
-                  item.onSelect();
-                }}
-              >
-                {Icon ? <Icon size={16} aria-hidden /> : null}
-                {item.hint === undefined ? (
-                  item.label
-                ) : (
-                  <span className={styles.text}>
-                    <span id={`${hintId}-${String(index)}-label`}>{item.label}</span>
-                    <span id={`${hintId}-${String(index)}`} className={styles.hint}>
-                      {item.hint}
-                    </span>
-                  </span>
-                )}
-              </DropdownMenu.Item>
-            );
-          })}
+          <Items items={items} idBase={idBase} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
