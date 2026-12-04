@@ -28,6 +28,11 @@ export interface MenuProps {
   readonly items: readonly MenuItem[];
   /** A custom trigger element (must accept a ref, like Button). */
   readonly trigger?: ReactElement;
+  /**
+   * When it closes and would focus the trigger again; preventDefault when an item opened
+   * something that takes the focus (a popover anchored to the trigger).
+   */
+  readonly onCloseAutoFocus?: (event: Event) => void;
 }
 
 function Items({
@@ -112,7 +117,7 @@ function Items({
   });
 }
 
-export function Menu({ label, items, trigger }: MenuProps) {
+export function Menu({ label, items, trigger, onCloseAutoFocus }: MenuProps) {
   const idBase = useId();
   return (
     <DropdownMenu.Root>
@@ -120,7 +125,12 @@ export function Menu({ label, items, trigger }: MenuProps) {
         {trigger ?? <IconButton label={label} icon={More} />}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className={styles.content} align="end" sideOffset={4}>
+        <DropdownMenu.Content
+          className={styles.content}
+          align="end"
+          sideOffset={4}
+          {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
+        >
           <Items items={items} idBase={idBase} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

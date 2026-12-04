@@ -3,7 +3,14 @@ import { rootsOf, type Block, type Flow, type FlowContext } from '@petalbot/flow
 import { icons, Button, SearchMenu, type SearchMenuGroup } from '@petalbot/ui-sdk';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
 import { GROUP_ICONS, GROUP_LABELS, GROUP_ORDER } from '../shell/navigation.ts';
-import { CONTROL_LABELS, newControl, newStep, type ControlType, type LaneRef } from './blocks.ts';
+import {
+  CONTROL_LABELS,
+  laneKey,
+  newControl,
+  newStep,
+  type ControlType,
+  type LaneRef,
+} from './blocks.ts';
 import styles from './flows.module.css';
 
 const LANE_NAMES: Readonly<Record<LaneRef['lane'], string>> = {
@@ -102,6 +109,7 @@ export function AddMenu({
             size="sm"
             icon={icons.Add}
             aria-label={`Add step to ${LANE_NAMES[at.lane]}`}
+            data-lane={laneKey(at)}
           >
             Add step
           </Button>

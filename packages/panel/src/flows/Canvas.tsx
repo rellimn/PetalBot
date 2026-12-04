@@ -49,6 +49,8 @@ export interface CanvasProps {
   readonly onClose?: (by: 'escape' | 'outside') => void;
   /** Edit mode: the changed flow. */
   readonly onChange?: (flow: Flow) => void;
+  /** Edit mode: Remove in a block's "...". */
+  readonly onRemove?: (block: Block) => void;
   /** A run's trace by block id: what ran, failed or didn't run. */
   readonly trace?: ReadonlyMap<string, TraceEntry>;
   /** Extra content under a block (the runs page shows what it used and gave). */
@@ -281,6 +283,7 @@ function BlockWithLanes({ block, props }: { readonly block: Block; readonly prop
         open={props.open}
         onClose={props.onClose}
         onChange={props.onChange}
+        onRemove={props.onRemove}
         trace={trace === undefined ? undefined : traceState(trace.get(block.id))}
         detail={detail === undefined ? undefined : detail(block)}
       />

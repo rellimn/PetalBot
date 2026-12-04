@@ -1,7 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { choiceRpcs, normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
+import {
+  choiceRpcs,
+  normalizeFlow,
+  type Block,
+  type Catalog,
+  type Flow,
+  type Problem,
+} from '@petalbot/flows';
 import { useChoiceLists } from '@petalbot/ui-sdk/host';
 import {
   icons,
@@ -32,8 +39,8 @@ import {
   type FlowList,
 } from './api.ts';
 import { AddMenu } from './AddMenu.tsx';
-import { findBlock, insertBlock, type LaneRef } from './blocks.ts';
-import { firstLine } from './lines.ts';
+import { findBlock, insertBlock, laneKey, placeOf, removeBlock, type LaneRef } from './blocks.ts';
+import { firstLine, nestedCount } from './lines.ts';
 import { lineId, useOpenLine, type OpenLine } from './open-line.ts';
 import { useDraft } from './draft.ts';
 import { Canvas } from './Canvas.tsx';
@@ -286,6 +293,33 @@ function FlowView({
     }
   };
 
+  /** A block that holds steps waits for the confirm before it goes. */
+  const [removeAsk, setRemoveAsk] = useState<Block | undefined>(undefined);
+  /** Where the focus goes after a remove: a block's name or a lane's Add step (`data-*`). */
+  const focusAfterRemove = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const target = focusAfterRemove.current;
+    focusAfterRemove.current = undefined;
+    if (target !== undefined) editorRef.current?.querySelector<HTMLElement>(target)?.focus();
+  });
+  const removeNow = (block: Block) => {
+    const place = placeOf(flow.blocks, block.id);
+    if (place !== undefined) {
+      const next = place.lane[place.index + 1] ?? place.lane[place.index - 1];
+      focusAfterRemove.current =
+        next === undefined
+          ? `[data-lane="${laneKey(place.at)}"]`
+          : `[data-line="${lineId({ target: next.id, key: 'name' })}"]`;
+    }
+    setSelected(undefined);
+    lines.close();
+    change({ ...flow, blocks: removeBlock(flow.blocks, block.id) });
+  };
+  const askRemove = (block: Block) => {
+    if (nestedCount(block) === 0) removeNow(block);
+    else setRemoveAsk(block);
+  };
+
   const closeLine = (by: 'escape' | 'outside') => {
     if (by === 'escape') focusLine.current = lines.open;
     lines.close();
@@ -454,6 +488,7 @@ function FlowView({
                 open,
                 onClose: closeLine,
                 onChange: change,
+                onRemove: askRemove,
                 editing: {
                   addSlot: (at: LaneRef) => (
                     <AddMenu
@@ -543,6 +578,26 @@ function FlowView({
         }}
         onCancel={() => {
           setDeleting(false);
+        }}
+      />
+      <ConfirmDialog
+        open={removeAsk !== undefined}
+        title={
+          removeAsk === undefined
+            ? ''
+            : `Remove ${removeAsk.name} and its ${String(nestedCount(removeAsk))} ${
+                nestedCount(removeAsk) === 1 ? 'step' : 'steps'
+              }?`
+        }
+        message="The steps inside it are removed too."
+        confirmLabel="Remove"
+        tone="danger"
+        onConfirm={() => {
+          if (removeAsk !== undefined) removeNow(removeAsk);
+          setRemoveAsk(undefined);
+        }}
+        onCancel={() => {
+          setRemoveAsk(undefined);
         }}
       />
       <ConfirmDialog

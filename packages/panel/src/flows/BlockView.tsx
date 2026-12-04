@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   Block,
   Check,
@@ -9,13 +9,15 @@ import type {
   Problem,
   Setting,
 } from '@petalbot/flows';
-import { icons, PillText, Tag, Toggletip, type ValueGroup } from '@petalbot/ui-sdk';
+import { icons, Input, PillText, Tag, Toggletip, type ValueGroup } from '@petalbot/ui-sdk';
 import { useChoices } from '@petalbot/ui-sdk/host';
 import type { TraceEntry } from './api.ts';
 import { OPERATOR_LABELS } from './conditions.ts';
 import { blockLines, failureTags, fieldsOf, kindHint, type BlockLine } from './lines.ts';
+import { BlockMenu, FailurePopover } from './BlockMenu.tsx';
+import { updateBlock } from './blocks.ts';
 import { LineEditor } from './LineEditor.tsx';
-import { lineId, useRoving, type OpenLine } from './open-line.ts';
+import { lineId, useDismiss, useRoving, type OpenLine } from './open-line.ts';
 import { displayExpr, pluginName, readableTemplate, valueTree } from './values.ts';
 import styles from './flows.module.css';
 
@@ -132,8 +134,8 @@ export interface BlockViewProps {
   readonly onClose?: ((by: 'escape' | 'outside') => void) | undefined;
   /** Edit mode: the changed flow. */
   readonly onChange?: ((flow: Flow) => void) | undefined;
-  /** The selected block's "..." (edit mode). */
-  readonly menu?: ReactNode;
+  /** Edit mode: Remove in the block's "..." (the page asks first when steps hang off it). */
+  readonly onRemove?: ((block: Block) => void) | undefined;
   /** A run's state of this block (`traceState`); undefined outside the Runs tab. */
   readonly trace?: string | undefined;
   readonly detail?: ReactNode;
@@ -151,11 +153,13 @@ export function BlockView({
   open,
   onClose,
   onChange,
-  menu,
+  onRemove,
   trace,
   detail,
 }: BlockViewProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const tagsRef = useRef<HTMLSpanElement>(null);
+  const [tagFailure, setTagFailure] = useState(false);
   const roving = useRoving(ref);
   const view = valueView(flow, context, block.id);
   const hint = kindHint(block, context);
@@ -178,6 +182,24 @@ export function BlockView({
           onChange,
           onClose: (by: 'escape' | 'outside') => onClose?.(by),
         };
+  const edit =
+    onChange === undefined
+      ? undefined
+      : (next: Block) => {
+          onChange({ ...flow, blocks: updateBlock(flow.blocks, block.id, () => next) });
+        };
+  const menu =
+    selected && onChange !== undefined && onRemove !== undefined ? (
+      <BlockMenu
+        block={block}
+        flow={flow}
+        context={context}
+        hidden={blockLines(block, flow, context).hidden}
+        onChange={onChange}
+        onOpen={(key) => onLine?.(block.id, key)}
+        onRemove={onRemove}
+      />
+    ) : undefined;
   return (
     <div
       ref={ref}
@@ -189,26 +211,63 @@ export function BlockView({
     >
       <div className={styles.blockHead}>
         <Marker kind={block.type} />
-        <button
-          type="button"
-          className={styles.blockName}
-          aria-pressed={selected}
-          data-rove="name"
-          onClick={() => onSelect?.(block.id)}
-        >
-          {block.name}
-        </button>
+        {openKey === 'name' && edit !== undefined ? (
+          <RenameInput
+            name={block.name}
+            onRename={(name) => {
+              edit({ ...block, name });
+            }}
+            onClose={(by) => onClose?.(by)}
+          />
+        ) : (
+          <button
+            type="button"
+            className={styles.blockName}
+            aria-pressed={selected}
+            data-rove="name"
+            data-line={lineId({ target: block.id, key: 'name' })}
+            onClick={() => onSelect?.(block.id)}
+          >
+            {block.name}
+          </button>
+        )}
         {selected ? <BlockInfo block={block} context={context} /> : null}
         {hint === undefined ? null : <span className={styles.kindHint}>{hint}</span>}
         {tags.length === 0 && menu === undefined ? null : (
           <span className={styles.headEnd}>
-            {tags.map((tag) => (
-              <Tag key={tag} variant="outline">
-                {tag}
-              </Tag>
-            ))}
+            <span ref={tagsRef} className={styles.headTags}>
+              {tags.map((tag) =>
+                edit === undefined ? (
+                  <Tag key={tag} variant="outline">
+                    {tag}
+                  </Tag>
+                ) : (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={styles.tagButton}
+                    aria-label={tag}
+                    onClick={() => {
+                      setTagFailure(true);
+                    }}
+                  >
+                    <Tag variant="outline">{tag}</Tag>
+                  </button>
+                ),
+              )}
+            </span>
             {menu}
           </span>
+        )}
+        {edit === undefined || tags.length === 0 ? null : (
+          <FailurePopover
+            block={block}
+            context={context}
+            anchor={tagsRef}
+            open={tagFailure}
+            onOpenChange={setTagFailure}
+            onChange={edit}
+          />
         )}
       </div>
       {block.type === 'if' ? (
@@ -238,6 +297,59 @@ export function BlockView({
       {own.length > 0 ? <Problems problems={own} /> : null}
       {detail === undefined ? null : detail}
     </div>
+  );
+}
+
+/**
+ * Rename in place: Enter or a click outside keeps the name, Escape goes back to the name it had
+ * when it opened; an empty name keeps that name too.
+ */
+function RenameInput({
+  name,
+  onRename,
+  onClose,
+}: {
+  readonly name: string;
+  readonly onRename: (name: string) => void;
+  readonly onClose: (by: 'escape' | 'outside') => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [before] = useState(name);
+  const finish = (by: 'escape' | 'outside', keep: boolean) => {
+    const value = ref.current?.value.trim() ?? '';
+    if (!keep || value === '') onRename(before);
+    onClose(by);
+  };
+  // Opens with the name selected, ready to type over.
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  useDismiss(
+    ref,
+    (by) => {
+      finish(by, by === 'outside');
+    },
+    false,
+  );
+  return (
+    <Input
+      ref={ref}
+      aria-label="Step name"
+      className={styles.renameInput}
+      value={name}
+      maxLength={60}
+      onChange={(event) => {
+        onRename(event.target.value);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          // Back to the name button, as after Escape.
+          finish('escape', true);
+        }
+      }}
+    />
   );
 }
 

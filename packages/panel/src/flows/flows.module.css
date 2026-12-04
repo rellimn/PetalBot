@@ -211,6 +211,42 @@
   min-width: 0;
 }
 
+/* Rename in place: the name's text box where the name was. */
+.renameInput {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 24rem;
+  font-weight: var(--pb-font-weight-bold);
+}
+
+/* The tags; the failure popover they open is anchored here. */
+.headTags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--pb-space-1);
+}
+
+.headTags:empty {
+  display: none;
+}
+
+/* A failure tag that opens its popover (edit mode). */
+.tagButton {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.failurePopover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-3);
+  min-width: 16rem;
+}
+
 /* Tags and the "..." at the row end; they wrap among themselves. */
 .headEnd {
   display: flex;

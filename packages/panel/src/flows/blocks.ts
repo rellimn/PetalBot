@@ -175,6 +175,30 @@ function locate(
   return undefined;
 }
 
+/** Where `id` sits: its lane, its index there and the lane's blocks. */
+export function placeOf(
+  blocks: readonly Block[],
+  id: string,
+):
+  | {
+      readonly at: LaneRef;
+      readonly index: number;
+      readonly length: number;
+      readonly lane: readonly Block[];
+    }
+  | undefined {
+  const found = locate(blocks, id);
+  if (found === undefined) return undefined;
+  const parent = found.at.parentId === undefined ? undefined : findBlock(blocks, found.at.parentId);
+  const lane = parent === undefined ? blocks : laneOf(parent, found.at.lane);
+  return lane === undefined
+    ? undefined
+    : { at: found.at, index: found.index, length: lane.length, lane };
+}
+
+/** A lane's key for the DOM (`data-lane` on its Add step). */
+export const laneKey = (at: LaneRef): string => `${at.parentId ?? 'root'}:${at.lane}`;
+
 /** Moves a block one place up or down within its lane. */
 export function moveBlock(blocks: readonly Block[], id: string, delta: -1 | 1): Block[] {
   const found = locate(blocks, id);

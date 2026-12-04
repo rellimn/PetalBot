@@ -19,7 +19,7 @@ import { SettingField } from './SettingField.tsx';
 import styles from './flows.module.css';
 
 /** The variable select's "New variable..." entry. */
-const NEW_VARIABLE = '\u0000new';
+const NEW_VARIABLE = 'new';
 
 /** A "Choose..." entry while `value` is none of the options (unset, or gone). */
 export function withChoose(

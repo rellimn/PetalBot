@@ -43,7 +43,7 @@ export async function viewFlow(stored: Flow, options: FlowOptions = {}) {
 /** The flow page of `stored` in edit mode. */
 export async function editFlow(stored: Flow, options: FlowOptions = {}) {
   const harness = await viewFlow(stored, options);
-  await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
   await screen.findByRole('textbox', { name: 'Flow name' });
   return harness;
 }
