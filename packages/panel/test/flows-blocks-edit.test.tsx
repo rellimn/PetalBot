@@ -64,7 +64,7 @@ const canvas = () => screen.getByRole('group', { name: 'Flow' });
 const draftBlocks = (id = FLOW_ID) => readDraft(id)?.flow.blocks ?? [];
 
 async function addFrom(lane: string, label: string) {
-  await userEvent.click(within(canvas()).getByRole('button', { name: `Add to ${lane}` }));
+  await userEvent.click(within(canvas()).getByRole('button', { name: `Add step to ${lane}` }));
   const menu = await screen.findByRole('dialog', { name: 'Add step' });
   await userEvent.click(within(menu).getByRole('option', { name: label }));
 }
@@ -79,7 +79,7 @@ async function pickTrigger(button: HTMLElement, menuName: string, label: string)
 describe('Adding and editing blocks', () => {
   it('offers control flow, and Set output only in subflows', async () => {
     await edit(flow());
-    await userEvent.click(within(canvas()).getByRole('button', { name: 'Add to the flow' }));
+    await userEvent.click(within(canvas()).getByRole('button', { name: 'Add step to the flow' }));
     const menu = await screen.findByRole('dialog', { name: 'Add step' });
     expect(within(menu).getByRole('option', { name: 'If' })).toBeTruthy();
     expect(within(menu).queryByRole('option', { name: 'Set output' })).toBeNull();
@@ -87,7 +87,7 @@ describe('Adding and editing blocks', () => {
 
   it('adds the step a search leaves with Enter', async () => {
     await edit(flow());
-    await userEvent.click(within(canvas()).getByRole('button', { name: 'Add to the flow' }));
+    await userEvent.click(within(canvas()).getByRole('button', { name: 'Add step to the flow' }));
     const menu = await screen.findByRole('dialog', { name: 'Add step' });
     await userEvent.type(
       within(menu).getByRole('combobox', { name: 'Search steps' }),
@@ -101,7 +101,7 @@ describe('Adding and editing blocks', () => {
 
   it('offers Set output in subflows', async () => {
     await edit(subflow({ outputs: [{ name: 'said', type: 'text' }] }));
-    await userEvent.click(within(canvas()).getByRole('button', { name: 'Add to the flow' }));
+    await userEvent.click(within(canvas()).getByRole('button', { name: 'Add step to the flow' }));
     const menu = await screen.findByRole('dialog', { name: 'Add step' });
     expect(within(menu).getByRole('option', { name: 'Set output' })).toBeTruthy();
   });
@@ -288,7 +288,9 @@ describe('Adding and editing blocks', () => {
     await userEvent.click(within(canvas()).getByRole('button', { name: /^Send chat message/ }));
     await userEvent.selectOptions(within(side()).getByLabelText('If this fails'), 'handle');
     expect(within(canvas()).getByText('If this fails')).toBeTruthy();
-    expect(within(canvas()).getByRole('button', { name: 'Add to If this fails' })).toBeTruthy();
+    expect(
+      within(canvas()).getByRole('button', { name: 'Add step to If this fails' }),
+    ).toBeTruthy();
     await userEvent.selectOptions(within(side()).getByLabelText('Retry'), '2');
     expect(within(canvas()).getByText(/retry 2x/)).toBeTruthy();
     expect(draftBlocks()[0]).toMatchObject({
@@ -329,7 +331,9 @@ describe('Adding and editing blocks', () => {
       major: 2,
       filter: {},
     });
-    const reply = within(canvas()).getByRole('button', { name: /^Reply in chat/ }).parentElement;
+    const reply = within(canvas())
+      .getByRole('button', { name: /^Reply in chat/ })
+      .closest('[data-block]');
     expect(reply?.querySelector('[data-severity="error"]')).not.toBeNull();
   });
 
@@ -437,7 +441,7 @@ describe('Adding and editing blocks', () => {
         { ...other, usedBy: [], usedByPlugins: [], modsMayUse: true },
       ],
     });
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^vars.raids changed/ }));
+    await userEvent.click(within(canvas()).getByRole('button', { name: 'vars.raids changed' }));
     await userEvent.selectOptions(
       within(side()).getByRole('combobox', { name: 'Variable' }),
       other.id,

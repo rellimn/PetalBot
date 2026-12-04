@@ -24,7 +24,14 @@ import {
   type Trigger,
   type Variable,
 } from '@petalbot/flows';
-import { onlyValue, type ValueGroup, type ValueInput, type ValueNode } from '@petalbot/ui-sdk';
+import {
+  baseExpr,
+  onlyValue,
+  textRanges,
+  type ValueGroup,
+  type ValueInput,
+  type ValueNode,
+} from '@petalbot/ui-sdk';
 import { GROUP_LABELS, GROUP_ORDER, pluginLabel } from '../shell/navigation.ts';
 import type { FlowList } from './api.ts';
 import { enclosingLoops, findBlock, stepsBefore } from './blocks.ts';
@@ -163,6 +170,30 @@ export function shortcutFor(expr: string, flow: Flow, context: FlowContext): str
     if (target === expr) return shortcut;
   }
   return expr;
+}
+
+/**
+ * A template whose values read through their shortcuts (`{message.user.displayName}` ->
+ * `{user.displayName}`), so pills find them in the value tree. For showing only; never stored.
+ */
+export function readableTemplate(template: string, flow: Flow, context: FlowContext): string {
+  const targets = [...shortcutTargets(flow, context)];
+  if (targets.length === 0) return template;
+  let out = '';
+  let at = 0;
+  for (const range of textRanges(template)) {
+    if (range.kind !== 'value') continue;
+    const base = baseExpr(range.source);
+    const found =
+      base === undefined
+        ? undefined
+        : targets.find(([, target]) => base === target || base.startsWith(`${target}.`));
+    if (base === undefined || found === undefined || !range.source.startsWith(base)) continue;
+    const [shortcut, target] = found;
+    out += `${template.slice(at, range.from)}{${shortcut}${range.source.slice(target.length)}}`;
+    at = range.to;
+  }
+  return out + template.slice(at);
 }
 
 /** Outputs a block gives the blocks after it. */

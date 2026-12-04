@@ -41,21 +41,34 @@ async function renderFlow(
 
 const row = (name: string) => {
   const head = screen.getByRole('button', { name: new RegExp(`^${name}`) });
-  const found = head.parentElement;
+  const found = head.closest('[data-block]');
   if (!(found instanceof HTMLElement)) throw new Error(`no row ${name}`);
   return found;
 };
 
 describe('Flow page, read-only', () => {
-  it('shows the trigger and compact steps', async () => {
+  it('selects a block by its name', async () => {
     await renderFlow(flow({ blocks: [reply] }));
-    const canvas = screen.getByRole('group', { name: 'Flow' });
-    expect(within(canvas).getByRole('button', { name: /Chat message/ })).toBeTruthy();
-    const replyRow = row('Reply in chat');
-    expect(within(replyRow).getByText('chat')).toBeTruthy();
-    expect(replyRow.textContent).toContain('Text: "Hi {message.user.displayName}!"');
-    expect(within(replyRow).getByText('{message.user.displayName}').className).toMatch(/token/);
-    expect(replyRow.textContent).not.toContain('To:');
+    await userEvent.click(screen.getByRole('button', { name: /^Reply in chat/ }));
+    expect(
+      screen.getByRole('button', { name: /^Reply in chat/ }).getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
+
+  it('shows values on lines as pills, not paths', async () => {
+    await renderFlow(flow({ blocks: [reply] }));
+    const line = screen.getByRole('button', { name: /^Text:/ });
+    expect(line.textContent).toContain('Display name');
+    expect(line.textContent).not.toContain('{message.user.displayName}');
+  });
+
+  it('gives mods without the right plain lines', async () => {
+    await renderFlow(flow({ blocks: [reply] }), {
+      user: modUser,
+      permissions: { 'core.editFlows': false },
+    });
+    expect(screen.queryByRole('button', { name: /^Text:/ })).toBeNull();
+    expect(screen.getByText(/^Text:/)).toBeTruthy();
   });
 
   it('shows every trigger and selects one', async () => {
@@ -85,7 +98,6 @@ describe('Flow page, read-only', () => {
     const side = screen.getByRole('complementary', { name: 'Selected step' });
     expect(within(side).getByRole('heading', { name: 'Chat message' })).toBeTruthy();
     const onlyWhen = within(side).getByRole('region', { name: 'Only when' });
-    expect(onlyWhen.textContent).toContain('message.text');
     expect(onlyWhen.textContent).toContain('contains');
     expect(within(side).queryByRole('button', { name: 'Remove trigger' })).toBeNull();
   });
@@ -190,35 +202,6 @@ describe('Flow page, read-only', () => {
       );
     });
     expect(await within(row('Increment counter')).findByText('Deaths')).toBeTruthy();
-  });
-
-  it('draws If lanes without hint text', async () => {
-    const check: Block = {
-      id: 'if01',
-      name: 'If',
-      type: 'if',
-      condition: {
-        match: 'any',
-        not: false,
-        items: [
-          {
-            left: { kind: 'value', expr: 'message.text', ifMissing: 'stop' },
-            op: 'startsWith',
-            right: fixed('!so'),
-            not: false,
-          },
-        ],
-      },
-      then: [reply],
-      else: [],
-      onFailure: { mode: 'stop' },
-    };
-    await renderFlow(flow({ blocks: [check] }));
-    expect(screen.getByText('Then')).toBeTruthy();
-    expect(screen.getByText('Else')).toBeTruthy();
-    expect(screen.getByText('any of')).toBeTruthy();
-    expect(row('If').textContent).toContain('message.textstarts with"!so"');
-    expect(document.body.textContent).not.toMatch(/when every check|when any check/);
   });
 
   it("renders blocks the catalog doesn't know", async () => {

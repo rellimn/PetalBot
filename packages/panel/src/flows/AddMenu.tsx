@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { rootsOf, type Block, type Flow, type FlowContext } from '@petalbot/flows';
-import { icons, SearchMenu, type SearchMenuGroup } from '@petalbot/ui-sdk';
+import { icons, Button, SearchMenu, type SearchMenuGroup } from '@petalbot/ui-sdk';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
 import { GROUP_ICONS, GROUP_LABELS, GROUP_ORDER } from '../shell/navigation.ts';
 import { CONTROL_LABELS, newControl, newStep, type ControlType, type LaneRef } from './blocks.ts';
@@ -22,7 +22,7 @@ interface Entry {
 }
 
 /**
- * "+ Add" at the end of a lane: a searchable menu of steps by sidebar group, then Variables and
+ * "Add step" at the end of a lane: a searchable menu of steps by sidebar group, then Variables and
  * Control Flow.
  */
 export function AddMenu({
@@ -97,13 +97,14 @@ export function AddMenu({
           else onAdd(entry.make());
         }}
         trigger={
-          <button
-            type="button"
-            className={styles.addButton}
-            aria-label={`Add to ${LANE_NAMES[at.lane]}`}
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={icons.Add}
+            aria-label={`Add step to ${LANE_NAMES[at.lane]}`}
           >
-            <icons.Add size={16} aria-hidden /> Add
-          </button>
+            Add step
+          </Button>
         }
       />
       {creating === null ? null : (

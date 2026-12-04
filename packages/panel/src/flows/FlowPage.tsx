@@ -362,6 +362,13 @@ function FlowView({
           problems={problems}
           selected={selected}
           onSelect={setSelected}
+          {...(canEdit
+            ? {
+                onLine: (target: string) => {
+                  setSelected(target);
+                },
+              }
+            : {})}
           {...(editing
             ? {
                 editing: {

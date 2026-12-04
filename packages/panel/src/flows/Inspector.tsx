@@ -39,7 +39,15 @@ import {
   updateBlock,
 } from './blocks.ts';
 import { numberCheck, useNumberField } from './numbers.ts';
-import { CheckLine, ConditionLines, FixedValue, Problems, SettingValue } from './Canvas.tsx';
+import {
+  CheckLine,
+  ConditionLines,
+  FixedValue,
+  Problems,
+  SettingValue,
+  valueView,
+  type ValueView,
+} from './Canvas.tsx';
 import { ConditionEditor } from './ConditionEditor.tsx';
 import { triggerChoice, triggerOf } from './NewFlowDialog.tsx';
 import { TriggerMenu, TriggerSelect } from './TriggerMenu.tsx';
@@ -202,7 +210,7 @@ export function Inspector({
           )}
           {block.condition.items.map((item, index) =>
             'op' in item ? (
-              <CheckLine key={index} check={item} flow={flow} context={context} />
+              <CheckLine key={index} check={item} view={valueView(flow, context, block.id)} />
             ) : null,
           )}
         </Section>
@@ -220,7 +228,7 @@ export function Inspector({
           {edit ? (
             <EditFields fields={shown} block={block} flow={flow} context={context} edit={edit} />
           ) : (
-            <ReadFields fields={shown} flow={flow} context={context} />
+            <ReadFields fields={shown} view={valueView(flow, context, block.id)} />
           )}
         </Section>
       ) : null}
@@ -229,7 +237,7 @@ export function Inspector({
           {edit ? (
             <EditFields fields={folded} block={block} flow={flow} context={context} edit={edit} />
           ) : (
-            <ReadFields fields={folded} flow={flow} context={context} />
+            <ReadFields fields={folded} view={valueView(flow, context, block.id)} />
           )}
         </MoreOptions>
       ) : null}
@@ -348,12 +356,10 @@ function EditFields({
 
 function ReadFields({
   fields,
-  flow,
-  context,
+  view,
 }: {
   readonly fields: readonly { key: string; field: FlowField; setting: Setting | undefined }[];
-  readonly flow: Flow;
-  readonly context: FlowContext;
+  readonly view: ValueView;
 }) {
   return (
     <dl className={styles.fields}>
@@ -367,7 +373,7 @@ function ReadFields({
             {setting === undefined ? (
               <span className={styles.muted}>Not set</span>
             ) : (
-              <SettingValue setting={setting} type={field.type} flow={flow} context={context} />
+              <SettingValue setting={setting} type={field.type} view={view} />
             )}
           </dd>
         </div>
@@ -689,7 +695,13 @@ function EntryPanel({
               }}
             />
           ) : onlyWhen && onlyWhen.items.length > 0 ? (
-            <ConditionLines condition={onlyWhen} flow={flow} context={context} />
+            <ConditionLines
+              condition={onlyWhen}
+              view={{
+                ...valueView(flow, context, undefined),
+                groups: triggerValueTree(flow, context, index),
+              }}
+            />
           ) : trigger.type === 'event' && Object.keys(trigger.filter).length > 0 ? null : (
             <p className={styles.muted}>No checks: every one starts a run.</p>
           )}

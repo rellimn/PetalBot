@@ -1,38 +1,36 @@
 import type { ReactNode } from 'react';
-import {
-  paramType,
-  type Block,
-  type Check,
-  type Condition,
-  type Flow,
-  type FlowContext,
-  type FlowField,
-  type FlowType,
-  type Operator,
-  type Problem,
-  type Setting,
-  type Trigger,
-} from '@petalbot/flows';
-import { useChoices } from '@petalbot/ui-sdk/host';
+import type { Block, Flow, FlowContext, Problem } from '@petalbot/flows';
 import type { TraceEntry } from './api.ts';
 import type { LaneRef } from './blocks.ts';
-import { failureTags } from './lines.ts';
-import { displayExpr, foldsAway, templateParts, triggerLabel, triggersLabel } from './values.ts';
+import {
+  BlockView,
+  ConditionLines,
+  FixedValue,
+  Line,
+  Marker,
+  Pills,
+  Problems,
+  traceState,
+  valueView,
+  type ValueView,
+} from './BlockView.tsx';
+import { triggerLines } from './lines.ts';
+import { triggerLabel, triggersLabel, triggerValueTree } from './values.ts';
 import styles from './flows.module.css';
 
-export const OPERATOR_LABELS: Readonly<Record<Operator, string>> = {
-  equals: 'equals',
-  atLeast: 'is at least',
-  atMost: 'is at most',
-  greaterThan: 'is greater than',
-  lessThan: 'is less than',
-  contains: 'contains',
-  startsWith: 'starts with',
-  matches: 'matches',
-  multipleOf: 'is a multiple of',
-  isSet: 'is set',
-  isTrue: 'is true',
-};
+export {
+  CheckLine,
+  ConditionLines,
+  FixedValue,
+  OPERATOR_LABELS,
+  Problems,
+  SettingValue,
+  TemplateText,
+  ValueToken,
+  fixedText,
+  valueView,
+  type ValueView,
+} from './BlockView.tsx';
 
 export interface CanvasProps {
   readonly flow: Flow;
@@ -40,9 +38,15 @@ export interface CanvasProps {
   readonly problems: readonly Problem[];
   readonly selected?: string;
   readonly onSelect?: (id: string) => void;
-  /** Edit mode: "+ Add" slots in every lane. */
+  /** Edit mode: an "Add step" slot at the end of every lane. */
   readonly editing?: { readonly addSlot: (at: LaneRef, index: number) => ReactNode };
-  /** A run's trace by block id: markers show what ran. */
+  /**
+   * Editors: a click on a line. `target` is a block id, `trigger` or `trigger:<index>`; `key` the
+   * line's key (`lines.ts`), `onlyWhen` for "Only when", `check:<index>` for an If's check.
+   * Without it lines are plain text.
+   */
+  readonly onLine?: (target: string, key: string) => void;
+  /** A run's trace by block id: what ran, failed or didn't run. */
   readonly trace?: ReadonlyMap<string, TraceEntry>;
   /** Extra content under a block (the runs page shows what it used and gave). */
   readonly detail?: (block: Block) => ReactNode;
@@ -52,553 +56,255 @@ export interface CanvasProps {
   readonly start?: ReactNode;
 }
 
-/** The flow as one stem: the trigger, then the blocks in the order they run. */
+/** The flow as blocks on the page: the trigger, then the blocks in the order they run. */
 export function Canvas(props: CanvasProps) {
-  const { flow, problems } = props;
-  const flowProblems = problems.filter((p) => p.blockId === undefined);
+  const { flow, editing } = props;
   return (
     <div className={styles.canvas} aria-label={props.label ?? 'Flow'} role="group">
-      <div className={styles.lane} data-depth={0}>
-        <TriggerRow {...props} />
-        {flowProblems.length > 0 ? <Problems problems={flowProblems} /> : null}
-        <Lane blocks={flow.blocks} at={{ lane: 'root' }} depth={0} props={props} />
-        <div className={styles.end}>
-          <span className={styles.marker} data-shape="end" aria-hidden />
-        </div>
+      <TriggerBlock {...props} />
+      {flow.blocks.map((block) => (
+        <BlockWithLanes key={block.id} block={block} props={props} />
+      ))}
+      {editing ? editing.addSlot({ lane: 'root' }, flow.blocks.length) : null}
+      <div className={styles.endOfFlow}>
+        <Marker kind="end" />
       </div>
     </div>
   );
 }
 
-function TriggerRow(props: CanvasProps) {
-  const { flow, context, selected, onSelect } = props;
+function TriggerBlock(props: CanvasProps) {
+  const { flow, context, problems, selected, onSelect, onLine } = props;
+  const flowProblems = problems.filter((p) => p.blockId === undefined);
   const isSubflow = flow.kind === 'subflow';
+  const several = flow.triggers.length > 1;
+  const isSelected = selected === 'trigger' || (selected?.startsWith('trigger:') ?? false);
   const lines: ReactNode[] = [];
   if (isSubflow) {
     for (const input of flow.inputs) {
       lines.push(
-        <Line key={`in:${input.name}`} name={input.name}>
+        <Line key={`in:${input.name}`} label={input.name}>
           <span className={styles.muted}>{input.type}</span>
         </Line>,
       );
     }
     for (const output of flow.outputs) {
       lines.push(
-        <Line key={`out:${output.name}`} name={`gives ${output.name}`}>
+        <Line key={`out:${output.name}`} label={`gives ${output.name}`}>
           <span className={styles.muted}>{output.type}</span>
         </Line>,
       );
     }
   } else {
-    const several = flow.triggers.length > 1;
+    const plain = valueView(flow, context, undefined);
     flow.triggers.forEach((entry, index) => {
-      const id = `trigger:${String(index)}`;
-      const label = triggerLabel(entry, context.catalog, context.variables);
-      if (several) {
-        lines.push(
-          <button
-            key={id}
-            type="button"
-            className={styles.entry}
-            aria-label={`Trigger ${String(index + 1)}: ${label}`}
-            aria-pressed={selected === id}
-            onClick={() => onSelect?.(id)}
-          >
-            {label}
-          </button>,
-        );
+      const target = several ? `trigger:${String(index)}` : 'trigger';
+      const click = (key: string) =>
+        onLine === undefined
+          ? undefined
+          : () => {
+              onLine(target, key);
+            };
+      const { shown } = triggerLines(entry, context);
+      const own: ReactNode[] = shown.map((line) => (
+        <Line key={line.key} label={line.label} onClick={click(line.key)}>
+          {entry.type === 'variable' ? (
+            <Pills text={`{vars.#${String(line.value)}}`} view={plain} />
+          ) : (
+            <FixedValue value={line.value} type={line.type} />
+          )}
+        </Line>
+      ));
+      if ((entry.type === 'event' || entry.type === 'variable') && entry.onlyWhen) {
+        if (entry.onlyWhen.items.length > 0) {
+          const checks: ValueView = { ...plain, groups: triggerValueTree(flow, context, index) };
+          const onCheck = click('onlyWhen');
+          own.push(
+            <ConditionLines
+              key="onlyWhen"
+              condition={entry.onlyWhen}
+              view={checks}
+              lead="Only when"
+              {...(onCheck === undefined ? {} : { onCheck })}
+            />,
+          );
+        }
       }
-      lines.push(...entryLines(entry, index, flow, context));
+      if (several) {
+        const label = triggerLabel(entry, context.catalog, context.variables);
+        lines.push(
+          <div key={target} className={styles.triggerEntry}>
+            <button
+              type="button"
+              className={styles.blockName}
+              aria-label={`Trigger ${String(index + 1)}: ${label}`}
+              aria-pressed={selected === target}
+              onClick={() => onSelect?.(target)}
+            >
+              {label}
+            </button>
+            {own.length === 0 ? null : <div className={styles.lines}>{own}</div>}
+          </div>,
+        );
+      } else {
+        lines.push(...own);
+      }
     });
   }
-  if (!isSubflow && flow.oneAtATime) {
-    lines.push(<Line key="one" name="one at a time" />);
-  }
+  const tags = isSubflow
+    ? []
+    : [
+        ...(flow.oneAtATime ? ['one run at a time'] : []),
+        ...new Set(flow.triggers.flatMap((entry) => triggerLines(entry, context).tags)),
+      ];
   return (
-    <div className={styles.row} data-selected={selected === 'trigger' || undefined}>
-      <span className={styles.marker} data-shape="petal" aria-hidden />
-      <button
-        type="button"
-        className={styles.rowHead}
-        aria-pressed={selected === 'trigger'}
-        onClick={() => onSelect?.('trigger')}
-      >
-        <span className={styles.rowName}>
+    <div className={styles.block} data-selected={isSelected || undefined} data-block="trigger">
+      <div className={styles.blockHead}>
+        <Marker kind="trigger" />
+        <button
+          type="button"
+          className={styles.blockName}
+          aria-pressed={selected === 'trigger'}
+          onClick={() => onSelect?.('trigger')}
+        >
           {isSubflow ? 'Inputs' : triggersLabel(flow.triggers, context.catalog, context.variables)}
-        </span>
-        <span className={styles.rowPlugin}>{isSubflow ? 'subflow' : 'starts when'}</span>
-      </button>
+        </button>
+        {tags.length === 0 ? null : (
+          <span className={styles.tags}>
+            {tags.map((tag) => (
+              <span key={tag} className={styles.tag}>
+                {tag}
+              </span>
+            ))}
+          </span>
+        )}
+      </div>
       {lines.length > 0 ? <div className={styles.lines}>{lines}</div> : null}
+      {flowProblems.length > 0 ? <Problems problems={flowProblems} /> : null}
       {props.start === undefined ? null : <div className={styles.traceDetail}>{props.start}</div>}
     </div>
   );
 }
 
-/** A trigger's filter values and "Only when" checks, as lines under the trigger. */
-function entryLines(
-  trigger: Trigger,
-  index: number,
-  flow: Flow,
-  context: FlowContext,
-): ReactNode[] {
-  const lines: ReactNode[] = [];
-  if (trigger.type === 'event') {
-    const found = context.catalog.triggers.find((t) => t.id === trigger.event);
-    for (const [key, fixed] of Object.entries(trigger.filter)) {
-      lines.push(
-        <Line key={`${String(index)}:${key}`} name={found?.filter[key]?.label ?? key}>
-          <FixedValue value={fixed} type={found?.filter[key]?.type} />
-        </Line>,
-      );
-    }
-  }
-  if ((trigger.type === 'event' || trigger.type === 'variable') && trigger.onlyWhen) {
-    if (trigger.onlyWhen.items.length > 0) {
-      lines.push(
-        <div key={`${String(index)}:only`} className={styles.onlyWhen}>
-          <span className={styles.lineKey}>only when</span>
-          <ConditionLines condition={trigger.onlyWhen} flow={flow} context={context} />
-        </div>,
-      );
-    }
-  }
-  return lines;
-}
-
-function Lane({
-  blocks,
-  at,
-  depth,
-  props,
-}: {
-  readonly blocks: readonly Block[];
-  readonly at: LaneRef;
-  readonly depth: number;
-  readonly props: CanvasProps;
-}) {
-  const slot = props.editing?.addSlot;
-  return (
-    <>
-      {blocks.map((block) => (
-        <BlockRow key={block.id} block={block} depth={depth} props={props} />
-      ))}
-      {slot ? slot(at, blocks.length) : null}
-    </>
-  );
-}
-
-function Nested({
-  label,
-  blocks,
-  at,
-  depth,
-  props,
-  failure = false,
-}: {
-  readonly label?: string;
-  readonly blocks: readonly Block[];
-  readonly at: LaneRef;
-  readonly depth: number;
-  readonly props: CanvasProps;
-  readonly failure?: boolean;
-}) {
-  const shown = Math.min(depth, 3);
-  return (
-    <div
-      className={styles.nested}
-      data-depth={shown === 3 && depth % 2 === 0 ? 2 : shown}
-      data-deep={depth >= 3 || undefined}
-      data-failure={failure || undefined}
-    >
-      {label === undefined ? null : <p className={styles.laneLabel}>{label}</p>}
-      <div className={styles.lane}>
-        <Lane blocks={blocks} at={at} depth={depth} props={props} />
-        {failure ? <p className={styles.stopsHere}>The flow stops here</p> : null}
-      </div>
-    </div>
-  );
-}
-
-const SHAPES: Readonly<Record<Block['type'], string>> = {
-  step: 'step',
-  if: 'if',
-  forEach: 'loop',
-  repeat: 'loop',
-  wait: 'control',
-  stop: 'control',
-  fail: 'control',
-  runSubflow: 'step',
-  setOutput: 'control',
-  setVariable: 'control',
-  addVariable: 'control',
-  resetVariable: 'control',
-};
-
-function traceState(entry: TraceEntry | undefined): string {
-  if (entry === undefined) return 'not-run';
-  if (entry.status === 'skipped') return 'not-run';
-  if (entry.status === 'ok') return 'ran';
-  const reason = entry.failure?.reason;
-  return reason === 'platform-error' || reason === 'rate-limited' || reason === 'error'
-    ? 'error'
-    : 'outcome';
-}
-
-function BlockRow({
-  block,
-  depth,
-  props,
-}: {
-  readonly block: Block;
-  readonly depth: number;
-  readonly props: CanvasProps;
-}) {
-  const { flow, context, problems, selected, onSelect, trace, detail } = props;
-  const step =
-    block.type === 'step'
-      ? context.catalog.steps.find(
-          (s) => s.plugin === block.call.plugin && s.member === block.call.member,
-        )
-      : undefined;
-  const plugin =
-    block.type === 'step'
-      ? step
-        ? block.call.plugin
-        : `${block.call.plugin}.${block.call.member}`
-      : undefined;
-  const tags = failureTags(block);
-  const tag = tags.length === 0 ? undefined : tags.join(', ');
-  const own = problems.filter((p) => p.blockId === block.id);
-  const state = trace === undefined ? undefined : traceState(trace.get(block.id));
-  return (
-    <div
-      className={styles.row}
-      data-selected={selected === block.id || undefined}
-      data-trace={state}
-      data-block={block.type}
-    >
-      <span className={styles.marker} data-shape={SHAPES[block.type]} aria-hidden />
-      <button
-        type="button"
-        className={styles.rowHead}
-        aria-pressed={selected === block.id}
-        onClick={() => onSelect?.(block.id)}
-      >
-        <span className={styles.rowName}>{block.name}</span>
-        {tag === undefined ? null : <span className={styles.tag}>{tag}</span>}
-        {plugin === undefined ? null : <span className={styles.rowPlugin}>{plugin}</span>}
-      </button>
-      <BlockLines block={block} flow={flow} context={context} />
-      {own.length > 0 ? <Problems problems={own} /> : null}
-      {detail ? detail(block) : null}
-      <BlockLanes block={block} depth={depth} props={props} />
-    </div>
-  );
-}
-
-function BlockLanes({
-  block,
-  depth,
-  props,
-}: {
-  readonly block: Block;
-  readonly depth: number;
-  readonly props: CanvasProps;
-}) {
-  const lanes: ReactNode[] = [];
-  if (block.type === 'if') {
-    lanes.push(
-      <Nested
-        key="then"
-        label="Then"
-        blocks={block.then}
-        at={{ parentId: block.id, lane: 'then' }}
-        depth={depth + 1}
-        props={props}
-      />,
-      <Nested
-        key="else"
-        label="Else"
-        blocks={block.else}
-        at={{ parentId: block.id, lane: 'else' }}
-        depth={depth + 1}
-        props={props}
-      />,
-    );
-  }
-  if (block.type === 'forEach' || block.type === 'repeat') {
-    lanes.push(
-      <Nested
-        key="body"
-        blocks={block.body}
-        at={{ parentId: block.id, lane: 'body' }}
-        depth={depth + 1}
-        props={props}
-      />,
-    );
-  }
-  if ('onFailure' in block && block.onFailure.mode === 'handle') {
-    lanes.push(
-      <Nested
+/** A block, then what hangs off it: its lanes in brackets, its End row, its failure steps. */
+function BlockWithLanes({ block, props }: { readonly block: Block; readonly props: CanvasProps }) {
+  const { flow, context, problems, selected, onSelect, onLine, trace, detail } = props;
+  const editing = props.editing !== undefined;
+  // Pills in End rows read as on the block itself.
+  const view = () => valueView(flow, context, block.id);
+  const failure =
+    'onFailure' in block && block.onFailure.mode === 'handle' ? (
+      <Bracket
         key="failure"
         label="If this fails"
         blocks={block.onFailure.blocks}
         at={{ parentId: block.id, lane: 'failure' }}
-        depth={depth + 1}
         props={props}
-        failure
+        after={<p className={styles.endRow}>The flow stops here</p>}
+      />
+    ) : null;
+  const parts: ReactNode[] = [];
+  if (block.type === 'if') {
+    if (block.then.length > 0 || editing) {
+      parts.push(
+        <Bracket
+          key="then"
+          blocks={block.then}
+          at={{ parentId: block.id, lane: 'then' }}
+          props={props}
+        />,
+      );
+    }
+    if (block.else.length > 0 || editing) {
+      parts.push(
+        <Bracket
+          key="else"
+          label="Else"
+          blocks={block.else}
+          at={{ parentId: block.id, lane: 'else' }}
+          props={props}
+        />,
+      );
+    }
+    const first = block.condition.items[0];
+    parts.push(
+      <p key="end" className={styles.endRow}>
+        End of If
+        {first !== undefined && 'op' in first && first.left.kind === 'value' ? (
+          <>
+            {' '}
+            <Pills text={`{${first.left.expr}}`} view={view()} /> ...
+          </>
+        ) : first !== undefined ? (
+          ' ...'
+        ) : null}
+      </p>,
+    );
+    if (failure) parts.push(failure);
+  } else if (block.type === 'forEach' || block.type === 'repeat') {
+    parts.push(
+      <Bracket
+        key="body"
+        blocks={block.body}
+        at={{ parentId: block.id, lane: 'body' }}
+        props={props}
       />,
+      <p key="end" className={styles.endRow}>
+        {block.type === 'forEach' ? 'End of For each' : 'End of Repeat'}
+        {block.type === 'forEach' && block.list.kind === 'value' ? (
+          <>
+            {' '}
+            <Pills text={`{${block.list.expr}}`} view={view()} />
+          </>
+        ) : null}
+      </p>,
     );
+  } else if (failure) {
+    parts.push(failure);
   }
-  return lanes.length === 0 ? null : <>{lanes}</>;
-}
-
-function Line({ name, children }: { readonly name: string; readonly children?: ReactNode }) {
   return (
-    <p className={styles.line}>
-      <span className={styles.lineKey}>
-        {name}
-        {children === undefined ? '' : ':'}
-      </span>{' '}
-      {children}
-    </p>
+    <>
+      <BlockView
+        block={block}
+        flow={flow}
+        context={context}
+        problems={problems.filter((p) => p.blockId === block.id)}
+        selected={selected === block.id}
+        onSelect={onSelect}
+        onLine={onLine}
+        trace={trace === undefined ? undefined : traceState(trace.get(block.id))}
+        detail={detail === undefined ? undefined : detail(block)}
+      />
+      {parts}
+    </>
   );
 }
 
-function BlockLines({
-  block,
-  flow,
-  context,
+/** Nested steps: indented behind a bracket line, with an optional label above them. */
+function Bracket({
+  label,
+  blocks,
+  at,
+  props,
+  after,
 }: {
-  readonly block: Block;
-  readonly flow: Flow;
-  readonly context: FlowContext;
+  readonly label?: string;
+  readonly blocks: readonly Block[];
+  readonly at: LaneRef;
+  readonly props: CanvasProps;
+  readonly after?: ReactNode;
 }) {
-  const show = (key: string, setting: Setting | undefined, field?: FlowField) =>
-    setting === undefined ||
-    (field !== undefined && foldsAway(block, field, setting, flow, context)) ? null : (
-      <Line key={key} name={field?.label ?? key}>
-        <SettingValue setting={setting} type={field?.type} flow={flow} context={context} />
-      </Line>
-    );
-  let lines: ReactNode[] = [];
-  switch (block.type) {
-    case 'step': {
-      const step = context.catalog.steps.find(
-        (s) => s.plugin === block.call.plugin && s.member === block.call.member,
-      );
-      lines = step
-        ? Object.entries(step.inputs).map(([key, field]) => show(key, block.settings[key], field))
-        : Object.entries(block.settings).map(([key, setting]) => show(key, setting));
-      break;
-    }
-    case 'if':
-      return <ConditionLines condition={block.condition} flow={flow} context={context} />;
-    case 'forEach':
-      lines = [show('list', block.list)];
-      break;
-    case 'repeat':
-      lines = [show('times', block.times)];
-      break;
-    case 'wait':
-      lines = [show('seconds', block.seconds)];
-      break;
-    case 'fail':
-      lines = [show('reason', block.reason)];
-      break;
-    case 'setOutput':
-      lines = [
-        <Line key="output" name="output">
-          {block.output}
-        </Line>,
-        show('value', block.value),
-      ];
-      break;
-    case 'runSubflow': {
-      const subflow = context.flows.find((f) => f.id === block.subflow);
-      lines = (subflow?.inputs ?? []).map((input) =>
-        show(input.name, block.inputs[input.name], {
-          type: paramType(input.type),
-          optional: false,
-          label: input.name,
-        }),
-      );
-      break;
-    }
-    case 'setVariable':
-    case 'addVariable':
-    case 'resetVariable': {
-      const variable = context.variables.find((v) => v.id === block.variable);
-      lines = [
-        <Line key="variable" name="variable">
-          <span className={styles.token}>vars.{variable?.name ?? 'unknown'}</span>
-        </Line>,
-        block.viewer === undefined ? null : show('viewer', block.viewer),
-        block.type === 'setVariable' ? show('value', block.value) : null,
-        block.type === 'addVariable' ? show('amount', block.amount) : null,
-      ];
-      break;
-    }
-    case 'stop':
-      break;
-  }
-  const shown = lines.filter((line) => line !== null);
-  return shown.length === 0 ? null : <div className={styles.lines}>{shown}</div>;
-}
-
-const isCheck = (item: Check | Condition): item is Check => 'op' in item;
-
-export function ConditionLines({
-  condition,
-  flow,
-  context,
-}: {
-  readonly condition: Condition;
-  readonly flow: Flow;
-  readonly context: FlowContext;
-}) {
+  const slot = props.editing?.addSlot;
   return (
-    <div className={styles.lines}>
-      <p className={styles.line}>
-        <span className={styles.lineKey}>
-          {condition.not ? 'not ' : ''}
-          {condition.match === 'all' ? 'all of' : 'any of'}
-        </span>
-      </p>
-      <div className={styles.checks}>
-        {condition.items.map((item, index) =>
-          isCheck(item) ? (
-            <CheckLine key={index} check={item} flow={flow} context={context} />
-          ) : (
-            <ConditionLines key={index} condition={item} flow={flow} context={context} />
-          ),
-        )}
+    <>
+      {label === undefined ? null : <p className={styles.bracketLabel}>{label}</p>}
+      <div className={styles.bracket}>
+        {blocks.map((block) => (
+          <BlockWithLanes key={block.id} block={block} props={props} />
+        ))}
+        {slot ? slot(at, blocks.length) : null}
+        {after}
       </div>
-    </div>
-  );
-}
-
-export function CheckLine({
-  check,
-  flow,
-  context,
-}: {
-  readonly check: Check;
-  readonly flow: Flow;
-  readonly context: FlowContext;
-}) {
-  return (
-    <p className={styles.line}>
-      <SettingValue setting={check.left} flow={flow} context={context} />
-      <span className={styles.operator}>
-        {check.not ? 'not ' : ''}
-        {OPERATOR_LABELS[check.op]}
-      </span>
-      {check.right === undefined ? null : (
-        <SettingValue setting={check.right} flow={flow} context={context} />
-      )}
-    </p>
-  );
-}
-
-export function SettingValue({
-  setting,
-  type,
-  flow,
-  context,
-}: {
-  readonly setting: Setting;
-  readonly type?: FlowType | undefined;
-  readonly flow: Flow;
-  readonly context: FlowContext;
-}) {
-  switch (setting.kind) {
-    case 'fixed':
-      return <FixedValue value={setting.value} type={type} />;
-    case 'value':
-      return <ValueToken expr={setting.expr} flow={flow} context={context} />;
-    case 'text':
-      return <TemplateText template={setting.template} flow={flow} context={context} />;
-  }
-}
-
-export function ValueToken({
-  expr,
-  flow,
-  context,
-}: {
-  readonly expr: string;
-  readonly flow: Flow;
-  readonly context: FlowContext;
-}) {
-  return <span className={styles.token}>{displayExpr(expr, flow, context)}</span>;
-}
-
-export function TemplateText({
-  template,
-  flow,
-  context,
-}: {
-  readonly template: string;
-  readonly flow: Flow;
-  readonly context: FlowContext;
-}) {
-  return (
-    <span className={styles.template}>
-      &quot;
-      {templateParts(template, flow, context).map((part, index) =>
-        'text' in part ? (
-          <span key={index}>{part.text}</span>
-        ) : (
-          <span key={index} className={styles.token}>
-            {`{${part.shown}}`}
-          </span>
-        ),
-      )}
-      &quot;
-    </span>
-  );
-}
-
-/** A fixed value; choices show their label (falling back to the stored value). */
-export function FixedValue({
-  value,
-  type,
-}: {
-  readonly value: unknown;
-  readonly type?: FlowType | undefined;
-}) {
-  const rpc = type?.kind === 'text' ? type.choice : undefined;
-  const choices = useChoices(rpc);
-  if (rpc !== undefined && typeof value === 'string') {
-    const label = choices.data?.find((choice) => choice.value === value)?.label;
-    return <span className={styles.fixed}>{label ?? value}</span>;
-  }
-  return <span className={styles.fixed}>{fixedText(value)}</span>;
-}
-
-export function fixedText(value: unknown): string {
-  if (typeof value === 'string') return JSON.stringify(value);
-  if (typeof value === 'boolean') return value ? 'yes' : 'no';
-  if (typeof value === 'number') return String(value);
-  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    const target = value as { connection?: unknown; platform?: unknown };
-    if (typeof target.connection === 'string') return target.connection;
-    if (typeof target.platform === 'string') return `any ${target.platform} connection`;
-  }
-  // Typed as string, but undefined for undefined.
-  const json = JSON.stringify(value) as string | undefined;
-  return json ?? '';
-}
-
-export function Problems({ problems }: { readonly problems: readonly Problem[] }) {
-  return (
-    <ul className={styles.problemList}>
-      {problems.map((problem, index) => (
-        <li key={index} data-severity={problem.severity}>
-          {problem.message}
-        </li>
-      ))}
-    </ul>
+    </>
   );
 }

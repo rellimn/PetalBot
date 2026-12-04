@@ -79,8 +79,9 @@ async function renderRuns(
 const trace = () => screen.getByRole('group', { name: 'Flow' });
 const rowOf = (name: string) => {
   const head = within(trace()).getByRole('button', { name: new RegExp(`^${name}`) });
-  if (!head.parentElement) throw new Error(name);
-  return head.parentElement;
+  const block = head.closest('[data-block]');
+  if (!(block instanceof HTMLElement)) throw new Error(name);
+  return block;
 };
 
 describe('Flow runs', () => {
@@ -312,7 +313,7 @@ describe('Subflow runs', () => {
     });
     const nested = await screen.findByRole('group', { name: 'Subflow Thank' });
     const head = within(nested).getByRole('button', { name: /^Thank them/ });
-    expect(head.parentElement?.dataset.trace).toBe('error');
+    expect(head.closest<HTMLElement>('[data-block]')?.dataset.trace).toBe('error');
   });
   it('shows Back to editing while a draft exists', async () => {
     localStorage.setItem(

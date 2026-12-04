@@ -88,14 +88,6 @@
   gap: var(--pb-space-2);
 }
 
-.petal {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 0 50%;
-  background: var(--pb-accent);
-}
-
 .lastRun {
   display: inline-flex;
   flex-wrap: wrap;
@@ -170,136 +162,125 @@
   background: var(--pb-surface-1);
 }
 
-/* The stem: one line per lane; markers are centered on it through --stem-x. */
+/* The flow: blocks on the page tone, nested steps behind a bracket line. */
 .canvas {
-  --stem-x: 11px;
-  --marker: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
   min-width: 0;
-  padding: var(--pb-space-3);
-  border: 1px solid var(--pb-border);
-  border-radius: var(--pb-radius-lg);
-  background: var(--pb-bg);
-  overflow-x: auto;
+  max-width: 800px;
 }
 
-.lane {
-  position: relative;
+.block {
   display: flex;
   flex-direction: column;
-  gap: var(--pb-space-1);
-}
-
-.lane::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--stem-x) - 1px);
-  width: 2px;
-  background: var(--pb-border);
-  content: '';
-}
-
-.slotted {
-  display: flex;
-  flex-direction: column;
-}
-
-.row {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pb-space-1);
-  padding: var(--pb-space-1) 0 var(--pb-space-1) calc(var(--stem-x) * 2 + var(--pb-space-2));
-  border-radius: var(--pb-radius-md);
-}
-
-.row[data-selected] > .rowHead {
-  background: var(--pb-surface-3);
-  box-shadow: inset 3px 0 0 var(--pb-accent);
-}
-
-.marker {
-  position: absolute;
-  top: calc(var(--pb-space-1) + (var(--pb-control-height) - var(--marker)) / 2);
-  left: calc(var(--stem-x) - var(--marker) / 2);
-  z-index: 1;
-  box-sizing: border-box;
-  width: var(--marker);
-  height: var(--marker);
-  border: 2px solid var(--pb-text-muted);
-  border-radius: 50%;
-  background: var(--pb-bg);
-}
-
-.marker[data-shape='petal'] {
-  border: none;
-  border-radius: 0 50%;
-  background: var(--pb-accent);
-}
-
-.marker[data-shape='if'] {
-  border-radius: var(--pb-radius-sm);
-  transform: rotate(45deg) scale(0.85);
-}
-
-.marker[data-shape='loop'] {
-  border-style: double;
-  border-width: 3px;
-}
-
-.marker[data-shape='control'] {
-  border-radius: var(--pb-radius-sm);
-}
-
-.end {
-  position: relative;
-  height: var(--marker);
-}
-
-.end .marker {
-  top: 0;
-  width: 8px;
-  height: 8px;
-  left: calc(var(--stem-x) - 4px);
-  border: none;
-  background: var(--pb-border);
-}
-
-.rowHead {
-  display: flex;
-  align-items: center;
-  gap: var(--pb-space-2);
-  min-height: var(--pb-control-height);
-  padding: 0 var(--pb-space-2);
-  border: none;
-  border-radius: var(--pb-radius-md);
-  background: none;
-  color: var(--pb-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.rowHead:hover {
+  gap: 2px;
+  min-width: 0;
+  padding: var(--pb-space-2) var(--pb-space-2) var(--pb-space-2) var(--pb-space-3);
   background: var(--pb-surface-2);
 }
 
-.rowName {
+.block[data-selected] {
+  background: var(--pb-raised);
+  box-shadow: inset 3px 0 0 var(--pb-accent);
+}
+
+.blockHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2);
+  min-height: 28px;
+}
+
+.blockName {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--pb-text);
+  font: inherit;
+  font-weight: var(--pb-font-weight-bold);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.blockName:hover {
+  text-decoration: underline;
+}
+
+.kindHint {
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pb-space-1);
+  margin-left: auto;
+}
+
+.mark,
+.markTrigger,
+.markIf,
+.markEnd {
+  flex: none;
+  color: var(--pb-text);
+}
+
+.markTrigger {
+  transform: rotate(180deg);
+}
+
+.markIf {
+  transform: rotate(45deg) scale(0.8);
+}
+
+.markEnd {
+  color: var(--pb-text-muted);
+}
+
+.endOfFlow {
+  display: flex;
+  padding-left: var(--pb-space-3);
+}
+
+/* Nested steps: indented, with a 2 px line on the left; no box, no tone per level. */
+.bracket {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
+  margin-left: var(--pb-space-4);
+  padding: var(--pb-space-1) 0 var(--pb-space-1) var(--pb-space-3);
+  border-left: 2px solid var(--pb-border);
+}
+
+.bracketLabel,
+.endRow {
+  margin: 0;
+  padding: 0 var(--pb-space-3);
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.bracketLabel {
   font-weight: var(--pb-font-weight-bold);
 }
 
-.rowPlugin {
-  margin-left: auto;
-  color: var(--pb-text-muted);
-  font-size: var(--pb-font-size-sm);
+.triggerEntry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 
 .tag {
   padding: 0 var(--pb-space-2);
   border: 1px solid var(--pb-border);
-  border-radius: var(--pb-radius-sm);
   color: var(--pb-text-muted);
   font-size: var(--pb-font-size-sm);
+  white-space: nowrap;
 }
 
 .lines,
@@ -307,21 +288,40 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-left: var(--pb-space-2);
+  min-width: 0;
+  padding-left: var(--pb-space-4);
 }
 
 .checks {
   padding-left: var(--pb-space-4);
 }
 
+.triggerEntry > .lines {
+  align-self: stretch;
+}
+
 .line {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--pb-space-2);
+  gap: var(--pb-space-1) var(--pb-space-2);
   margin: 0;
+  padding: 2px var(--pb-space-2);
+  border: none;
+  background: none;
+  color: var(--pb-text);
+  font: inherit;
   font-size: var(--pb-font-size-sm);
+  text-align: left;
   overflow-wrap: anywhere;
+}
+
+.line[data-clickable] {
+  cursor: text;
+}
+
+.line[data-clickable]:hover {
+  outline: 1px dashed var(--pb-border);
 }
 
 .lineKey {
@@ -335,66 +335,21 @@
 
 .token {
   padding: 0 var(--pb-space-1);
-  border-radius: var(--pb-radius-sm);
-  background: var(--pb-surface-3);
+  background: var(--pb-raised);
   color: var(--pb-accent-text);
   font-weight: var(--pb-font-weight-medium);
 }
 
-.template .token {
-  padding: 0;
-  background: none;
+.template {
+  min-width: 0;
+}
+
+.quote {
+  color: var(--pb-text-muted);
 }
 
 .fixed {
   color: var(--pb-text);
-}
-
-/* Nested lanes: alternating tints and a guide, so levels are told apart. */
-.nested {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pb-space-1);
-  margin: var(--pb-space-1) 0 var(--pb-space-1) var(--pb-space-2);
-  padding: var(--pb-space-2) var(--pb-space-2) var(--pb-space-2) 0;
-  border-left: 2px solid var(--pb-border);
-  border-radius: 0 var(--pb-radius-md) var(--pb-radius-md) 0;
-  background: var(--pb-surface-1);
-}
-
-.nested[data-depth='2'] {
-  background: var(--pb-surface-2);
-}
-
-.nested[data-deep] {
-  border-left-color: var(--pb-text-muted);
-}
-
-.nested[data-failure] {
-  border-left-color: var(--pb-danger);
-}
-
-.nested[data-failure] > .lane::before {
-  background: repeating-linear-gradient(var(--pb-danger) 0 6px, transparent 6px 10px);
-}
-
-.laneLabel {
-  margin: 0;
-  padding-left: var(--pb-space-2);
-  color: var(--pb-text-muted);
-  font-size: var(--pb-font-size-sm);
-  font-weight: var(--pb-font-weight-bold);
-}
-
-.nested[data-failure] > .laneLabel,
-.stopsHere {
-  color: var(--pb-danger);
-}
-
-.stopsHere {
-  margin: 0;
-  padding-left: calc(var(--stem-x) * 2 + var(--pb-space-2));
-  font-size: var(--pb-font-size-sm);
 }
 
 .problemList {
@@ -529,29 +484,9 @@
   cursor: pointer;
 }
 
-/* Edit mode. */
+/* Edit mode: Add step at the end of a lane. */
 .addSlot {
-  position: relative;
-  padding-left: calc(var(--stem-x) * 2 + var(--pb-space-2));
-}
-
-.addButton {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pb-space-1);
-  padding: 2px var(--pb-space-2);
-  border: 1px dashed var(--pb-border);
-  border-radius: var(--pb-radius-md);
-  background: none;
-  color: var(--pb-text-muted);
-  font: inherit;
-  font-size: var(--pb-font-size-sm);
-  cursor: pointer;
-}
-
-.addButton:hover {
-  border-color: var(--pb-accent);
-  color: var(--pb-accent-text);
+  align-self: flex-start;
 }
 
 /* Add trigger: a ghost button at the start of its row. */
@@ -710,29 +645,14 @@
   cursor: pointer;
 }
 
-/* Trace markers: ran, failed (error or outcome), not run. */
-.row[data-trace='ran'] > .marker {
-  border-color: var(--pb-accent);
-  background: var(--pb-accent);
+/* Trace: what didn't run is dimmed, a failed block gets a danger bar. */
+.block[data-trace='not-run'] {
+  opacity: 0.45;
 }
 
-.row[data-trace='error'] > .marker {
-  border-color: var(--pb-danger);
-  background: var(--pb-danger);
-}
-
-.row[data-trace='outcome'] > .marker {
-  border-color: var(--pb-text-muted);
-  background: var(--pb-text-muted);
-}
-
-.row[data-trace='not-run'] > .marker {
-  border-style: dashed;
-}
-
-.row[data-trace='not-run'] > .rowHead,
-.row[data-trace='not-run'] > .lines {
-  opacity: 0.55;
+.block[data-trace='error'],
+.block[data-trace='outcome'] {
+  box-shadow: inset 3px 0 0 var(--pb-danger);
 }
 
 /* Test runs. */

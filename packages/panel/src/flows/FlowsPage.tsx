@@ -478,7 +478,7 @@ function FlowRowView({
       </td>
       <td>
         <span className={styles.trigger}>
-          <span className={styles.petal} aria-hidden />
+          <icons.Triangle aria-hidden className={styles.markTrigger} />
           {trigger}
         </span>
       </td>
