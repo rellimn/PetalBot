@@ -17,7 +17,6 @@ import {
   NumberInput,
   PillField,
   pillLabel,
-  fitsBelow,
   makeRoomBelow,
   pillNotes,
   useChoiceLabel,
@@ -151,8 +150,6 @@ function ValueEditor({
     autoOpen ? 'picker' : undefined,
   );
   const [focusInputs, setFocusInputs] = useState(false);
-  // Whether the picker or popover opens below the chip (room there) or beside the panel.
-  const [below, setBelow] = useState(false);
   const { choiceLabel } = useChoiceLabel(groups);
   const label =
     current === undefined ? undefined : pillLabel(current.expr, groups, display, choiceLabel);
@@ -174,8 +171,7 @@ function ValueEditor({
         }
         onClick={() => {
           setFocusInputs(false);
-          makeRoomBelow(chip.current, 'left');
-          setBelow(fitsBelow(chip.current));
+          makeRoomBelow(chip.current);
           setOpen(current === undefined ? 'picker' : 'popover');
         }}
       >
@@ -201,10 +197,8 @@ function ValueEditor({
         type={fits ?? field.type}
         display={display}
         askInputs={false}
-        side="left"
+        side="bottom"
         anchor={chip}
-        belowOf={chip}
-        below={below}
         open={open === 'picker'}
         onOpenChange={(next) => {
           setOpen(next ? 'picker' : undefined);
@@ -223,7 +217,6 @@ function ValueEditor({
           const node = findNode(groups, baseExpr(expr) ?? expr);
           if ((node?.inputs ?? []).length > 0) {
             setFocusInputs(true);
-            setBelow(fitsBelow(chip.current));
             setOpen('popover');
           }
         }}
@@ -259,9 +252,7 @@ function ValueEditor({
             setOpen(next ? 'popover' : undefined);
           }}
           anchor={chip}
-          belowOf={chip}
-          below={below}
-          side="left"
+          side="bottom"
           {...(focusInputs ? { initialFocus: 'inputs' as const } : {})}
           onCloseAutoFocus={backToChip}
         />
@@ -305,7 +296,7 @@ function TemplateEditor({
           store({ template: latest.current.template, stop: next });
         },
       }}
-      side="left"
+      side="bottom"
       groups={tree ?? valueTree(flow, context, blockId)}
       display={(expr) => displayExpr(expr, flow, context)}
       insertAs={(expr) => shortcutFor(expr, flow, context)}

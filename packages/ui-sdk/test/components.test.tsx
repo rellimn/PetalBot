@@ -17,9 +17,7 @@ import {
   icons,
   Input,
   Menu,
-  MIN_ROOM_BELOW,
   Popover,
-  fitsBelow,
   makeRoomBelow,
   Select,
   Spinner,
@@ -553,17 +551,6 @@ describe('Popover', () => {
     expect(screen.getByText('Inside')).toBeTruthy();
   });
 
-  it("fits below a field only with a usable popover's room under it", () => {
-    const field = document.createElement('div');
-    const at = (bottom: number) => {
-      field.getBoundingClientRect = () => new DOMRect(500, bottom - 30, 300, 30);
-      return fitsBelow(field);
-    };
-    expect(at(window.innerHeight - MIN_ROOM_BELOW)).toBe(true);
-    expect(at(window.innerHeight - MIN_ROOM_BELOW + 1)).toBe(false);
-    expect(fitsBelow(null)).toBe(false);
-  });
-
   it('scrolls a field up just enough for a popover below it, and only when that makes the room', () => {
     const scroller = document.createElement('div');
     scroller.style.overflowY = 'auto';
@@ -581,7 +568,7 @@ describe('Popover', () => {
         clientHeight: { configurable: true, value: 1000 },
         scrollTop: { configurable: true, value: 0 },
       });
-      makeRoomBelow(field, undefined);
+      makeRoomBelow(field);
     };
     const bottom = window.innerHeight - 200;
     open(bottom, 500);
@@ -589,30 +576,6 @@ describe('Popover', () => {
     open(window.innerHeight - 400, 500);
     scroller.remove();
     expect(scrolled).toEqual([160]);
-  });
-
-  it('opens below its field when told, right-aligned and never flipped', async () => {
-    const placeFor = async (below: boolean) => {
-      const field = document.createElement('div');
-      document.body.append(field);
-      field.getBoundingClientRect = () => new DOMRect(500, 100, 300, 30);
-      const anchor = { current: field };
-      const view = render(
-        <Popover anchor={anchor} belowOf={anchor} below={below} side="left" label="Values" open>
-          <p>Inside</p>
-        </Popover>,
-      );
-      const content = await screen.findByRole('dialog', { name: 'Values' });
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-      const place = `${String(content.getAttribute('data-side'))} ${String(content.getAttribute('data-align'))}`;
-      view.unmount();
-      field.remove();
-      return place;
-    };
-    expect(await placeFor(true)).toBe('bottom end');
-    expect(await placeFor(false)).toMatch(/^left /);
   });
 });
 

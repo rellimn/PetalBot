@@ -84,9 +84,7 @@ export { ExpandChevron } from './components/ExpandChevron.tsx';
 export { MoreOptions, type MoreOptionsProps } from './components/MoreOptions.tsx';
 export { Numeric } from './components/Numeric.tsx';
 export {
-  MIN_ROOM_BELOW,
   Popover,
-  fitsBelow,
   makeRoomBelow,
   type PopoverAnchor,
   type PopoverProps,

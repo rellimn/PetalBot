@@ -27,7 +27,7 @@ import {
   pillElement,
   type PillHandlers,
 } from './pill-editor.ts';
-import { fitsBelow, leftOfPanel, makeRoomBelow, type PopoverAnchor } from './Popover.tsx';
+import { makeRoomBelow, type PopoverAnchor } from './Popover.tsx';
 import { ValuePopover, type MissingChoices } from './ValuePopover.tsx';
 import { ValuePicker } from './ValuePicker.tsx';
 import styles from './PillField.module.css';
@@ -75,8 +75,8 @@ export interface PillFieldProps {
   readonly readOnly?: boolean;
   /** The flow editor's "Stop the flow" choice (a text that is one value); omit where unused. */
   readonly stop?: { readonly value: boolean; readonly onChange: (stop: boolean) => void };
-  /** Where the value picker and popover open on desktop (the flow editor: 'left'). */
-  readonly side?: 'bottom' | 'left';
+  /** Set: the value picker and popover open at full width on phones (see `Popover`'s `side`). */
+  readonly side?: 'bottom';
   /** Focus the text when it appears, the caret at its end (an editor just opened). */
   readonly autoFocus?: boolean;
 }
@@ -132,10 +132,6 @@ export function PillField({
     { readonly from: number; readonly focus?: 'add-format' | 'inputs' } | undefined
   >(undefined);
   const editFrom = useRef(0);
-  const sideRef = useRef(side);
-  useEffect(() => {
-    sideRef.current = side;
-  }, [side]);
   // A pick that opens the value popover: focus goes there, not back to the box.
   const popoverAfterPick = useRef(false);
   const anchor: PopoverAnchor = useRef({
@@ -143,22 +139,15 @@ export function PillField({
       const editor = view.current;
       if (editor === null) return new DOMRect();
       const pill = pillElement(editor, editFrom.current) ?? editor.contentDOM;
-      return sideRef.current === 'left' ? leftOfPanel(pill) : pill.getBoundingClientRect();
+      return pill.getBoundingClientRect();
     },
   });
   // Opening the picker or a popover: make room below the field first where they open below it.
   const opening = picking !== undefined || editing !== undefined;
   useEffect(() => {
-    if (opening) makeRoomBelow(host.current, sideRef.current);
+    if (opening) makeRoomBelow(host.current);
   }, [opening]);
-  // Beside the side panel: whether the picker or popover opens below the field instead, decided
-  // when it opens (there is room under the field then, or not).
-  const [below, setBelow] = useState(false);
-  const placeOpening = () => {
-    setBelow(sideRef.current === 'left' && fitsBelow(host.current));
-  };
   const edit = (from: number, focus?: 'add-format' | 'inputs') => {
-    placeOpening();
     editFrom.current = from;
     popoverAfterPick.current = focus !== undefined;
     setEditing(focus === undefined ? { from } : { from, focus });
@@ -181,7 +170,6 @@ export function PillField({
       choiceLabel,
       handlers: {
         openPicker: () => {
-          placeOpening();
           setPicking('brace');
         },
         openValue: (from) => {
@@ -380,12 +368,10 @@ export function PillField({
               type={fitsTemplate}
               display={display}
               askInputs={false}
-              // It opens from the field (beside the side panel, or below or above the field, never
-              // over it); Insert value only opens it.
+              // It opens from the field (below or above it, never over it); Insert value only
+              // opens it.
               {...(side === undefined ? {} : { side })}
               anchor={host}
-              belowOf={host}
-              below={below}
               open={picking !== undefined}
               onOpenChange={(open) => {
                 setPicking(open ? 'button' : undefined);
@@ -406,7 +392,6 @@ export function PillField({
                 aria-expanded={picking !== undefined}
                 aria-haspopup="dialog"
                 onClick={() => {
-                  placeOpening();
                   setPicking('button');
                 }}
               >
@@ -435,8 +420,6 @@ export function PillField({
               if (!open) setEditing(undefined);
             }}
             anchor={anchor}
-            belowOf={host}
-            below={below}
             {...(side === undefined ? {} : { side })}
             {...(editing.focus === undefined ? {} : { initialFocus: editing.focus })}
             {...(include === undefined
