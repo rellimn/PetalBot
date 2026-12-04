@@ -5,15 +5,20 @@ import { GROUP_ICONS, GROUP_LABELS, GROUP_ORDER } from '../shell/navigation.ts';
 
 /**
  * Triggers by sidebar group (with its icon), sorted by label, then the built-in ones. Entry ids
- * are trigger choices: `event:<id>`, `schedule`, `manual`, `variable`.
+ * are trigger choices: `event:<id>`, `schedule`, `manual`, `variable`. Event choices in `exclude`
+ * (the flow has them already) are left out; built-in ones always stay (two schedules or variable
+ * triggers can differ).
  */
-export function triggerGroups(catalog: Catalog): SearchMenuGroup[] {
+export function triggerGroups(
+  catalog: Catalog,
+  exclude: ReadonlySet<string> = new Set(),
+): SearchMenuGroup[] {
   const groups: SearchMenuGroup[] = GROUP_ORDER.map((id) => ({
     id,
     label: GROUP_LABELS[id],
     icon: GROUP_ICONS[id],
     entries: catalog.triggers
-      .filter((trigger) => trigger.group === id)
+      .filter((trigger) => trigger.group === id && !exclude.has(`event:${trigger.id}`))
       .toSorted((a, b) => a.label.localeCompare(b.label))
       .map((trigger) => ({
         id: `event:${trigger.id}`,

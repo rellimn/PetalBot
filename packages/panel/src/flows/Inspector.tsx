@@ -55,7 +55,7 @@ import { errorText } from '../plugins/actions.tsx';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
 import { SettingField } from './SettingField.tsx';
 import { foldsAway, triggerLabel, triggerValueTree } from './values.ts';
-import { fieldsOf } from './lines.ts';
+import { fieldsOf, withSetting } from './lines.ts';
 import styles from './flows.module.css';
 
 export interface InspectorProps {
@@ -289,33 +289,6 @@ export function Inspector({
       ) : null}
     </div>
   );
-}
-
-/** The block with one setting changed (unset when `setting` is undefined). */
-export function withSetting(block: Block, key: string, setting: Setting | undefined): Block {
-  const change = (record: Readonly<Record<string, Setting>>): Record<string, Setting> =>
-    Object.fromEntries([
-      ...Object.entries(record).filter(([name]) => name !== key),
-      ...(setting === undefined ? [] : [[key, setting] as const]),
-    ]);
-  switch (block.type) {
-    case 'step':
-      return { ...block, settings: change(block.settings) };
-    case 'runSubflow':
-      return { ...block, inputs: change(block.inputs) };
-    case 'setVariable':
-    case 'addVariable':
-    case 'resetVariable':
-      if (key === 'viewer') {
-        if (setting !== undefined) return { ...block, viewer: setting };
-        const next = { ...block };
-        delete next.viewer;
-        return next;
-      }
-      return setting === undefined ? block : { ...block, [key]: setting };
-    default:
-      return setting === undefined ? block : { ...block, [key]: setting };
-  }
 }
 
 function EditFields({

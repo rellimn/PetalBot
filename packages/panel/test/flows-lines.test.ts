@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Block, FlowContext } from '@petalbot/flows';
-import { blockLines, failureTags, kindHint, triggerLines } from '../src/flows/lines.ts';
+import type { SearchMenuGroup } from '@petalbot/ui-sdk';
+import {
+  blockLines,
+  canReset,
+  failureTags,
+  firstLine,
+  kindHint,
+  nestedCount,
+  resetSetting,
+  triggerLines,
+} from '../src/flows/lines.ts';
+import { triggerGroups } from '../src/flows/TriggerMenu.tsx';
 import { newControl } from '../src/flows/blocks.ts';
 import { catalog, fixed, flow, hugs, step, subflow, text, value } from './flows-fixtures.ts';
 
@@ -134,4 +145,91 @@ describe('triggerLines', () => {
       tags: ['only while live'],
     });
   });
+});
+
+const must = <T>(item: T | undefined): T => {
+  if (item === undefined) throw new Error('missing');
+  return item;
+};
+
+describe('resetSetting', () => {
+  it('unsets an optional input and rebinds a bound one', () => {
+    const timeout = step('t1', 'chat.timeout', {
+      viewer: value('user'),
+      seconds: fixed(60),
+      reason: text('spam'),
+    });
+    const send = step('s1', 'chat.send', {
+      target: fixed({ connection: 'twitch:robin' }),
+      text: text('Hi'),
+    });
+    const f = flow({ blocks: [timeout, send] });
+    expect(resetSetting(timeout, 'reason', f, context)).toEqual({
+      ...timeout,
+      settings: { viewer: value('user'), seconds: fixed(60) },
+    });
+    expect((resetSetting(send, 'target', f, context) as typeof send).settings.target).toEqual(
+      value('connection'),
+    );
+  });
+
+  it('offers Reset only where the line would fold at its default', () => {
+    const timeout = step('t1', 'chat.timeout', {
+      viewer: value('message.replyTo.user'),
+      seconds: fixed(60),
+      reason: text('spam'),
+    });
+    const f = flow({ blocks: [timeout] });
+    const line = (key: string) =>
+      must(blockLines(timeout, f, context).shown.find((l) => l.key === key));
+    expect(canReset(timeout, line('reason'), f, context)).toBe(true);
+    // Viewers never fold; a required fixed number has no default to go back to.
+    expect(canReset(timeout, line('viewer'), f, context)).toBe(false);
+    expect(canReset(timeout, line('seconds'), f, context)).toBe(false);
+  });
+});
+
+describe('firstLine', () => {
+  it('opens the first required setting without a value', () => {
+    const send = step('s1', 'chat.send', { target: value('connection') });
+    expect(firstLine(send, flow({ blocks: [send] }), context)).toBe('text');
+  });
+
+  it('opens the variable of a variable step without one, and nothing when all is set', () => {
+    const add = newControl('addVariable', { ...context, variables: [] });
+    expect(firstLine(add, flow({ blocks: [add] }), context)).toBe('variable');
+    const send = step('s1', 'chat.send', { target: value('connection'), text: text('Hi') });
+    expect(firstLine(send, flow({ blocks: [send] }), context)).toBeUndefined();
+  });
+
+  it('opens an empty required text', () => {
+    const send = step('s1', 'chat.send', { target: value('connection'), text: text('') });
+    expect(firstLine(send, flow({ blocks: [send] }), context)).toBe('text');
+  });
+});
+
+it('counts nested steps at every depth', () => {
+  const reply = step('r1', 'chat.reply', { text: text('Hi') });
+  const inner = { ...newControl('if', context), then: [reply, reply] } as Block;
+  const outer = { ...newControl('if', context), then: [inner], else: [reply] } as Block;
+  expect(nestedCount(outer)).toBe(4);
+  expect(nestedCount(reply)).toBe(0);
+  expect(nestedCount({ ...reply, onFailure: { mode: 'handle', blocks: [reply] } })).toBe(1);
+});
+
+it('treats numbered default names as not renamed', () => {
+  const reply = step('r1', 'chat.reply');
+  expect(kindHint({ ...reply, name: 'Reply in chat 2' }, context)).toBeUndefined();
+  expect(kindHint({ ...reply, name: 'Reply in chat 2b' }, context)).toBe('Reply in chat');
+  expect(kindHint({ ...newControl('if', context), name: 'If 3' }, context)).toBeUndefined();
+});
+
+it('leaves out event triggers the flow already has', () => {
+  const ids = (groups: SearchMenuGroup[]) => groups.flatMap((g) => g.entries.map((e) => e.id));
+  const all = ids(triggerGroups(catalog));
+  const event = must(all.find((id) => id.startsWith('event:')));
+  const left = ids(triggerGroups(catalog, new Set([event, 'schedule', 'manual'])));
+  expect(left).not.toContain(event);
+  // Schedules and Manually are never left out.
+  expect(left.length).toBe(all.length - 1);
 });

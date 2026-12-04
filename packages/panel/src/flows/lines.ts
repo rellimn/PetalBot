@@ -1,6 +1,10 @@
 import {
+  childLanes,
+  defaultExpr,
   paramType,
+  rootsOf,
   variableType,
+  walkBlocks,
   type Block,
   type Flow,
   type FlowContext,
@@ -11,6 +15,8 @@ import {
 } from '@petalbot/flows';
 import { CONTROL_LABELS } from './blocks.ts';
 import { foldsAway } from './values.ts';
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** One line of a block: a setting, or what the block refers to (a variable, subflow, output). */
 export type BlockLine =
@@ -217,7 +223,90 @@ export function kindHint(block: Block, context: FlowContext): string | undefined
   } else {
     label = CONTROL_LABELS[block.type];
   }
-  return block.name === label || block.name === DEFAULT_NAMES[block.type] ? undefined : label;
+  // A default name with a number ("Send chat message 2", "If 3") is not renamed either.
+  const numbered = (name: string) => new RegExp(`^${escapeRegExp(name)}( \\d+)?$`).test(block.name);
+  const fallback = DEFAULT_NAMES[block.type];
+  return numbered(label) || (fallback !== undefined && numbered(fallback)) ? undefined : label;
+}
+
+/** The block with one setting changed (unset when `setting` is undefined). */
+export function withSetting(block: Block, key: string, setting: Setting | undefined): Block {
+  const change = (record: Readonly<Record<string, Setting>>): Record<string, Setting> =>
+    Object.fromEntries([
+      ...Object.entries(record).filter(([name]) => name !== key),
+      ...(setting === undefined ? [] : [[key, setting] as const]),
+    ]);
+  switch (block.type) {
+    case 'step':
+      return { ...block, settings: change(block.settings) };
+    case 'runSubflow':
+      return { ...block, inputs: change(block.inputs) };
+    case 'setVariable':
+    case 'addVariable':
+    case 'resetVariable':
+      if (key === 'viewer') {
+        if (setting !== undefined) return { ...block, viewer: setting };
+        const next = { ...block };
+        delete next.viewer;
+        return next;
+      }
+      return setting === undefined ? block : { ...block, [key]: setting };
+    default:
+      return setting === undefined ? block : { ...block, [key]: setting };
+  }
+}
+
+/** The block with setting `key` back at its default: unset, or the default binding. */
+export function resetSetting(block: Block, key: string, flow: Flow, context: FlowContext): Block {
+  const field = fieldsOf(block, context, flow).find((entry) => entry.key === key)?.field;
+  if (field === undefined) return block;
+  const bound = defaultExpr(field.type, rootsOf(flow, context));
+  return withSetting(
+    block,
+    key,
+    bound === undefined ? undefined : { kind: 'value', expr: bound, ifMissing: 'stop' },
+  );
+}
+
+/** Whether the open field offers Reset: the line folds when at its default, and isn't now. */
+export function canReset(block: Block, line: BlockLine, flow: Flow, context: FlowContext): boolean {
+  if (line.kind !== 'setting' || block.type !== 'step' || line.field.type.kind === 'viewer') {
+    return false;
+  }
+  if (foldsAway(block, line.field, line.setting, flow, context)) return false;
+  const reset = resetSetting(block, line.key, flow, context);
+  const setting = reset.type === 'step' ? reset.settings[line.key] : undefined;
+  return foldsAway(reset, line.field, setting, flow, context);
+}
+
+/** Whether a setting has no value yet: unset, or an empty text. */
+const isEmpty = (setting: Setting | undefined): boolean =>
+  setting === undefined || (setting.kind === 'text' && setting.template === '');
+
+/**
+ * The line a new block opens with: the reference line when it has no value yet, else the first
+ * shown required setting without a value; undefined: none.
+ */
+export function firstLine(block: Block, flow: Flow, context: FlowContext): string | undefined {
+  const { shown } = blockLines(block, flow, context);
+  for (const line of shown) {
+    if (line.kind === 'variable' && line.variableId === '') return line.key;
+    if (line.kind === 'subflow' && line.subflowId === '') return line.key;
+    if (line.kind === 'output' && line.output === '') return line.key;
+    if (line.kind === 'setting' && !line.field.optional && isEmpty(line.setting)) return line.key;
+  }
+  return undefined;
+}
+
+/** Steps nested in a block (Then, Else, body, failure steps), counted at every depth. */
+export function nestedCount(block: Block): number {
+  let count = 0;
+  for (const lane of childLanes(block)) {
+    walkBlocks(lane, () => {
+      count += 1;
+    });
+  }
+  return count;
 }
 
 /** One line of a trigger: a filter, a schedule's minutes, a variable trigger's variable. */
