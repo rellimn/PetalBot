@@ -192,17 +192,26 @@ function FlowView({
   }, [editing]);
   /** A line opened by a click, Enter or Add step: its control gets the focus, in view. */
   const focusOpen = useRef(false);
-  // An effect, not a layout effect: text fields set up their editor in effects of their own.
+  // A frame later: text fields set up their editor in effects of their own (twice in dev).
   useEffect(() => {
-    if (!focusOpen.current || open === undefined) return;
+    if (!focusOpen.current || open === undefined) return undefined;
     focusOpen.current = false;
-    const frame = editorRef.current?.querySelector<HTMLElement>('[data-open-line]');
     const clicked = clickedLine.current;
     clickedLine.current = undefined;
-    if (frame == null) return;
-    firstControl(frame)?.focus({ preventScroll: true });
-    if (clicked !== undefined) keepInView(frame, clicked.top);
-    else frame.scrollIntoView({ block: 'nearest' });
+    const openFrame = () =>
+      editorRef.current?.querySelector<HTMLElement>('[data-open-line]') ?? null;
+    const line = openFrame();
+    if (line !== null) {
+      if (clicked !== undefined) keepInView(line, clicked.top);
+      else line.scrollIntoView({ block: 'nearest' });
+    }
+    const frame = requestAnimationFrame(() => {
+      const now = openFrame();
+      if (now !== null) firstControl(now)?.focus({ preventScroll: true });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
   }, [open]);
 
   /** Read-only again; a new flow's `?edit` goes too, so a reload doesn't reopen edit mode. */

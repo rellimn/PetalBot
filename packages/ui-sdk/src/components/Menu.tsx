@@ -2,7 +2,8 @@ import { Check, ChevronRight, More } from '../icons/icons.generated.ts';
 import { DropdownMenu } from 'radix-ui';
 import { useId, type ReactElement, type ReactNode } from 'react';
 import { IconButton } from './IconButton.tsx';
-import type { IconComponent } from './icon.ts';
+import { usePhoneWidth } from './Popover.tsx';
+import { cx, type IconComponent } from './icon.ts';
 import styles from './Menu.module.css';
 
 export interface MenuItem {
@@ -38,18 +39,22 @@ export interface MenuProps {
 function Items({
   items,
   idBase,
+  phone,
 }: {
   readonly items: readonly MenuItem[];
   readonly idBase: string;
+  readonly phone: boolean;
 }) {
+  // A menu with checkable items keeps every label in one column.
+  const checkable = items.some((item) => item.checked !== undefined);
   return items.map((item, index) => {
     const id = `${idBase}-${String(index)}`;
     const Icon = item.icon;
     const content: ReactNode = (
       <>
-        {item.checked === undefined ? null : (
+        {item.checked === undefined && !checkable ? null : (
           <span className={styles.check} aria-hidden>
-            {item.checked ? <Check size={16} /> : null}
+            {item.checked === true ? <Check size={16} /> : null}
           </span>
         )}
         {Icon ? <Icon size={16} aria-hidden /> : null}
@@ -82,6 +87,19 @@ function Items({
           : { 'aria-label': item.label }
         : { 'aria-labelledby': `${id}-label`, 'aria-describedby': id }),
     };
+    if (item.items !== undefined && phone) {
+      // No room beside the menu on a phone: the submenu's items follow its label, indented.
+      return (
+        <DropdownMenu.Group key={item.label} aria-labelledby={`${id}-group`}>
+          <DropdownMenu.Label id={`${id}-group`} className={styles.groupLabel}>
+            {item.label}
+          </DropdownMenu.Label>
+          <div className={styles.indented}>
+            <Items items={item.items} idBase={id} phone={phone} />
+          </div>
+        </DropdownMenu.Group>
+      );
+    }
     if (item.items !== undefined) {
       return (
         <DropdownMenu.Sub key={item.label}>
@@ -90,8 +108,11 @@ function Items({
             <ChevronRight size={16} aria-hidden className={styles.chevron} />
           </DropdownMenu.SubTrigger>
           <DropdownMenu.Portal>
-            <DropdownMenu.SubContent className={styles.content} sideOffset={4}>
-              <Items items={item.items} idBase={id} />
+            <DropdownMenu.SubContent
+              className={cx(styles.content, styles.subContent)}
+              sideOffset={4}
+            >
+              <Items items={item.items} idBase={id} phone={phone} />
             </DropdownMenu.SubContent>
           </DropdownMenu.Portal>
         </DropdownMenu.Sub>
@@ -119,6 +140,7 @@ function Items({
 
 export function Menu({ label, items, trigger, onCloseAutoFocus }: MenuProps) {
   const idBase = useId();
+  const phone = usePhoneWidth();
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -131,7 +153,7 @@ export function Menu({ label, items, trigger, onCloseAutoFocus }: MenuProps) {
           sideOffset={4}
           {...(onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus })}
         >
-          <Items items={items} idBase={idBase} />
+          <Items items={items} idBase={idBase} phone={phone} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

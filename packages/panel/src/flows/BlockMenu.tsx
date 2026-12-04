@@ -16,8 +16,9 @@ import type { BlockLine } from './lines.ts';
 import styles from './flows.module.css';
 
 /**
- * For a menu whose item opens a popover at the menu's trigger: the menu would put the focus back
- * on its trigger as it closes, which dismisses the popover. `mark()` in the item, `onCloseAutoFocus`
+ * For a menu whose item moves the focus elsewhere (a popover at the menu's trigger, a field that
+ * opens): the menu would put the focus back on its trigger as it closes, which dismisses the
+ * popover or takes the focus from the field. `mark()` in the item, `onCloseAutoFocus`
  * on the menu.
  */
 export function useMenuOpens(): {
@@ -89,6 +90,7 @@ export function BlockMenu({
           {
             label: 'Rename...',
             onSelect: () => {
+              opens.mark();
               onOpen('name');
             },
           },
@@ -104,6 +106,7 @@ export function BlockMenu({
                 ? { note: typeLabel(line.field.type, line.field.optional) }
                 : {}),
               onSelect: () => {
+                opens.mark();
                 onOpen(line.key);
               },
             })),

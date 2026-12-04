@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, expect, it } from 'vitest';
 import { readDraft } from '../src/flows/draft.ts';
@@ -136,4 +136,16 @@ it('selects and opens the first line of an added step', async () => {
 it('selects nothing at first', async () => {
   await editFlow(flow({ blocks: [reply] }));
   expect(screen.queryByRole('button', { pressed: true })).toBeNull();
+});
+
+it('stays open when a press inside it ends outside (a menu opened from the line)', async () => {
+  await editFlow(flow({ blocks: [reply] }));
+  await userEvent.click(line('Text'));
+  const field = within(canvas()).getByRole('group', { name: 'Text' });
+  fireEvent.pointerDown(within(field).getByRole('textbox', { name: 'Text' }));
+  fireEvent.click(document.body);
+  expect(within(canvas()).getByRole('group', { name: 'Text' })).toBeTruthy();
+  fireEvent.pointerDown(document.body);
+  fireEvent.click(document.body);
+  expect(within(canvas()).queryByRole('group', { name: 'Text' })).toBeNull();
 });

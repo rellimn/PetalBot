@@ -393,6 +393,7 @@ function TriggerMenuButton(
           label: line.label,
           ...(line.type === undefined ? {} : { note: typeLabel(line.type) }),
           onSelect: () => {
+            opens.mark();
             onLine?.(target, keyOf(entry, line));
           },
         })),
@@ -408,6 +409,7 @@ function TriggerMenuButton(
               onlyWhen: { match: 'all', not: false, items: [newCheck()] },
             }),
           );
+          opens.mark();
           onLine?.(target, 'check:0');
         },
       });
@@ -534,6 +536,7 @@ function SubflowLines(props: CanvasProps) {
 /** The subflow block's "...": Add input, Add output (the new one opens). */
 function SubflowMenu(props: CanvasProps) {
   const { flow, onChange, onLine } = props;
+  const opens = useMenuOpens();
   if (onChange === undefined) return null;
   const add = (kind: 'in' | 'out') => {
     const list = kind === 'in' ? flow.inputs : flow.outputs;
@@ -546,11 +549,13 @@ function SubflowMenu(props: CanvasProps) {
         ? { ...flow, inputs: [...flow.inputs, param] }
         : { ...flow, outputs: [...flow.outputs, param] },
     );
+    opens.mark();
     onLine?.('trigger', `param:${kind}:${String(list.length)}`);
   };
   return (
     <Menu
       label="More actions for Inputs"
+      onCloseAutoFocus={opens.onCloseAutoFocus}
       items={[
         {
           label: 'Add input',

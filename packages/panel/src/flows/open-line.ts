@@ -48,7 +48,7 @@ function blurInside(element: HTMLElement): void {
 }
 
 /**
- * Closes on a pointerdown outside `ref` and on Escape (not one meant for a popover or dialog). While `keep` is true (a number
+ * Closes on a click outside `ref` and on Escape (not one meant for a popover or dialog). While `keep` is true (a number
  * box shows an error) a click outside doesn't close it; Escape always does. The focused control
  * is left first, so what it holds is written before it unmounts.
  */
@@ -67,10 +67,22 @@ export function useDismiss(
   useEffect(() => {
     const element = ref.current;
     if (element === null) return undefined;
-    const outside = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node) || element.contains(target)) return;
-      if (target instanceof Element && target.closest(FLOATING) !== null) return;
+    // On click, not pointerdown: closing shrinks the layout, and a pointerdown close would move
+    // what the pointer is over before the click lands (another line would get the click).
+    // A press that starts inside counts as inside: a menu opened from the line covers the page
+    // as it opens, so its click lands on the page, not on its trigger.
+    const inside = (target: EventTarget | null) =>
+      !(target instanceof Node) ||
+      element.contains(target) ||
+      (target instanceof Element && target.closest(FLOATING) !== null);
+    let pressedInside = false;
+    const pressed = (event: PointerEvent) => {
+      pressedInside = inside(event.target);
+    };
+    const outside = (event: MouseEvent) => {
+      const started = pressedInside;
+      pressedInside = false;
+      if (started || inside(event.target)) return;
       close('outside');
     };
     // Escape in a popover, menu or dialog closes that, not the line.
@@ -81,10 +93,12 @@ export function useDismiss(
       event.preventDefault();
       close('escape');
     };
-    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('pointerdown', pressed, true);
+    document.addEventListener('click', outside, true);
     document.addEventListener('keydown', escape);
     return () => {
-      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('pointerdown', pressed, true);
+      document.removeEventListener('click', outside, true);
       document.removeEventListener('keydown', escape);
     };
   }, [ref]);

@@ -80,3 +80,18 @@
 .note + .chevron {
   margin-left: var(--pb-space-1);
 }
+
+/* A submenu that has to open over its menu (narrow screens) stays on top of it. */
+.subContent {
+  z-index: 61;
+}
+
+.groupLabel {
+  padding: var(--pb-space-2) var(--pb-space-3) var(--pb-space-1);
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.indented .item {
+  padding-left: var(--pb-space-5);
+}

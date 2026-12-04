@@ -179,6 +179,8 @@
   border: 1px solid var(--pb-accent);
   background: var(--pb-bg);
   font-size: var(--pb-font-size-sm);
+  /* Scrolled into view clear of the sticky footer. */
+  scroll-margin-bottom: 96px;
 }
 
 /* The marker stays with the name: the name's text wraps, not the row. */
@@ -783,8 +785,19 @@
 }
 
 .openCheckMain > :first-child {
-  flex: 1 1 12rem;
+  flex: 1 1 14rem;
   min-width: 0;
+}
+
+/* The operator: as wide as its words, beside the value. */
+.openCheck .openCheckMain .operatorSelect {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 9rem;
+}
+
+.openCheckMain > .sentenceEnd {
+  margin-left: 0;
 }
 
 /* Several triggers: a sub-heading per trigger, aligned with the lines, muted and regular. */
@@ -841,4 +854,10 @@
 .paramRow > :first-child {
   flex: 1 1 10rem;
   min-width: 0;
+}
+
+.paramLine .paramRow .paramType {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 9rem;
 }

@@ -307,10 +307,16 @@ function RenameInput({
     if (!keep || value === '') onRename(before);
     onClose(by);
   };
-  // Opens with the name selected, ready to type over.
+  // Opens with the name selected, ready to type over; a frame later, once the menu that opened
+  // it (and its focus trap) is gone.
   useEffect(() => {
-    ref.current?.focus();
-    ref.current?.select();
+    const frame = requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.select();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
   }, []);
   useDismiss(
     ref,

@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from 'react';
+import { useRef, useState, type ComponentProps } from 'react';
 import { rootsOf, type Block, type Flow, type FlowContext } from '@petalbot/flows';
 import { icons, Button, SearchMenu, type SearchMenuGroup } from '@petalbot/ui-sdk';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
@@ -48,6 +48,8 @@ export function AddMenu({
 }) {
   const [creating, setCreating] = useState<ControlType | null>(null);
   const [open, setOpen] = useState(defaultOpen);
+  // A picked step takes the focus (its first line opens); the menu leaves it there.
+  const added = useRef(false);
   const subflows = context.flows.filter((f) => f.kind === 'subflow' && f.id !== flow.id);
   const control: ControlType[] = [
     'if',
@@ -102,10 +104,16 @@ export function AddMenu({
         searchLabel="Search steps"
         open={open}
         onOpenChange={setOpen}
+        onCloseAutoFocus={(event) => {
+          if (!added.current) return;
+          added.current = false;
+          event.preventDefault();
+        }}
         groups={groups}
         onPick={(picked) => {
           const entry = entries.get(picked.id);
           if (entry === undefined) return;
+          added.current = true;
           if (entry.creates !== undefined) setCreating(entry.creates);
           else onAdd(entry.make());
         }}

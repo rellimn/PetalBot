@@ -397,6 +397,7 @@ function CheckRow({
             }}
           />
           <Select
+            className={styles.operatorSelect}
             aria-label="Operator"
             options={operators.map((op) => ({ value: op, label: operatorLabel(op, left) }))}
             value={check.op}

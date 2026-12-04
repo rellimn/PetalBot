@@ -227,6 +227,7 @@ export function ParamLine({
           }}
         />
         <Select
+          className={styles.paramType}
           aria-label={`${label} type`}
           options={PARAM_TYPES.map((type) => ({
             value: type,
