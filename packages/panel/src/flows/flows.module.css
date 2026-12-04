@@ -792,3 +792,16 @@
   color: var(--pb-text-muted);
   font-weight: var(--pb-font-weight-regular);
 }
+
+/* A clicked line stays clear of the sticky footer when it is scrolled into view. */
+.line[data-clickable] {
+  scroll-margin-bottom: 96px;
+}
+
+/* Lines are tap targets for editors. */
+@media (pointer: coarse) {
+  .line[data-clickable] {
+    min-height: 40px;
+    align-content: center;
+  }
+}

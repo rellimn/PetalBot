@@ -240,6 +240,26 @@ describe('Editing a flow', () => {
     });
   });
 
+  it('moves the focus into the flow on Edit and back to Edit on Done', async () => {
+    await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
+    await userEvent.click(screen.getByRole('button', { name: /^Reply in chat/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Reply in chat/ }));
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit' }));
+    });
+  });
+
+  it('keeps the focus on a line that started editing', async () => {
+    await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
+    await userEvent.click(screen.getByRole('button', { name: /^Text:/ }));
+    await screen.findByRole('button', { name: 'Done' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Text:/ }));
+  });
+
   it('renames a step and changes its failure handling', async () => {
     const harness = await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
     await startEditing();

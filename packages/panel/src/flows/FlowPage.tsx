@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { choiceRpcs, normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
 import { useChoiceLists } from '@petalbot/ui-sdk/host';
 import {
@@ -147,8 +147,32 @@ function FlowView({
     withResolver: true,
   });
 
+  const editorRef = useRef<HTMLDivElement>(null);
+  const asideRef = useRef<HTMLElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  /** The line a click started editing from, and where it was on screen before edit mode. */
+  const clickedLine = useRef<{ readonly element: HTMLElement; readonly top: number } | undefined>(
+    undefined,
+  );
+  /** Where the focus goes once edit mode starts or ends (the buttons it was on unmount). */
+  const focusAfter = useRef<'line' | 'selected' | 'edit' | undefined>(undefined);
+  useLayoutEffect(() => {
+    const target = focusAfter.current;
+    focusAfter.current = undefined;
+    if (target === 'edit') editButton.current?.focus();
+    if (target === 'selected') {
+      editorRef.current?.querySelector<HTMLElement>('button[aria-pressed="true"]')?.focus();
+    }
+    const clicked = clickedLine.current;
+    clickedLine.current = undefined;
+    if (target === 'line' && clicked?.element.isConnected === true) {
+      keepInView(clicked.element, clicked.top, asideRef.current);
+    }
+  }, [editing]);
+
   /** Read-only again; a new flow's `?edit` goes too, so a reload doesn't reopen edit mode. */
   const toView = () => {
+    focusAfter.current = 'edit';
     setMode('view');
     if (search.edit === true) {
       void navigate({
@@ -208,9 +232,12 @@ function FlowView({
    */
   const lineClicked = (target: string) => {
     let blocks = editing ? draft.flow.blocks : detail.flow.blocks;
-    if (!editing) {
+    if (editing) {
+      if (narrow()) asideRef.current?.scrollIntoView({ block: 'start' });
+    } else {
       if (draft === undefined) drafts.start();
       else blocks = draft.flow.blocks;
+      focusAfter.current = 'line';
       setMode('edit');
     }
     setSelected(
@@ -313,10 +340,12 @@ function FlowView({
           ) : null}
           {canEdit && !editing ? (
             <Button
+              ref={editButton}
               variant="primary"
               icon={icons.Edit}
               onClick={() => {
                 if (draft === undefined) drafts.start();
+                focusAfter.current = 'selected';
                 setMode('edit');
               }}
             >
@@ -356,7 +385,19 @@ function FlowView({
           You have a draft of this flow.
         </Banner>
       ) : null}
-      <div className={styles.editor}>
+      <div
+        ref={editorRef}
+        className={styles.editor}
+        // Notes which line a click starts editing from, before edit mode moves it.
+        onClickCapture={(event) => {
+          const line =
+            event.target instanceof Element
+              ? event.target.closest<HTMLElement>('[data-clickable]')
+              : null;
+          clickedLine.current =
+            line === null ? undefined : { element: line, top: line.getBoundingClientRect().top };
+        }}
+      >
         <Canvas
           flow={flow}
           context={context}
@@ -382,7 +423,7 @@ function FlowView({
               }
             : {})}
         />
-        <aside className={styles.side} aria-label="Selected step">
+        <aside ref={asideRef} className={styles.side} aria-label="Selected step">
           <NumberErrorsProvider value={reportNumberError}>
             <Inspector
               key={selected}
@@ -559,4 +600,36 @@ function EnabledSwitch({ detail }: { readonly detail: FlowDetail }) {
       <span aria-hidden>{detail.enabled ? 'On' : 'Off'}</span>
     </span>
   );
+}
+
+/** The editor's one-column width (the side panel below the blocks), as in `flows.module.css`. */
+const narrow = (): boolean =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(width < 900px)').matches;
+
+/** The nearest ancestor of `element` that scrolls vertically, else the page. */
+function scrollerOf(element: Element): Element | null {
+  for (let parent = element.parentElement; parent !== null; parent = parent.parentElement) {
+    const { overflowY } = getComputedStyle(parent);
+    if (
+      (overflowY === 'auto' || overflowY === 'scroll') &&
+      parent.scrollHeight > parent.clientHeight
+    )
+      return parent;
+  }
+  return document.scrollingElement;
+}
+
+/**
+ * After a line click started edit mode (Add step rows appear above it): scrolls so the line stays
+ * where it was and clear of the footer, and keeps the focus on it. In one column (phones) the
+ * side panel that edits it is shown instead.
+ */
+function keepInView(line: HTMLElement, top: number, aside: HTMLElement | null): void {
+  line.focus({ preventScroll: true });
+  if (narrow()) {
+    aside?.scrollIntoView({ block: 'start' });
+    return;
+  }
+  scrollerOf(line)?.scrollBy({ top: line.getBoundingClientRect().top - top });
+  line.scrollIntoView({ block: 'nearest' });
 }
