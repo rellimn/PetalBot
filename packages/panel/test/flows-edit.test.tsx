@@ -206,7 +206,7 @@ describe('Editing a flow', () => {
     const timeout = step('t1', 'chat.timeout', { viewer: value('user'), seconds: fixed(60) });
     await renderFlow(server({ flows: [flow({ blocks: [timeout] })] }));
     await startEditing();
-    await userEvent.click(screen.getByRole('button', { name: /^Time out viewer/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Seconds:/ }));
     const seconds = await screen.findByRole('textbox', { name: 'Seconds' });
     await userEvent.clear(seconds);
     await userEvent.type(seconds, '12a');
@@ -252,18 +252,36 @@ describe('Editing a flow', () => {
     const harness = await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
     await startEditing();
     await userEvent.click(screen.getByRole('button', { name: /^Reply in chat/ }));
-    const side = screen.getByRole('complementary', { name: 'Selected step' });
-    const name = within(side).getByRole('textbox', { name: 'Step name' });
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for Reply in chat' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename...' }));
+    const name = screen.getByRole('textbox', { name: 'Step name' });
     await userEvent.clear(name);
-    await userEvent.type(name, 'Say hi');
-    await userEvent.selectOptions(within(side).getByLabelText('If this fails'), 'continue');
+    await userEvent.type(name, 'Say hi{Enter}');
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for Say hi' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'If this fails...' }));
+    const popover = await screen.findByRole('dialog', { name: 'If this fails' });
+    await userEvent.selectOptions(within(popover).getByLabelText('If this fails'), 'continue');
     expect(screen.getByText('continue on fail')).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByRole('button', { name: 'Edit' });
     expect(puts(harness)[0]?.body).toMatchObject({
       blocks: [{ name: 'Say hi', onFailure: { mode: 'continue' } }],
     });
   });
+
+  it('starts editing an empty flow from Add step', async () => {
+    await renderFlow(server({ flows: [flow({ blocks: [] })] }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add step to the flow' }));
+    expect(await screen.findByRole('dialog', { name: 'Add step' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Flow name' })).toBeTruthy();
+  });
+
+  it('shows no Add step in read-only once the flow has steps', async () => {
+    await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
+    expect(screen.queryByRole('button', { name: 'Add step to the flow' })).toBeNull();
+  });
+
   it('deletes a flow and its draft', async () => {
     const state = server({ flows: [flow()] });
     const harness = await renderApp({

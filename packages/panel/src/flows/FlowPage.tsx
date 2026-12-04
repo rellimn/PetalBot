@@ -38,7 +38,7 @@ import {
   type FlowDetail,
   type FlowList,
 } from './api.ts';
-import { AddMenu } from './AddMenu.tsx';
+import { AddMenu, AddStepButton } from './AddMenu.tsx';
 import { findBlock, insertBlock, laneKey, placeOf, removeBlock, type LaneRef } from './blocks.ts';
 import { firstLine, nestedCount } from './lines.ts';
 import { lineId, useOpenLine, type OpenLine } from './open-line.ts';
@@ -46,7 +46,6 @@ import { useDraft } from './draft.ts';
 import { Canvas } from './Canvas.tsx';
 import { FlowsPermissionNote, useFlowsData } from './FlowsPage.tsx';
 import { InUseDialog } from './InUseDialog.tsx';
-import { Inspector } from './Inspector.tsx';
 import { NumberErrorsProvider, useNumberErrorRegistry } from './numbers.ts';
 import { useFlowsLive } from './live.ts';
 import { useCanEditFlows } from './rights.ts';
@@ -166,7 +165,6 @@ function FlowView({
   });
 
   const editorRef = useRef<HTMLDivElement>(null);
-  const asideRef = useRef<HTMLElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   /** The line a click started editing from, and where it was on screen before edit mode. */
   const clickedLine = useRef<{ readonly element: HTMLElement; readonly top: number } | undefined>(
@@ -211,6 +209,7 @@ function FlowView({
   const toView = () => {
     focusAfter.current = 'edit';
     lines.close();
+    setPickOnEdit(false);
     setMode('view');
     if (search.edit === true) {
       void navigate({
@@ -293,6 +292,8 @@ function FlowView({
     }
   };
 
+  /** Add step in an empty read-only flow: edit mode opens with the step picker. */
+  const [pickOnEdit, setPickOnEdit] = useState(false);
   /** A block that holds steps waits for the confirm before it goes. */
   const [removeAsk, setRemoveAsk] = useState<Block | undefined>(undefined);
   /** Where the focus goes after a remove: a block's name or a lane's Add step (`data-*`). */
@@ -442,20 +443,20 @@ function FlowView({
             <span className={styles.inline}>
               <Button
                 size="sm"
-                onClick={() => {
-                  setMode('edit');
-                }}
-              >
-                Continue editing
-              </Button>
-              <Button
-                size="sm"
                 variant="ghost"
                 onClick={() => {
                   drafts.discard();
                 }}
               >
                 Discard draft
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setMode('edit');
+                }}
+              >
+                Continue editing
               </Button>
             </span>
           }
@@ -494,6 +495,7 @@ function FlowView({
                     addSlot: (at: LaneRef) => (
                       <AddMenu
                         at={at}
+                        defaultOpen={at.lane === 'root' && pickOnEdit}
                         flow={flow}
                         context={context}
                         onAdd={(block) => {
@@ -515,22 +517,25 @@ function FlowView({
                     ),
                   },
                 }
-              : {})}
+              : canEdit && flow.blocks.length === 0
+                ? {
+                    // An empty flow: Add step starts editing with the step picker open.
+                    emptyAdd: (
+                      <div className={styles.addSlot}>
+                        <AddStepButton
+                          lane="the flow"
+                          onClick={() => {
+                            if (draft === undefined) drafts.start();
+                            setPickOnEdit(true);
+                            setMode('edit');
+                          }}
+                        />
+                      </div>
+                    ),
+                  }
+                : {})}
           />
         </NumberErrorsProvider>
-        <aside ref={asideRef} className={styles.side} aria-label="Selected step">
-          <NumberErrorsProvider value={reportNumberError}>
-            <Inspector
-              key={selected}
-              flow={flow}
-              context={context}
-              problems={problems}
-              selected={selected ?? ''}
-              onSelect={select}
-              {...(editing ? { onChange: change } : {})}
-            />
-          </NumberErrorsProvider>
-        </aside>
       </div>
       {editing ? (
         <SaveFooter

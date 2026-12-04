@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { rootsOf, type Block, type Flow, type FlowContext } from '@petalbot/flows';
 import { icons, Button, SearchMenu, type SearchMenuGroup } from '@petalbot/ui-sdk';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
@@ -37,13 +37,17 @@ export function AddMenu({
   flow,
   context,
   onAdd,
+  defaultOpen = false,
 }: {
   readonly at: LaneRef;
   readonly flow: Flow;
   readonly context: FlowContext;
   readonly onAdd: (block: Block) => void;
+  /** Opens the menu as it appears (Add step in an empty read-only flow started editing). */
+  readonly defaultOpen?: boolean;
 }) {
   const [creating, setCreating] = useState<ControlType | null>(null);
+  const [open, setOpen] = useState(defaultOpen);
   const subflows = context.flows.filter((f) => f.kind === 'subflow' && f.id !== flow.id);
   const control: ControlType[] = [
     'if',
@@ -96,6 +100,8 @@ export function AddMenu({
       <SearchMenu
         label="Add step"
         searchLabel="Search steps"
+        open={open}
+        onOpenChange={setOpen}
         groups={groups}
         onPick={(picked) => {
           const entry = entries.get(picked.id);
@@ -103,17 +109,7 @@ export function AddMenu({
           if (entry.creates !== undefined) setCreating(entry.creates);
           else onAdd(entry.make());
         }}
-        trigger={
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={icons.Add}
-            aria-label={`Add step to ${LANE_NAMES[at.lane]}`}
-            data-lane={laneKey(at)}
-          >
-            Add step
-          </Button>
-        }
+        trigger={<AddStepButton lane={LANE_NAMES[at.lane]} data-lane={laneKey(at)} />}
       />
       {creating === null ? null : (
         <VariableDialog
@@ -127,5 +123,17 @@ export function AddMenu({
         />
       )}
     </div>
+  );
+}
+
+/** The "Add step" button of a lane ("Add step to Then"). */
+export function AddStepButton({
+  lane,
+  ...rest
+}: { readonly lane: string } & Omit<ComponentProps<'button'>, 'children'>) {
+  return (
+    <Button variant="ghost" size="sm" icon={icons.Add} aria-label={`Add step to ${lane}`} {...rest}>
+      Add step
+    </Button>
   );
 }

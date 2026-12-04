@@ -139,27 +139,9 @@
   gap: var(--pb-space-2);
 }
 
-/* Editor: the canvas and the side panel; the side panel goes below on narrow screens. */
+/* Editor: the blocks, one column. */
 .editor {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
-  gap: var(--pb-space-4);
-  align-items: start;
-}
-
-@media (width < 900px) {
-  .editor {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.side {
-  position: sticky;
-  top: var(--pb-space-4);
-  padding: var(--pb-space-3);
-  border: 1px solid var(--pb-border);
-  border-radius: var(--pb-radius-lg);
-  background: var(--pb-surface-1);
+  min-width: 0;
 }
 
 /* The flow: blocks on the page tone, nested steps behind a bracket line. */
@@ -280,13 +262,6 @@
   overflow-wrap: anywhere;
 }
 
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--pb-space-1);
-  margin-left: auto;
-}
-
 .mark,
 .markTrigger,
 .markIf,
@@ -393,13 +368,6 @@
   font-style: italic;
 }
 
-.token {
-  padding: 0 var(--pb-space-1);
-  background: var(--pb-raised);
-  color: var(--pb-accent-text);
-  font-weight: var(--pb-font-weight-medium);
-}
-
 .template {
   min-width: 0;
 }
@@ -428,60 +396,6 @@
 
 .problemList li[data-severity='warning'] {
   color: var(--pb-warning);
-}
-
-/* The side panel. */
-.inspector {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pb-space-3);
-  min-width: 0;
-}
-
-.inspectorHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--pb-space-2);
-}
-
-.inspectorHead h2 {
-  margin: 0;
-  font-size: var(--pb-font-size-lg);
-}
-
-.inspectorSection {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pb-space-2);
-}
-
-.inspectorSection h3 {
-  margin: 0;
-  color: var(--pb-text-muted);
-  font-size: var(--pb-font-size-sm);
-  font-weight: var(--pb-font-weight-bold);
-}
-
-.inspectorSection p {
-  margin: 0;
-}
-
-.fields {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pb-space-2);
-  margin: 0;
-}
-
-.field dt {
-  font-size: var(--pb-font-size-sm);
-  font-weight: var(--pb-font-weight-medium);
-}
-
-.field dd {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .outputs {
@@ -547,38 +461,6 @@
 /* Edit mode: Add step at the end of a lane. */
 .addSlot {
   align-self: flex-start;
-}
-
-/* Add trigger: a ghost button at the start of its row. */
-.addTrigger {
-  align-self: flex-start;
-}
-
-.condition,
-.group,
-.check,
-.param {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pb-space-2);
-}
-
-.group {
-  padding-left: var(--pb-space-3);
-  border-left: 2px solid var(--pb-border);
-}
-
-.check {
-  padding: var(--pb-space-2);
-  border: 1px solid var(--pb-border);
-  border-radius: var(--pb-radius-md);
-}
-
-.checkRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pb-space-2);
 }
 
 .fieldError {
@@ -778,21 +660,6 @@
   flex-direction: column;
   align-items: flex-end;
   gap: var(--pb-space-1);
-}
-
-.entry {
-  justify-self: start;
-  padding: 0 var(--pb-space-2);
-  border: 1px solid var(--pb-border);
-  border-radius: var(--pb-radius-sm);
-  background: var(--pb-surface-1);
-  color: var(--pb-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.entry[aria-pressed='true'] {
-  border-color: var(--pb-accent);
 }
 
 /* A problem with a typed value outside a Field (as Field shows it). */

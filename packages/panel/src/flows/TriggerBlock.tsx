@@ -21,7 +21,7 @@ import {
 import { useMenuOpens } from './BlockMenu.tsx';
 import { FixedValue, Line, Marker, Pills, Problems, valueView } from './BlockView.tsx';
 import { removeTrigger } from './blocks.ts';
-import { ConditionBlock } from './ConditionEditor.tsx';
+import { ConditionBlock } from './ConditionBlock.tsx';
 import { newCheck } from './conditions.ts';
 import { OpenFrame, SelectLine } from './LineEditor.tsx';
 import { triggerLines, type TriggerLine } from './lines.ts';

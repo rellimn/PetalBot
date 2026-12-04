@@ -2,21 +2,11 @@ import type { ReactNode } from 'react';
 import type { Block, Flow, FlowContext, Problem } from '@petalbot/flows';
 import type { TraceEntry } from './api.ts';
 import { updateBlock, type LaneRef } from './blocks.ts';
-import { ConditionBlock } from './ConditionEditor.tsx';
+import { ConditionBlock } from './ConditionBlock.tsx';
 import { TriggerBlock } from './TriggerBlock.tsx';
 import type { OpenLine } from './open-line.ts';
 import { BlockView, Marker, Pills, traceState, valueView } from './BlockView.tsx';
 import styles from './flows.module.css';
-
-export {
-  CheckLine,
-  ConditionLines,
-  FixedValue,
-  Problems,
-  SettingValue,
-  valueView,
-  type ValueView,
-} from './BlockView.tsx';
 
 export interface CanvasProps {
   readonly flow: Flow;
@@ -24,6 +14,8 @@ export interface CanvasProps {
   readonly problems: readonly Problem[];
   readonly selected?: string | undefined;
   readonly onSelect?: (id: string) => void;
+  /** Read-only, an empty flow: what sits where its Add step would (editors: an Add step). */
+  readonly emptyAdd?: ReactNode;
   /** Edit mode: an "Add step" slot at the end of every lane. */
   readonly editing?: { readonly addSlot: (at: LaneRef, index: number) => ReactNode };
   /**
@@ -58,7 +50,7 @@ export function Canvas(props: CanvasProps) {
       {flow.blocks.map((block) => (
         <BlockWithLanes key={block.id} block={block} props={props} />
       ))}
-      {editing ? editing.addSlot({ lane: 'root' }, flow.blocks.length) : null}
+      {editing ? editing.addSlot({ lane: 'root' }, flow.blocks.length) : props.emptyAdd}
       <div className={styles.endOfFlow}>
         <Marker kind="end" />
       </div>

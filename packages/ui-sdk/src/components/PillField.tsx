@@ -218,6 +218,8 @@ export function PillField({
       parent,
       state: EditorState.create({
         doc: value,
+        // Focused from outside (a line opening in place), typing continues the text.
+        selection: { anchor: value.length },
         extensions: [
           undoHistory.current.of(history()),
           EditorView.lineWrapping,

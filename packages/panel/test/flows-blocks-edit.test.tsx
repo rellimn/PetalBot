@@ -11,9 +11,7 @@ import {
   flowRoutes,
   raids,
   server,
-  step,
   subflow,
-  text,
 } from './flows-fixtures.ts';
 import { renderApp, type Handler } from './harness.tsx';
 import type { VariableRow } from '../src/flows/api.ts';
@@ -56,7 +54,6 @@ async function edit(
   return harness;
 }
 
-const side = () => screen.getByRole('complementary', { name: 'Selected step' });
 const canvas = () => screen.getByRole('group', { name: 'Flow' });
 const draftBlocks = (id = FLOW_ID) => readDraft(id)?.flow.blocks ?? [];
 
@@ -101,21 +98,11 @@ describe('Adding and editing blocks', () => {
     await addFrom('Then', 'Send chat message');
     const added = (draftBlocks()[0] as Extract<Block, { type: 'if' }>).then[0];
     expect(added).toMatchObject({ type: 'step', call: { plugin: 'chat', member: 'send' } });
-    expect(within(side()).getByRole<HTMLInputElement>('textbox', { name: 'Step name' }).value).toBe(
-      'Send chat message',
-    );
-  });
-
-  it("labels an If's failure handling", async () => {
-    await edit(flow({ blocks: [ifBlock] }));
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^If/ }));
-    expect(within(side()).getByLabelText("If a check can't be read")).toBeTruthy();
     expect(
-      within(side()).getByText(
-        "A plugin value can't be read (its plugin is stopped or fails). A false check, or a missing value, goes to Else.",
-      ),
-    ).toBeTruthy();
-    expect(within(side()).queryByLabelText('If this fails')).toBeNull();
+      within(canvas())
+        .getByRole('button', { name: /^Send chat message/ })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
   });
 
   it("Set output starts with its output's type", async () => {
@@ -133,48 +120,15 @@ describe('Adding and editing blocks', () => {
       output: 'count',
       value: { kind: 'fixed', value: 0 },
     });
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^Output:/ }));
     await userEvent.selectOptions(
-      within(side()).getByRole('combobox', { name: 'Output' }),
+      within(canvas()).getByRole('combobox', { name: 'Output' }),
       'label',
     );
     expect(draftBlocks(SUBFLOW_ID)[0]).toMatchObject({
       output: 'label',
       value: { kind: 'text', template: '' },
     });
-  });
-
-  it('sets failure handling and retry', async () => {
-    await edit(flow({ blocks: [step('snd1', 'chat.send', { text: text('hi') })] }));
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^Send chat message/ }));
-    await userEvent.selectOptions(within(side()).getByLabelText('If this fails'), 'handle');
-    expect(within(canvas()).getByText('If this fails')).toBeTruthy();
-    expect(
-      within(canvas()).getByRole('button', { name: 'Add step to If this fails' }),
-    ).toBeTruthy();
-    await userEvent.selectOptions(within(side()).getByLabelText('Retry'), '2');
-    expect(within(canvas()).getByText(/retry 2x/)).toBeTruthy();
-    expect(draftBlocks()[0]).toMatchObject({
-      onFailure: { mode: 'handle', blocks: [] },
-      retry: { times: 2 },
-    });
-  });
-
-  it('moves and removes blocks', async () => {
-    await edit(
-      flow({
-        blocks: [
-          step('snd1', 'chat.send', { text: text('a') }, { name: 'First' }),
-          step('snd2', 'chat.send', { text: text('b') }, { name: 'Second' }),
-        ],
-      }),
-    );
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^Second/ }));
-    await userEvent.click(within(side()).getByRole('button', { name: 'Move up' }));
-    expect(draftBlocks().map((b) => b.name)).toEqual(['Second', 'First']);
-    await userEvent.click(within(side()).getByRole('button', { name: 'Remove' }));
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await userEvent.click(within(side()).getByRole('button', { name: 'Remove step' }));
-    expect(draftBlocks().map((b) => b.name)).toEqual(['First']);
   });
 
   it('keeps a draft with an unfinished name across a reload', async () => {
@@ -235,9 +189,9 @@ describe('Variables from the editor', () => {
       flow({ blocks: [set] }),
       known([{ ...raids, usedBy: [], usedByPlugins: [], modsMayUse: true }]),
     );
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^Set variable/ }));
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^Variable:/ }));
     await userEvent.selectOptions(
-      within(side()).getByRole('combobox', { name: 'Variable' }),
+      within(canvas()).getByRole('combobox', { name: 'Variable' }),
       'new',
     );
     await newVariable('other');

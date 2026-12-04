@@ -90,6 +90,10 @@ are in the [UI SDK reference](api/ui-sdk.md); this guide says when to use which.
   through an explicit action: a popover for one value (`EditPopover`), a dialog for more, each
   with its own Save/Cancel (Enter saves). A value that changes while its popover is open says so
   ("Changed to X meanwhile"), and where saving would overwrite the change, it offers "Use X".
+- **Records drawn as blocks** (a flow's steps) edit a line in place, one at a time: a click turns
+  the line into its field, Escape or a click elsewhere turns it back and keeps the edit. Rare
+  options sit behind the selected block's "..." and show on the block once they differ from
+  their default.
 - Buttons that do something (+1, Run flow, Rotate token) act when clicked. Your own appearance
   preferences apply immediately.
 - **Resets to a default** exist only where a default is declared (a plugin's command texts, a

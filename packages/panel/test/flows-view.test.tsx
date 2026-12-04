@@ -103,12 +103,12 @@ describe('Flow page, read-only', () => {
     await renderFlow(flow({ triggers: [raid, chat] }));
     const canvas = screen.getByRole('group', { name: 'Flow' });
     expect(within(canvas).getByRole('button', { name: /^Raid, or Chat message/ })).toBeTruthy();
-    await userEvent.click(within(canvas).getByRole('button', { name: 'Trigger 2: Chat message' }));
-    const side = screen.getByRole('complementary', { name: 'Selected step' });
-    expect(within(side).getByRole('heading', { name: 'Chat message' })).toBeTruthy();
-    const onlyWhen = within(side).getByRole('region', { name: 'Only when' });
-    expect(onlyWhen.textContent).toContain('contains');
-    expect(within(side).queryByRole('button', { name: 'Remove trigger' })).toBeNull();
+    const second = within(canvas).getByRole('button', { name: 'Trigger 2: Chat message' });
+    await userEvent.click(second);
+    expect(second.getAttribute('aria-pressed')).toBe('true');
+    expect(within(canvas).getByRole('button', { name: /contains/ })).toBeTruthy();
+    // Read-only: no menus.
+    expect(within(canvas).queryByRole('button', { name: /^More actions for/ })).toBeNull();
   });
 
   it('shows failure handling on the row', async () => {
@@ -167,9 +167,6 @@ describe('Flow page, read-only', () => {
     await renderFlow(flow({ blocks: [continuing, handled] }));
     expect(within(row('If')).getByText('if unreadable: continue')).toBeTruthy();
     expect(within(row('Check two')).getByText('if unreadable: 2 steps')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: /^If/ }));
-    const side = screen.getByRole('complementary', { name: 'Selected step' });
-    expect(within(side).getByRole('region', { name: "If a check can't be read" })).toBeTruthy();
   });
 
   it('never folds Run subflow inputs', async () => {
@@ -188,12 +185,6 @@ describe('Flow page, read-only', () => {
     });
     await renderFlow(caller, { state: { flows: [caller, thank] } });
     expect(row('Thank').textContent).toContain('Who:');
-    await userEvent.click(screen.getByRole('button', { name: /^Thank/ }));
-    const side = screen.getByRole('complementary', { name: 'Selected step' });
-    expect(within(side).queryByText('More options')).toBeNull();
-    expect(
-      within(within(side).getByRole('region', { name: 'Settings' })).getByText('Who'),
-    ).toBeTruthy();
   });
 
   it('shows counter names instead of ids', async () => {
@@ -221,16 +212,6 @@ describe('Flow page, read-only', () => {
     });
     expect(screen.getAllByText('gone.thing').length).toBeGreaterThan(0);
     expect(within(row('gone.thing')).getByText('gone.thing is not offered to flows')).toBeTruthy();
-  });
-
-  it('shows folded settings under More options in the side panel', async () => {
-    await renderFlow(flow({ blocks: [reply] }));
-    await userEvent.click(screen.getByRole('button', { name: /^Reply in chat/ }));
-    const side = screen.getByRole('complementary', { name: 'Selected step' });
-    const more = within(side).getByText('More options').closest('details');
-    expect(more?.open).toBe(false);
-    expect(within(more as HTMLElement).getByText('To')).toBeTruthy();
-    expect(within(side).getByText('Stop the flow')).toBeTruthy();
   });
 
   it('shows callers instead of runs for a subflow', async () => {

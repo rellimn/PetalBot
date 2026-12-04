@@ -1,14 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type {
-  Block,
-  Check,
-  Condition,
-  Flow,
-  FlowContext,
-  FlowType,
-  Problem,
-  Setting,
-} from '@petalbot/flows';
+import type { Block, Check, Flow, FlowContext, FlowType, Problem, Setting } from '@petalbot/flows';
 import { icons, Input, PillText, Tag, Toggletip, type ValueGroup } from '@petalbot/ui-sdk';
 import { useChoices } from '@petalbot/ui-sdk/host';
 import { formatStamp } from '@petalbot/flows';
@@ -452,54 +443,6 @@ function LineValue({
     case 'output':
       return <span className={styles.fixed}>{line.output === '' ? 'Not set' : line.output}</span>;
   }
-}
-
-const isCheck = (item: Check | Condition): item is Check => 'op' in item;
-
-/**
- * Checks in the compact notation: "all of" / "any of", one check per line, groups indented.
- * `lead` names the list ("Only when"); `onCheck` makes each top-level item a button.
- */
-export function ConditionLines({
-  condition,
-  view,
-  lead,
-  onCheck,
-}: {
-  readonly condition: Condition;
-  readonly view: ValueView;
-  readonly lead?: string;
-  readonly onCheck?: (index: number) => void;
-}) {
-  const match = `${condition.not ? 'not ' : ''}${condition.match === 'all' ? 'all of' : 'any of'}`;
-  return (
-    <div className={styles.lines}>
-      <p className={styles.line}>
-        <span className={styles.lineKey}>{lead === undefined ? match : `${lead}, ${match}:`}</span>
-      </p>
-      <div className={styles.checks}>
-        {condition.items.map((item, index) => {
-          const click =
-            onCheck === undefined
-              ? undefined
-              : () => {
-                  onCheck(index);
-                };
-          return isCheck(item) ? (
-            <CheckLine key={index} check={item} view={view} onClick={click} />
-          ) : (
-            // A group's checks all stand for the group (its index at the top).
-            <ConditionLines
-              key={index}
-              condition={item}
-              view={view}
-              {...(click === undefined ? {} : { onCheck: click })}
-            />
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 /**

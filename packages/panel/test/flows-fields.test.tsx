@@ -23,7 +23,8 @@ afterEach(() => {
   localStorage.clear();
 });
 
-async function editBlock(stored: Flow, blockName: string) {
+/** Edit mode with the line `label` of a block open in place; `side` is the open field. */
+async function editBlock(stored: Flow, label: string) {
   const harness = await renderApp({
     path: `/flows/${FLOW_ID}`,
     routes: {
@@ -33,10 +34,14 @@ async function editBlock(stored: Flow, blockName: string) {
   });
   await screen.findByRole('heading', { level: 1 });
   await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
-  await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${blockName}`) }));
-  const side = screen.getByRole('complementary', { name: 'Selected step' });
+  await userEvent.click(lineButton(label));
+  const side = within(canvas()).getByRole('group', { name: label });
   return { harness, side };
 }
+
+const canvas = () => screen.getByRole('group', { name: 'Flow' });
+const lineButton = (label: string) =>
+  within(canvas()).getByRole('button', { name: new RegExp(`^${label}:`) });
 
 const save = async (harness: Awaited<ReturnType<typeof editBlock>>['harness']) => {
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -48,22 +53,17 @@ const save = async (harness: Awaited<ReturnType<typeof editBlock>>['harness']) =
 const settingsOf = (blocks: readonly Block[]) =>
   (blocks[0] as Extract<Block, { type: 'step' }>).settings;
 
-const openMore = async (side: HTMLElement) => {
-  await userEvent.click(within(side).getByText('More options'));
-};
-
 const timeout = step('tmo1', 'chat.timeout', { seconds: fixed(60) });
 
 describe('Flow value fields', () => {
   it('opens the picker when Value has nothing to bind', async () => {
-    const { side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
-    const seconds = within(side).getByRole('group', { name: 'Seconds' });
+    const { side: seconds } = await editBlock(flow({ blocks: [timeout] }), 'Seconds');
     await userEvent.click(within(seconds).getByRole('button', { name: 'Value' }));
     expect(await screen.findByRole('dialog', { name: 'Values' })).toBeTruthy();
   });
 
   it('picks a value from the tree', async () => {
-    const { harness, side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
+    const { harness, side } = await editBlock(flow({ blocks: [timeout] }), 'Viewer');
     await userEvent.click(
       within(side).getByRole('button', { name: 'Viewer: Chat message > User' }),
     );
@@ -89,7 +89,7 @@ describe('Flow value fields', () => {
         }),
       ],
     });
-    const { harness, side } = await editBlock(stored, 'Time out');
+    const { harness, side } = await editBlock(stored, 'Viewer');
     await userEvent.click(within(side).getByRole('button', { name: /^Viewer: / }));
     const popover = await screen.findByRole('dialog', { name: /Reply to > User$/ });
     await userEvent.click(within(popover).getByRole('button', { name: 'Change value...' }));
@@ -100,7 +100,7 @@ describe('Flow value fields', () => {
   });
 
   it('offers only fitting values', async () => {
-    const { side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
+    const { side } = await editBlock(flow({ blocks: [timeout] }), 'Viewer');
     await userEvent.click(
       within(side).getByRole('button', { name: 'Viewer: Chat message > User' }),
     );
@@ -114,7 +114,7 @@ describe('Flow value fields', () => {
   });
 
   it('shows a viewer chip with Stop the flow, and Leave empty only when optional', async () => {
-    const { side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
+    const { side } = await editBlock(flow({ blocks: [timeout] }), 'Viewer');
     await userEvent.click(
       within(side).getByRole('button', { name: 'Viewer: Chat message > User' }),
     );
@@ -129,8 +129,7 @@ describe('Flow value fields', () => {
   });
 
   it('switches between fixed and value', async () => {
-    const { harness, side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
-    const seconds = within(side).getByRole('group', { name: 'Seconds' });
+    const { harness, side: seconds } = await editBlock(flow({ blocks: [timeout] }), 'Seconds');
     expect(within(seconds).getByRole<HTMLInputElement>('textbox', { name: 'Seconds' }).value).toBe(
       '60',
     );
@@ -149,15 +148,14 @@ describe('Flow value fields', () => {
       seconds: fixed(60),
       viewer: fixed(undefined),
     });
-    const { harness, side } = await editBlock(flow({ blocks: [send] }), 'Time out');
-    const seconds = within(side).getByRole('group', { name: 'Seconds' });
+    const { harness, side: seconds } = await editBlock(flow({ blocks: [send] }), 'Seconds');
     await userEvent.click(within(seconds).getByRole('button', { name: 'Value' }));
     expect(settingsOf(await save(harness)).seconds).toBeUndefined();
   });
 
   it('inserts a value into a template', async () => {
     const reply = step('rep1', 'chat.reply', { text: text('Hi ') });
-    const { harness, side } = await editBlock(flow({ blocks: [reply] }), 'Reply in chat');
+    const { harness, side } = await editBlock(flow({ blocks: [reply] }), 'Text');
     await userEvent.click(within(side).getByRole('button', { name: 'Insert value' }));
     const picker = await screen.findByRole('dialog', { name: 'Values' });
     await userEvent.click(within(picker).getByRole('option', { name: 'Text' }));
@@ -170,7 +168,7 @@ describe('Flow value fields', () => {
 
   it('keeps a one-value text that stops the flow, until it is set to leave empty', async () => {
     const reply = step('rep1', 'chat.reply', { text: value('user.displayName') });
-    const { harness, side } = await editBlock(flow({ blocks: [reply] }), 'Reply in chat');
+    const { harness, side } = await editBlock(flow({ blocks: [reply] }), 'Text');
     const box = within(side).getByRole('textbox', { name: 'Text' });
     const pill = [...box.querySelectorAll('span')].find((span) =>
       span.textContent.endsWith('Display name'),
@@ -193,7 +191,7 @@ describe('Flow value fields', () => {
 
   it('stores a template when a one-value text is set to leave empty', async () => {
     const reply = step('rep1', 'chat.reply', { text: value('user.displayName') });
-    const { harness, side } = await editBlock(flow({ blocks: [reply] }), 'Reply in chat');
+    const { harness, side } = await editBlock(flow({ blocks: [reply] }), 'Text');
     const box = within(side).getByRole('textbox', { name: 'Text' });
     const pill = [...box.querySelectorAll('span')].find((span) =>
       span.textContent.endsWith('Display name'),
@@ -211,14 +209,14 @@ describe('Flow value fields', () => {
 
   it('leaves a stored one-value text unchanged when nothing is edited', async () => {
     const reply = step('rep1', 'chat.reply', { text: value("user.login ?? 'x'") });
-    const { harness } = await editBlock(flow({ blocks: [reply] }), 'Reply in chat');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Step name' }), 'x');
+    const { harness } = await editBlock(flow({ blocks: [reply] }), 'Text');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Flow name' }), 'x');
     expect(settingsOf(await save(harness)).text).toEqual(value("user.login ?? 'x'"));
   });
 
   it('previews a template', async () => {
     const reply = step('rep1', 'chat.reply', { text: text('Hi {user.displayName}!') });
-    const { harness } = await editBlock(flow({ blocks: [reply] }), 'Reply in chat');
+    const { harness } = await editBlock(flow({ blocks: [reply] }), 'Text');
     expect(await screen.findByText('Preview: Hi TestViewer!', {}, { timeout: 2000 })).toBeTruthy();
     const posted = harness.requests.find((r) => r.path === '/api/flows/preview')?.body as {
       template: string;
@@ -230,7 +228,7 @@ describe('Flow value fields', () => {
 
   it('refreshes the preview when flows or variables change', async () => {
     const reply = step('rep1', 'chat.reply', { text: text('Hi {user.displayName}!') });
-    const { harness } = await editBlock(flow({ blocks: [reply] }), 'Reply in chat');
+    const { harness } = await editBlock(flow({ blocks: [reply] }), 'Text');
     await screen.findByText('Preview: Hi TestViewer!', {}, { timeout: 2000 });
     const previews = () => harness.requests.filter((r) => r.path === '/api/flows/preview').length;
     const before = previews();
@@ -242,26 +240,29 @@ describe('Flow value fields', () => {
     });
   });
 
-  it('folds niche inputs under More options', async () => {
+  it('opens a folded input from More settings', async () => {
     const remove = step('del1', 'chat.delete', { messageId: text('{message.id}') });
-    const { harness, side } = await editBlock(flow({ blocks: [remove] }), 'Delete chat message');
-    const more = within(side).getByText('More options').closest('details') as HTMLElement;
-    expect((more as HTMLDetailsElement).open).toBe(false);
-    expect(within(more).getByRole('group', { name: 'Target' })).toBeTruthy();
-    await openMore(side);
-    const target = within(more).getByRole('group', { name: 'Target' });
+    const { harness } = await editBlock(flow({ blocks: [remove] }), 'Message id');
+    expect(within(canvas()).queryByRole('button', { name: /^Target:/ })).toBeNull();
+    await userEvent.click(within(canvas()).getByRole('button', { name: /^Delete chat message/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More actions for Delete chat message' }),
+    );
+    await userEvent.click(screen.getByRole('menuitem', { name: 'More settings' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Target/ }));
+    const target = within(canvas()).getByRole('group', { name: 'Target' });
     await userEvent.click(within(target).getByRole('button', { name: 'Fixed' }));
-    await userEvent.type(within(side).getByRole('textbox', { name: 'Target' }), 'twitch:other');
+    await userEvent.type(within(target).getByRole('textbox', { name: 'Target' }), 'twitch:other');
+    await userEvent.keyboard('{Escape}');
     await waitFor(() => {
-      expect(screen.getByRole('group', { name: 'Flow' }).textContent).toContain(
-        'Target: twitch:other',
-      );
+      expect(canvas().textContent).toContain('Target: twitch:other');
     });
     expect(settingsOf(await save(harness)).target).toEqual({
       kind: 'fixed',
       value: { connection: 'twitch:other' },
     });
   });
+
   it('lets an unset yes/no be set to no', async () => {
     const loud = {
       ...catalog,
@@ -288,9 +289,8 @@ describe('Flow value fields', () => {
     });
     await screen.findByRole('heading', { level: 1 });
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    await userEvent.click(screen.getByRole('button', { name: /^Send chat message/ }));
-    const side = screen.getByRole('complementary', { name: 'Selected step' });
-    const select = within(side).getByRole<HTMLSelectElement>('combobox', { name: 'Loud' });
+    await userEvent.click(lineButton('Loud'));
+    const select = within(canvas()).getByRole<HTMLSelectElement>('combobox', { name: 'Loud' });
     expect(select.value).toBe('');
     await userEvent.selectOptions(select, 'no');
     expect(settingsOf(await save(harness)).loud).toEqual({ kind: 'fixed', value: false });
@@ -306,9 +306,8 @@ describe('Flow value fields', () => {
     });
     await screen.findByRole('heading', { level: 1 });
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    await userEvent.click(screen.getByRole('button', { name: /^Every 5 min/ }));
-    const side = screen.getByRole('complementary', { name: 'Selected step' });
-    const minutes = within(side).getByRole('textbox', { name: 'Every (minutes)' });
+    await userEvent.click(lineButton('Every \\(minutes\\)'));
+    const minutes = within(canvas()).getByRole('textbox', { name: 'Every (minutes)' });
     await userEvent.type(minutes, 'x');
     const save = screen.getByRole('button', { name: 'Save' });
     expect(save).toHaveProperty('disabled', true);
@@ -320,8 +319,7 @@ describe('Flow value fields', () => {
   });
 
   it('fixed number setting with integer type rejects 1.5', async () => {
-    const { side } = await editBlock(flow({ blocks: [timeout] }), 'Time out');
-    const seconds = within(side).getByRole('group', { name: 'Seconds' });
+    const { side: seconds } = await editBlock(flow({ blocks: [timeout] }), 'Seconds');
     const input = within(seconds).getByRole<HTMLInputElement>('textbox', { name: 'Seconds' });
     const before = input.value;
     await userEvent.clear(input);
@@ -347,8 +345,8 @@ describe('Flow value fields', () => {
     });
     await screen.findByRole('heading', { level: 1 });
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    await userEvent.click(screen.getByRole('button', { name: /^Every 60 min/ }));
-    const side = screen.getByRole('complementary', { name: 'Selected step' });
+    await userEvent.click(lineButton('Every \\(minutes\\)'));
+    const side = within(canvas()).getByRole('group', { name: 'Every (minutes)' });
     const minutes = within(side).getByRole('textbox', { name: 'Every (minutes)' });
     await userEvent.clear(minutes);
     await userEvent.type(minutes, '1500');
