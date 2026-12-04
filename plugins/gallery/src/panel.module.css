@@ -97,3 +97,11 @@
   color: var(--pb-text-muted);
   font-size: var(--pb-font-size-sm);
 }
+
+.turnTrigger {
+  transform: rotate(180deg);
+}
+
+.turnIf {
+  transform: rotate(45deg) scale(0.8);
+}

@@ -161,8 +161,10 @@ export { Status, type StatusTone } from './components/Status.tsx';
 export { Tag } from './components/Tag.tsx';
 export { Switch, type SwitchProps } from './components/Switch.tsx';
 export {
+  SaveFooter,
   Surface,
   SurfaceSection,
+  type SaveFooterProps,
   type SaveState,
   type SurfaceProps,
   type SurfaceSectionProps,

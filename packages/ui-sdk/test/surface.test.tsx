@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { Surface, SurfaceSection, type SaveState } from '../src/components/Surface.tsx';
+import { SaveFooter, Surface, SurfaceSection, type SaveState } from '../src/components/Surface.tsx';
 import { UnsavedChangesProvider, useLeave } from '../src/components/UnsavedChanges.tsx';
 import { useLeaveConfirmation } from '../src/host.ts';
 
@@ -220,5 +220,53 @@ describe('Surface', () => {
       screen.getAllByRole('region').map((region) => region.getAttribute('aria-labelledby')),
     ).toHaveLength(1);
     expect(screen.queryByRole('region', { name: 'Replies' })).toBeNull();
+  });
+});
+
+describe('SaveFooter', () => {
+  const base = { saving: false, onSave: () => Promise.resolve(true), onDiscard: vi.fn() };
+
+  it('offers Done while clean when the page leaves edit mode itself', async () => {
+    const onDone = vi.fn();
+    render(<SaveFooter save={{ ...base, dirty: false, onDone }} />);
+    expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onDone).toHaveBeenCalledOnce();
+  });
+
+  it('has no Done without onDone, and Discard instead of Done while dirty', () => {
+    const { rerender } = render(<SaveFooter save={{ ...base, dirty: false }} />);
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+    rerender(<SaveFooter save={{ ...base, dirty: true, onDone: vi.fn() }} />);
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
+  });
+
+  it('leaves the leave guard to the page with guardLeave false', () => {
+    const dirtyWith = (guardLeave: boolean | undefined) => {
+      let anyDirty: () => boolean = () => false;
+      function Probe() {
+        const confirmation = useLeaveConfirmation();
+        useEffect(() => {
+          anyDirty = confirmation.anyDirty;
+        });
+        return null;
+      }
+      const view = render(
+        <UnsavedChangesProvider>
+          <SaveFooter
+            save={{ ...base, dirty: true }}
+            {...(guardLeave === undefined ? {} : { guardLeave })}
+          />
+          <Probe />
+        </UnsavedChangesProvider>,
+      );
+      const dirty = anyDirty();
+      view.unmount();
+      return dirty;
+    };
+    expect(dirtyWith(false)).toBe(false);
+    expect(dirtyWith(undefined)).toBe(true);
   });
 });

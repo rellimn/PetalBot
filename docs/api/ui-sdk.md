@@ -146,7 +146,8 @@ worth noticing. Only the Rose and Light color schemes remain.
 | `Tag`               | children: a neutral grey label for a category (Dev only, Default); never a state                   |
 | `Status`            | `tone: 'danger' \| 'warning' \| 'live' \| 'ok' \| 'off'`, children: icon and text; mark exceptions only, never the normal state (`ok`: a healthy connection where people troubleshoot it) |
 | `StatusDot`         | `tone`, `label`, `pulse`: the top bar's health dot only; use `Status` elsewhere                    |
-| `Surface`           | `title`, `info?` (a toggletip after the title, outside the `h2`), `infoLabel?` (its button's name; default "About <title>"), `actions`, `save?: { dirty, saving?, blocked?, onSave: () => Promise<boolean>, onDiscard, saveLabel? }`, children: one record or one save scope (a named `region`, title as `h2`, `actions` at the end of the header). With `save`, a footer that stays at the bottom of the screen: a disabled Save while clean; "Unsaved changes", Discard and a primary Save while dirty; the `blocked` reason and a disabled Save while a field is invalid. It is not a form: Enter in a field doesn't save. A dirty surface guards leaving (see Unsaved changes) |
+| `Surface`           | `title`, `info?` (a toggletip after the title, outside the `h2`), `infoLabel?` (its button's name; default "About <title>"), `actions`, `save?: { dirty, saving?, blocked?, onSave: () => Promise<boolean>, onDiscard, saveLabel?, onDone? }`, children: one record or one save scope (a named `region`, title as `h2`, `actions` at the end of the header). With `save`, a footer that stays at the bottom of the screen: a disabled Save while clean (with `onDone`, for pages that leave an edit mode: "No changes" and a Done button before it); "Unsaved changes", Discard and a primary Save while dirty; the `blocked` reason and a disabled Save while a field is invalid. It is not a form: Enter in a field doesn't save. A dirty surface guards leaving (see Unsaved changes) |
+| `SaveFooter`        | `save: SaveState` (as `Surface`'s `save`), `guardLeave?` (default true): the save footer on its own, for a page whose save scope is not a `Surface` (the flow editor). It sticks to the bottom of the screen like a surface's. `guardLeave={false}` leaves guarding to the page (its own leave dialog) instead of `useUnsavedChanges` |
 | `SurfaceSection`    | `title?` (`h3`, title case as given), `info?` (a toggletip after the heading), `actions?`, children: a part of a surface, separated by a line and padded. Put a surface's content in sections; content placed directly in a `Surface` (a `Notification`, a `Table`) keeps its own box |
 | `Field`             | `label`, `help`, `error`, `info` (a toggletip after the label, "About <label>"), `reset?: { changed, onReset? }` (for values with a declared default: a "Custom" tag while `changed`, and with `onReset` a "Reset to default" button that moves focus to the control; read-only views pass `changed` only); wires the `Input`/`Textarea`/`Select` inside it |
 | `ResetToDefault`    | `changed`, `onReset?`: the same "Custom" tag and reset button for a value that isn't a `Field` (e.g. a closed text line) |
@@ -200,7 +201,9 @@ worth noticing. Only the Rose and Light color schemes remain.
 Pass one to any `icon` prop (`<Button icon={icons.Add}>`) or render it (`<icons.Add aria-hidden />`,
 `size` to change it). Each is an `IconComponent`; the SVG is decorative (`aria-hidden` when given,
 `focusable="false"`), so icon-only buttons keep their own accessible name. Developer > Gallery's
-Icons section lists them all. Plugins can't add icons; in the PetalBot repository, an icon is
+Icons section lists them all. The basic shapes `Triangle`, `Circle`, `Square`, `CircleDot` and
+`Dot` are the flow editor's block markers (the trigger's triangle turned 180 degrees, the If's square
+turned 45 degrees). Plugins can't add icons; in the PetalBot repository, an icon is
 added with a line in `packages/ui-sdk/src/icons/manifest.ts` (our name -> the Material file name)
 plus `pnpm icons`, which regenerates `packages/ui-sdk/src/icons/icons.generated.ts` (a test fails
 while it is stale).

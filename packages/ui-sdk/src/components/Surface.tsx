@@ -15,6 +15,17 @@ export interface SaveState {
   readonly onDiscard: () => void;
   /** Default "Save". */
   readonly saveLabel?: string;
+  /**
+   * For pages that leave an edit mode: while clean, the footer shows "No changes" and a Done
+   * button calling this next to the disabled Save.
+   */
+  readonly onDone?: () => void;
+}
+
+export interface SaveFooterProps {
+  readonly save: SaveState;
+  /** Default true: a dirty footer guards leaving (`useUnsavedChanges`). False: the page guards. */
+  readonly guardLeave?: boolean;
 }
 
 export interface SurfaceProps {
@@ -54,14 +65,23 @@ export function Surface({ title, info, infoLabel, actions, save, children }: Sur
   );
 }
 
-function SaveFooter({ save }: { readonly save: SaveState }) {
+/** A save scope's sticky footer: Discard and Save (Surface's `save`), or standalone on a page. */
+export function SaveFooter({ save, guardLeave = true }: SaveFooterProps) {
   // The leave dialog offers Save while this scope can save (not blocked by an invalid field).
-  useUnsavedChanges(save.dirty, save.blocked === undefined ? save.onSave : undefined);
+  useUnsavedChanges(guardLeave && save.dirty, save.blocked === undefined ? save.onSave : undefined);
   const label = save.saveLabel ?? 'Save';
   const saving = save.saving === true;
   if (!save.dirty) {
     return (
       <footer className={styles.footer}>
+        {save.onDone === undefined ? null : (
+          <>
+            <span className={styles.note}>No changes</span>
+            <Button variant="secondary" onClick={save.onDone}>
+              Done
+            </Button>
+          </>
+        )}
         <Button disabled>{label}</Button>
       </footer>
     );

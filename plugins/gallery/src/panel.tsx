@@ -37,6 +37,7 @@ import {
   Spinner,
   Status,
   StatusDot,
+  SaveFooter,
   Surface,
   SurfaceSection,
   Switch,
@@ -977,6 +978,16 @@ const HOUR = 3_600_000;
 
 type CommandColumn = 'name' | 'uses' | 'at';
 
+/** The flow editor's block markers: basic shapes, some turned. */
+const MARKERS = [
+  { name: 'Trigger', Icon: icons.Triangle, turn: styles.turnTrigger },
+  { name: 'Step', Icon: icons.Circle, turn: undefined },
+  { name: 'If', Icon: icons.Square, turn: styles.turnIf },
+  { name: 'Loop', Icon: icons.CircleDot, turn: undefined },
+  { name: 'Control', Icon: icons.Square, turn: undefined },
+  { name: 'End', Icon: icons.Dot, turn: undefined },
+] as const;
+
 function Icons() {
   const entries = Object.entries(icons).sort(([a], [b]) => a.localeCompare(b));
   return (
@@ -989,6 +1000,44 @@ function Icons() {
           </li>
         ))}
       </ul>
+      <Row label="Flow markers">
+        {MARKERS.map(({ name, Icon, turn }) => (
+          <span key={name} className={styles.icon}>
+            <Icon aria-hidden className={turn} />
+            <span>{name}</span>
+          </span>
+        ))}
+      </Row>
+    </Section>
+  );
+}
+
+function SaveFooterExample() {
+  const base = {
+    onSave: () => Promise.resolve(true),
+    onDiscard: () => undefined,
+  };
+  return (
+    <Section title="Save footer">
+      <Row label="Clean, with Done">
+        <SaveFooter
+          guardLeave={false}
+          save={{
+            ...base,
+            dirty: false,
+            onDone: () => undefined,
+          }}
+        />
+      </Row>
+      <Row label="Dirty">
+        <SaveFooter guardLeave={false} save={{ ...base, dirty: true }} />
+      </Row>
+      <Row label="Blocked">
+        <SaveFooter
+          guardLeave={false}
+          save={{ ...base, dirty: true, blocked: 'Fix the number first' }}
+        />
+      </Row>
     </Section>
   );
 }
@@ -1217,6 +1266,7 @@ function GalleryPage() {
       <SaveSurface />
       <Notifications />
       <TableAndTimes />
+      <SaveFooterExample />
       <Icons />
     </div>
   );
