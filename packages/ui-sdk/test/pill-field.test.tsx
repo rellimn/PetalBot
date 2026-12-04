@@ -305,13 +305,12 @@ describe('strict pill fields', () => {
 });
 
 describe('pill popover', () => {
-  it('opens by itself after inserting a value with formats, Add format focused', async () => {
-    renderField('Hi ');
+  it('stays closed after inserting a value without inputs, focus back in the text', async () => {
+    const { view } = renderField('Hi ');
     await pick('Name');
-    const popover = await screen.findByRole('dialog', { name: 'Command > Name' });
-    expect(document.activeElement).toBe(
-      within(popover).getByRole('button', { name: 'Add format' }),
-    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(view.hasFocus).toBe(true);
   });
 
   it('edits the value in place', async () => {

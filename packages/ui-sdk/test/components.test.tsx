@@ -20,6 +20,7 @@ import {
   MIN_ROOM_BELOW,
   Popover,
   fitsBelow,
+  makeRoomBelow,
   Select,
   Spinner,
   Status,
@@ -561,6 +562,33 @@ describe('Popover', () => {
     expect(at(window.innerHeight - MIN_ROOM_BELOW)).toBe(true);
     expect(at(window.innerHeight - MIN_ROOM_BELOW + 1)).toBe(false);
     expect(fitsBelow(null)).toBe(false);
+  });
+
+  it('scrolls a field up just enough for a popover below it, and only when that makes the room', () => {
+    const scroller = document.createElement('div');
+    scroller.style.overflowY = 'auto';
+    const field = document.createElement('div');
+    scroller.append(field);
+    document.body.append(scroller);
+    const scrolled: number[] = [];
+    scroller.scrollBy = ((options: ScrollToOptions) => {
+      scrolled.push(options.top ?? 0);
+    }) as typeof scroller.scrollBy;
+    const open = (bottom: number, left: number) => {
+      field.getBoundingClientRect = () => new DOMRect(0, bottom - 30, 300, 30);
+      Object.defineProperties(scroller, {
+        scrollHeight: { configurable: true, value: 1000 + left },
+        clientHeight: { configurable: true, value: 1000 },
+        scrollTop: { configurable: true, value: 0 },
+      });
+      makeRoomBelow(field, undefined);
+    };
+    const bottom = window.innerHeight - 200;
+    open(bottom, 500);
+    open(bottom, 100);
+    open(window.innerHeight - 400, 500);
+    scroller.remove();
+    expect(scrolled).toEqual([160]);
   });
 
   it('opens below its field when told, right-aligned and never flipped', async () => {

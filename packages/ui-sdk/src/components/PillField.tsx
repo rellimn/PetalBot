@@ -3,7 +3,7 @@ import { Compartment, EditorState, Transaction, type Extension } from '@codemirr
 import { EditorView, placeholder as placeholderText } from '@codemirror/view';
 import { history } from '@codemirror/commands';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { assignable, formatsFor, type FlowType } from '@petalbot/flows';
+import { assignable, type FlowType } from '@petalbot/flows';
 import { Add } from '../icons/icons.generated.ts';
 import { useApi } from '../client/context.tsx';
 import { includeNumber } from '../values/format-chain.ts';
@@ -326,12 +326,11 @@ export function PillField({
     if (!focused.current) editor.dispatch({ selection: { anchor: editor.state.doc.length } });
     const { from } = editor.state.selection.main;
     editor.dispatch({ ...insertValue(editor.state, insertAs(expr)), userEvent: 'input' });
-    // The popover opens by itself once where there is something to set: inputs or formats.
+    // The popover opens by itself only where something must be set: a value's inputs or a
+    // function's arguments. Formats are optional; the pill opens them.
     const node = findNode(offered, baseExpr(expr) ?? expr);
     if (node === undefined) return;
-    // A function's arguments (its range, its texts) come first, like a value's inputs.
     if ((node.inputs ?? []).length > 0 || baseExpr(expr) === undefined) edit(from, 'inputs');
-    else if (formatsFor(node.type).length > 0) edit(from, 'add-format');
   };
   const changeValue = (source: string | undefined) => {
     const editor = view.current;

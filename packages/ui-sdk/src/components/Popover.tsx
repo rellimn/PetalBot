@@ -83,15 +83,34 @@ export function fitsBelow(field: Element | null): boolean {
 /** Room a popover below a field needs before the field is scrolled up for it. */
 const ROOM_BELOW = 360;
 
+/** The nearest ancestor of `element` that scrolls vertically, else the page. */
+function scrollParent(element: Element): Element | null {
+  for (let parent = element.parentElement; parent !== null; parent = parent.parentElement) {
+    const { overflowY } = getComputedStyle(parent);
+    if (
+      (overflowY === 'auto' || overflowY === 'scroll') &&
+      parent.scrollHeight > parent.clientHeight
+    )
+      return parent;
+  }
+  return document.scrollingElement;
+}
+
 /**
- * Scrolls `element` up when a popover opening below it wouldn't fit (Commands, phones), so the
- * popover doesn't flip over the text it edits. Beside a side panel on desktop it opens to the
- * left and nothing moves.
+ * Scrolls `element` up just enough when a popover opening below it wouldn't fit (Commands,
+ * phones), so the popover doesn't flip over the text it edits. Nothing moves when scrolling can't
+ * make the room (the end of the page; the popover opens above then), nor beside a side panel on
+ * desktop (it opens to the left).
  */
 export function makeRoomBelow(element: Element | null, side: 'bottom' | 'left' | undefined): void {
   if (element === null || (side === 'left' && !isPhone())) return;
-  if (window.innerHeight - element.getBoundingClientRect().bottom >= ROOM_BELOW) return;
-  element.scrollIntoView({ block: 'start' });
+  const rect = element.getBoundingClientRect();
+  const missing = ROOM_BELOW - (window.innerHeight - rect.bottom);
+  if (missing <= 0 || missing > rect.top) return;
+  const scroller = scrollParent(element);
+  if (scroller === null) return;
+  if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < missing) return;
+  scroller.scrollBy({ top: missing });
 }
 
 /** Whether the page is at the panel's phone width. */
