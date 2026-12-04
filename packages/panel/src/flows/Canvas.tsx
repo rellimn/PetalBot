@@ -295,6 +295,8 @@ function Bracket({
   readonly after?: ReactNode;
 }) {
   const slot = props.editing?.addSlot;
+  // Read-only: an empty lane draws nothing (edit mode shows its Add step).
+  if (blocks.length === 0 && slot === undefined && after === undefined) return null;
   return (
     <>
       {label === undefined ? null : <p className={styles.bracketLabel}>{label}</p>}
