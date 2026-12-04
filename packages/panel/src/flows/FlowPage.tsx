@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { choiceRpcs, normalizeFlow, type Catalog, type Flow, type Problem } from '@petalbot/flows';
 import { useChoiceLists } from '@petalbot/ui-sdk/host';
 import {
@@ -33,6 +33,8 @@ import {
 } from './api.ts';
 import { AddMenu } from './AddMenu.tsx';
 import { findBlock, insertBlock, type LaneRef } from './blocks.ts';
+import { firstLine } from './lines.ts';
+import { lineId, useOpenLine, type OpenLine } from './open-line.ts';
 import { useDraft } from './draft.ts';
 import { Canvas } from './Canvas.tsx';
 import { FlowsPermissionNote, useFlowsData } from './FlowsPage.tsx';
@@ -83,7 +85,8 @@ function FlowView({
   const queryClient = useQueryClient();
   const canEdit = useCanEditFlows();
   const permissionsLoaded = usePermissionsLoaded();
-  const [selected, setSelected] = useState('trigger');
+  const [selected, setSelected] = useState<string | undefined>(undefined);
+  const lines = useOpenLine();
   const search = useSearch({ from: '/flows/$flowId' });
   const [mode, setMode] = useState<'view' | 'edit'>(search.edit === true ? 'edit' : 'view');
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -102,6 +105,14 @@ function FlowView({
   // The checker runs here too, so problems and default bindings follow the catalog.
   const { flow, problems } = normalizeFlow(editing ? draft.flow : detail.flow, context);
   const unsaved = editing && drafts.dirty;
+  // The open line goes with its block (a remove, Discard) and with edit mode.
+  const isTrigger = (target: string) => target === 'trigger' || target.startsWith('trigger:');
+  const open =
+    editing &&
+    lines.open !== undefined &&
+    (isTrigger(lines.open.target) || findBlock(flow.blocks, lines.open.target) !== undefined)
+      ? lines.open
+      : undefined;
   const storedErrors = errorsOf(normalizeFlow(detail.flow, context).problems).length > 0;
   const navigate = useNavigate();
   const owner = useUser().role === 'owner';
@@ -154,6 +165,16 @@ function FlowView({
   const clickedLine = useRef<{ readonly element: HTMLElement; readonly top: number } | undefined>(
     undefined,
   );
+  /** The line Escape closed: the focus goes back to it once it is a line again. */
+  const focusLine = useRef<OpenLine | undefined>(undefined);
+  useLayoutEffect(() => {
+    const line = focusLine.current;
+    focusLine.current = undefined;
+    if (line === undefined) return;
+    editorRef.current
+      ?.querySelector<HTMLElement>(`[data-line="${lineId(line)}"]`)
+      ?.focus({ preventScroll: true });
+  }, [lines.open]);
   /** Where the focus goes once edit mode starts or ends (the buttons it was on unmount). */
   const focusAfter = useRef<'line' | 'selected' | 'edit' | undefined>(undefined);
   useLayoutEffect(() => {
@@ -163,16 +184,26 @@ function FlowView({
     if (target === 'selected') {
       editorRef.current?.querySelector<HTMLElement>('button[aria-pressed="true"]')?.focus();
     }
+  }, [editing]);
+  /** A line opened by a click, Enter or Add step: its control gets the focus, in view. */
+  const focusOpen = useRef(false);
+  // An effect, not a layout effect: text fields set up their editor in effects of their own.
+  useEffect(() => {
+    if (!focusOpen.current || open === undefined) return;
+    focusOpen.current = false;
+    const frame = editorRef.current?.querySelector<HTMLElement>('[data-open-line]');
     const clicked = clickedLine.current;
     clickedLine.current = undefined;
-    if (target === 'line' && clicked?.element.isConnected === true) {
-      keepInView(clicked.element, clicked.top, asideRef.current);
-    }
-  }, [editing]);
+    if (frame == null) return;
+    firstControl(frame)?.focus({ preventScroll: true });
+    if (clicked !== undefined) keepInView(frame, clicked.top);
+    else frame.scrollIntoView({ block: 'nearest' });
+  }, [open]);
 
   /** Read-only again; a new flow's `?edit` goes too, so a reload doesn't reopen edit mode. */
   const toView = () => {
     focusAfter.current = 'edit';
+    lines.close();
     setMode('view');
     if (search.edit === true) {
       void navigate({
@@ -226,25 +257,38 @@ function FlowView({
     toView();
   };
 
+  /** Selecting another block closes the open line. */
+  const select = (id: string | undefined) => {
+    setSelected(id);
+    if (lines.open !== undefined && lines.open.target !== id) lines.close();
+  };
+
   /**
-   * A click on a line starts editing (the stored draft if there is one) and selects its block,
-   * when the block is still in the draft; else the trigger.
+   * A click on a line opens it in place and selects its block. In read-only it starts editing
+   * first (the stored draft if there is one); when that draft no longer has the block, nothing
+   * opens and nothing is selected.
    */
-  const lineClicked = (target: string) => {
+  const lineClicked = (target: string, key: string) => {
     let blocks = editing ? draft.flow.blocks : detail.flow.blocks;
-    if (editing) {
-      if (narrow()) asideRef.current?.scrollIntoView({ block: 'start' });
-    } else {
+    if (!editing) {
       if (draft === undefined) drafts.start();
       else blocks = draft.flow.blocks;
       focusAfter.current = 'line';
       setMode('edit');
     }
-    setSelected(
-      target === 'trigger' || target.startsWith('trigger:') || findBlock(blocks, target)
-        ? target
-        : 'trigger',
-    );
+    if (isTrigger(target) || findBlock(blocks, target)) {
+      setSelected(target);
+      focusOpen.current = true;
+      lines.openLine({ target, key });
+    } else {
+      setSelected(undefined);
+      lines.close();
+    }
+  };
+
+  const closeLine = (by: 'escape' | 'outside') => {
+    if (by === 'escape') focusLine.current = lines.open;
+    lines.close();
   };
 
   const manual = detail.flow.triggers.some((t) => t.type === 'manual');
@@ -403,10 +447,13 @@ function FlowView({
           context={context}
           problems={problems}
           selected={selected}
-          onSelect={setSelected}
+          onSelect={select}
           {...(canEdit ? { onLine: lineClicked } : {})}
           {...(editing
             ? {
+                open,
+                onClose: closeLine,
+                onChange: change,
                 editing: {
                   addSlot: (at: LaneRef) => (
                     <AddMenu
@@ -414,8 +461,19 @@ function FlowView({
                       flow={flow}
                       context={context}
                       onAdd={(block) => {
-                        change({ ...flow, blocks: insertBlock(flow.blocks, at, block) });
+                        const next = { ...flow, blocks: insertBlock(flow.blocks, at, block) };
+                        change(next);
                         setSelected(block.id);
+                        // As the canvas shows it: with the default bindings filled in.
+                        const shown = normalizeFlow(next, context).flow;
+                        const added = findBlock(shown.blocks, block.id) ?? block;
+                        const key = firstLine(added, shown, context);
+                        if (key === undefined) {
+                          lines.close();
+                        } else {
+                          focusOpen.current = true;
+                          lines.openLine({ target: block.id, key });
+                        }
                       }}
                     />
                   ),
@@ -430,8 +488,8 @@ function FlowView({
               flow={flow}
               context={context}
               problems={problems}
-              selected={selected}
-              onSelect={setSelected}
+              selected={selected ?? ''}
+              onSelect={select}
               {...(editing ? { onChange: change } : {})}
             />
           </NumberErrorsProvider>
@@ -602,10 +660,6 @@ function EnabledSwitch({ detail }: { readonly detail: FlowDetail }) {
   );
 }
 
-/** The editor's one-column width (the side panel below the blocks), as in `flows.module.css`. */
-const narrow = (): boolean =>
-  typeof window.matchMedia === 'function' && window.matchMedia('(width < 900px)').matches;
-
 /** The nearest ancestor of `element` that scrolls vertically, else the page. */
 function scrollerOf(element: Element): Element | null {
   for (let parent = element.parentElement; parent !== null; parent = parent.parentElement) {
@@ -620,16 +674,19 @@ function scrollerOf(element: Element): Element | null {
 }
 
 /**
- * After a line click started edit mode (Add step rows appear above it): scrolls so the line stays
- * where it was and clear of the footer, and keeps the focus on it. In one column (phones) the
- * side panel that edits it is shown instead.
+ * After a line click opened it (and maybe started edit mode, which adds Add step rows above it):
+ * scrolls so the open line stays where the line was, and clear of the footer.
  */
-function keepInView(line: HTMLElement, top: number, aside: HTMLElement | null): void {
-  line.focus({ preventScroll: true });
-  if (narrow()) {
-    aside?.scrollIntoView({ block: 'start' });
-    return;
-  }
+function keepInView(line: HTMLElement, top: number): void {
   scrollerOf(line)?.scrollBy({ top: line.getBoundingClientRect().top - top });
   line.scrollIntoView({ block: 'nearest' });
+}
+
+const FOCUSABLE =
+  '[contenteditable="true"], input:not([type="radio"]), select, textarea, button, [tabindex="0"]';
+
+/** The first control of an open line that isn't in its head (the (i), Fixed | Value). */
+function firstControl(frame: HTMLElement): HTMLElement | undefined {
+  const all = [...frame.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  return all.find((element) => element.closest('[data-field-head]') === null) ?? all[0];
 }

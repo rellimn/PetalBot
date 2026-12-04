@@ -14,13 +14,19 @@ type ReportNumberError = (id: string, error: string | undefined) => void;
 const NumberErrors = createContext<ReportNumberError | undefined>(undefined);
 export const NumberErrorsProvider = NumberErrors.Provider;
 
-/** The errors the number boxes below a `NumberErrorsProvider` show, and the stable reporter. */
-export function useNumberErrorRegistry(): readonly [
-  ReadonlyMap<string, string>,
-  ReportNumberError,
-] {
+/** The reporter of the nearest `NumberErrorsProvider`, if any. */
+export const useNumberErrorReport = (): ReportNumberError | undefined => use(NumberErrors);
+
+/**
+ * The errors the number boxes below a `NumberErrorsProvider` show, and the stable reporter.
+ * `forward` gets every report too (an open line keeps its own list and tells the page).
+ */
+export function useNumberErrorRegistry(
+  forward?: ReportNumberError,
+): readonly [ReadonlyMap<string, string>, ReportNumberError] {
   const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map());
   const [report] = useState<ReportNumberError>(() => (id: string, error: string | undefined) => {
+    forward?.(id, error);
     setErrors((current) => {
       if (current.get(id) === error) return current;
       const next = new Map(current);

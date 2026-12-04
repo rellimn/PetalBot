@@ -3,6 +3,7 @@ import type { Block, Flow, FlowContext, Problem } from '@petalbot/flows';
 import { Tag } from '@petalbot/ui-sdk';
 import type { TraceEntry } from './api.ts';
 import type { LaneRef } from './blocks.ts';
+import type { OpenLine } from './open-line.ts';
 import {
   BlockView,
   ConditionLines,
@@ -33,7 +34,7 @@ export interface CanvasProps {
   readonly flow: Flow;
   readonly context: FlowContext;
   readonly problems: readonly Problem[];
-  readonly selected?: string;
+  readonly selected?: string | undefined;
   readonly onSelect?: (id: string) => void;
   /** Edit mode: an "Add step" slot at the end of every lane. */
   readonly editing?: { readonly addSlot: (at: LaneRef, index: number) => ReactNode };
@@ -43,6 +44,11 @@ export interface CanvasProps {
    * Without it lines are plain text.
    */
   readonly onLine?: (target: string, key: string) => void;
+  /** The open line (edit mode), shown in place by its block. */
+  readonly open?: OpenLine | undefined;
+  readonly onClose?: (by: 'escape' | 'outside') => void;
+  /** Edit mode: the changed flow. */
+  readonly onChange?: (flow: Flow) => void;
   /** A run's trace by block id: what ran, failed or didn't run. */
   readonly trace?: ReadonlyMap<string, TraceEntry>;
   /** Extra content under a block (the runs page shows what it used and gave). */
@@ -272,6 +278,9 @@ function BlockWithLanes({ block, props }: { readonly block: Block; readonly prop
         selected={selected === block.id}
         onSelect={onSelect}
         onLine={onLine}
+        open={props.open}
+        onClose={props.onClose}
+        onChange={props.onChange}
         trace={trace === undefined ? undefined : traceState(trace.get(block.id))}
         detail={detail === undefined ? undefined : detail(block)}
       />

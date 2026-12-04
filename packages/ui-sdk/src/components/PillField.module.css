@@ -62,7 +62,8 @@
   display: inline-block;
   margin: 0 1px;
   padding: 0 6px;
-  background: var(--pb-raised);
+  /* A container on the raised tone sets --pb-pill-bg, so pills keep their chip there. */
+  background: var(--pb-pill-bg, var(--pb-raised));
   color: var(--pb-accent-text);
   font-weight: var(--pb-font-weight-medium);
   line-height: 1.4;

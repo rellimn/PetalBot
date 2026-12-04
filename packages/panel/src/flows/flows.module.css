@@ -181,16 +181,44 @@
 }
 
 .block[data-selected] {
+  --pb-pill-bg: var(--pb-surface-2);
   background: var(--pb-raised);
   box-shadow: inset 3px 0 0 var(--pb-accent);
 }
 
+/* The open line's own fields sit on the page tone: pills there keep the raised chip. */
+.openLine {
+  --pb-pill-bg: var(--pb-raised);
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
+  margin: 2px 0;
+  padding: var(--pb-space-2);
+  border: 1px solid var(--pb-accent);
+  background: var(--pb-bg);
+  font-size: var(--pb-font-size-sm);
+}
+
+/* The marker stays with the name: the name's text wraps, not the row. */
 .blockHead {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--pb-space-2);
   min-height: 28px;
+}
+
+.blockHead > .blockName {
+  min-width: 0;
+}
+
+/* Tags and the "..." at the row end; they wrap among themselves. */
+.headEnd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--pb-space-1);
+  margin-left: auto;
 }
 
 .blockName {
@@ -210,8 +238,10 @@
 }
 
 .kindHint {
+  min-width: 0;
   color: var(--pb-text-muted);
   font-size: var(--pb-font-size-sm);
+  overflow-wrap: anywhere;
 }
 
 .tags {
@@ -314,6 +344,12 @@
 
 .lineKey {
   color: var(--pb-text-muted);
+}
+
+/* A quoted text takes the rest of the line and wraps under its own start, not under the label. */
+.line > .template {
+  flex: 1 1 12ch;
+  min-width: 0;
 }
 
 .operator {

@@ -86,20 +86,6 @@ describe('Editing a flow', () => {
     expect(input.value).toBe('Draft name');
   });
 
-  it('selects the trigger when a line click finds its block gone from the draft', async () => {
-    localStorage.setItem(
-      `petalbot.flow-draft.${FLOW_ID}`,
-      JSON.stringify({ base: 1, flow: flow({ name: 'Draft name' }) }),
-    );
-    await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
-    await userEvent.click(screen.getByRole('button', { name: /^Text:/ }));
-    await screen.findByRole('textbox', { name: 'Flow name' });
-    expect(screen.queryByRole('button', { name: /^Reply in chat/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Chat message/ }).getAttribute('aria-pressed')).toBe(
-      'true',
-    );
-  });
-
   it('drops a stored draft that equals the stored flow', async () => {
     localStorage.setItem(
       `petalbot.flow-draft.${FLOW_ID}`,
@@ -253,11 +239,13 @@ describe('Editing a flow', () => {
     });
   });
 
-  it('keeps the focus on a line that started editing', async () => {
+  it('puts the focus in the line that started editing', async () => {
     await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
     await userEvent.click(screen.getByRole('button', { name: /^Text:/ }));
     await screen.findByRole('button', { name: 'Done' });
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Text:/ }));
+    const canvas = screen.getByRole('group', { name: 'Flow' });
+    const field = within(canvas).getByRole('group', { name: 'Text' });
+    expect(within(field).getByRole('textbox', { name: 'Text' })).toBe(document.activeElement);
   });
 
   it('renames a step and changes its failure handling', async () => {

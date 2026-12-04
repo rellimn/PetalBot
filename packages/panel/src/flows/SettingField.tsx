@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   defaultExpr,
   rootsOf,
@@ -58,6 +58,10 @@ export interface SettingFieldProps {
   readonly fits?: Fits;
   /** The values offered instead of the block's (an "Only when" offers its trigger's). */
   readonly tree?: readonly ValueGroup[];
+  /** "Custom" + "Reset to default" in the head (an open line that folds at its default). */
+  readonly reset?: ReactNode;
+  /** A problem about this setting, shown under it. */
+  readonly error?: string;
 }
 
 /** Free text: a template. Choices, numbers and such: a fixed value. The rest: values only. */
@@ -110,12 +114,13 @@ export function SettingField(props: SettingFieldProps) {
     );
   return (
     <div className={styles.settingField} role="group" aria-label={name}>
-      <div className={styles.settingHead}>
+      <div className={styles.settingHead} data-field-head>
         <span className={styles.settingName}>{name}</span>
         <span className={styles.muted}>{typeLabel(field.type, field.optional)}</span>
         {field.description === undefined ? null : (
           <Toggletip label={`About ${name}`}>{field.description}</Toggletip>
         )}
+        {props.reset}
         {toggle}
       </div>
       {editor === 'template' ? (
@@ -125,6 +130,7 @@ export function SettingField(props: SettingFieldProps) {
       ) : (
         <FixedEditor {...props} />
       )}
+      {props.error === undefined ? null : <p className={styles.fieldError}>{props.error}</p>}
     </div>
   );
 }

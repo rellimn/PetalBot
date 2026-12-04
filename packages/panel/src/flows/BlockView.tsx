@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type {
   Block,
   Check,
@@ -9,12 +9,14 @@ import type {
   Problem,
   Setting,
 } from '@petalbot/flows';
-import { icons, PillText, Tag, type ValueGroup } from '@petalbot/ui-sdk';
+import { icons, PillText, Tag, Toggletip, type ValueGroup } from '@petalbot/ui-sdk';
 import { useChoices } from '@petalbot/ui-sdk/host';
 import type { TraceEntry } from './api.ts';
 import { OPERATOR_LABELS } from './conditions.ts';
-import { blockLines, failureTags, kindHint, type BlockLine } from './lines.ts';
-import { displayExpr, readableTemplate, valueTree } from './values.ts';
+import { blockLines, failureTags, fieldsOf, kindHint, type BlockLine } from './lines.ts';
+import { LineEditor } from './LineEditor.tsx';
+import { lineId, useRoving, type OpenLine } from './open-line.ts';
+import { displayExpr, pluginName, readableTemplate, valueTree } from './values.ts';
 import styles from './flows.module.css';
 
 /** How values read on a block: its value tree (pill labels) and names for ids. */
@@ -65,15 +67,20 @@ export function Marker({ kind }: { readonly kind: MarkerKind }) {
   }
 }
 
-/** One `Label: value` line; a button when it starts editing (`onClick`), else plain text. */
+/**
+ * One `Label: value` line; a button when it starts editing (`onClick`), else plain text. `id`
+ * (`lineId`) finds it again after it closes; buttons take part in the block's arrow keys.
+ */
 export function Line({
   label,
   children,
   onClick,
+  id,
 }: {
   readonly label: string;
   readonly children?: ReactNode;
   readonly onClick?: (() => void) | undefined;
+  readonly id?: string | undefined;
 }) {
   const content = (
     <>
@@ -87,7 +94,14 @@ export function Line({
   return onClick === undefined ? (
     <p className={styles.line}>{content}</p>
   ) : (
-    <button type="button" className={styles.line} data-clickable onClick={onClick}>
+    <button
+      type="button"
+      className={styles.line}
+      data-clickable
+      data-rove={id}
+      data-line={id}
+      onClick={onClick}
+    >
       {content}
     </button>
   );
@@ -112,6 +126,14 @@ export interface BlockViewProps {
   readonly onSelect?: ((id: string) => void) | undefined;
   /** Editors: a click on a line (its key from `lines.ts`, `check:<index>` for an If's checks). */
   readonly onLine?: ((target: string, key: string) => void) | undefined;
+  /** The page's open line; this block shows it in place when it is one of its own. */
+  readonly open?: OpenLine | undefined;
+  /** Closes the open line (Escape: the focus goes back to the line). */
+  readonly onClose?: ((by: 'escape' | 'outside') => void) | undefined;
+  /** Edit mode: the changed flow. */
+  readonly onChange?: ((flow: Flow) => void) | undefined;
+  /** The selected block's "..." (edit mode). */
+  readonly menu?: ReactNode;
   /** A run's state of this block (`traceState`); undefined outside the Runs tab. */
   readonly trace?: string | undefined;
   readonly detail?: ReactNode;
@@ -126,24 +148,44 @@ export function BlockView({
   selected,
   onSelect,
   onLine,
+  open,
+  onClose,
+  onChange,
+  menu,
   trace,
   detail,
 }: BlockViewProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const roving = useRoving(ref);
   const view = valueView(flow, context, block.id);
   const hint = kindHint(block, context);
   const tags = failureTags(block);
+  const openKey = open?.target === block.id && onChange !== undefined ? open.key : undefined;
   const lineClick = (key: string) =>
     onLine === undefined
       ? undefined
       : () => {
           onLine(block.id, key);
         };
+  // Problems about the open line show in its field, not twice.
+  const own = problems.filter((p) => openKey === undefined || p.field !== openKey);
+  const editor =
+    openKey === undefined || onChange === undefined
+      ? undefined
+      : {
+          key: openKey,
+          problems: problems.filter((p) => p.field === openKey),
+          onChange,
+          onClose: (by: 'escape' | 'outside') => onClose?.(by),
+        };
   return (
     <div
+      ref={ref}
       className={styles.block}
       data-selected={selected || undefined}
       data-trace={trace}
       data-block={block.type}
+      onKeyDown={roving.onKeyDown}
     >
       <div className={styles.blockHead}>
         <Marker kind={block.type} />
@@ -151,18 +193,21 @@ export function BlockView({
           type="button"
           className={styles.blockName}
           aria-pressed={selected}
+          data-rove="name"
           onClick={() => onSelect?.(block.id)}
         >
           {block.name}
         </button>
+        {selected ? <BlockInfo block={block} context={context} /> : null}
         {hint === undefined ? null : <span className={styles.kindHint}>{hint}</span>}
-        {tags.length === 0 ? null : (
-          <span className={styles.tags}>
+        {tags.length === 0 && menu === undefined ? null : (
+          <span className={styles.headEnd}>
             {tags.map((tag) => (
               <Tag key={tag} variant="outline">
                 {tag}
               </Tag>
             ))}
+            {menu}
           </span>
         )}
       </div>
@@ -181,12 +226,40 @@ export function BlockView({
           />
         )
       ) : (
-        <BlockLines block={block} flow={flow} context={context} view={view} onLine={lineClick} />
+        <BlockLines
+          block={block}
+          flow={flow}
+          context={context}
+          view={view}
+          onLine={lineClick}
+          editor={editor}
+        />
       )}
-      {problems.length > 0 ? <Problems problems={problems} /> : null}
+      {own.length > 0 ? <Problems problems={own} /> : null}
       {detail === undefined ? null : detail}
     </div>
   );
+}
+
+/** The (i) of the selected step: its description and its plugin; control blocks have none. */
+function BlockInfo({ block, context }: { readonly block: Block; readonly context: FlowContext }) {
+  if (block.type !== 'step') return null;
+  const step = context.catalog.steps.find(
+    (s) => s.plugin === block.call.plugin && s.member === block.call.member,
+  );
+  return (
+    <Toggletip label={`About ${block.name}`}>
+      {step?.description === undefined ? null : <>{step.description} </>}
+      From {pluginName(context.catalog, block.call.plugin)}.
+    </Toggletip>
+  );
+}
+
+interface LineEditing {
+  readonly key: string;
+  readonly problems: readonly Problem[];
+  readonly onChange: (flow: Flow) => void;
+  readonly onClose: (by: 'escape' | 'outside') => void;
 }
 
 function BlockLines({
@@ -195,22 +268,50 @@ function BlockLines({
   context,
   view,
   onLine,
+  editor,
 }: {
   readonly block: Block;
   readonly flow: Flow;
   readonly context: FlowContext;
   readonly view: ValueView;
   readonly onLine: (key: string) => (() => void) | undefined;
+  readonly editor: LineEditing | undefined;
 }) {
-  const { shown } = blockLines(block, flow, context);
-  if (shown.length === 0) return null;
+  const { shown, hidden } = blockLines(block, flow, context);
+  // A hidden line opened through More settings shows at its place while it is open.
+  const revealed = hidden.filter((line) => line.key === editor?.key);
+  const order = fieldsOf(block, context, flow).map((field) => field.key);
+  const lines =
+    revealed.length === 0
+      ? shown
+      : [...shown, ...revealed].toSorted((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  if (lines.length === 0) return null;
   return (
     <div className={styles.lines}>
-      {shown.map((line) => (
-        <Line key={line.key} label={line.label} onClick={onLine(line.key)}>
-          <LineValue line={line} context={context} view={view} />
-        </Line>
-      ))}
+      {lines.map((line) =>
+        line.key === editor?.key ? (
+          <LineEditor
+            // Stable while typing: every keystroke re-renders from the draft.
+            key={`${block.id}:${line.key}`}
+            block={block}
+            line={line}
+            flow={flow}
+            context={context}
+            problems={editor.problems}
+            onChange={editor.onChange}
+            onClose={editor.onClose}
+          />
+        ) : (
+          <Line
+            key={line.key}
+            label={line.label}
+            onClick={onLine(line.key)}
+            id={lineId({ target: block.id, key: line.key })}
+          >
+            <LineValue line={line} context={context} view={view} />
+          </Line>
+        ),
+      )}
     </div>
   );
 }
@@ -226,7 +327,8 @@ function LineValue({
 }) {
   switch (line.kind) {
     case 'setting':
-      return line.setting === undefined ? (
+      return line.setting === undefined ||
+        (line.setting.kind === 'text' && line.setting.template === '' && !line.field.optional) ? (
         <span className={styles.muted}>Not set</span>
       ) : (
         <SettingValue setting={line.setting} type={line.field.type} view={view} />
