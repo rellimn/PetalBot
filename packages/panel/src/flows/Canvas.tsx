@@ -25,9 +25,6 @@ export {
   OPERATOR_LABELS,
   Problems,
   SettingValue,
-  TemplateText,
-  ValueToken,
-  fixedText,
   valueView,
   type ValueView,
 } from './BlockView.tsx';
@@ -192,8 +189,11 @@ function BlockWithLanes({ block, props }: { readonly block: Block; readonly prop
   const editing = props.editing !== undefined;
   // Pills in End rows read as on the block itself.
   const view = () => valueView(flow, context, block.id);
+  // Read-only: "Run steps, then stop" with no steps yet draws no bracket (its tag says so).
   const failure =
-    'onFailure' in block && block.onFailure.mode === 'handle' ? (
+    'onFailure' in block &&
+    block.onFailure.mode === 'handle' &&
+    (block.onFailure.blocks.length > 0 || editing) ? (
       <Bracket
         key="failure"
         label="If this fails"

@@ -5,12 +5,14 @@ import type { Flow } from '@petalbot/flows';
 import {
   FLOW_ID,
   SUBFLOW_ID,
+  fixed,
   flow,
   flowRoutes,
   server,
   step,
   subflow,
   text,
+  value,
   type FlowsServer,
 } from './flows-fixtures.ts';
 import { apiError, renderApp } from './harness.tsx';
@@ -201,6 +203,41 @@ describe('Editing a flow', () => {
     expect(within(dialog).getByText('Your draft stays and can be continued.')).toBeTruthy();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(harness.history.location.pathname).toBe(`/flows/${FLOW_ID}`);
+  });
+
+  it('leaves without asking or a draft after Edit without changes', async () => {
+    const harness = await renderFlow(server({ flows: [flow({ blocks: [reply] })] }));
+    await startEditing();
+    await userEvent.click(screen.getByRole('link', { name: 'Dashboard' }));
+    await waitFor(() => {
+      expect(harness.history.location.pathname).toBe('/');
+    });
+    expect(screen.queryByRole('dialog', { name: 'Leave without saving?' })).toBeNull();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('asks before leaving while a number box holds text the flow does not have', async () => {
+    const timeout = step('t1', 'chat.timeout', { viewer: value('user'), seconds: fixed(60) });
+    await renderFlow(server({ flows: [flow({ blocks: [timeout] })] }));
+    await startEditing();
+    await userEvent.click(screen.getByRole('button', { name: /^Time out viewer/ }));
+    const seconds = await screen.findByRole('textbox', { name: 'Seconds' });
+    await userEvent.clear(seconds);
+    await userEvent.type(seconds, '12a');
+    await userEvent.click(screen.getByRole('link', { name: 'Dashboard' }));
+    expect(await screen.findByRole('dialog', { name: 'Leave without saving?' })).toBeTruthy();
+  });
+
+  it('drops ?edit from the address when edit mode is left', async () => {
+    const harness = await renderApp({
+      path: `/flows/${FLOW_ID}?edit=true`,
+      routes: flowRoutes(server({ flows: [flow({ blocks: [reply] })] })),
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Done' }));
+    await screen.findByRole('button', { name: 'Edit' });
+    await waitFor(() => {
+      expect(harness.history.location.search).toBe('');
+    });
   });
 
   it('renames a step and changes its failure handling', async () => {

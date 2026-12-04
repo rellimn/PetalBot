@@ -292,10 +292,6 @@
   padding-left: var(--pb-space-4);
 }
 
-.checks {
-  padding-left: var(--pb-space-4);
-}
-
 .triggerEntry > .lines {
   align-self: stretch;
 }
@@ -634,17 +630,6 @@
   color: var(--pb-accent-fg);
 }
 
-.linkButton {
-  align-self: flex-start;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--pb-accent-text);
-  font: inherit;
-  font-size: var(--pb-font-size-sm);
-  cursor: pointer;
-}
-
 /* Trace: what didn't run is dimmed, a failed block gets a danger bar. */
 .block[data-trace='not-run'] {
   opacity: 0.45;
@@ -744,11 +729,6 @@
 
 .entry[aria-pressed='true'] {
   border-color: var(--pb-accent);
-}
-
-.onlyWhen {
-  display: grid;
-  gap: var(--pb-space-1);
 }
 
 /* A problem with a typed value outside a Field (as Field shows it). */

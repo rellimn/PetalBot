@@ -317,12 +317,17 @@ export function CheckLine({
 }) {
   const content = (
     <>
-      <SettingValue setting={check.left} view={view} />
+      <SettingValue setting={check.left} view={view} />{' '}
       <span className={styles.operator}>
         {check.not ? 'not ' : ''}
         {OPERATOR_LABELS[check.op]}
       </span>
-      {check.right === undefined ? null : <SettingValue setting={check.right} view={view} />}
+      {check.right === undefined ? null : (
+        <>
+          {' '}
+          <SettingValue setting={check.right} view={view} />
+        </>
+      )}
     </>
   );
   return onClick === undefined ? (

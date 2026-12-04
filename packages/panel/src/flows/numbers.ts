@@ -48,22 +48,30 @@ export interface NumberField {
   readonly error: string | undefined;
 }
 
-/** A number box for a value that can't hold NaN: `write` gets only values `check` accepts. */
+/**
+ * A number box for a value that can't hold NaN: `write` gets only values `check` accepts.
+ * `required`: an emptied box says "Enter a number" (and keeps the stored value).
+ */
 export function useNumberField(
   stored: number | undefined,
   write: (value: number | undefined) => void,
   check?: (value: number) => string | undefined,
+  options: { readonly required?: boolean } = {},
 ): NumberField {
   const [typed, setTyped] = useState<Typed | undefined>(undefined);
   // Once the stored value moves (Discard, another edit), what was typed over it is gone.
   const current = typed !== undefined && Object.is(typed.against, stored) ? typed : undefined;
   const value = current === undefined ? stored : current.value;
   const error =
-    current === undefined || value === undefined
+    current === undefined
       ? undefined
-      : Number.isNaN(value)
-        ? 'Enter a number'
-        : check?.(value);
+      : value === undefined
+        ? options.required === true
+          ? 'Enter a number'
+          : undefined
+        : Number.isNaN(value)
+          ? 'Enter a number'
+          : check?.(value);
   const id = useId();
   const report = use(NumberErrors);
   // Typed and valid, not written yet: '' (a change the draft doesn't have yet).
@@ -77,8 +85,9 @@ export function useNumberField(
   const commit = () => {
     if (current === undefined || error !== undefined) return;
     if (current.value === undefined) {
-      // An empty box: the caller decides (optional values clear, required ones stay and say so).
-      write(undefined);
+      // An empty box over nothing stored changes nothing; over a value it clears it.
+      setTyped(undefined);
+      if (stored !== undefined) write(undefined);
       return;
     }
     setTyped(undefined);

@@ -1,5 +1,6 @@
 import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Block, Flow } from '@petalbot/flows';
 import {
@@ -15,7 +16,7 @@ import {
 } from './flows-fixtures.ts';
 import { sameValue } from '@petalbot/ui-sdk';
 import { readDraft } from '../src/flows/draft.ts';
-import { numberCheck, useNumberField } from '../src/flows/numbers.ts';
+import { NumberErrorsProvider, numberCheck, useNumberField } from '../src/flows/numbers.ts';
 import { renderApp } from './harness.tsx';
 
 afterEach(() => {
@@ -454,6 +455,51 @@ describe('useNumberField', () => {
       result.current.commit();
     });
     expect(writes).toEqual([9]);
+  });
+
+  const registry = () => {
+    const states = new Map<string, string>();
+    const report = (id: string, state: string | undefined) => {
+      if (state === undefined) states.delete(id);
+      else states.set(id, state);
+    };
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <NumberErrorsProvider value={report}>{children}</NumberErrorsProvider>
+    );
+    return { states, wrapper };
+  };
+
+  it('reports nothing once a box that was empty is emptied again and left', () => {
+    const { states, wrapper } = registry();
+    const writes: (number | undefined)[] = [];
+    const { result } = renderHook(() => useNumberField(undefined, (v) => writes.push(v)), {
+      wrapper,
+    });
+    act(() => {
+      result.current.onChange(3);
+    });
+    expect([...states.values()]).toEqual(['']);
+    act(() => {
+      result.current.onChange(undefined);
+    });
+    act(() => {
+      result.current.commit();
+    });
+    expect(states.size).toBe(0);
+    expect(writes).toEqual([]);
+  });
+
+  it('reports an emptied required box as an error', () => {
+    const { states, wrapper } = registry();
+    const { result } = renderHook(
+      () => useNumberField(5, () => undefined, undefined, { required: true }),
+      { wrapper },
+    );
+    act(() => {
+      result.current.onChange(undefined);
+    });
+    expect(result.current.error).toBe('Enter a number');
+    expect([...states.values()]).toEqual(['Enter a number']);
   });
 
   it('numberCheck words each rule as a fix', () => {

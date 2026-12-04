@@ -538,9 +538,10 @@ function ScheduleMinutes({
       if (next !== undefined) onChange(next);
     },
     MINUTES,
+    // An empty box keeps the stored number and says so.
+    { required: true },
   );
-  // The minutes are required: an empty box keeps the stored number and says so.
-  const error = field.error ?? (field.value === undefined ? 'Enter a number' : undefined);
+  const error = field.error;
   return (
     <Field label="Every (minutes)" {...(error === undefined ? {} : { error })}>
       <NumberInput

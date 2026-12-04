@@ -109,6 +109,8 @@ function FlowView({
   // Number boxes in the inspector report their errors; Save waits while any shows one.
   const [numberStates, reportNumberError] = useNumberErrorRegistry();
   const numberError = [...numberStates.values()].some((state) => state !== '');
+  // A number box holding typed text the draft doesn't have yet (written when left) is a change.
+  const changed = unsaved || (editing && numberStates.size > 0);
 
   const remove = async () => {
     if (removingNow.current) return;
@@ -140,10 +142,24 @@ function FlowView({
   const callers = usedBy.map((id) => ({ id, name: names.get(id) ?? id }));
 
   const blocker = useBlocker({
-    shouldBlockFn: () => unsaved,
-    enableBeforeUnload: () => unsaved,
+    shouldBlockFn: () => changed,
+    enableBeforeUnload: () => changed,
     withResolver: true,
   });
+
+  /** Read-only again; a new flow's `?edit` goes too, so a reload doesn't reopen edit mode. */
+  const toView = () => {
+    setMode('view');
+    if (search.edit === true) {
+      void navigate({
+        to: '/flows/$flowId',
+        params: { flowId: detail.flow.id },
+        search: {},
+        replace: true,
+        ignoreBlocker: true,
+      });
+    }
+  };
 
   const save = async (accepted: Accepted): Promise<void> => {
     if (draft === undefined || numberError) return;
@@ -168,7 +184,7 @@ function FlowView({
       });
       void queryClient.invalidateQueries({ queryKey: flowsKeys.list });
       drafts.discard();
-      setMode('view');
+      toView();
     } catch (error) {
       toast({ title: 'Saving the flow failed', description: errorText(error), tone: 'danger' });
     } finally {
@@ -183,7 +199,7 @@ function FlowView({
   /** Back to read-only; an unchanged draft leaves nothing behind, a changed one is dropped. */
   const leave = () => {
     drafts.discard();
-    setMode('view');
+    toView();
   };
 
   /**
@@ -384,8 +400,7 @@ function FlowView({
         <SaveFooter
           guardLeave={false}
           save={{
-            // A number box holds typed text the draft doesn't have yet (written when left).
-            dirty: unsaved || numberStates.size > 0,
+            dirty: changed,
             saving,
             ...(numberError ? { blocked: 'Fix the number first' } : {}),
             onSave: async () => {

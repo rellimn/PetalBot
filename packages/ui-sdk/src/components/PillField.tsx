@@ -138,8 +138,12 @@ export function PillField({
     getBoundingClientRect: (): DOMRect => {
       const editor = view.current;
       if (editor === null) return new DOMRect();
-      const pill = pillElement(editor, editFrom.current) ?? editor.contentDOM;
-      return pill.getBoundingClientRect();
+      const pill = (
+        pillElement(editor, editFrom.current) ?? editor.contentDOM
+      ).getBoundingClientRect();
+      // Under the pill, but below (or above) the whole box: never over the text it edits.
+      const box = host.current?.getBoundingClientRect() ?? pill;
+      return new DOMRect(pill.left, box.top, pill.width, box.height);
     },
   });
   // Opening the picker or a popover: make room below the field first where they open below it.
