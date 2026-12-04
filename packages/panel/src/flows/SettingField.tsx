@@ -136,7 +136,7 @@ export function SettingField(props: SettingFieldProps) {
 }
 
 /** A value of the flow in a non-text field: a chip that opens the picker or the value popover. */
-function ValueEditor({
+export function ValueEditor({
   name,
   field,
   setting,

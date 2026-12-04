@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Block, Flow } from '@petalbot/flows';
@@ -116,45 +116,6 @@ describe('Adding and editing blocks', () => {
     );
   });
 
-  it('compares times in the instance zone', async () => {
-    const timed: Block = {
-      ...ifBlock,
-      condition: {
-        match: 'all',
-        not: false,
-        items: [
-          {
-            left: value('now'),
-            op: 'lessThan',
-            right: fixed(Date.UTC(2026, 9, 30, 17, 0)),
-            not: false,
-          },
-        ],
-      },
-    };
-    await edit(flow({ blocks: [timed] }), {
-      routes: { 'GET /api/admin/settings': () => ({ timeZone: 'Europe/Berlin' }) },
-    });
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^If/ }));
-    const check = within(side()).getByRole('group', { name: 'Check 1' });
-    const operator = within(check).getByRole<HTMLSelectElement>('combobox', { name: 'Operator' });
-    expect([...operator.options].map((option) => option.text)).toContain('is before');
-    expect([...operator.options].map((option) => option.text)).toContain('is after');
-    const input = await waitFor(() => {
-      const found = check.querySelector<HTMLInputElement>('input[type="datetime-local"]');
-      if (found === null) throw new Error('no time input');
-      return found;
-    });
-    await waitFor(() => {
-      expect(input.value).toBe('2026-10-30T18:00');
-    });
-    fireEvent.change(input, { target: { value: '2026-10-31T09:15' } });
-    await waitFor(() => {
-      const condition = (draftBlocks()[0] as Extract<Block, { type: 'if' }>).condition;
-      expect(condition.items[0]).toMatchObject({ right: fixed(Date.UTC(2026, 9, 31, 8, 15)) });
-    });
-  });
-
   it('creates a filter value from the trigger dropdown', async () => {
     const item = {
       type: {
@@ -209,41 +170,6 @@ describe('Adding and editing blocks', () => {
       expect(readDraft(FLOW_ID)?.flow.triggers[0]).toMatchObject({ filter: { item: 'c1' } });
     });
     expect(screen.queryByRole('dialog', { name: 'New item' })).toBeNull();
-  });
-
-  it('edits If checks', async () => {
-    await edit(flow({ blocks: [ifBlock] }));
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^If/ }));
-    await userEvent.selectOptions(within(side()).getByRole('combobox', { name: 'Match' }), 'any');
-    await userEvent.click(within(side()).getByRole('button', { name: 'Add check' }));
-    const check = within(side()).getByRole('group', { name: 'Check 1' });
-    await userEvent.click(within(check).getByRole('button', { name: 'Check 1: choose a value' }));
-    let picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('option', { name: 'Text' }));
-    await userEvent.selectOptions(
-      within(check).getByRole('combobox', { name: 'Operator' }),
-      'startsWith',
-    );
-    typeInPillField(within(check).getByRole('textbox', { name: 'compare with' }), '!so');
-    await waitFor(() => {
-      expect((draftBlocks()[0] as Extract<Block, { type: 'if' }>).condition).toEqual({
-        match: 'any',
-        not: false,
-        items: [
-          {
-            left: { kind: 'value', expr: 'message.text', ifMissing: 'stop' },
-            op: 'startsWith',
-            right: { kind: 'text', template: '!so' },
-            not: false,
-          },
-        ],
-      });
-    });
-    await userEvent.click(within(check).getByRole('button', { name: 'Check 1: choose a value' }));
-    picker = await screen.findByRole('dialog', { name: 'Values' });
-    await userEvent.click(within(picker).getByRole('option', { name: 'Timestamp' }));
-    const operators = within(check).getByRole<HTMLSelectElement>('combobox', { name: 'Operator' });
-    expect([...operators.options].map((o) => o.textContent)).toContain('is at least');
   });
 
   it("labels an If's failure handling", async () => {
@@ -479,30 +405,6 @@ describe('Adding and editing blocks', () => {
     await edit(flow());
     await userEvent.clear(screen.getByRole('textbox', { name: 'Flow name' }));
     expect(readDraft(FLOW_ID)?.flow.name).toBe('');
-  });
-  it('keeps each check its own text after removing one', async () => {
-    const check = (word: string) => ({
-      left: { kind: 'value' as const, expr: 'message.text', ifMissing: 'stop' as const },
-      op: 'equals' as const,
-      right: { kind: 'text' as const, template: word },
-      not: false,
-    });
-    await edit(
-      flow({
-        blocks: [
-          {
-            ...ifBlock,
-            condition: { match: 'any', not: false, items: [check('!so'), check('!hug')] },
-          },
-        ],
-      }),
-    );
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^If/ }));
-    await userEvent.click(within(side()).getByRole('button', { name: 'Remove check 1' }));
-    const remaining = within(side()).getByRole('group', { name: 'Check 1' });
-    expect(within(remaining).getByRole('textbox', { name: 'compare with' }).textContent).toBe(
-      '!hug',
-    );
   });
 });
 

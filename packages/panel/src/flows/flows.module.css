@@ -869,3 +869,53 @@
     align-content: center;
   }
 }
+
+/* Checks in the selected block: "Passes when [all | any] of these are true". */
+.sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-1) var(--pb-space-2);
+  padding: 2px var(--pb-space-2);
+  font-size: var(--pb-font-size-sm);
+}
+
+.sentenceEnd {
+  margin-left: auto;
+}
+
+/* A group of checks: a bracket line, no box. */
+.checkGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: var(--pb-space-2);
+  padding-left: var(--pb-space-3);
+  border-left: 2px solid var(--pb-border);
+}
+
+.warningText {
+  margin: 0;
+  padding: 0 var(--pb-space-2);
+  color: var(--pb-warning);
+  font-size: var(--pb-font-size-sm);
+}
+
+/* The open check: value, operator and "..." in a row, the comparison under them. */
+.openCheck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-2);
+}
+
+.openCheckMain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2);
+}
+
+.openCheckMain > :first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
+}

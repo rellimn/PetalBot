@@ -11,14 +11,16 @@ import type {
 } from '@petalbot/flows';
 import { icons, Input, PillText, Tag, Toggletip, type ValueGroup } from '@petalbot/ui-sdk';
 import { useChoices } from '@petalbot/ui-sdk/host';
+import { formatStamp } from '@petalbot/flows';
+import { useTimeZone } from '../app/instance-settings.ts';
 import type { TraceEntry } from './api.ts';
-import { OPERATOR_LABELS } from './conditions.ts';
+import { operatorLabel, rightType } from './conditions.ts';
 import { blockLines, failureTags, fieldsOf, kindHint, type BlockLine } from './lines.ts';
 import { BlockMenu, FailurePopover } from './BlockMenu.tsx';
 import { updateBlock } from './blocks.ts';
 import { LineEditor } from './LineEditor.tsx';
 import { lineId, useDismiss, useRoving, type OpenLine } from './open-line.ts';
-import { displayExpr, pluginName, readableTemplate, valueTree } from './values.ts';
+import { displayExpr, pluginName, readableTemplate, settingType, valueTree } from './values.ts';
 import styles from './flows.module.css';
 
 /** How values read on a block: its value tree (pill labels) and names for ids. */
@@ -27,6 +29,8 @@ export interface ValueView {
   readonly display: (expr: string) => string;
   /** The template as the pills look it up (paths through their shortcuts). */
   readonly readable: (template: string) => string;
+  /** A setting's type where the block reads it (operators and fixed times in checks). */
+  readonly typeOf: (setting: Setting) => FlowType | undefined;
 }
 
 /** The value view of block `blockId` (undefined: the trigger's values, as the flow starts). */
@@ -39,6 +43,7 @@ export function valueView(
     groups: valueTree(flow, context, blockId),
     display: (expr) => displayExpr(expr, flow, context),
     readable: (template) => readableTemplate(template, flow, context),
+    typeOf: (setting) => settingType(setting, flow, context, blockId),
   };
 }
 
@@ -134,6 +139,8 @@ export interface BlockViewProps {
   readonly onClose?: ((by: 'escape' | 'outside') => void) | undefined;
   /** Edit mode: the changed flow. */
   readonly onChange?: ((flow: Flow) => void) | undefined;
+  /** An If's checks (`ConditionBlock`), drawn where other blocks have their lines. */
+  readonly checks?: ReactNode;
   /** Edit mode: Remove in the block's "..." (the page asks first when steps hang off it). */
   readonly onRemove?: ((block: Block) => void) | undefined;
   /** A run's state of this block (`traceState`); undefined outside the Runs tab. */
@@ -154,6 +161,7 @@ export function BlockView({
   onClose,
   onChange,
   onRemove,
+  checks,
   trace,
   detail,
 }: BlockViewProps) {
@@ -271,19 +279,7 @@ export function BlockView({
         )}
       </div>
       {block.type === 'if' ? (
-        block.condition.items.length === 0 ? null : (
-          <ConditionLines
-            condition={block.condition}
-            view={view}
-            {...(onLine === undefined
-              ? {}
-              : {
-                  onCheck: (index: number) => {
-                    onLine(block.id, `check:${String(index)}`);
-                  },
-                })}
-          />
-        )
+        checks
       ) : (
         <BlockLines
           block={block}
@@ -506,26 +502,37 @@ export function ConditionLines({
   );
 }
 
+/**
+ * One check: `value operator comparison`; times read "is before" / "is after" and show in the
+ * instance's time zone. A button when it opens (`onClick`); `id` (`lineId`) finds it again.
+ */
 export function CheckLine({
   check,
   view,
   onClick,
+  id,
 }: {
   readonly check: Check;
   readonly view: ValueView;
   readonly onClick?: (() => void) | undefined;
+  readonly id?: string | undefined;
 }) {
+  const left = view.typeOf(check.left);
   const content = (
     <>
-      <SettingValue setting={check.left} view={view} />{' '}
+      {check.left.kind === 'fixed' && check.left.value === '' ? (
+        <span className={styles.muted}>Not set</span>
+      ) : (
+        <SettingValue setting={check.left} view={view} />
+      )}{' '}
       <span className={styles.operator}>
         {check.not ? 'not ' : ''}
-        {OPERATOR_LABELS[check.op]}
+        {operatorLabel(check.op, left)}
       </span>
       {check.right === undefined ? null : (
         <>
           {' '}
-          <SettingValue setting={check.right} view={view} />
+          <SettingValue setting={check.right} type={rightType(check.op, left)} view={view} />
         </>
       )}
     </>
@@ -533,7 +540,14 @@ export function CheckLine({
   return onClick === undefined ? (
     <p className={styles.line}>{content}</p>
   ) : (
-    <button type="button" className={styles.line} data-clickable onClick={onClick}>
+    <button
+      type="button"
+      className={styles.line}
+      data-clickable
+      data-rove={id}
+      data-line={id}
+      onClick={onClick}
+    >
       {content}
     </button>
   );
@@ -589,6 +603,10 @@ export function FixedValue({
 }) {
   const rpc = type?.kind === 'text' ? type.choice : undefined;
   const choices = useChoices(rpc);
+  const timeZone = useTimeZone();
+  if (type?.kind === 'time' && typeof value === 'number') {
+    return <span className={styles.fixed}>{formatStamp(value, timeZone)}</span>;
+  }
   if (rpc !== undefined && typeof value === 'string') {
     const label = choices.data?.find((choice) => choice.value === value)?.label;
     return <span className={styles.fixed}>{label ?? value}</span>;

@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import type { Block, Flow, FlowContext, Problem } from '@petalbot/flows';
 import { Tag } from '@petalbot/ui-sdk';
 import type { TraceEntry } from './api.ts';
-import type { LaneRef } from './blocks.ts';
+import { updateBlock, type LaneRef } from './blocks.ts';
+import { ConditionBlock } from './ConditionEditor.tsx';
 import type { OpenLine } from './open-line.ts';
 import {
   BlockView,
@@ -270,10 +271,43 @@ function BlockWithLanes({ block, props }: { readonly block: Block; readonly prop
   } else if (failure) {
     parts.push(failure);
   }
+  const checks =
+    block.type === 'if' ? (
+      <ConditionBlock
+        condition={block.condition}
+        flow={flow}
+        context={context}
+        blockId={block.id}
+        target={block.id}
+        editing={selected === block.id && props.onChange !== undefined}
+        open={
+          props.open?.target === block.id && props.open.key.startsWith('check:')
+            ? props.open.key.slice('check:'.length)
+            : undefined
+        }
+        onOpen={
+          onLine === undefined
+            ? undefined
+            : (path) => {
+                onLine(block.id, `check:${path}`);
+              }
+        }
+        onClose={(by) => props.onClose?.(by)}
+        onChange={(condition) => {
+          props.onChange?.({
+            ...flow,
+            blocks: updateBlock(flow.blocks, block.id, (current) =>
+              current.type === 'if' ? { ...current, condition } : current,
+            ),
+          });
+        }}
+      />
+    ) : undefined;
   return (
     <>
       <BlockView
         block={block}
+        checks={checks}
         flow={flow}
         context={context}
         problems={problems.filter((p) => p.blockId === block.id)}
