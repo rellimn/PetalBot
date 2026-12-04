@@ -919,3 +919,59 @@
   flex: 1 1 12rem;
   min-width: 0;
 }
+
+/* Several triggers: a sub-heading per trigger, aligned with the lines, muted and regular. */
+.triggerHead {
+  display: flex;
+  align-items: center;
+  gap: var(--pb-space-2);
+  align-self: stretch;
+  min-height: 28px;
+}
+
+.triggerName {
+  padding: 2px var(--pb-space-2);
+  border: none;
+  background: none;
+  color: var(--pb-text-muted);
+  font: inherit;
+  font-size: var(--pb-font-size-sm);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.triggerName:hover {
+  text-decoration: underline;
+}
+
+.triggerName[aria-pressed='true'] {
+  color: var(--pb-text);
+  font-weight: var(--pb-font-weight-bold);
+}
+
+/* "Outputs" between a subflow's inputs and outputs. */
+.subHeading {
+  margin: var(--pb-space-1) 0 0;
+  padding: 0 var(--pb-space-2);
+  color: var(--pb-text-muted);
+  font-size: var(--pb-font-size-sm);
+}
+
+.paramLine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pb-space-1);
+}
+
+.paramRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pb-space-2);
+}
+
+.paramRow > :first-child {
+  flex: 1 1 10rem;
+  min-width: 0;
+}

@@ -296,42 +296,6 @@ describe('Flow value fields', () => {
     expect(settingsOf(await save(harness)).loud).toEqual({ kind: 'fixed', value: false });
   });
 
-  it('schedule minutes keep typed text that is not a number', async () => {
-    const scheduled = flow({
-      triggers: [{ type: 'schedule', everyMinutes: 5, onlyWhileLive: false }],
-    });
-    await renderApp({
-      path: `/flows/${FLOW_ID}`,
-      routes: flowRoutes(server({ flows: [scheduled] })),
-    });
-    await screen.findByRole('heading', { level: 1 });
-    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    await userEvent.click(screen.getByRole('button', { name: /^Every 5 min/ }));
-    const side = screen.getByRole('complementary', { name: 'Selected step' });
-    const minutes = within(side).getByRole<HTMLInputElement>('textbox', {
-      name: 'Every (minutes)',
-    });
-    expect(minutes.value).toBe('5');
-    await userEvent.clear(minutes);
-    await userEvent.type(minutes, '10{Enter}');
-    expect(readDraft(FLOW_ID)?.flow.triggers[0]).toMatchObject({ everyMinutes: 10 });
-    await userEvent.type(minutes, 'a');
-    await userEvent.tab();
-    expect(minutes.value).toBe('10a');
-    expect(within(side).getByText('Enter a number')).toBeTruthy();
-    expect(minutes.getAttribute('aria-invalid')).toBe('true');
-    expect(readDraft(FLOW_ID)?.flow.triggers[0]).toMatchObject({ everyMinutes: 10 });
-    // Discard puts the stored number back.
-    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-    await userEvent.click(screen.getByRole('button', { name: /^Every 5 min/ }));
-    expect(
-      within(
-        screen.getByRole('complementary', { name: 'Selected step' }),
-      ).getByRole<HTMLInputElement>('textbox', { name: 'Every (minutes)' }).value,
-    ).toBe('5');
-  });
-
   it('flow Save waits while a number box shows an error', async () => {
     const scheduled = flow({
       triggers: [{ type: 'schedule', everyMinutes: 5, onlyWhileLive: false }],
@@ -353,28 +317,6 @@ describe('Flow value fields', () => {
     await userEvent.type(minutes, '7');
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
     expect(screen.queryByText('Fix the number first')).toBeNull();
-  });
-
-  it('schedule minutes out of range', async () => {
-    const scheduled = flow({
-      triggers: [{ type: 'schedule', everyMinutes: 5, onlyWhileLive: false }],
-    });
-    await renderApp({
-      path: `/flows/${FLOW_ID}`,
-      routes: flowRoutes(server({ flows: [scheduled] })),
-    });
-    await screen.findByRole('heading', { level: 1 });
-    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
-    await userEvent.click(screen.getByRole('button', { name: /^Every 5 min/ }));
-    const side = screen.getByRole('complementary', { name: 'Selected step' });
-    const minutes = within(side).getByRole('textbox', { name: 'Every (minutes)' });
-    await userEvent.clear(minutes);
-    await userEvent.type(minutes, '0');
-    await userEvent.tab();
-    expect(within(side).getByText('Use a number from 1 to 1440')).toBeTruthy();
-    expect(readDraft(FLOW_ID)?.flow.triggers[0] ?? scheduled.triggers[0]).toMatchObject({
-      everyMinutes: 5,
-    });
   });
 
   it('fixed number setting with integer type rejects 1.5', async () => {

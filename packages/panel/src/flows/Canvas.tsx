@@ -1,24 +1,11 @@
 import type { ReactNode } from 'react';
 import type { Block, Flow, FlowContext, Problem } from '@petalbot/flows';
-import { Tag } from '@petalbot/ui-sdk';
 import type { TraceEntry } from './api.ts';
 import { updateBlock, type LaneRef } from './blocks.ts';
 import { ConditionBlock } from './ConditionEditor.tsx';
+import { TriggerBlock } from './TriggerBlock.tsx';
 import type { OpenLine } from './open-line.ts';
-import {
-  BlockView,
-  ConditionLines,
-  FixedValue,
-  Line,
-  Marker,
-  Pills,
-  Problems,
-  traceState,
-  valueView,
-  type ValueView,
-} from './BlockView.tsx';
-import { triggerLines } from './lines.ts';
-import { triggerLabel, triggersLabel, triggerValueTree } from './values.ts';
+import { BlockView, Marker, Pills, traceState, valueView } from './BlockView.tsx';
 import styles from './flows.module.css';
 
 export {
@@ -75,119 +62,6 @@ export function Canvas(props: CanvasProps) {
       <div className={styles.endOfFlow}>
         <Marker kind="end" />
       </div>
-    </div>
-  );
-}
-
-function TriggerBlock(props: CanvasProps) {
-  const { flow, context, problems, selected, onSelect, onLine } = props;
-  const flowProblems = problems.filter((p) => p.blockId === undefined);
-  const isSubflow = flow.kind === 'subflow';
-  const several = flow.triggers.length > 1;
-  const isSelected = selected === 'trigger' || (selected?.startsWith('trigger:') ?? false);
-  const lines: ReactNode[] = [];
-  if (isSubflow) {
-    for (const input of flow.inputs) {
-      lines.push(
-        <Line key={`in:${input.name}`} label={input.name}>
-          <span className={styles.muted}>{input.type}</span>
-        </Line>,
-      );
-    }
-    for (const output of flow.outputs) {
-      lines.push(
-        <Line key={`out:${output.name}`} label={`gives ${output.name}`}>
-          <span className={styles.muted}>{output.type}</span>
-        </Line>,
-      );
-    }
-  } else {
-    const plain = valueView(flow, context, undefined);
-    flow.triggers.forEach((entry, index) => {
-      const target = several ? `trigger:${String(index)}` : 'trigger';
-      const click = (key: string) =>
-        onLine === undefined
-          ? undefined
-          : () => {
-              onLine(target, key);
-            };
-      const { shown } = triggerLines(entry, context);
-      const own: ReactNode[] = shown.map((line) => (
-        <Line key={line.key} label={line.label} onClick={click(line.key)}>
-          {entry.type === 'variable' ? (
-            <Pills text={`{vars.#${String(line.value)}}`} view={plain} />
-          ) : (
-            <FixedValue value={line.value} type={line.type} />
-          )}
-        </Line>
-      ));
-      if ((entry.type === 'event' || entry.type === 'variable') && entry.onlyWhen) {
-        if (entry.onlyWhen.items.length > 0) {
-          const checks: ValueView = { ...plain, groups: triggerValueTree(flow, context, index) };
-          const onCheck = click('onlyWhen');
-          own.push(
-            <ConditionLines
-              key="onlyWhen"
-              condition={entry.onlyWhen}
-              view={checks}
-              lead="Only when"
-              {...(onCheck === undefined ? {} : { onCheck })}
-            />,
-          );
-        }
-      }
-      if (several) {
-        const label = triggerLabel(entry, context.catalog, context.variables);
-        lines.push(
-          <div key={target} className={styles.triggerEntry}>
-            <button
-              type="button"
-              className={styles.blockName}
-              aria-label={`Trigger ${String(index + 1)}: ${label}`}
-              aria-pressed={selected === target}
-              onClick={() => onSelect?.(target)}
-            >
-              {label}
-            </button>
-            {own.length === 0 ? null : <div className={styles.lines}>{own}</div>}
-          </div>,
-        );
-      } else {
-        lines.push(...own);
-      }
-    });
-  }
-  const tags = isSubflow
-    ? []
-    : [
-        ...(flow.oneAtATime ? ['one run at a time'] : []),
-        ...new Set(flow.triggers.flatMap((entry) => triggerLines(entry, context).tags)),
-      ];
-  return (
-    <div className={styles.block} data-selected={isSelected || undefined} data-block="trigger">
-      <div className={styles.blockHead}>
-        <Marker kind="trigger" />
-        <button
-          type="button"
-          className={styles.blockName}
-          aria-pressed={selected === 'trigger'}
-          onClick={() => onSelect?.('trigger')}
-        >
-          {isSubflow ? 'Inputs' : triggersLabel(flow.triggers, context.catalog, context.variables)}
-        </button>
-        {tags.length === 0 ? null : (
-          <span className={styles.tags}>
-            {tags.map((tag) => (
-              <Tag key={tag} variant="outline">
-                {tag}
-              </Tag>
-            ))}
-          </span>
-        )}
-      </div>
-      {lines.length > 0 ? <div className={styles.lines}>{lines}</div> : null}
-      {flowProblems.length > 0 ? <Problems problems={flowProblems} /> : null}
-      {props.start === undefined ? null : <div className={styles.traceDetail}>{props.start}</div>}
     </div>
   );
 }

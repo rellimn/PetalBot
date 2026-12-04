@@ -157,7 +157,7 @@ export function NewFlowDialog({
         {kind === 'flow' && choice === 'variable' ? (
           <Field label="Variable">
             <Select
-              options={variables.map((v) => ({ value: v.id, label: `vars.${v.name}` }))}
+              options={variables.map((v) => ({ value: v.id, label: v.name }))}
               value={variableId ?? ''}
               disabled={busy || variables.length === 0}
               onChange={(event) => {

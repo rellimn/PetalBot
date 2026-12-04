@@ -27,6 +27,7 @@ import {
   hasNestedGroups,
   isCheck,
   needsRight,
+  newCheck,
   operatorLabel,
   pathText,
   rightDefault,
@@ -295,9 +296,6 @@ export interface ConditionBlockProps {
 
 /** One-based names for paths: `[1, 0]` -> `'2.1'`. */
 const pathName = (path: ConditionPath): string => path.map((index) => String(index + 1)).join('.');
-
-/** A check that needs its value picked: nothing is stored yet. */
-const newCheck = (): Check => ({ left: { kind: 'fixed', value: '' }, op: 'isSet', not: false });
 
 const MATCH_OPTIONS = [
   { value: 'all', label: 'all' },

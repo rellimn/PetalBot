@@ -105,3 +105,10 @@ export function rightDefault(op: Operator, left: FlowType | undefined): Setting 
   if (type.kind === 'time') return { kind: 'value', expr: 'now', ifMissing: 'stop' };
   return { kind: 'text', template: '' };
 }
+
+/** A check whose value isn't picked yet: nothing is stored for it. */
+export const newCheck = (): Check => ({
+  left: { kind: 'fixed', value: '' },
+  op: 'isSet',
+  not: false,
+});

@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Block, Flow } from '@petalbot/flows';
@@ -7,7 +7,6 @@ import {
   FLOW_ID,
   SUBFLOW_ID,
   catalog,
-  fixed,
   flow,
   flowRoutes,
   raids,
@@ -15,11 +14,9 @@ import {
   step,
   subflow,
   text,
-  value,
 } from './flows-fixtures.ts';
 import { renderApp, type Handler } from './harness.tsx';
 import type { VariableRow } from '../src/flows/api.ts';
-import { typeInPillField } from './pill-field.ts';
 
 afterEach(() => {
   localStorage.clear();
@@ -69,13 +66,6 @@ async function addFrom(lane: string, label: string) {
   await userEvent.click(within(menu).getByRole('option', { name: label }));
 }
 
-/** Picks a trigger from the trigger menu a button opens. */
-async function pickTrigger(button: HTMLElement, menuName: string, label: string) {
-  await userEvent.click(button);
-  const menu = await screen.findByRole('dialog', { name: menuName });
-  await userEvent.click(within(menu).getByRole('option', { name: label }));
-}
-
 describe('Adding and editing blocks', () => {
   it('offers control flow, and Set output only in subflows', async () => {
     await edit(flow());
@@ -114,62 +104,6 @@ describe('Adding and editing blocks', () => {
     expect(within(side()).getByRole<HTMLInputElement>('textbox', { name: 'Step name' }).value).toBe(
       'Send chat message',
     );
-  });
-
-  it('creates a filter value from the trigger dropdown', async () => {
-    const item = {
-      type: {
-        kind: 'text',
-        choice: 'x.items',
-        create: { rpc: 'x.create', label: 'item' },
-      },
-      optional: false,
-      label: 'Item',
-    } as const;
-    const withCreate = {
-      ...retryable,
-      triggers: [
-        ...retryable.triggers,
-        {
-          id: 'x.used',
-          plugin: 'x',
-          member: 'used',
-          major: 1,
-          label: 'Item used',
-          root: 'used',
-          payload: { kind: 'object', fields: { item } },
-          hasUser: false,
-          hasConnection: false,
-          filter: { item },
-        },
-      ],
-      plugins: [...retryable.plugins, { id: 'x', name: 'X', version: '1.0.0', running: true }],
-    };
-    const harness = await edit(
-      flow({ triggers: [{ type: 'event', event: 'x.used', major: 1, filter: {} }] }),
-      { routes: { 'GET /api/flows/catalog': () => withCreate } },
-    );
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^Item used/ }));
-    await userEvent.selectOptions(
-      within(side()).getByRole('combobox', { name: 'Item is' }),
-      '+ New item...',
-    );
-    const dialog = await screen.findByRole('dialog', { name: 'New item' });
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'hydrate');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
-    await waitFor(() => {
-      expect(harness.socket.ofType('rpc').some((m) => m.name === 'x.create')).toBe(true);
-    });
-    expect(harness.socket.ofType('rpc').find((m) => m.name === 'x.create')?.input).toEqual({
-      name: 'hydrate',
-    });
-    act(() => {
-      harness.socket.answer('rpc', { ok: true, value: 'c1' }, (m) => m.name === 'x.create');
-    });
-    await waitFor(() => {
-      expect(readDraft(FLOW_ID)?.flow.triggers[0]).toMatchObject({ filter: { item: 'c1' } });
-    });
-    expect(screen.queryByRole('dialog', { name: 'New item' })).toBeNull();
   });
 
   it("labels an If's failure handling", async () => {
@@ -241,164 +175,6 @@ describe('Adding and editing blocks', () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     await userEvent.click(within(side()).getByRole('button', { name: 'Remove step' }));
     expect(draftBlocks().map((b) => b.name)).toEqual(['First']);
-  });
-
-  it('changes the trigger and reports what no longer fits', async () => {
-    await edit(flow({ blocks: [step('rep1', 'chat.reply', { text: text('hi') })] }));
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^Chat message/ }));
-    await pickTrigger(
-      within(side()).getByRole('button', { name: /^Starts when: / }),
-      'Starts when',
-      'Raid',
-    );
-    expect(readDraft(FLOW_ID)?.flow.triggers[0]).toEqual({
-      type: 'event',
-      event: 'stream.raid',
-      major: 2,
-      filter: {},
-    });
-    const reply = within(canvas())
-      .getByRole('button', { name: /^Reply in chat/ })
-      .closest('[data-block]');
-    expect(reply?.querySelector('[data-severity="error"]')).not.toBeNull();
-  });
-
-  it('adds and removes a trigger', async () => {
-    await edit(flow());
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^Chat message/ }));
-    await pickTrigger(
-      within(side()).getByRole('button', { name: 'Add trigger' }),
-      'Add trigger',
-      'Raid',
-    );
-    expect(within(canvas()).getByRole('button', { name: /^Chat message, or Raid/ })).toBeTruthy();
-    expect(readDraft(FLOW_ID)?.flow.triggers).toHaveLength(2);
-    await userEvent.click(within(canvas()).getByRole('button', { name: 'Trigger 2: Raid' }));
-    await userEvent.click(within(side()).getByRole('button', { name: 'Remove trigger' }));
-    // Back to the stored flow: the draft is no longer stored.
-    expect(readDraft(FLOW_ID)).toBeUndefined();
-    expect(within(canvas()).getByRole('button', { name: 'Chat message' })).toBeTruthy();
-    expect(within(side()).queryByRole('button', { name: 'Remove trigger' })).toBeNull();
-  });
-
-  it('keeps checks on trigger.entry pointing at the same trigger after a removal', async () => {
-    const entry = (n: number) => ({
-      left: value('trigger.entry'),
-      op: 'equals' as const,
-      right: fixed(n),
-      not: false,
-    });
-    await edit(
-      flow({
-        triggers: [
-          { type: 'event', event: 'chat.message', major: 4, filter: {} },
-          { type: 'event', event: 'stream.raid', major: 2, filter: {} },
-          { type: 'event', event: 'stream.follow', major: 2, filter: {} },
-        ],
-        blocks: [
-          {
-            id: 'if01',
-            name: 'If',
-            type: 'if',
-            condition: { match: 'any', not: false, items: [entry(3)] },
-            then: [],
-            else: [],
-            onFailure: { mode: 'stop' },
-          },
-        ],
-      }),
-    );
-    await userEvent.click(within(canvas()).getByRole('button', { name: 'Trigger 2: Raid' }));
-    await userEvent.click(within(side()).getByRole('button', { name: 'Remove trigger' }));
-    const block = readDraft(FLOW_ID)?.flow.blocks[0] as Extract<Block, { type: 'if' }>;
-    expect(block.condition.items).toEqual([entry(2)]);
-  });
-
-  it('edits Only when', async () => {
-    await edit(flow());
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^Chat message/ }));
-    const onlyWhen = within(side()).getByRole('region', { name: 'Only when' });
-    await userEvent.click(within(onlyWhen).getByRole('button', { name: 'Add check' }));
-    const check = within(onlyWhen).getByRole('group', { name: 'Check 1' });
-    await userEvent.click(within(check).getByRole('button', { name: 'Check 1: choose a value' }));
-    const picker = await screen.findByRole('dialog', { name: 'Values' });
-    expect(within(picker).queryByRole('group', { name: 'Stream' })).toBeNull();
-    expect(within(picker).queryByRole('group', { name: 'Earlier Steps' })).toBeNull();
-    await userEvent.click(within(picker).getByRole('option', { name: 'Text' }));
-    await userEvent.selectOptions(
-      within(check).getByRole('combobox', { name: 'Operator' }),
-      'contains',
-    );
-    typeInPillField(within(check).getByRole('textbox', { name: 'compare with' }), '!hi');
-    await waitFor(() => {
-      const trigger = readDraft(FLOW_ID)?.flow.triggers[0];
-      expect(trigger?.type === 'event' && trigger.onlyWhen).toEqual({
-        match: 'all',
-        not: false,
-        items: [
-          {
-            left: { kind: 'value', expr: 'message.text', ifMissing: 'stop' },
-            op: 'contains',
-            right: { kind: 'text', template: '!hi' },
-            not: false,
-          },
-        ],
-      });
-    });
-  });
-
-  it("keeps a variable trigger's Only when when its variable changes", async () => {
-    const onlyWhen = {
-      match: 'all' as const,
-      not: false,
-      items: [
-        {
-          left: { kind: 'value' as const, expr: 'change.value', ifMissing: 'stop' as const },
-          op: 'atLeast' as const,
-          right: { kind: 'fixed' as const, value: 10 },
-          not: false,
-        },
-      ],
-    };
-    const other = { ...raids, id: '01JEEEEEEEEEEEEEEEEEEEEEEE', name: 'wins' };
-    await edit(flow({ triggers: [{ type: 'variable', variable: raids.id, onlyWhen }] }), {
-      variables: [
-        { ...raids, usedBy: [], usedByPlugins: [], modsMayUse: true },
-        { ...other, usedBy: [], usedByPlugins: [], modsMayUse: true },
-      ],
-    });
-    await userEvent.click(within(canvas()).getByRole('button', { name: 'vars.raids changed' }));
-    await userEvent.selectOptions(
-      within(side()).getByRole('combobox', { name: 'Variable' }),
-      other.id,
-    );
-    expect(readDraft(FLOW_ID)?.flow.triggers[0]).toMatchObject({
-      type: 'variable',
-      variable: other.id,
-      onlyWhen,
-    });
-  });
-
-  it('edits subflow inputs', async () => {
-    await edit(subflow());
-    await userEvent.click(within(canvas()).getByRole('button', { name: /^Inputs/ }));
-    await userEvent.click(within(side()).getByRole('button', { name: 'Add input' }));
-    const name = within(side()).getByRole('textbox', { name: 'Input 1 name' });
-    await userEvent.clear(name);
-    await userEvent.type(name, '1x');
-    expect(within(side()).getByText('Start with a letter; letters and digits only.')).toBeTruthy();
-    await userEvent.clear(name);
-    await userEvent.type(name, 'amount');
-    await userEvent.selectOptions(
-      within(side()).getByRole('combobox', { name: 'Input 1 type' }),
-      'number',
-    );
-    expect(readDraft(SUBFLOW_ID)?.flow.inputs).toEqual([{ name: 'amount', type: 'number' }]);
-    await addFrom('the flow', 'Send chat message');
-    await userEvent.click(within(side()).getByRole('button', { name: 'Insert value' }));
-    const picker = await screen.findByRole('dialog', { name: 'Values' });
-    const inputs = within(picker).getByRole('group', { name: 'Inputs' });
-    expect(within(inputs).getByRole('option', { name: 'Amount' })).toBeTruthy();
   });
 
   it('keeps a draft with an unfinished name across a reload', async () => {

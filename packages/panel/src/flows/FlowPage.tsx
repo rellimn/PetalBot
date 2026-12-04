@@ -476,46 +476,48 @@ function FlowView({
             line === null ? undefined : { element: line, top: line.getBoundingClientRect().top };
         }}
       >
-        <Canvas
-          flow={flow}
-          context={context}
-          problems={problems}
-          selected={selected}
-          onSelect={select}
-          {...(canEdit ? { onLine: lineClicked } : {})}
-          {...(editing
-            ? {
-                open,
-                onClose: closeLine,
-                onChange: change,
-                onRemove: askRemove,
-                editing: {
-                  addSlot: (at: LaneRef) => (
-                    <AddMenu
-                      at={at}
-                      flow={flow}
-                      context={context}
-                      onAdd={(block) => {
-                        const next = { ...flow, blocks: insertBlock(flow.blocks, at, block) };
-                        change(next);
-                        setSelected(block.id);
-                        // As the canvas shows it: with the default bindings filled in.
-                        const shown = normalizeFlow(next, context).flow;
-                        const added = findBlock(shown.blocks, block.id) ?? block;
-                        const key = firstLine(added, shown, context);
-                        if (key === undefined) {
-                          lines.close();
-                        } else {
-                          focusOpen.current = true;
-                          lines.openLine({ target: block.id, key });
-                        }
-                      }}
-                    />
-                  ),
-                },
-              }
-            : {})}
-        />
+        <NumberErrorsProvider value={reportNumberError}>
+          <Canvas
+            flow={flow}
+            context={context}
+            problems={problems}
+            selected={selected}
+            onSelect={select}
+            {...(canEdit ? { onLine: lineClicked } : {})}
+            {...(editing
+              ? {
+                  open,
+                  onClose: closeLine,
+                  onChange: change,
+                  onRemove: askRemove,
+                  editing: {
+                    addSlot: (at: LaneRef) => (
+                      <AddMenu
+                        at={at}
+                        flow={flow}
+                        context={context}
+                        onAdd={(block) => {
+                          const next = { ...flow, blocks: insertBlock(flow.blocks, at, block) };
+                          change(next);
+                          setSelected(block.id);
+                          // As the canvas shows it: with the default bindings filled in.
+                          const shown = normalizeFlow(next, context).flow;
+                          const added = findBlock(shown.blocks, block.id) ?? block;
+                          const key = firstLine(added, shown, context);
+                          if (key === undefined) {
+                            lines.close();
+                          } else {
+                            focusOpen.current = true;
+                            lines.openLine({ target: block.id, key });
+                          }
+                        }}
+                      />
+                    ),
+                  },
+                }
+              : {})}
+          />
+        </NumberErrorsProvider>
         <aside ref={asideRef} className={styles.side} aria-label="Selected step">
           <NumberErrorsProvider value={reportNumberError}>
             <Inspector
