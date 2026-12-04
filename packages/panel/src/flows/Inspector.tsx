@@ -4,7 +4,6 @@ import {
   PARAM_TYPES,
   paramType,
   rootsOf,
-  variableType,
   type Trigger,
   type Block,
   type Condition,
@@ -48,6 +47,7 @@ import { errorText } from '../plugins/actions.tsx';
 import { VariableDialog } from '../variables/VariableDialog.tsx';
 import { SettingField } from './SettingField.tsx';
 import { foldsAway, triggerLabel, triggerValueTree } from './values.ts';
+import { fieldsOf } from './lines.ts';
 import styles from './flows.module.css';
 
 export interface InspectorProps {
@@ -72,112 +72,6 @@ const FAILURE_TEXT = {
   continue: 'Continue',
   handle: 'Run steps, then stop',
 } as const;
-
-/** The fields of a block with their settings, in the order the side panel lists them. */
-export function fieldsOf(
-  block: Block,
-  context: FlowContext,
-  flow?: Flow,
-): { key: string; field: FlowField; setting: Setting | undefined }[] {
-  const entry = (key: string, field: FlowField, setting: Setting | undefined) => ({
-    key,
-    field,
-    setting,
-  });
-  const plain = (key: string, type: FlowField['type'], label: string) => ({
-    type,
-    optional: false,
-    label,
-  });
-  switch (block.type) {
-    case 'step': {
-      const step = context.catalog.steps.find(
-        (s) => s.plugin === block.call.plugin && s.member === block.call.member,
-      );
-      if (!step) {
-        return Object.entries(block.settings).map(([key, setting]) =>
-          entry(key, plain(key, { kind: 'unsupported', why: 'unknown step' }, key), setting),
-        );
-      }
-      return Object.entries(step.inputs).map(([key, field]) =>
-        entry(key, field, block.settings[key]),
-      );
-    }
-    case 'forEach':
-      return [
-        entry(
-          'list',
-          plain('list', { kind: 'list', of: { kind: 'unsupported', why: 'any' } }, 'List'),
-          block.list,
-        ),
-      ];
-    case 'repeat':
-      return [
-        entry(
-          'times',
-          plain('times', { kind: 'number', integer: true, min: 1, max: 100 }, 'Times'),
-          block.times,
-        ),
-      ];
-    case 'wait':
-      return [
-        entry(
-          'seconds',
-          plain('seconds', { kind: 'number', integer: false, min: 0, max: 3600 }, 'Seconds'),
-          block.seconds,
-        ),
-      ];
-    case 'fail':
-      return [entry('reason', plain('reason', { kind: 'text' }, 'Reason'), block.reason)];
-    case 'runSubflow': {
-      const subflow = context.flows.find((f) => f.id === block.subflow);
-      return (subflow?.inputs ?? []).map((param) =>
-        entry(
-          param.name,
-          plain(param.name, paramType(param.type), param.label ?? param.name),
-          block.inputs[param.name],
-        ),
-      );
-    }
-    case 'setVariable':
-    case 'addVariable':
-    case 'resetVariable': {
-      const variable = context.variables.find((v) => v.id === block.variable);
-      const fields: { key: string; field: FlowField; setting: Setting | undefined }[] = [];
-      if (variable?.scope === 'viewer') {
-        fields.push(entry('viewer', plain('viewer', { kind: 'viewer' }, 'Viewer'), block.viewer));
-      }
-      if (block.type === 'setVariable' && variable) {
-        fields.push(
-          entry('value', plain('value', variableType(variable.type), 'Value'), block.value),
-        );
-      }
-      if (block.type === 'addVariable') {
-        fields.push(
-          entry(
-            'amount',
-            plain('amount', { kind: 'number', integer: false }, 'Amount'),
-            block.amount,
-          ),
-        );
-      }
-      return fields;
-    }
-    case 'setOutput': {
-      const output = flow?.outputs.find((param) => param.name === block.output);
-      return [
-        entry(
-          'value',
-          plain('value', output ? paramType(output.type) : { kind: 'text' }, 'Value'),
-          block.value,
-        ),
-      ];
-    }
-    case 'if':
-    case 'stop':
-      return [];
-  }
-}
 
 /** Outputs a block gives later steps, with their types. */
 export function outputsOf(

@@ -16,6 +16,7 @@ import {
 import { useChoices } from '@petalbot/ui-sdk/host';
 import type { TraceEntry } from './api.ts';
 import type { LaneRef } from './blocks.ts';
+import { failureTags } from './lines.ts';
 import { displayExpr, foldsAway, templateParts, triggerLabel, triggersLabel } from './values.ts';
 import styles from './flows.module.css';
 
@@ -233,24 +234,6 @@ const SHAPES: Readonly<Record<Block['type'], string>> = {
   resetVariable: 'control',
 };
 
-function failureTag(block: Block): string | undefined {
-  const tags: string[] = [];
-  if ('onFailure' in block) {
-    // An If fails only when a check can't be read; a false check goes to Else.
-    const prefix = block.type === 'if' ? 'if unreadable' : 'on fail';
-    if (block.onFailure.mode === 'continue')
-      tags.push(block.type === 'if' ? `${prefix}: continue` : 'continue on fail');
-    if (block.onFailure.mode === 'handle') {
-      const count = block.onFailure.blocks.length;
-      tags.push(`${prefix}: ${String(count)} ${count === 1 ? 'step' : 'steps'}`);
-    }
-  }
-  if (block.type === 'step' && block.retry !== undefined) {
-    tags.push(`retry ${String(block.retry.times)}x`);
-  }
-  return tags.length === 0 ? undefined : tags.join(', ');
-}
-
 function traceState(entry: TraceEntry | undefined): string {
   if (entry === undefined) return 'not-run';
   if (entry.status === 'skipped') return 'not-run';
@@ -283,7 +266,8 @@ function BlockRow({
         ? block.call.plugin
         : `${block.call.plugin}.${block.call.member}`
       : undefined;
-  const tag = failureTag(block);
+  const tags = failureTags(block);
+  const tag = tags.length === 0 ? undefined : tags.join(', ');
   const own = problems.filter((p) => p.blockId === block.id);
   const state = trace === undefined ? undefined : traceState(trace.get(block.id));
   return (
